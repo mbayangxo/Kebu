@@ -11,6 +11,7 @@ import {
 import { resolveClientDataMode } from "@/lib/create/data-mode";
 import { measureResponseBytes, evaluateKb } from "@/lib/create/kb-budget";
 import { enqueueSaveSection, isBrowserOnline } from "@/lib/create/offline-queue";
+import { ConfirmedDraftSaves } from "@/lib/create/confirmed-draft-saves";
 import type { PublishState } from "@/lib/create/publish-state";
 
 /** The minimal shape this hook needs from a builder section — kept narrow so it doesn't depend on
@@ -55,26 +56,20 @@ export function useProjectAutosave<T extends AutosaveSection>({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [kbSaveNote, setKbSaveNote] = useState<string | null>(null);
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const chromeSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saves = useRef(new ConfirmedDraftSaves<Record<string, unknown>>());
+  const revisions = useRef(new Map<string, string>());
 
-  /**
-   * Section/chrome saves not yet CONFIRMED successful, keyed "section:<id>" or "chrome:header"/
-   * "chrome:footer". Added the instant an edit is made; removed only when the server confirms the
-   * write — so an errored or offline-queued save stays here until a real retry (Save draft, or the
-   * offline-queue flush) actually confirms it, instead of the UI silently reporting "Draft saved"
-   * while work is still pending.
-   */
-  const pendingSavesRef = useRef<Set<string>>(new Set());
-
-  async function persistProps(sectionId: string, props: Record<string, unknown>) {
+  async function writeSection(sectionId: string, props: Record<string, unknown>, isCurrent: () => boolean) {
     const mode = resolveClientDataMode();
+    const initial = sections.find((section) => section.id === sectionId)?.updated_at;
+    const expectedUpdatedAt = revisions.current.get(sectionId) ?? (typeof initial === "string" ? initial : undefined);
     const offline = !isBrowserOnline() || mode === "offline";
     if (offline) {
-      enqueueSaveSection({ projectId, sectionId, props });
+      enqueueSaveSection({ projectId, sectionId, props, expectedUpdatedAt });
       setSaveState("queued");
       setKbSaveNote("Not saved on server yet — queued until Syncing…");
       setError(null);
-      return;
+      return false;
     }
     setSaveState("saving");
     try {
@@ -85,13 +80,14 @@ export function useProjectAutosave<T extends AutosaveSection>({
           "Content-Type": "application/json",
           "X-Kebu-Data-Mode": mode,
         },
-        body: JSON.stringify({ sectionId, props }),
+        body: JSON.stringify({ sectionId, props, expectedUpdatedAt }),
       });
       const bytes = await measureResponseBytes(res);
       const ev = evaluateKb({ action: "save_section", mode, usedBytes: bytes });
       setKbSaveNote(ev.summary);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (!isCurrent()) return false;
         setSaveState("error");
         const issueHint =
           data?.issues?.fieldErrors && typeof data.issues.fieldErrors === "object"
@@ -105,9 +101,14 @@ export function useProjectAutosave<T extends AutosaveSection>({
             .filter(Boolean)
             .join(" — "),
         );
-        return;
+        return false;
       }
-      if (data.section) {
+      if (data.section?.id !== sectionId || typeof data.section.updated_at !== "string") {
+        if (isCurrent()) { setSaveState("error"); setError("The server did not confirm this draft save."); }
+        return false;
+      }
+      revisions.current.set(sectionId, data.section.updated_at);
+      if (isCurrent()) {
         setSections((prev) => prev.map((s) => (s.id === sectionId ? { ...s, ...data.section } : s)));
       }
       setPublishState((prev) =>
@@ -115,24 +116,25 @@ export function useProjectAutosave<T extends AutosaveSection>({
           ? { ...prev, hasUnpublishedChanges: true }
           : { isLive: false, hasUnpublishedChanges: true, lastPublishedAt: null, draftUpdatedAt: null, livePublicPath: null },
       );
-      pendingSavesRef.current.delete(`section:${sectionId}`);
-      setSaveState(pendingSavesRef.current.size > 0 ? "unsaved" : "saved");
-      setError(null);
+      if (isCurrent()) setError(null);
+      return true;
     } catch {
-      enqueueSaveSection({ projectId, sectionId, props });
+      if (!isCurrent()) return false;
+      enqueueSaveSection({ projectId, sectionId, props, expectedUpdatedAt });
       setSaveState("queued");
       setKbSaveNote("Not saved on server yet — queued until Syncing…");
       setError(null);
+      return false;
     }
   }
 
-  async function persistChrome(part: "header" | "footer", props: Record<string, unknown>) {
+  async function writeChrome(part: "header" | "footer", props: Record<string, unknown>, isCurrent: () => boolean) {
     const mode = resolveClientDataMode();
     const offline = !isBrowserOnline() || mode === "offline";
     if (offline) {
       setSaveState("queued");
-      setKbSaveNote("Site header/footer queued until Syncing…");
-      return;
+      setKbSaveNote("Site header/footer is unsaved. Retry when online.");
+      return false;
     }
     setSaveState("saving");
     try {
@@ -145,11 +147,16 @@ export function useProjectAutosave<T extends AutosaveSection>({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (!isCurrent()) return false;
         setSaveState("error");
         setError(typeof data.error === "string" ? data.error : "Could not save site header/footer.");
-        return;
+        return false;
       }
-      if (data.siteChrome) {
+      if (!data.siteChrome) {
+        if (isCurrent()) { setSaveState("error"); setError("The server did not confirm this site header/footer save."); }
+        return false;
+      }
+      if (isCurrent()) {
         setSiteChrome(parseSiteChrome(data.siteChrome));
       }
       setPublishState((prev) =>
@@ -157,28 +164,51 @@ export function useProjectAutosave<T extends AutosaveSection>({
           ? { ...prev, hasUnpublishedChanges: true }
           : { isLive: false, hasUnpublishedChanges: true, lastPublishedAt: null, draftUpdatedAt: null, livePublicPath: null },
       );
-      pendingSavesRef.current.delete(`chrome:${part}`);
-      setSaveState(pendingSavesRef.current.size > 0 ? "unsaved" : "saved");
-      setError(null);
+      if (isCurrent()) setError(null);
+      return true;
     } catch {
-      setSaveState("queued");
-      setKbSaveNote("Site header/footer queued until Syncing…");
+      if (isCurrent()) { setSaveState("error"); setError("Could not confirm saving the site header/footer."); }
+      return false;
     }
   }
 
-  function updateChromeProps(part: "header" | "footer", patch: Record<string, unknown>) {
-    pendingSavesRef.current.add(`chrome:${part}`);
+  function write(key: string, value: Record<string, unknown>, isCurrent: () => boolean) {
+    return key.startsWith("section:")
+      ? writeSection(key.slice(8), value, isCurrent)
+      : writeChrome(key === "chrome:header" ? "header" : "footer", value, isCurrent);
+  }
+
+  async function saveKey(key: string) {
+    await saves.current.save(key, (value, isCurrent) => write(key, value, isCurrent));
+    if (saves.current.size === 0) setSaveState("saved");
+  }
+
+  function stage(key: string, props: Record<string, unknown>) {
+    saves.current.edit(key, props);
     setSaveState("unsaved");
-    setSiteChrome((prev) => {
-      const base = prev ?? parseSiteChrome(null);
-      const next = patchSiteChromePart({ ...base, enabled: true }, part, patch);
-      if (chromeSaveTimer.current) clearTimeout(chromeSaveTimer.current);
-      chromeSaveTimer.current = setTimeout(() => {
-        const props = part === "header" ? next.header?.props : next.footer?.props;
-        if (props) void persistChrome(part, props as Record<string, unknown>);
-      }, 500);
-      return next;
-    });
+    clearTimeout(saveTimers.current[key]);
+    saveTimers.current[key] = setTimeout(() => {
+      delete saveTimers.current[key];
+      void saveKey(key);
+    }, 500);
+  }
+
+  async function persistProps(sectionId: string, props: Record<string, unknown>) {
+    const key = `section:${sectionId}`;
+    clearTimeout(saveTimers.current[key]);
+    delete saveTimers.current[key];
+    saves.current.edit(key, props);
+    await saveKey(key);
+  }
+
+  function updateChromeProps(part: "header" | "footer", patch: Record<string, unknown>) {
+    const key = `chrome:${part}`;
+    const base = siteChrome ?? parseSiteChrome(null);
+    const next = patchSiteChromePart({ ...base, enabled: true }, part, { ...saves.current.value(key), ...patch });
+    const props = part === "header" ? next.header?.props : next.footer?.props;
+    if (!props) return;
+    stage(key, props as Record<string, unknown>);
+    setSiteChrome((previous) => patchSiteChromePart({ ...(previous ?? base), enabled: true }, part, props));
   }
 
   function updateProps(sectionId: string, patch: Record<string, unknown>) {
@@ -186,56 +216,23 @@ export function useProjectAutosave<T extends AutosaveSection>({
       updateChromeProps(sectionId === CHROME_HEADER_ID ? "header" : "footer", patch);
       return;
     }
-    pendingSavesRef.current.add(`section:${sectionId}`);
-    setSaveState("unsaved");
-    setSections((prev) => {
-      pushHistory(prev);
-      const next = prev.map((s) => (s.id === sectionId ? { ...s, props: { ...s.props, ...patch } } : s));
-      const merged = next.find((s) => s.id === sectionId)?.props ?? patch;
-      if (saveTimers.current[sectionId]) clearTimeout(saveTimers.current[sectionId]);
-      saveTimers.current[sectionId] = setTimeout(() => {
-        void persistProps(sectionId, merged);
-      }, 500);
-      return next;
-    });
+    const key = `section:${sectionId}`;
+    const previous = saves.current.value(key) ?? sections.find((section) => section.id === sectionId)?.props;
+    if (!previous) return;
+    const props = { ...previous, ...patch };
+    stage(key, props);
+    pushHistory(sections);
+    setSections((current) => current.map((section) => section.id === sectionId ? { ...section, props } : section));
   }
 
-  /**
-   * "Save draft" button handler — and the real retry path. Flushes any pending (still-debouncing)
-   * autosave timers immediately, then re-attempts every save that hasn't yet been CONFIRMED
-   * successful (pendingSavesRef), including ones already marked "queued" or "error" from a previous
-   * attempt. If nothing is pending, this is a genuine no-op — it never claims a save happened when
-   * there was nothing to save.
-   */
   async function saveDraftNow() {
-    Object.keys(saveTimers.current).forEach((id) => {
-      clearTimeout(saveTimers.current[id]);
-      delete saveTimers.current[id];
+    Object.entries(saveTimers.current).forEach(([key, timer]) => {
+      clearTimeout(timer);
+      delete saveTimers.current[key];
     });
-    if (chromeSaveTimer.current) {
-      clearTimeout(chromeSaveTimer.current);
-      chromeSaveTimer.current = null;
-    }
-    const pending = Array.from(pendingSavesRef.current);
-    if (pending.length === 0) {
-      setSaveState("saved"); // explicit confirmation: nothing was pending, all is saved
-      return;
-    }
-    await Promise.all(
-      pending.map((key) => {
-        if (key.startsWith("section:")) {
-          const sectionId = key.slice("section:".length);
-          const current = sections.find((s) => s.id === sectionId)?.props;
-          return current ? persistProps(sectionId, current) : Promise.resolve();
-        }
-        if (key === "chrome:header" || key === "chrome:footer") {
-          const part = key === "chrome:header" ? "header" : "footer";
-          const props = part === "header" ? siteChrome?.header?.props : siteChrome?.footer?.props;
-          return props ? persistChrome(part, props as Record<string, unknown>) : Promise.resolve();
-        }
-        return Promise.resolve();
-      }),
-    );
+    const confirmed = await saves.current.flush(write);
+    if (confirmed) setSaveState("saved");
+    return confirmed;
   }
 
   // Warn before the user leaves with edits that haven't been CONFIRMED saved yet — covers the 500ms
@@ -243,7 +240,7 @@ export function useProjectAutosave<T extends AutosaveSection>({
   // previous attempt. Reads pendingSavesRef at fire time, so it never needs re-registering on state change.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (pendingSavesRef.current.size === 0) return;
+      if (saves.current.size === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -257,7 +254,6 @@ export function useProjectAutosave<T extends AutosaveSection>({
     const timers = saveTimers.current;
     return () => {
       Object.values(timers).forEach(clearTimeout);
-      if (chromeSaveTimer.current) clearTimeout(chromeSaveTimer.current);
     };
   }, []);
 
@@ -281,7 +277,12 @@ export function useProjectAutosave<T extends AutosaveSection>({
    * leaving whatever saveState happened to be set from before the reload.
    */
   function markAllSaved() {
-    pendingSavesRef.current.clear();
+    saves.current.clear();
+    revisions.current.clear();
+    for (const [key, timer] of Object.entries(saveTimers.current)) {
+      clearTimeout(timer);
+      delete saveTimers.current[key];
+    }
     setSaveState("saved");
   }
 

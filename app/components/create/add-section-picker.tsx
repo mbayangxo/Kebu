@@ -9,6 +9,9 @@ import {
 } from "@/lib/create/builder-section-catalog";
 
 const SECTION_ICONS: Record<string, string> = {
+  "editorial-cover": "◩",
+  "crt-screen": "▣",
+  "direction-grid": "✛",
   "announcement-bar": "📢",
   navigation: "☰",
   "editorial-hero": "🖼",

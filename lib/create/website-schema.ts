@@ -44,6 +44,9 @@ export const SECTION_TYPES = [
   "legally-blonde-hero",
   "kdirection-home",
   "kdirection-page",
+  "editorial-cover",
+  "crt-screen",
+  "direction-grid",
 ] as const;
 
 export const sectionTypeSchema = z.enum(SECTION_TYPES);
@@ -142,7 +145,36 @@ const deviceOverridesSchema = z
   })
   .optional();
 
+const creativeHref = z.string().regex(/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/).max(61);
+const creativeLink = z.strictObject({ label: z.string().trim().min(1).max(40), href: creativeHref });
+
 export const sectionPropsSchemas = {
+  "editorial-cover": z.strictObject({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    eyebrow: z.string().trim().max(60).optional(),
+    imageUrl: imageUrl.optional(),
+    imageAlt: z.string().trim().max(160).optional(),
+    entryLabel: z.string().trim().min(1).max(40),
+    entryHref: creativeHref,
+  }),
+  "crt-screen": z.strictObject({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    entryLabel: z.string().trim().min(1).max(40),
+    entryHref: creativeHref,
+  }),
+  "direction-grid": z.strictObject({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    links: z.strictObject({ up: creativeLink, right: creativeLink, down: creativeLink, left: creativeLink }),
+  }),
   navigation: z.object({
     brand: z.string().trim().min(1).max(80),
     links: z

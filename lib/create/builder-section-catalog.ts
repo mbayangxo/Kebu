@@ -19,6 +19,24 @@ export const BUILDER_SECTION_CATEGORIES: { id: BuilderSectionCategory; label: st
 /** Curated section types founders can add (like Shopify theme sections). */
 export const BUILDER_SECTION_CATALOG: BuilderSectionOption[] = [
   {
+    type: "editorial-cover",
+    label: "Editorial cover",
+    description: "Oversized typography and a full-height cover image",
+    category: "layout",
+  },
+  {
+    type: "crt-screen",
+    label: "CRT entrance",
+    description: "Animated TV static, with an entry link and pause control",
+    category: "media",
+  },
+  {
+    type: "direction-grid",
+    label: "Directional navigation",
+    description: "Four links arranged around a compass",
+    category: "layout",
+  },
+  {
     type: "announcement-bar",
     label: "Announcement bar",
     description: "Thin top bar with a message — promotions, shipping notice",

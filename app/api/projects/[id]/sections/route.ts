@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { sectionTypeSchema, sectionPropsSchemas } from "@/lib/create/website-schema";
@@ -29,6 +30,7 @@ const patchSectionSchema = z.object({
   sectionId: z.string().uuid(),
   props: z.record(z.string(), z.unknown()).optional(),
   sortOrder: z.number().int().min(0).optional(),
+  expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
   action: z.enum(["update", "reorder"]).optional(),
 });
 
@@ -206,7 +208,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   const { data: sectionRow } = await db
     .from("project_sections")
-    .select("id, page_id, section_type, props, sort_order")
+    .select("id, page_id, section_type, props, sort_order, updated_at")
     .eq("id", sectionId)
     .maybeSingle();
 
@@ -250,16 +252,30 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
 
+  const stale = () => NextResponse.json(
+    { error: "This section changed since you opened it. Reload the current draft before saving again." },
+    { status: 409 },
+  );
+  if (parsed.data.expectedUpdatedAt && parsed.data.expectedUpdatedAt !== sectionRow.updated_at) {
+    // A disconnected caller may retry a write which the server already committed.
+    if (update.sort_order === undefined && isDeepStrictEqual(update.props, sectionRow.props)) {
+      return NextResponse.json({ section: sectionRow });
+    }
+    return stale();
+  }
+
   const { data: updated, error } = await db
     .from("project_sections")
     .update(update)
     .eq("id", sectionId)
+    .eq("updated_at", sectionRow.updated_at)
     .select("id, page_id, section_type, sort_order, props, updated_at")
-    .single();
+    .maybeSingle();
 
-  if (error || !updated) {
-    return NextResponse.json({ error: "Could not save section.", detail: error?.message }, { status: 500 });
+  if (error) {
+    return NextResponse.json({ error: "Could not save section.", detail: error.message }, { status: 500 });
   }
+  if (!updated) return stale();
 
   await db.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
 

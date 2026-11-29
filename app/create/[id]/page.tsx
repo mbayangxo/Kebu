@@ -9,7 +9,10 @@ import { YandeMark } from "@/app/components/yande-mark";
 import type { WebsiteDefinition } from "@/lib/create/website-schema";
 import { buildEditorPreviewDefinition } from "@/lib/create/editor-definition";
 import { BUILDER, BUILDER_QUICK_SECTIONS, labelForSectionType } from "@/lib/create/builder-ui";
+import { ConfirmedDraftSaves } from "@/lib/create/confirmed-draft-saves";
 import { AddSectionPicker } from "@/app/components/create/add-section-picker";
+import { PrivateTakkExport } from "@/app/components/create/private-takk-export";
+import { CreativeSectionFields } from "@/app/components/create/creative-section-fields";
 import { BuilderBlogPanel } from "@/app/components/create/builder-blog-panel";
 import {
   CHROME_FOOTER_ID,
@@ -137,13 +140,12 @@ export default function ProjectEditorPage() {
   const [publishUrl, setPublishUrl] = useState<string | null>(null);
   const [subdomainInput, setSubdomainInput] = useState("");
   const [seoSettings, setSeoSettings] = useState<SiteSeo>(() => defaultSiteSeo());
-  const [settingsState, setSettingsState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [settingsNote, setSettingsNote] = useState<string | null>(null);
+  const [settingsState, setSettingsState] = useState<"idle" | "unsaved" | "saving" | "saved" | "error">("idle");
   const [sidebarTab, setSidebarTab] = useState<BuilderStudioTab>("content");
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const settingsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingThemeRef = useRef<ThemeTokens | null>(null);
+  const pendingSettings = useRef(new ConfirmedDraftSaves<{ subdomain: string; seo: SiteSeo; theme?: Partial<ThemeTokens> }>());
   // Ref to the iframe used for mobile/tablet device preview (see below)
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
   const [billing, setBilling] = useState<{
@@ -350,7 +352,7 @@ export default function ProjectEditorPage() {
     kbSaveNote,
     updateProps,
     updateChromeProps,
-    saveDraftNow,
+    saveDraftNow: saveEditorContent,
     persistProps,
     markAllSaved,
   } = useProjectAutosave({
@@ -606,105 +608,108 @@ export default function ProjectEditorPage() {
     }
   }
 
-  async function persistSiteSettings(nextSubdomain: string, nextSeo: SiteSeo, themePatch?: Partial<ThemeTokens>) {
+  async function persistSiteSettings(
+    { subdomain, seo, theme }: { subdomain: string; seo: SiteSeo; theme?: Partial<ThemeTokens> },
+    isCurrent: () => boolean,
+  ) {
     setSettingsState("saving");
-    setSettingsNote(null);
     try {
-      const subdomainValid =
-        nextSubdomain.trim().length >= 3 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nextSubdomain.trim());
+      const subdomainValid = subdomain.length >= 3 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subdomain);
       const res = await fetch(`/api/projects/${projectId}/settings`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(subdomainValid ? { subdomain: nextSubdomain.trim().toLowerCase() } : {}),
-          seo: nextSeo,
-          ...(themePatch ? { theme: themePatch } : {}),
-        }),
+        body: JSON.stringify({ ...(subdomainValid ? { subdomain } : {}), seo, ...(theme ? { theme } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setSettingsState("error");
-        setError(typeof data.error === "string" ? data.error : "Could not save site settings.");
-        return;
+      if (!res.ok || data.project?.id !== projectId) {
+        if (isCurrent()) {
+          setSettingsState("error");
+          setError(typeof data.error === "string" ? data.error : "Could not confirm saving the site settings.");
+        }
+        return false;
       }
-      if (typeof data.httpsUrl === "string" && data.httpsUrl.startsWith("http")) {
-        setPublishUrl(data.httpsUrl);
-      } else if (data.project?.subdomain) {
-        setPublishUrl(`/sites/${data.project.subdomain}`);
+      if (isCurrent()) {
+        if (typeof data.httpsUrl === "string" && data.httpsUrl.startsWith("http")) {
+          setPublishUrl(data.httpsUrl);
+        } else if (data.project.subdomain) {
+          setPublishUrl(`/sites/${data.project.subdomain}`);
+        }
+        if (data.project.subdomain && subdomainValid) setSubdomainInput(String(data.project.subdomain));
+        if (data.project.theme && typeof data.project.theme === "object") {
+          setProject((prev) => prev ? { ...prev, theme: data.project.theme as ThemeTokens } : prev);
+        }
+        setSettingsState("saved");
+        setPublishState((prev) => prev && { ...prev, hasUnpublishedChanges: true });
       }
-      if (data.project?.subdomain) {
-        setSubdomainInput(String(data.project.subdomain));
-      }
-      setSettingsState("saved");
-      setSettingsNote(
-        typeof data.message === "string" ? data.message : "Site settings saved to Supabase.",
-      );
-      if (data.project?.theme && typeof data.project.theme === "object") {
-        setProject((prev) => (prev ? { ...prev, theme: data.project.theme as ThemeTokens } : prev));
-      }
+      return true;
     } catch {
-      setSettingsState("error");
-      setError("Network error while saving site settings.");
+      if (isCurrent()) {
+        setSettingsState("error");
+        setError("Network error while saving site settings.");
+      }
+      return false;
     }
   }
 
-  function queueSiteSettingsSave(patch: { subdomain?: string; seo?: Partial<SiteSeo>; theme?: Partial<ThemeTokens> }) {
-    const nextSubdomain = patch.subdomain ?? subdomainInput;
-    // Base the merge on the FULL current commerce object (not just two cherry-picked fields) — a
-    // save triggered by an unrelated change (favicon, meta title, subdomain) must never drop payment
-    // settings (COD, mobile money, card, PayPal, Wave link, etc.) that were already configured
-    // elsewhere (e.g. the Shop admin's Payments tab). mergeSiteCommerce also guarantees every
-    // required field is present, which is what keeps this object assignable to SiteSeo["commerce"].
-    const nextSeo: SiteSeo = {
-      ...seoSettings,
-      ...(patch.seo ?? {}),
-      commerce: mergeSiteCommerce(patch.seo?.commerce, seoSettings.commerce),
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pendingSettings.current.size) return;
+      event.preventDefault();
+      event.returnValue = "";
     };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (settingsTimer.current) clearTimeout(settingsTimer.current);
+    };
+  }, []);
+
+  function queueSiteSettingsSave(patch: { subdomain?: string; seo?: Partial<SiteSeo>; theme?: Partial<ThemeTokens> }) {
+    const pending = pendingSettings.current.value("settings");
+    const seoBase = pending?.seo ?? seoSettings;
+    const nextSeo: SiteSeo = {
+      ...seoBase,
+      ...patch.seo,
+      commerce: mergeSiteCommerce(patch.seo?.commerce, seoBase.commerce),
+    };
+    const nextSubdomain = patch.subdomain ?? pending?.subdomain ?? subdomainInput;
+    const nextTheme = patch.theme ? { ...pending?.theme, ...patch.theme } : pending?.theme;
     if (patch.subdomain !== undefined) setSubdomainInput(patch.subdomain);
     if (patch.seo) setSeoSettings(nextSeo);
-
-    if (patch.theme) {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const base = (prev.theme as ThemeTokens) ?? {
-          primary: "#0F0D33",
-          accent: "#E9006B",
-          background: "#FAFAF8",
-          text: "#0F0D33",
-          fontDisplay: "Fraunces",
-          fontBody: "system-ui",
-          spacing: "comfortable" as const,
-        };
-        const nextTheme = { ...base, ...patch.theme } as ThemeTokens;
-        pendingThemeRef.current = nextTheme;
-        return { ...prev, theme: nextTheme };
-      });
-    }
-
+    if (nextTheme) setProject((prev) => prev && { ...prev, theme: { ...prev.theme as ThemeTokens, ...nextTheme } });
+    pendingSettings.current.edit("settings", { subdomain: nextSubdomain.trim().toLowerCase(), seo: nextSeo, theme: nextTheme });
+    setSettingsState("unsaved");
     if (settingsTimer.current) clearTimeout(settingsTimer.current);
     settingsTimer.current = setTimeout(() => {
-      const subdomainValid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nextSubdomain.trim()) && nextSubdomain.trim().length >= 3;
-      const themeToSave = pendingThemeRef.current ?? undefined;
-      pendingThemeRef.current = null;
-      void persistSiteSettings(
-        subdomainValid ? nextSubdomain.trim().toLowerCase() : subdomainInput.trim().toLowerCase(),
-        nextSeo,
-        themeToSave,
-      );
+      settingsTimer.current = null;
+      void pendingSettings.current.save("settings", persistSiteSettings);
     }, 600);
+  }
+
+  async function saveDraftNow() {
+    if (settingsTimer.current) clearTimeout(settingsTimer.current);
+    settingsTimer.current = null;
+    const [content, settings] = await Promise.all([
+      saveEditorContent(),
+      pendingSettings.current.flush((_key, value, isCurrent) => persistSiteSettings(value, isCurrent)),
+    ]);
+    return content && settings && !pendingSettings.current.size;
   }
 
   async function publish() {
     if (publishing) return;
-    if (!subdomainInput.trim()) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subdomainInput.trim()) || subdomainInput.trim().length < 3) {
       setError("Set your Kebu site address under Domain & SEO before publishing.");
       return;
     }
     setPublishing(true);
     setError(null);
     try {
-      await persistSiteSettings(subdomainInput.trim(), seoSettings);
+      if (!await saveDraftNow()) {
+        setError("Finish saving your draft before publishing. Use Save draft to retry.");
+        return;
+      }
       const res = await fetch(`/api/projects/${projectId}/publish`, {
         method: "POST",
         credentials: "include",
@@ -1012,7 +1017,7 @@ export default function ProjectEditorPage() {
       <BuilderStudioChrome
         projectId={projectId}
         title={project?.title ?? "Editor"}
-        saveLabel={saveStatusLabel}
+        saveLabel={settingsState === "error" ? "Settings save failed" : settingsState === "saving" ? "Saving draft…" : settingsState === "unsaved" ? "Unsaved changes" : saveStatusLabel}
         draftLabel={
           publishState?.hasUnpublishedChanges
             ? publishState.isLive
@@ -1032,7 +1037,7 @@ export default function ProjectEditorPage() {
         publishLabel={publishState?.hasUnpublishedChanges ? "Publish" : "Publish"}
         onPublish={() => void publish()}
         onSaveDraft={() => void saveDraftNow()}
-        savingDraft={saveState === "saving"}
+        savingDraft={saveState === "saving" || settingsState === "saving"}
         saveLabelColor={
           saveState === "error" ? "#CC1A1A"
           : saveState === "unsaved" || saveState === "queued" ? "#D97706"
@@ -1051,6 +1056,10 @@ export default function ProjectEditorPage() {
           if (match) setPreviewPageSlug(match.slug);
         }}
       />
+
+      {process.env.NEXT_PUBLIC_KEBU_QA_TAKK_EXPORT === "1" && (
+        <PrivateTakkExport key={projectId} projectId={projectId} saveDraftNow={saveDraftNow} />
+      )}
 
       {billing && !billing.billingExempt && !billing.canPublish && !flagshipCanvas ? (
         <div
@@ -1721,6 +1730,15 @@ export default function ProjectEditorPage() {
                           </button>
                         </div>
                       <SidebarDetails title="Content" group="section-inspector">
+                      {(section.section_type === "crt-screen" || section.section_type === "direction-grid" || section.section_type === "editorial-cover") && (
+                        <CreativeSectionFields
+                          type={section.section_type}
+                          props={section.props}
+                          pages={pages}
+                          projectId={projectId}
+                          onChange={(patch) => updateProps(section.id, patch)}
+                        />
+                      )}
                       {section.section_type === "maylecor-home" && (
                         <div className="space-y-2">
                           <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#FF5500" }}>
@@ -3826,7 +3844,7 @@ export default function ProjectEditorPage() {
                           </label>
                         </div>
                       )}
-                      {!["hero", "text", "free-text", "navigation", "footer", "whatsapp", "contact", "features", "faq", "testimonials", "video", "audio", "map", "events", "image", "gallery", "products", "newsletter", "email-popup", "maylecor-home", "maylecor-music", "legally-blonde-hero", "kdirection-home", "kdirection-page", "editorial-hero", "announcement-bar", "marquee", "split"].includes(
+                      {!["hero", "text", "free-text", "navigation", "footer", "whatsapp", "contact", "features", "faq", "testimonials", "video", "audio", "map", "events", "image", "gallery", "products", "newsletter", "email-popup", "maylecor-home", "maylecor-music", "legally-blonde-hero", "kdirection-home", "kdirection-page", "crt-screen", "direction-grid", "editorial-cover", "editorial-hero", "announcement-bar", "marquee", "split"].includes(
                         section.section_type
                       ) && (
                         <p className="text-[11px]" style={{ color: "#8A8578" }}>

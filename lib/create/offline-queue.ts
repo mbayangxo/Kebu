@@ -21,6 +21,7 @@ export type OfflinePlaceOrderPayload = {
 };
 
 export type OfflineSaveSectionPayload = {
+  expectedUpdatedAt?: string;
   projectId: string;
   sectionId: string;
   props: Record<string, unknown>;
@@ -207,6 +208,7 @@ async function flushSaveSection(item: Extract<OfflineQueueItem, { kind: "save_se
     body: JSON.stringify({
       sectionId: item.payload.sectionId,
       props: item.payload.props,
+      expectedUpdatedAt: item.payload.expectedUpdatedAt,
     }),
   });
   if (!res.ok) {

@@ -383,3 +383,15 @@ Also still open after foundation: finish Free hosting gates · custom domain ver
 - Architecture: `docs/architecture/OVERVIEW.md`
 - Kebu ID / score detail: `docs/KEBU-ID-KA-SCORE-STATUS.md`
 - Testing: `docs/testing/README.md`
+
+### Creative sections and private TAKK export
+
+**Implemented on the isolated creative Builder branch.** The section picker and Inspector now support Editorial cover, CRT entrance and Directional navigation. Each uses the same component in Builder and the standalone TAKK renderer. The private QA export flow waits for confirmed autosaves, reviews an immutable revision, and retrieves the signed result from an authenticated background job. Concurrent section saves use a database revision check and treat a stale update as a conflict.
+
+**Verified locally.** TypeScript, lint with existing warnings, 693 automated tests and the Next.js production build completed. A local PostgreSQL-compatible run verified the migration preserved existing block types and rejected an unknown type, and that two concurrent writes based on the same row revision could commit only once. Hosted Builder acceptance requires the QA-only migration, ordinary QA owner login, restricted worker roles and private runtime mount. Live release acceptance and production-scale load remain open.
+
+Draft confirmation also drains pending typography, theme and SEO writes.
+The publisher and private export panel wait for their durable responses along
+with section and header/footer changes. The shared CRT screen fits the phone
+viewport. The exported previews passed all nine Chrome checks at phone,
+tablet and desktop widths.

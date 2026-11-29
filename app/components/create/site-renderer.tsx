@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { CrtScreen, DirectionGrid, EditorialCover } from "./creative-sections";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion as fx } from "motion/react";
 import type { WebsiteDefinition } from "@/lib/create/website-schema";
@@ -987,6 +988,12 @@ export function SiteRenderer({
           wrapEditorSection(sectionId, editor, node, section.type, fillViewport, sectionPaddingY, motionPreset);
         const sectionEl = (() => {
         switch (section.type) {
+          case "editorial-cover":
+            return wrap(<EditorialCover {...section.props as unknown as ComponentProps<typeof EditorialCover>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "crt-screen":
+            return wrap(<CrtScreen {...section.props as unknown as ComponentProps<typeof CrtScreen>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "direction-grid":
+            return wrap(<DirectionGrid {...section.props as unknown as ComponentProps<typeof DirectionGrid>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
           case "maylecor-home":
             return wrap(
               <MaylecorHomeLayout
