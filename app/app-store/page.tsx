@@ -1,3 +1,4 @@
+import { BusinessSoftwareLinks } from "@/app/components/marketplace/business-software-links";
 import { DeveloperCatalog } from "@/app/components/marketplace/catalog";
 import { marketplaceEnabled } from "@/lib/marketplace/server";
 import Link from "next/link";
@@ -234,7 +235,7 @@ export default async function AppStore({
             </section>
           </>
         )}
-        {marketplaceEnabled() && <DeveloperCatalog />}
+        {marketplaceEnabled() && <><BusinessSoftwareLinks /><DeveloperCatalog /></>}
       </main>
     </AppShell>
   );
