@@ -27,6 +27,14 @@
     {
       "path": "/api/cron/security-check",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/cart-abandonment",
+      "schedule": "20 */2 * * *"
+    },
+    {
+      "path": "/api/cron/process-email-flows",
+      "schedule": "50 * * * *"
     }
   ],
   "git": {
