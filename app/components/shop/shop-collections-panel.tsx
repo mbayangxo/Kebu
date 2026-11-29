@@ -19,6 +19,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [priority, setPriority] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,6 +55,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
   function resetForm() {
     setName("");
     setDescription("");
+    setPriority("");
     setSelectedProductIds([]);
     setEditingId(null);
   }
@@ -62,6 +64,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
     setEditingId(c.id);
     setName(c.name);
     setDescription(c.description);
+    setPriority(c.sort_order >= 0 && c.sort_order <= 999 ? String(c.sort_order) : "");
     setSelectedProductIds(c.productIds);
   }
 
@@ -77,7 +80,12 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
     setBusy(true);
     setNote(null);
     try {
-      const body = { name, description, productIds: selectedProductIds };
+      const body = {
+        name,
+        description,
+        productIds: selectedProductIds,
+        ...(priority === "" ? {} : { sortOrder: Number(priority) }),
+      };
       const res = editingId
         ? await fetch(`/api/projects/${projectId}/collections/${editingId}`, {
             method: "PATCH",
@@ -98,7 +106,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
       }
       const saved = data.collection as CollectionWithProducts;
       setCollections((current) => [...current.filter((collection) => collection.id !== saved.id), saved]
-        .sort((left, right) => left.sort_order - right.sort_order || left.created_at.localeCompare(right.created_at)));
+        .sort((left, right) => left.sort_order - right.sort_order || left.slug.localeCompare(right.slug)));
       resetForm();
       setNote(editingId ? "Collection updated." : "Collection created.");
     } catch {
@@ -248,6 +256,25 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
           style={{ borderColor: KEBU.border }}
         />
         <div>
+          <label htmlFor="collection-priority" className="block text-sm font-semibold">Aisle priority</label>
+          <input
+            id="collection-priority"
+            type="number"
+            min={0}
+            max={999}
+            step={1}
+            value={priority}
+            placeholder="Automatic"
+            onChange={(event) => setPriority(event.target.value)}
+            className="mt-1 block w-full max-w-40 rounded-xl border px-3 py-2 text-sm"
+            style={{ borderColor: KEBU.border }}
+            aria-describedby="collection-priority-help"
+          />
+          <span id="collection-priority-help" className="mt-1 block text-xs font-normal" style={{ color: KEBU.muted }}>
+            Lower numbers appear first. Publish your site to update the storefront.
+          </span>
+        </div>
+        <div>
           <p className="text-xs font-bold mb-2">Products in this collection</p>
           <div className="max-h-40 overflow-y-auto space-y-1">
             {products.map((p) => (
@@ -327,7 +354,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
               <p className="text-xs font-mono opacity-50">/{c.slug}</p>
               {c.description ? <p className="text-sm mt-1 opacity-70">{c.description}</p> : null}
               <p className="text-xs mt-2 text-black/70">
-                {c.productIds.length} product(s) · {c.is_active ? "Available for publishing" : "Hidden from storefront"}
+                {c.productIds.length} product(s) · Priority {c.sort_order} · {c.is_active ? "Available for publishing" : "Hidden from storefront"}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

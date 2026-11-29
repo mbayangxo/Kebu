@@ -18,6 +18,13 @@ describe("shop collection input", () => {
       isActive: true,
     });
   });
+  it("accepts a bounded integer aisle priority and preserves zero", () => {
+    expect(collectionPatchSchema.parse({ sortOrder: 0 })).toEqual({ sortOrder: 0 });
+    expect(collectionPatchSchema.safeParse({ sortOrder: -1 }).success).toBe(false);
+    expect(collectionPatchSchema.safeParse({ sortOrder: 1000 }).success).toBe(false);
+    expect(collectionPatchSchema.safeParse({ sortOrder: 1.2 }).success).toBe(false);
+  });
+
   it("moves selected products without mutating the previous selection", () => {
     const products = ["apple", "pear", "orange"];
     expect(moveCollectionProduct(products, "pear", -1)).toEqual(["pear", "apple", "orange"]);

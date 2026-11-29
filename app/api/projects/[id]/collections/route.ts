@@ -31,7 +31,8 @@ export async function GET(_req: Request, { params }: Params) {
     .from("project_product_collections")
     .select(COLLECTION_SELECT)
     .eq("project_id", projectId)
-    .order("sort_order", { ascending: true });
+    .order("sort_order", { ascending: true })
+    .order("slug", { ascending: true });
 
   if (error) {
     return NextResponse.json(

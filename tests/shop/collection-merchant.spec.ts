@@ -43,6 +43,7 @@ test("merchant collection persists and rejects products from another shop", asyn
   await page.goto(path);
   await page.getByRole("textbox", { name: "Collection name" }).fill(name);
   await page.getByRole("textbox", { name: "Description" }).fill("Synthetic QA selection");
+  await page.getByRole("spinbutton", { name: "Aisle priority", exact: false }).fill("23");
   await page.getByRole("checkbox", { name: "QA Apples" }).check();
   await page.getByRole("button", { name: "Create collection" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Collection created." })).toBeVisible();
@@ -51,6 +52,7 @@ test("merchant collection persists and rejects products from another shop", asyn
   await page.reload();
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "QA Apples" })).toBeChecked();
+  await expect(page.getByRole("spinbutton", { name: "Aisle priority", exact: false })).toHaveValue("23");
   await page.getByRole("checkbox", { name: "QA Pears" }).check();
   const shelfOrder = page.getByRole("list", { name: "Shelf order" });
   await shelfOrder.getByRole("button", { name: "Move QA Pears up" }).click();
