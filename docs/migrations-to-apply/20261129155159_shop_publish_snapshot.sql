@@ -1,0 +1,1 @@
+../../supabase/migrations/20261129155159_shop_publish_snapshot.sql

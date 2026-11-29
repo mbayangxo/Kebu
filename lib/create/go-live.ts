@@ -33,64 +33,80 @@ export async function goLiveWebsiteProject(opts: {
     return { ok: false, error: "Site failed validation before go-live.", detail: validated.error };
   }
 
-  const { data: existingLive } = await supabase
-    .from("deployments")
-    .select("id, project_id")
-    .eq("subdomain", normalized)
-    .eq("status", "live")
-    .maybeSingle();
-
-  if (existingLive && existingLive.project_id !== projectId) {
-    return { ok: false, error: "Subdomain is already published by another project." };
-  }
-
-  if (existingLive) {
-    await supabase.from("deployments").update({ status: "superseded" }).eq("id", existingLive.id);
-  }
-
   const publicPath = `/sites/${normalized}`;
-  const publishedAt = new Date().toISOString();
-  const { data: deployment, error: depErr } = await supabase
-    .from("deployments")
-    .insert({
-      project_id: projectId,
-      subdomain: normalized,
-      snapshot: validated.data,
-      status: "live",
-      published_by: userId,
-      public_path: publicPath,
-      published_at: publishedAt,
-    })
-    .select("id")
-    .single();
+  if (typeof validated.data.seo?.showStorefrontAisles === "boolean") {
+    const { data, error } = await supabase.rpc("publish_shop_snapshot", {
+      p_project_id: projectId,
+      p_subdomain: normalized,
+      p_snapshot: validated.data,
+    });
+    if (error || !data) {
+      return {
+        ok: false,
+        error: error?.code === "PT409"
+          ? "Subdomain is already published or reserved by another project."
+          : "Could not publish the storefront.",
+      };
+    }
+  } else {
+    const { data: existingLive } = await supabase
+      .from("deployments")
+      .select("id, project_id")
+      .eq("subdomain", normalized)
+      .eq("status", "live")
+      .maybeSingle();
 
-  if (depErr || !deployment) {
-    return {
-      ok: false,
-      error: depErr?.message?.includes("does not exist")
-        ? "Deployments table missing. Apply migration 008."
-        : "Could not publish.",
-      detail: depErr?.message,
-    };
-  }
+    if (existingLive && existingLive.project_id !== projectId) {
+      return { ok: false, error: "Subdomain is already published by another project." };
+    }
 
-  const { error: projectErr } = await supabase
-    .from("projects")
-    .update({
-      status: "published",
-      subdomain: normalized,
-      published_at: publishedAt,
-      updated_at: publishedAt,
-    })
-    .eq("id", projectId);
+    if (existingLive) {
+      await supabase.from("deployments").update({ status: "superseded" }).eq("id", existingLive.id);
+    }
 
-  if (projectErr) {
-    await supabase.from("deployments").update({ status: "failed" }).eq("id", deployment.id);
-    return {
-      ok: false,
-      error: "Published snapshot saved but project status failed. Retry publish.",
-      detail: projectErr.message,
-    };
+    const publishedAt = new Date().toISOString();
+    const { data: deployment, error: depErr } = await supabase
+      .from("deployments")
+      .insert({
+        project_id: projectId,
+        subdomain: normalized,
+        snapshot: validated.data,
+        status: "live",
+        published_by: userId,
+        public_path: publicPath,
+        published_at: publishedAt,
+      })
+      .select("id")
+      .single();
+
+    if (depErr || !deployment) {
+      return {
+        ok: false,
+        error: depErr?.message?.includes("does not exist")
+          ? "Deployments table missing. Apply migration 008."
+          : "Could not publish.",
+        detail: depErr?.message,
+      };
+    }
+
+    const { error: projectErr } = await supabase
+      .from("projects")
+      .update({
+        status: "published",
+        subdomain: normalized,
+        published_at: publishedAt,
+        updated_at: publishedAt,
+      })
+      .eq("id", projectId);
+
+    if (projectErr) {
+      await supabase.from("deployments").update({ status: "failed" }).eq("id", deployment.id);
+      return {
+        ok: false,
+        error: "Published snapshot saved but project status failed. Retry publish.",
+        detail: projectErr.message,
+      };
+    }
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "";
