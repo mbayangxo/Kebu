@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectionPatchSchema, collectionSchema } from "@/lib/shop/product-collections";
+import { collectionPatchSchema, collectionSchema, moveCollectionProduct } from "@/lib/shop/product-collections";
 
 describe("shop collection input", () => {
   it("preserves omitted fields on a partial update", () => {
@@ -17,5 +17,13 @@ describe("shop collection input", () => {
       imageUrl: "",
       isActive: true,
     });
+  });
+  it("moves selected products without mutating the previous selection", () => {
+    const products = ["apple", "pear", "orange"];
+    expect(moveCollectionProduct(products, "pear", -1)).toEqual(["pear", "apple", "orange"]);
+    expect(moveCollectionProduct(products, "pear", 1)).toEqual(["apple", "orange", "pear"]);
+    expect(moveCollectionProduct(products, "apple", -1)).toBe(products);
+    expect(moveCollectionProduct(products, "missing", 1)).toBe(products);
+    expect(products).toEqual(["apple", "pear", "orange"]);
   });
 });

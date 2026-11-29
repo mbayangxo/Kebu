@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { CollectionRow } from "@/lib/shop/product-collections";
+import { moveCollectionProduct, type CollectionRow } from "@/lib/shop/product-collections";
 import type { ProjectProductRow } from "@/lib/create/project-products";
 import { KEBU } from "@/lib/kebu-brand";
 
@@ -184,6 +184,12 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
     );
   }
 
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  const selectedProducts = selectedProductIds.flatMap((id) => {
+    const product = productsById.get(id);
+    return product ? [product] : [];
+  });
+
   return (
     <div className="space-y-6">
       <div>
@@ -259,6 +265,39 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
             ) : null}
           </div>
         </div>
+        {selectedProducts.length > 1 && (
+          <fieldset className="rounded-xl border p-3" style={{ borderColor: KEBU.border }}>
+            <legend className="px-1 text-xs font-bold">Shelf order</legend>
+            <ol aria-label="Shelf order" className="space-y-2">
+              {selectedProducts.map((product, index) => (
+                <li key={product.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>{index + 1}. {product.name}</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Move ${product.name} up`}
+                      disabled={busy || index === 0}
+                      onClick={() => setSelectedProductIds((ids) => moveCollectionProduct(ids, product.id, -1))}
+                      className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                    >
+                      Up
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${product.name} down`}
+                      disabled={busy || index === selectedProducts.length - 1}
+                      onClick={() => setSelectedProductIds((ids) => moveCollectionProduct(ids, product.id, 1))}
+                      className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                    >
+                      Down
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </fieldset>
+        )}
+
         <div className="flex gap-2">
           <button
             type="submit"

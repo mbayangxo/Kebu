@@ -67,3 +67,14 @@ export function slugifyCollectionName(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
 }
+
+export function moveCollectionProduct(ids: string[], productId: string, offset: -1 | 1): string[] {
+  const current = ids.indexOf(productId);
+  const target = current + offset;
+  if (current < 0 || target < 0 || target >= ids.length) return ids;
+
+  const ordered = [...ids];
+  ordered.splice(current, 1);
+  ordered.splice(target, 0, productId);
+  return ordered;
+}

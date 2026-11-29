@@ -52,6 +52,9 @@ test("merchant collection persists and rejects products from another shop", asyn
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "QA Apples" })).toBeChecked();
   await page.getByRole("checkbox", { name: "QA Pears" }).check();
+  const shelfOrder = page.getByRole("list", { name: "Shelf order" });
+  await shelfOrder.getByRole("button", { name: "Move QA Pears up" }).click();
+  await expect(shelfOrder.getByRole("listitem").first()).toContainText("QA Pears");
   await page.getByRole("button", { name: "Update", exact: true }).click();
   await expect(row).toContainText("2 product(s)");
   const layout = page.locator(".shop-layout");
@@ -64,6 +67,11 @@ test("merchant collection persists and rejects products from another shop", asyn
   const { collections } = await (await page.request.get(api)).json();
   const saved = collections.find((collection: { name: string }) => collection.name === name);
   const endpoint = `${api}/${saved.id}`;
+  const crossOrigin = await page.request.patch(endpoint, {
+    headers: { Origin: "https://unauthorized.example" },
+    data: { description: "Rejected cross-origin change" },
+  });
+  expect(crossOrigin.status()).toBe(403);
   const bad = await page.request.patch(endpoint, {
     data: { description: "Rejected change", productIds: [fixture.foreignProduct] },
   });
@@ -71,6 +79,10 @@ test("merchant collection persists and rejects products from another shop", asyn
   await page.reload();
   await expect(row).toContainText("Synthetic QA selection");
   await expect(row).toContainText("2 product(s)");
+
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(shelfOrder.getByRole("listitem").first()).toContainText("QA Pears");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
   const other = await browser.newContext({ baseURL });
   try {

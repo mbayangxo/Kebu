@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { saveShopCollection } from "@/lib/shop/save-collection";
+import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { builderRateLimit } from "@/lib/api-guard";
 import { collectionPatchSchema } from "@/lib/shop/product-collections";
 
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string; collectionId: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
+  const originBlocked = assertSameOriginMutation(req);
+  if (originBlocked) return originBlocked;
+
   const limited = builderRateLimit(req);
   if (limited) return limited;
 
@@ -33,7 +37,10 @@ export async function PATCH(req: Request, { params }: Params) {
   return saveShopCollection(supabase, projectId, collectionId, fields, productIds);
 }
 
-export async function DELETE(_req: Request, { params }: Params) {
+export async function DELETE(req: Request, { params }: Params) {
+  const originBlocked = assertSameOriginMutation(req);
+  if (originBlocked) return originBlocked;
+
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { supabase, user } = auth;
