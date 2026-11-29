@@ -53,6 +53,7 @@ export function buildStructuredSiteFromBrief(brief: CreateWebsiteBrief): Website
         id: `${slug}-hero`,
         type: "hero" as const,
         props: {
+          minHeight: "auto" as const,
           heading: isHome ? title : label,
           subheading: isHome
             ? brief.description.slice(0, 400)

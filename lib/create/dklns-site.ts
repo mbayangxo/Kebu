@@ -64,6 +64,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "DkLNS",
               subheading:
                 "Management. Creative. Content. An agency that builds careers and brands — with clarity, taste, and follow-through.",
@@ -121,6 +122,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-home-cta",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Build with DkLNS",
               subheading: "Talent, brands, and productions — tell us what you are building.",
               buttonLabel: "Contact the agency",
@@ -144,6 +146,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-artists-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Artists",
               subheading:
                 "Signed talent under DkLNS. Press an artist for their page — merch, press, and a manager desk (LLC, scale brainstorm, business ideas).",
@@ -190,6 +193,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-may-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "May Lecor",
               subheading:
                 "Signed to DkLNS. Artist management, image, and career strategy — with a merch lane fans can shop.",
@@ -297,6 +301,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-may-build-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Manager desk — May Lecor",
               subheading:
                 "For DkLNS managers: help with business & LLCs, brainstorm how she scales, confirm the plan, and grow business ideas with the artist.",
@@ -466,6 +471,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-svc-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Services",
               subheading: "Management · creative · content help — one agency stack.",
               buttonLabel: "Talk to us",
@@ -533,6 +539,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-cre-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Creative",
               subheading: "Taste with a process — concepts that survive real budgets and real audiences.",
               buttonLabel: "Partner houses",
@@ -576,6 +583,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-par-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Partners",
               subheading: "DkLNS works with houses that can execute — not just advise.",
               buttonLabel: "Contact",
@@ -621,6 +629,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-con-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Contact",
               subheading: "Management inquiries, creative briefs, and content partnerships.",
               buttonLabel: "WhatsApp DkLNS",

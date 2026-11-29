@@ -51,6 +51,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Ndaoan House",
               subheading:
                 "Films. Commercials. Animation. Photography. Internet content for companies. A production house with A24 taste, Disney-scale craft discipline, and a studio that ships moving pictures every day.",
@@ -111,6 +112,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-home-cta",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Start a production",
               subheading: "Films, commercials, animation, photography, or a company content studio.",
               buttonLabel: "Book the house",
@@ -134,6 +136,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-films-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Films",
               subheading: "Moving pictures with weight — stories that hold up on a cinema screen.",
               buttonLabel: "Commercials",
@@ -178,6 +181,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-com-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Commercials",
               subheading: "Brand films and spots for companies that refuse disposable advertising.",
               buttonLabel: "Content studio",
@@ -222,6 +226,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-anim-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Animation",
               subheading: "Motion design and animated worlds — Disney-level care for every frame.",
               buttonLabel: "Photography",
@@ -266,6 +271,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-photo-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Photography",
               subheading: "A photography company inside a production house — stills that match the film.",
               buttonLabel: "Studio",
@@ -309,6 +315,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-stu-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Content studio",
               subheading: "An internet content studio for companies — always-on production, not one-off ads.",
               buttonLabel: "Partners",
@@ -353,6 +360,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-par-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Partners",
               subheading: "DkLNS and K-Direction work with Ndaoan House.",
               buttonLabel: "Contact",
@@ -397,6 +405,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             id: "ndaoan-con-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Contact",
               subheading: "Book film, commercial, animation, photography, or a content studio retainer.",
               buttonLabel: "WhatsApp the house",
