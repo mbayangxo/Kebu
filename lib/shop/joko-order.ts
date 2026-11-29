@@ -6,15 +6,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export { jokoCheckoutAvailable };
 
-/** Digits from a price label like "8,000 XOF" → 8000. */
-export function parseXofFromLabel(label: string | null | undefined): number | null {
-  if (!label) return null;
-  const digits = label.replace(/[^\d]/g, "");
-  if (!digits) return null;
-  const n = Number(digits);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.min(n, 50_000_000);
-}
+/**
+ * Re-exported for existing server-side callers. Client components must import
+ * this straight from "@/lib/shop/cauris" instead of from this module — this
+ * file also pulls in lib/joko/payments.ts (node:crypto), which cannot be
+ * bundled for the browser. See tests/shop/client-cart-no-server-crypto.test.ts.
+ */
+export { parseXofFromLabel } from "@/lib/shop/cauris";
 
 /**
  * Rough XOF → USD cents for legacy Joko / hosting paths that still post USD.
