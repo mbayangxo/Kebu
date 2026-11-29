@@ -30,4 +30,14 @@ describe("storefront aisles", () => {
     expect(aisle.toString()).toBe("https://shop.example/sites/grocery?ref=newsletter&aisle=fresh-fruit#products");
     expect(writeAisleToUrl(aisle, "").toString()).toBe(url.toString());
   });
+  it("publishes valid aisle covers and omits unsupported image URLs", () => {
+    const item = { product_id: "apple", sort_order: 1 };
+    expect(assembleStorefrontAisles([
+      { slug: "fresh", name: "Fresh", description: "", image_url: "https://example.org/fruit.webp", items: [item] },
+      { slug: "other", name: "Other", description: "", image_url: "//example.org/untrusted.png", items: [item] },
+    ], new Set(["apple"]))).toEqual([
+      { slug: "fresh", name: "Fresh", description: "", imageUrl: "https://example.org/fruit.webp", productIds: ["apple"] },
+      { slug: "other", name: "Other", description: "", productIds: ["apple"] },
+    ]);
+  });
 });

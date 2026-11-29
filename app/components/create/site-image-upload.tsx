@@ -11,12 +11,14 @@ export function SiteImageUpload({
   value,
   onChange,
   label,
+  onUploadingChange,
 }: {
   projectId: string;
   kind: SiteAssetKind;
   value: string;
   onChange: (url: string) => void;
   label?: string;
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
   const spec = SITE_ASSET_SPECS[kind];
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,18 +28,19 @@ export function SiteImageUpload({
 
   async function onFile(file: File) {
     setBusy(true);
+    onUploadingChange?.(true);
     setError(null);
     setKbNote(null);
-    const mode = resolveClientDataMode();
-    const maxBytes = maxUploadBytesForMode(kind, mode);
-    if (file.size > maxBytes) {
-      setError(
-        `Data mode ${mode}: max ${formatKb(maxBytes / 1024)}. Compress the photo or switch to Normal.`,
-      );
-      setBusy(false);
-      return;
-    }
     try {
+      const mode = resolveClientDataMode();
+      const maxBytes = maxUploadBytesForMode(kind, mode);
+      if (file.size > maxBytes) {
+        setError(
+          `Data mode ${mode}: max ${formatKb(maxBytes / 1024)}. Compress the photo or switch to Normal.`,
+        );
+        return;
+      }
+
       const form = new FormData();
       form.append("file", file);
       form.append("kind", kind);
@@ -63,6 +66,7 @@ export function SiteImageUpload({
       setError("Network error during upload.");
     } finally {
       setBusy(false);
+      onUploadingChange?.(false);
     }
   }
 
@@ -77,7 +81,7 @@ export function SiteImageUpload({
         </div>
         {value ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="h-12 w-12 rounded-lg object-cover border border-black/10 shrink-0" />
+          <img src={value} alt={label ? `${label} preview` : ""} className="h-12 w-12 rounded-lg object-cover border border-black/10 shrink-0" />
         ) : (
           <div
             className="h-12 w-12 rounded-lg border border-dashed border-black/15 flex items-center justify-center text-[9px] text-muted shrink-0"
@@ -112,7 +116,8 @@ export function SiteImageUpload({
           <button
             type="button"
             onClick={() => onChange("")}
-            className="rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider"
+            disabled={busy}
+            className="rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50"
             style={{ border: "1px solid #DDE0F0" }}
           >
             Remove

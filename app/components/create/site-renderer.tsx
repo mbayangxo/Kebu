@@ -1775,6 +1775,16 @@ export function SiteRenderer({
                         );
                       })}
                     </nav>
+                    {selectedAisle?.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={selectedAisle.imageUrl}
+                        alt=""
+                        data-aisle-cover={selectedAisle.slug}
+                        className="mt-3 h-36 w-full max-w-2xl rounded-xl object-cover sm:h-48"
+                        loading="lazy"
+                      />
+                    )}
                     {selectedAisle?.description && (
                       <p className="mt-3 text-sm opacity-80">{selectedAisle.description}</p>
                     )}

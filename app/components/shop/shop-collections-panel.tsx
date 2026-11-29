@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { moveCollectionProduct, type CollectionRow } from "@/lib/shop/product-collections";
 import type { ProjectProductRow } from "@/lib/create/project-products";
+import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { KEBU } from "@/lib/kebu-brand";
 
 type CollectionWithProducts = CollectionRow & { productIds: string[] };
@@ -20,6 +21,8 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("");
+  const [coverImage, setCoverImage] = useState("");
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +59,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
     setName("");
     setDescription("");
     setPriority("");
+    setCoverImage("");
     setSelectedProductIds([]);
     setEditingId(null);
   }
@@ -64,6 +68,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
     setEditingId(c.id);
     setName(c.name);
     setDescription(c.description);
+    setCoverImage(c.image_url);
     setPriority(c.sort_order >= 0 && c.sort_order <= 999 ? String(c.sort_order) : "");
     setSelectedProductIds(c.productIds);
   }
@@ -76,7 +81,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || uploadingCover) return;
     setBusy(true);
     setNote(null);
     try {
@@ -84,6 +89,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
         name,
         description,
         productIds: selectedProductIds,
+        imageUrl: coverImage,
         ...(priority === "" ? {} : { sortOrder: Number(priority) }),
       };
       const res = editingId
@@ -255,6 +261,14 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
           className="w-full rounded-xl border px-3 py-2 text-sm"
           style={{ borderColor: KEBU.border }}
         />
+        <SiteImageUpload
+          projectId={projectId}
+          kind="section"
+          label="Aisle cover photo"
+          value={coverImage}
+          onChange={setCoverImage}
+          onUploadingChange={setUploadingCover}
+        />
         <div>
           <label htmlFor="collection-priority" className="block text-sm font-semibold">Aisle priority</label>
           <input
@@ -328,14 +342,14 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || uploadingCover}
             className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
             style={{ background: KEBU.black }}
           >
             {busy ? "Saving…" : editingId ? "Update" : "Create collection"}
           </button>
           {editingId ? (
-            <button type="button" onClick={resetForm} className="text-xs underline opacity-70">
+            <button type="button" onClick={resetForm} disabled={uploadingCover} className="text-xs underline opacity-70">
               Cancel
             </button>
           ) : null}
@@ -360,6 +374,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={busy || uploadingCover}
                 onClick={() => startEdit(c)}
                 className="rounded-full px-3 py-1 text-[10px] font-bold border"
                 style={{ borderColor: KEBU.border }}
@@ -377,7 +392,7 @@ export function ShopCollectionsPanel({ projectId, showStorefrontAisles }: {
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || uploadingCover}
                 onClick={() => void removeCollection(c.id)}
                 className="rounded-full px-3 py-1 text-[10px] font-bold border" style={{ color: "#8B1E1E" }}
               >

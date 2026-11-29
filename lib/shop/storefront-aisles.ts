@@ -2,10 +2,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { productRowToSectionItem, type ProjectProductRow } from "@/lib/create/project-products";
 
+function isAisleCoverUrl(url: string): boolean {
+  if (url.startsWith("/")) return /^\/[a-zA-Z0-9._][a-zA-Z0-9._\-/]*$/.test(url);
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+}
+
 export const storefrontAisleSchema = z.object({
   slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80),
   name: z.string().min(1).max(120),
   description: z.string().max(1000),
+  imageUrl: z.string().max(500).refine(isAisleCoverUrl).optional(),
   productIds: z.array(z.string().uuid()).max(48),
 });
 
@@ -14,16 +22,19 @@ type Item = ReturnType<typeof productRowToSectionItem>;
 
 export function assembleStorefrontAisles(
   collections: Array<Pick<Aisle, "slug" | "name" | "description"> & {
+    image_url?: string | null;
     items: Array<{ product_id: string; sort_order: number }>;
   }>,
   productIds: ReadonlySet<string>,
 ): Aisle[] {
-  return collections.flatMap(({ items, ...collection }) => {
+  return collections.flatMap(({ items, image_url, ...collection }) => {
     const selected = items
       .filter((item) => productIds.has(item.product_id))
       .sort((left, right) => left.sort_order - right.sort_order || left.product_id.localeCompare(right.product_id))
       .map((item) => item.product_id);
-    return selected.length ? [{ ...collection, productIds: selected }] : [];
+    if (!selected.length) return [];
+    const imageUrl = image_url && isAisleCoverUrl(image_url) ? image_url : undefined;
+    return [{ ...collection, productIds: selected, ...(imageUrl ? { imageUrl } : {}) }];
   });
 }
 
@@ -33,7 +44,7 @@ export async function readStorefrontAisles(db: SupabaseClient, projectId: string
   items: Item[];
 } | null> {
   const { data: collections, error } = await db.from("project_product_collections")
-    .select("slug, name, description, items:project_collection_items(product_id, sort_order)")
+    .select("slug, name, description, image_url, items:project_collection_items(product_id, sort_order)")
     .eq("project_id", projectId)
     .eq("is_active", true)
     .order("sort_order")
