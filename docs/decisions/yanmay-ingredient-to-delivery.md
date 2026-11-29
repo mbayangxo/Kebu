@@ -1,0 +1,16 @@
+# YANMAY: ingredient to delivery
+
+Scope reconciliation, November 29. The [60-slice tracker](https://github.com/mbayangxo/Kebu/issues/24) remains authoritative. The workflow below is an integration target; recording it does not complete a slice.
+
+| Step | Required outcome | Evidence or gap |
+|---|---|---|
+| Purchase and receive | Record supplier invoice, packaging, freight, quantity, currency, location, expiry and ingredient lot; partial deliveries stay outstanding. | Shared Kebu Recipe Lab has invoice/lot and actual-batch code on the development branch. Verify it against YANMAY store roles and quantities. |
+| Formulate and manufacture | Version the private recipe, reserve and consume actual lots, record yield/waste and create a finished lot. Freeze ingredient and packaging cost at production; report labor/overhead separately. | Recipe/catalog revisions and order-economics code exist. One connected transformation and immutable historical unit cost remain to prove. Staff should only see the instructions they need. |
+| Stock and replenish | Track finished lots by warehouse/store. When stock is low, reserve warehouse stock first, request the shortfall from suppliers for review, then dispatch and confirm what actually arrived once. | Planner example from earlier work: need 40, warehouse has 25, draft reorder 15. A plan is not a reservation, a notification, or delivery. Verify concurrent reservations, partials, and retry behavior. |
+| Sell and prepare | Shared prices and availability across app, register and kiosk. Confirm payment on the server, make exactly one kitchen order, support refunds, outages, receipts and order notifications. | Issue 24 documents a kiosk quote and synthetic settlement to kitchen. Real card-present and reverse-ATM tests are open. |
+| Deliver or hand over | Support counter collection, partner pickup and delivery. Record custody and receipt, failed handoffs, returns and refunds. JELI is a separate prospective pickup/locker operator; require a real JELI endpoint before claiming integration. | Merchant delivery tracking source is separate from physical delivery and locker release. No carrier or locker acceptance evidenced. |
+| Reconcile | Join order, batch, location, packaging, labor, fees, partner commission, creator royalties, waste, refund and net proceeds. Trace a sold unit back to its ingredient lots and find affected orders for a recall. | Economics helpers exist; complete cross-system reconciliation remains open. |
+
+First QA acceptance: two independent businesses, one synthetic supplier invoice, one batch with measured yield, one warehouse transfer, one test order, one confirmed handoff. Then change the invoice price for a *new* lot: the first batch's saved cost must stay unchanged. Repeat the payment, transfer and handoff events; no duplicate charge, stock movement or earning. A different business must not see the records. Document actual observations and keep production, live money and customer data out.
+
+Issue 24 also retains the wider requirements: staff scheduling and HR, Taste Society, loyalty and referrals, creator submissions and royalties, product research and invention, profitability, demand forecasting, multiple locations, offline recovery and final operating acceptance. KËR issue 25 is a separate roadmap; share primitives, not completion counts.
