@@ -1,0 +1,1 @@
+../../supabase/migrations/20261129161112_shop_stock_adjustments.sql

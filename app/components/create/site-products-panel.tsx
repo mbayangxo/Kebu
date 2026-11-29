@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { DEFAULT_LOW_STOCK_THRESHOLD, productStorageLabels, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
+import { ProductStockAdjustment } from "@/app/components/shop/product-stock-adjustment";
 import { ProductStockHistory } from "@/app/components/shop/product-stock-history";
 import { ProductVariantsEditor } from "@/app/components/shop/product-variants-editor";
 
@@ -58,6 +59,7 @@ export function SiteProductsPanel({
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [stockQtyEdited, setStockQtyEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -86,7 +88,11 @@ export function SiteProductsPanel({
     void load();
   }, [load]);
 
+  const editedProduct = products.find((product) => product.id === editingId);
+  const stockQtyDraft = editedProduct && !stockQtyEdited ? String(editedProduct.stock_qty ?? "") : form.stockQty;
+
   function startEdit(row: ProjectProductRow) {
+    setStockQtyEdited(false);
     setEditingId(row.id);
     setForm({
       name: row.name,
@@ -119,6 +125,7 @@ export function SiteProductsPanel({
           : Number.isFinite(Number(xofRaw))
             ? Math.max(0, Math.round(Number(xofRaw)))
             : null;
+      const trackingChanged = !editedProduct || form.trackStock !== Boolean(editedProduct.track_stock);
       const body = {
         name: form.name,
         description: form.description,
@@ -127,11 +134,11 @@ export function SiteProductsPanel({
         priceXof,
         upc: form.upc.trim() || null,
         sku: form.sku.trim() || null,
-        trackStock: form.trackStock,
+        trackStock: trackingChanged ? form.trackStock : undefined,
         lowStockThreshold: form.trackStock ? Number(form.lowStockThreshold) : undefined,
-        stockQty: form.trackStock
-          ? Math.max(0, Math.round(Number(form.stockQty) || 0))
-          : null,
+        stockQty: trackingChanged || stockQtyEdited
+          ? (form.trackStock ? Math.max(0, Math.round(Number(stockQtyDraft) || 0)) : null)
+          : undefined,
         isSubscription: form.isSubscription,
         subscriptionInterval: form.isSubscription ? form.subscriptionInterval : null,
         imageUrl: form.imageUrl,
@@ -374,15 +381,16 @@ export function SiteProductsPanel({
               className="mt-1 w-full rounded-lg px-2 py-1.5 text-xs"
               style={{ border: "1px solid #DDE0F0" }}
               inputMode="numeric"
-              value={form.stockQty}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, stockQty: e.target.value.replace(/[^\d]/g, "") }))
-              }
+              value={stockQtyDraft}
+              onChange={(e) => {
+                setStockQtyEdited(true);
+                setForm((f) => ({ ...f, stockQty: e.target.value.replace(/[^\d]/g, "") }));
+              }}
               placeholder="0"
             />
           </label>
         ) : null}
-        {editingId && <ProductStockHistory key={editingId} projectId={projectId} productId={editingId} />}
+
         <p className="text-[9px] opacity-60">
           When tracking is on, place-order and cart checkout refuse sold-out items and reduce stock. Cancel
           restores stock.
@@ -487,6 +495,20 @@ export function SiteProductsPanel({
         </div>
       </form>
 
+      {editedProduct?.track_stock && (
+        <ProductStockAdjustment
+          key={editedProduct.id}
+          projectId={projectId}
+          productId={editedProduct.id}
+          onAdjusted={() => {
+            onProductsChanged?.();
+            void load();
+          }}
+        />
+      )}
+      {editingId && (
+        <ProductStockHistory key={`${editingId}:${editedProduct?.stock_qty}`} projectId={projectId} productId={editingId} />
+      )}
       {editingId ? (
         <ProductVariantsEditor
           projectId={projectId}
