@@ -55,6 +55,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
+  if (input.lowStockThreshold !== undefined) patch.low_stock_threshold = input.lowStockThreshold;
   if (input.storageClass !== undefined) patch.storage_class = input.storageClass;
   if (input.priceLabel !== undefined) patch.price_label = input.priceLabel;
   if (input.priceXof !== undefined) patch.price_xof = input.priceXof;

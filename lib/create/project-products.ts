@@ -18,6 +18,8 @@ export const productStorageLabels: Record<ProductStorageClass, string> = {
   frozen: "Frozen",
 };
 
+export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
 export const projectProductSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).default(""),
@@ -55,6 +57,7 @@ export const projectProductSchema = z.object({
     .optional(),
   /** When true, stockQty is enforced on place-order / cart checkout. */
   trackStock: z.boolean().optional().default(false),
+  lowStockThreshold: z.number().int().min(0).max(1_000_000).optional(),
   /** Units left when trackStock is true. Null when not tracking. */
   stockQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
   /** C8: recurring product — customers subscribe instead of one-shot order. */
@@ -83,6 +86,7 @@ export type ProjectProductRow = {
   upc?: string | null;
   sku?: string | null;
   track_stock?: boolean;
+  low_stock_threshold?: number;
   stock_qty?: number | null;
   is_subscription?: boolean;
   subscription_interval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
@@ -96,16 +100,16 @@ export type ProjectProductRow = {
 };
 
 const PRODUCT_SELECT =
-  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, low_stock_threshold, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_LEGACY =
-  "id, project_id, business_id, name, description, price_label, storage_class, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, low_stock_threshold, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_MID =
-  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, low_stock_threshold, price_xof, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_CODES =
-  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, low_stock_threshold, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 export { PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
 

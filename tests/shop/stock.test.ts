@@ -1,3 +1,4 @@
+import { projectProductSchema } from "@/lib/create/project-products";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,5 +22,11 @@ describe("product stock", () => {
     );
     expect(sql).toContain("track_stock");
     expect(sql).toContain("stock_qty");
+  });
+  it("accepts an integer low-stock threshold and permits zero", () => {
+    const schema = projectProductSchema.pick({ lowStockThreshold: true });
+    expect(schema.parse({ lowStockThreshold: 0 })).toEqual({ lowStockThreshold: 0 });
+    expect(schema.safeParse({ lowStockThreshold: -1 }).success).toBe(false);
+    expect(schema.safeParse({ lowStockThreshold: 1.5 }).success).toBe(false);
   });
 });

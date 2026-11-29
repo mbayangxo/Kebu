@@ -186,6 +186,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     sort_order: sortOrder,
     is_active: parsed.data.isActive ?? true,
   };
+  if (parsed.data.lowStockThreshold !== undefined) insertRow.low_stock_threshold = parsed.data.lowStockThreshold;
   if (parsed.data.storageClass !== undefined) insertRow.storage_class = parsed.data.storageClass;
   if (parsed.data.priceXof !== undefined) {
     insertRow.price_xof = parsed.data.priceXof;

@@ -233,16 +233,19 @@ export function ShopSideNav({
   projectId,
   title,
   onNavigate,
+  inventoryRevision = 0,
 }: {
   tab: string;
   sub: string;
   projectId: string;
   title: string;
   onNavigate: (tab: string, sub?: string) => void;
+  inventoryRevision?: number;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(() => findActiveGroupId(tab, sub));
   const [counts, setCounts] = useState<NavCounts>(EMPTY_COUNTS);
+  const [countsUnavailable, setCountsUnavailable] = useState(false);
 
   // Auto-open correct group on external navigation
   useEffect(() => {
@@ -254,11 +257,18 @@ export function ShopSideNav({
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/projects/${projectId}/nav-counts`, { credentials: "include" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => { if (!cancelled && data) setCounts(data as NavCounts); })
-      .catch(() => {/* non-critical — badges just stay empty */});
+      .then((response) => {
+        if (!response.ok) throw new Error("Shop counts unavailable.");
+        return response.json() as Promise<NavCounts>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setCounts(data);
+        setCountsUnavailable(false);
+      })
+      .catch(() => { if (!cancelled) setCountsUnavailable(true); });
     return () => { cancelled = true; };
-  }, [projectId]);
+  }, [projectId, inventoryRevision]);
 
   function handleGroupClick(group: NavGroup) {
     if (collapsed) {
@@ -298,7 +308,10 @@ export function ShopSideNav({
       {!collapsed && <TodayStrip counts={counts} />}
 
       {/* alert bar */}
-      {!collapsed && <AlertBar counts={counts} />}
+      {!collapsed && !countsUnavailable && <AlertBar counts={counts} />}
+      {!collapsed && countsUnavailable && (
+        <p role="status" className="mx-3 mb-2 text-xs text-black/70">Shop counts unavailable.</p>
+      )}
 
       {/* nav groups */}
       <nav className="shop-sidenav-nav">

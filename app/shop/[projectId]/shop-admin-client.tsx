@@ -96,6 +96,9 @@ export default function ShopAdminPage() {
   const [loading, setLoading]     = useState(true);
   const [note, setNote]           = useState<string | null>(null);
   const [addingSection, setAddingSection] = useState(false);
+  const [inventoryRevision, setInventoryRevision] = useState(0);
+  const refreshInventory = useCallback(() => setInventoryRevision((revision) => revision + 1), []);
+
 
   const commerce: SiteCommerce = mergeSiteCommerce(seo.commerce);
 
@@ -170,6 +173,7 @@ export default function ShopAdminPage() {
           projectId={projectId}
           title={title}
           onNavigate={navigate}
+          inventoryRevision={inventoryRevision}
         />
 
         {/* ── Main content ── */}
@@ -243,7 +247,7 @@ export default function ShopAdminPage() {
                 {tab === "overview" && <ShopOverviewPanel projectId={projectId} />}
 
                 {tab === "products" && sub !== "purchase-orders" && (
-                  <SiteProductsPanel projectId={projectId} />
+                  <SiteProductsPanel projectId={projectId} onProductsChanged={refreshInventory} />
                 )}
                 {tab === "products" && sub === "purchase-orders" && (
                   <ShopPurchaseOrdersPanel projectId={projectId} />

@@ -79,13 +79,10 @@ export async function GET(_req: Request, { params }: Params) {
       .eq("read", false)
       .eq("direction", "inbound"),
 
-    // Low stock products (quantity <= 5 and track inventory)
-    db.from("shop_products")
+    // Respect each tracked product's threshold in the current catalog.
+    db.from("shop_low_stock_products")
       .select("id", { count: "exact", head: true })
-      .eq("project_id", projectId)
-      .eq("track_inventory", true)
-      .lte("inventory_quantity", 5)
-      .eq("status", "active"),
+      .eq("project_id", projectId),
 
     // Payment issues (failed or disputed)
     db.from("shop_payments")
@@ -108,6 +105,10 @@ export async function GET(_req: Request, { params }: Params) {
       .gte("created_at", todayIso)
       .is("archived_at", null),
   ]);
+
+  if (lowStockRes.error) {
+    return NextResponse.json({ error: "Could not load inventory alerts." }, { status: 500 });
+  }
 
   const todayRevenue = (todayRevenueRes.data ?? []).reduce(
     (sum, r) => sum + (Number(r.amount_xof) || 0),

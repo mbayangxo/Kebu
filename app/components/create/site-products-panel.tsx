@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
-import { productStorageLabels, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
+import { DEFAULT_LOW_STOCK_THRESHOLD, productStorageLabels, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
 import { ProductVariantsEditor } from "@/app/components/shop/product-variants-editor";
 
 type ProductForm = {
@@ -15,6 +15,7 @@ type ProductForm = {
   sku: string;
   trackStock: boolean;
   stockQty: string;
+  lowStockThreshold: string;
   isSubscription: boolean;
   subscriptionInterval: "weekly" | "monthly" | "quarterly" | "yearly";
   imageUrl: string;
@@ -31,6 +32,7 @@ const emptyForm = (): ProductForm => ({
   sku: "",
   trackStock: false,
   stockQty: "",
+  lowStockThreshold: String(DEFAULT_LOW_STOCK_THRESHOLD),
   isSubscription: false,
   subscriptionInterval: "monthly",
   imageUrl: "",
@@ -42,11 +44,13 @@ export function SiteProductsPanel({
   merchantWhatsApp,
   onMerchantWhatsAppChange,
   onSyncedToSite,
+  onProductsChanged,
 }: {
   projectId: string;
   merchantWhatsApp?: string;
   onMerchantWhatsAppChange?: (phone: string) => void;
   onSyncedToSite?: (items: ProjectProductRow[]) => void;
+  onProductsChanged?: () => void;
 }) {
   const [products, setProducts] = useState<ProjectProductRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,6 +97,7 @@ export function SiteProductsPanel({
       sku: row.sku ?? "",
       trackStock: Boolean(row.track_stock),
       stockQty: row.stock_qty != null ? String(row.stock_qty) : "",
+      lowStockThreshold: String(row.low_stock_threshold ?? DEFAULT_LOW_STOCK_THRESHOLD),
       isSubscription: Boolean(row.is_subscription),
       subscriptionInterval: row.subscription_interval ?? "monthly",
       imageUrl: row.image_url,
@@ -122,6 +127,7 @@ export function SiteProductsPanel({
         upc: form.upc.trim() || null,
         sku: form.sku.trim() || null,
         trackStock: form.trackStock,
+        lowStockThreshold: form.trackStock ? Number(form.lowStockThreshold) : undefined,
         stockQty: form.trackStock
           ? Math.max(0, Math.round(Number(form.stockQty) || 0))
           : null,
@@ -151,7 +157,10 @@ export function SiteProductsPanel({
       setForm(emptyForm());
       setEditingId(null);
       setNote(editingId ? "Product updated." : "Product added — publish to update your live shop.");
+      onProductsChanged?.();
       await load();
+    } catch {
+      setNote("Network error saving product.");
     } finally {
       setBusy(false);
     }
@@ -174,6 +183,7 @@ export function SiteProductsPanel({
         setEditingId(null);
         setForm(emptyForm());
       }
+      onProductsChanged?.();
       await load();
     } finally {
       setBusy(false);
@@ -341,6 +351,21 @@ export function SiteProductsPanel({
           />
           Track stock for this product
         </label>
+        {form.trackStock && (
+          <label className="block text-[10px] uppercase tracking-wider">
+            Low-stock alert threshold
+            <input
+              className="mt-1 w-full rounded-lg border border-[#DDE0F0] px-2 py-1.5 text-xs"
+              type="number"
+              step={1}
+              min={0}
+              max={1_000_000}
+              required
+              value={form.lowStockThreshold}
+              onChange={(event) => setForm((current) => ({ ...current, lowStockThreshold: event.target.value }))}
+            />
+          </label>
+        )}
         {form.trackStock ? (
           <label className="block text-[10px] uppercase tracking-wider">
             Units in stock
