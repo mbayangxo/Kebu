@@ -11,6 +11,7 @@ import { ShopPaymentsPanel } from "@/app/components/shop/shop-payments-panel";
 import { ShopPagesPanel } from "@/app/components/shop/shop-pages-panel";
 import { ShopCustomersPanel } from "@/app/components/shop/shop-customers-panel";
 import { ShopSegmentsPanel } from "@/app/components/shop/shop-segments-panel";
+import { ShopWholesalePanel } from "@/app/components/shop/shop-wholesale-panel";
 import { ShopCompaniesPanel } from "@/app/components/shop/shop-companies-panel";
 import { ShopDraftOrdersPanel } from "@/app/components/shop/shop-draft-orders-panel";
 import { ShopShippingPanel } from "@/app/components/shop/shop-shipping-panel";
@@ -270,7 +271,7 @@ export default function ShopAdminPage() {
                   <ShopCustomersPanel projectId={projectId} businessId={businessId} />
                 )}
                 {tab === "customers" && sub === "segments"  && <ShopSegmentsPanel projectId={projectId} />}
-                {tab === "customers" && sub === "companies" && <ShopCompaniesPanel projectId={projectId} />}
+                {tab === "customers" && sub === "companies" && <><ShopCompaniesPanel projectId={projectId} /><ShopWholesalePanel projectId={projectId} /></>}
 
                 {tab === "reviews" && sub !== "requests" && <ShopReviewsPanel projectId={projectId} />}
                 {tab === "reviews" && sub === "requests" && (
