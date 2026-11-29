@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { DEFAULT_LOW_STOCK_THRESHOLD, productStorageLabels, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
+import { ProductStockHistory } from "@/app/components/shop/product-stock-history";
 import { ProductVariantsEditor } from "@/app/components/shop/product-variants-editor";
 
 type ProductForm = {
@@ -381,6 +382,7 @@ export function SiteProductsPanel({
             />
           </label>
         ) : null}
+        {editingId && <ProductStockHistory key={editingId} projectId={projectId} productId={editingId} />}
         <p className="text-[9px] opacity-60">
           When tracking is on, place-order and cart checkout refuse sold-out items and reduce stock. Cancel
           restores stock.
