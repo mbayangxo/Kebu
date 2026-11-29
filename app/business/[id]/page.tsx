@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { KebuMark } from "@/app/components/kebu-mark";
 import { RegistrationProgressTimeline } from "@/app/components/business/registration-progress-timeline";
+import { GovernmentRegistrationCard } from "@/app/components/business/government-registration-card";
 import { BusinessDocumentsPanel } from "@/app/components/business/business-documents-panel";
 import { BusinessStructureEditor } from "@/app/components/business/business-structure-editor";
 import { B2bProfileEditor } from "@/app/components/business/b2b-profile-editor";
@@ -1117,6 +1118,10 @@ export default function BusinessDashboardPage() {
                   </h2>
                   <RegistrationProgressTimeline steps={progress} />
                 </section>
+                <GovernmentRegistrationCard
+                  countryCode={business.country_code}
+                  region={business.region}
+                />
                 <section
                   className="rounded-2xl p-5"
                   style={{
