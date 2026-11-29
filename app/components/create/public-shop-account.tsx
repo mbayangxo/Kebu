@@ -8,6 +8,8 @@ import { shopAccountPath } from "@/lib/shop/customer-account";
 import type { SiteCommerce } from "@/lib/create/site-commerce";
 import { shopOrderMboloHref } from "@/lib/shop/create-order";
 
+import { deliveryLabel, LOCAL_DELIVERY_STEPS, type LocalDeliveryStatus } from "@/lib/shop/delivery-progress";
+
 type OrderRow = {
   id: string;
   order_number?: string | null;
@@ -19,6 +21,8 @@ type OrderRow = {
   payment_preference?: string | null;
   amount_xof?: number | null;
   created_at: string;
+  delivery_status?: LocalDeliveryStatus | null;
+  delivery_updated_at?: string | null;
   items?: { product_name: string; quantity: number; price_label: string }[];
 };
 
@@ -399,7 +403,12 @@ export function PublicShopAccount({
           </section>
 
           <section>
-            <h2 className="text-lg font-bold">Purchase history</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">Purchase history</h2>
+              <button type="button" onClick={() => void loadMe()} className="rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold">
+                Refresh orders
+              </button>
+            </div>
             <p className="mt-1 text-xs opacity-60">
               Orders placed while signed in on this store. Status is fulfillment — Money: unpaid until a
               verified payment webhook.
@@ -440,6 +449,29 @@ export function PublicShopAccount({
                         {o.payment_status ? ` · ${o.payment_status}` : ""} ·{" "}
                         {new Date(o.created_at).toLocaleString()}
                       </p>
+                      {o.delivery_status && (
+                        <section aria-label="Delivery progress" className="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-800">
+                          <p className="font-semibold">
+                            {o.status === "cancelled" ? "Delivery cancelled" : deliveryLabel(o.delivery_status)}
+                          </p>
+                          {o.status !== "cancelled" && (
+                            <ol className="mt-1 grid gap-1 sm:grid-cols-2">
+                              <li>Order received</li>
+                              {LOCAL_DELIVERY_STEPS.filter((step) => step.status !== "approaching" || o.delivery_status === step.status).map((step) => (
+                                <li key={step.status} aria-current={o.delivery_status === step.status ? "step" : undefined}
+                                  className={o.delivery_status === step.status ? "font-semibold text-emerald-800" : "text-neutral-600"}>
+                                  {step.label}
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                          {o.delivery_updated_at && (
+                            <p className="mt-2 text-neutral-600">Updated <time dateTime={o.delivery_updated_at}>
+                              {new Date(o.delivery_updated_at).toLocaleString()}
+                            </time></p>
+                          )}
+                        </section>
+                      )}
                       {isJoko ? (
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#FF6B00]/10 px-2 py-0.5 text-[10px] font-bold text-[#FF6B00]">

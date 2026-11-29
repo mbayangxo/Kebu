@@ -6,6 +6,8 @@ import { KEBU } from "@/lib/kebu-brand";
 import { SHOP_CARRIERS, type ShopCarrierId } from "@/lib/shop/carriers";
 import { OrderCelebration } from "@/app/components/shop/order-celebration";
 
+import { deliveryLabel, nextDeliveryStatuses, type LocalDeliveryStatus } from "@/lib/shop/delivery-progress";
+
 type ShopOrder = {
   id: string;
   order_number?: string | null;
@@ -31,6 +33,7 @@ type ShopOrder = {
   tracking_number?: string | null;
   carrier?: string | null;
   tracking_url?: string | null;
+  delivery_status?: LocalDeliveryStatus | null;
   fulfilled_at?: string | null;
   archived_at?: string | null;
   customer_notified_at?: string | null;
@@ -92,6 +95,7 @@ export function ShopOrdersPanel({
   projectId: string;
   embedded?: boolean;
 }) {
+  const [deliveryTrackingAvailable, setDeliveryTrackingAvailable] = useState(false);
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [carriers, setCarriers] = useState<CarrierOpt[]>([...SHOP_CARRIERS]);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +124,7 @@ export function ShopOrdersPanel({
       }
       const ordersArr: ShopOrder[] = Array.isArray(data.orders) ? data.orders : [];
       setOrders(ordersArr);
+      setDeliveryTrackingAvailable(data.deliveryTrackingAvailable === true);
       if (Array.isArray(data.carriers) && data.carriers.length) {
         setCarriers(data.carriers);
       }
@@ -432,6 +437,38 @@ export function ShopOrdersPanel({
                   {new Date(order.created_at).toLocaleString()}
                 </p>
 
+                {deliveryTrackingAvailable && (
+                  order.delivery_status || order.status === "pending" || order.status === "contacted"
+                ) ? (
+                  <section className="mt-3 rounded-lg border border-black/10 bg-white p-3">
+                    <p className="text-xs font-semibold">Local delivery</p>
+                    {order.delivery_status && (
+                      <p className="mt-1 text-xs">
+                        {order.status === "cancelled" ? "Cancelled" : deliveryLabel(order.delivery_status)}
+                      </p>
+                    )}
+                    {(order.status === "pending" || order.status === "contacted") && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {nextDeliveryStatuses(order.delivery_status).map((step) => (
+                          <button
+                            key={step}
+                            type="button"
+                            disabled={busyId === order.id}
+                            onClick={() => void patchOrder(order.id, {
+                              action: "delivery",
+                              expectedDeliveryStatus: order.delivery_status ?? null,
+                              deliveryStatus: step,
+                            })}
+                            className="rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                          >
+                            {order.delivery_status ? `Mark ${deliveryLabel(step)?.toLowerCase()}` : "Start tracking"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+
                 {open ? (
                   <div
                     className="mt-3 space-y-2 rounded-lg p-2"
@@ -504,7 +541,7 @@ export function ShopOrdersPanel({
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button
                         type="button"
-                        disabled={busyId === order.id}
+                        disabled={busyId === order.id || Boolean(order.delivery_status)}
                         onClick={() => void fulfill(order)}
                         className="rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white disabled:opacity-50"
                         style={{ background: KEBU.orange }}
@@ -513,7 +550,7 @@ export function ShopOrdersPanel({
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === order.id}
+                        disabled={busyId === order.id || Boolean(order.delivery_status)}
                         onClick={() =>
                           void patchOrder(order.id, { action: "status", status: "fulfilled", notifyVia: "none" })
                         }

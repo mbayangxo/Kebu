@@ -44,15 +44,19 @@ export async function GET(_req: Request, { params }: Params) {
     .eq("project_id", projectId)
     .maybeSingle();
 
-  const ordersQuery = await supabase
-    .from("shop_orders")
-    .select(
-      "id, order_number, product_name, product_upc, price_label, quantity, status, payment_status, payment_preference, amount_xof, created_at, customer_note",
-    )
+  const fields = "id, order_number, product_name, product_upc, price_label, quantity, status, payment_status, payment_preference, amount_xof, created_at, customer_note";
+  const selectOrders = (delivery: boolean) => (delivery
+    ? supabase.from("shop_orders").select(`${fields}, delivery_status, delivery_updated_at` as const)
+    : supabase.from("shop_orders").select(fields))
     .eq("project_id", projectId)
     .eq("customer_user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
+
+  let ordersQuery = await selectOrders(true);
+  if (ordersQuery.error && /delivery_status|delivery_updated_at/i.test(ordersQuery.error.message ?? "")) {
+    ordersQuery = await selectOrders(false);
+  }
 
   if (ordersQuery.error && /customer_user_id|order_number|product_upc/i.test(ordersQuery.error.message ?? "")) {
     return NextResponse.json({
@@ -102,7 +106,7 @@ export async function GET(_req: Request, { params }: Params) {
       ...o,
       items: itemsByOrder[o.id] ?? [],
     })),
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 /** Upsert shopper profile for this store. */

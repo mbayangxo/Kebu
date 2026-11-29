@@ -395,3 +395,17 @@ The publisher and private export panel wait for their durable responses along
 with section and header/footer changes. The shared CRT screen fits the phone
 viewport. The exported previews passed all nine Chrome checks at phone,
 tablet and desktop widths.
+
+### Local delivery tracking
+
+Merchant Orders can advance a local delivery from preparing to packed,
+out for delivery, optionally approaching, and delivered. Updates compare the
+stored delivery step before writing. Signed-in customers use Purchase history
+in that shop and can refresh progress. The existing customer/order ownership
+policy applies. KEBU apps can read the same signed-in shop account endpoint
+(`/api/public/sites/[subdomain]/me`), using `delivery_status` and
+`delivery_updated_at` in the order payload.
+
+Migration `20261125133901_shop_local_delivery_tracking.sql` is required to
+enable merchant controls. This slice captures staff updates. Dispatch, courier
+GPS, delivery quotes and nationwide cold-chain shipping remain separate work.
