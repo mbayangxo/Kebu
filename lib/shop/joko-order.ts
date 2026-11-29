@@ -5,7 +5,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export { jokoCheckoutAvailable };
 
-export { parseXofFromLabel } from "./price-label";
+/**
+ * Re-exported for existing server-side callers. Client components must import
+ * this straight from "@/lib/shop/cauris" instead of from this module — this
+ * file also pulls in lib/joko/payments.ts (node:crypto), which cannot be
+ * bundled for the browser. See tests/shop/client-cart-no-server-only-imports.test.ts.
+ */
+export { parseXofFromLabel } from "@/lib/shop/cauris";
 
 /**
  * Rough XOF → USD cents for legacy Joko / hosting paths that still post USD.

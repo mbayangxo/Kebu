@@ -12,8 +12,7 @@ import { measureResponseBytes } from "@/lib/create/kb-budget";
 import { cartSessionKey, clearShopCart, readShopCart, writeShopCart, cartLineKey, type ShopCartLine } from "@/lib/create/shop-cart-storage";
 import { PublicShippingQuote } from "@/app/components/create/public-shipping-quote";
 import { trackShopEvent } from "@/lib/shop/shop-analytics-events";
-import { xofToCauris } from "@/lib/shop/cauris";
-import { parseXofFromLabel } from "@/lib/shop/price-label";
+import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { readPendingCheckout, rememberCheckout, forgetCheckout } from "@/lib/create/shop-checkout-recovery";
 import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
 

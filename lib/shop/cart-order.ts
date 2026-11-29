@@ -7,7 +7,7 @@ import {
   giftCardApplyAmount,
   resolveActiveGiftCard,
 } from "@/lib/shop/gift-cards";
-import { parseXofFromLabel } from "@/lib/shop/price-label";
+import { parseXofFromLabel } from "@/lib/shop/cauris";
 import { SHOP_PAYMENT_PREFERENCES } from "@/lib/create/site-commerce";
 import { quoteShippingCorridor } from "@/lib/shop/shipping-corridors";
 import { resolveShippingOptionForOrder } from "@/lib/shop/shipping-options";
