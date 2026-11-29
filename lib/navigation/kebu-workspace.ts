@@ -24,7 +24,7 @@ export const WORKSPACE_OPTIONS: {
     id: "business",
     title: "My KEBU",
     subtitle: "Your space — sites, shop, aesthetics, studio.",
-    bullets: ["My Space dashboard", "My Sites + Aesthetic store", "Kebu Shop · Studio · Alkebulan separate"],
+    bullets: ["My Space dashboard", "My Sites + Aesthetic store", "Kebu Shop · Studio · Askaan separate"],
     homeHref: "/business",
   },
   {

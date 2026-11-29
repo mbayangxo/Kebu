@@ -237,11 +237,11 @@ export default function B2bDirectoryPage() {
   }, [listings, countryFilter, search]);
 
   return (
-    <AppShell title="Alkebulan">
+    <AppShell title="Askaan">
       <div className="max-w-5xl mx-auto px-4 py-10">
         {/* Header */}
         <p className="text-[10px] font-bold uppercase tracking-[0.28em] mb-2" style={{ color: KEBU.orange }}>
-          Alkebulan · B2B Directory
+          Askaan · B2B Directory
         </p>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
