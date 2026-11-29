@@ -40,4 +40,12 @@ describe("storefront aisles", () => {
       { slug: "other", name: "Other", description: "", productIds: ["apple"] },
     ]);
   });
+  it("combines text and storage filters and leaves unspecified products visible by default", () => {
+    const apples = { name: "Apples", storageClass: "chilled" as const };
+    const ice = { name: "Apple ice", storageClass: "frozen" as const };
+    const pears = { name: "Pears" };
+    expect(filterStorefrontProducts([apples, ice, pears], "apple", "frozen")).toEqual([ice]);
+    expect(filterStorefrontProducts([apples, ice, pears], "", "chilled")).toEqual([apples]);
+    expect(filterStorefrontProducts([apples, ice, pears], "")).toEqual([apples, ice, pears]);
+  });
 });

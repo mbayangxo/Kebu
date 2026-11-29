@@ -48,43 +48,48 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 
+  // Zod applies defaults when parsing, but an omitted field should not change an existing product.
+  const input = Object.fromEntries(
+    Object.entries(parsed.data).filter(([key]) => Object.hasOwn(body as object, key)),
+  ) as typeof parsed.data;
   const patch: Record<string, unknown> = {};
-  if (parsed.data.name !== undefined) patch.name = parsed.data.name;
-  if (parsed.data.description !== undefined) patch.description = parsed.data.description;
-  if (parsed.data.priceLabel !== undefined) patch.price_label = parsed.data.priceLabel;
-  if (parsed.data.priceXof !== undefined) patch.price_xof = parsed.data.priceXof;
-  if (parsed.data.upc !== undefined) patch.upc = parsed.data.upc;
-  if (parsed.data.sku !== undefined) patch.sku = parsed.data.sku;
-  if (parsed.data.trackStock !== undefined) {
-    patch.track_stock = parsed.data.trackStock;
-    if (!parsed.data.trackStock) {
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.description !== undefined) patch.description = input.description;
+  if (input.storageClass !== undefined) patch.storage_class = input.storageClass;
+  if (input.priceLabel !== undefined) patch.price_label = input.priceLabel;
+  if (input.priceXof !== undefined) patch.price_xof = input.priceXof;
+  if (input.upc !== undefined) patch.upc = input.upc;
+  if (input.sku !== undefined) patch.sku = input.sku;
+  if (input.trackStock !== undefined) {
+    patch.track_stock = input.trackStock;
+    if (!input.trackStock) {
       patch.stock_qty = null;
-    } else if (parsed.data.stockQty !== undefined) {
-      patch.stock_qty = parsed.data.stockQty ?? 0;
+    } else if (input.stockQty !== undefined) {
+      patch.stock_qty = input.stockQty ?? 0;
     } else {
       patch.stock_qty = 0;
     }
-  } else if (parsed.data.stockQty !== undefined) {
-    patch.stock_qty = parsed.data.stockQty;
+  } else if (input.stockQty !== undefined) {
+    patch.stock_qty = input.stockQty;
   }
-  if (parsed.data.isSubscription !== undefined) {
-    patch.is_subscription = parsed.data.isSubscription;
-    if (!parsed.data.isSubscription) {
+  if (input.isSubscription !== undefined) {
+    patch.is_subscription = input.isSubscription;
+    if (!input.isSubscription) {
       patch.subscription_interval = null;
-    } else if (parsed.data.subscriptionInterval !== undefined) {
-      patch.subscription_interval = parsed.data.subscriptionInterval ?? "monthly";
+    } else if (input.subscriptionInterval !== undefined) {
+      patch.subscription_interval = input.subscriptionInterval ?? "monthly";
     } else {
       patch.subscription_interval = "monthly";
     }
-  } else if (parsed.data.subscriptionInterval !== undefined) {
-    patch.subscription_interval = parsed.data.subscriptionInterval;
+  } else if (input.subscriptionInterval !== undefined) {
+    patch.subscription_interval = input.subscriptionInterval;
   }
-  if (parsed.data.imageUrl !== undefined) patch.image_url = parsed.data.imageUrl;
-  if (parsed.data.whatsappOrderMessage !== undefined) {
-    patch.whatsapp_order_message = parsed.data.whatsappOrderMessage;
+  if (input.imageUrl !== undefined) patch.image_url = input.imageUrl;
+  if (input.whatsappOrderMessage !== undefined) {
+    patch.whatsapp_order_message = input.whatsappOrderMessage;
   }
-  if (parsed.data.sortOrder !== undefined) patch.sort_order = parsed.data.sortOrder;
-  if (parsed.data.isActive !== undefined) patch.is_active = parsed.data.isActive;
+  if (input.sortOrder !== undefined) patch.sort_order = input.sortOrder;
+  if (input.isActive !== undefined) patch.is_active = input.isActive;
 
   let { data: product, error } = await supabase
     .from("project_products")

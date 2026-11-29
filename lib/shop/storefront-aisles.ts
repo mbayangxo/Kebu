@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { productRowToSectionItem, type ProjectProductRow } from "@/lib/create/project-products";
+import { productRowToSectionItem, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
 
 function isAisleCoverUrl(url: string): boolean {
   if (url.startsWith("/")) return /^\/[a-zA-Z0-9._][a-zA-Z0-9._\-/]*$/.test(url);
@@ -60,7 +60,7 @@ export async function readStorefrontAisles(db: SupabaseClient, projectId: string
     const ids = selected.slice(index, index + 50);
     const [products, variants] = await Promise.all([
       db.from("project_products")
-        .select("id, name, description, price_label, image_url, whatsapp_order_message, is_subscription, subscription_interval, has_variants")
+        .select("id, name, description, price_label, storage_class, image_url, whatsapp_order_message, is_subscription, subscription_interval, has_variants")
         .eq("project_id", projectId)
         .eq("is_active", true)
         .in("id", ids),
@@ -96,13 +96,15 @@ function normalizeSearchText(value: string): string {
   return value.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 }
 
-export function filterStorefrontProducts<T extends { name: string; description?: string }>(
+export function filterStorefrontProducts<T extends { name: string; description?: string; storageClass?: ProductStorageClass }>(
   products: T[],
   query: string,
+  storageClass?: ProductStorageClass,
 ): T[] {
   const terms = normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
-  if (!terms.length) return products;
+  if (!terms.length && !storageClass) return products;
   return products.filter((product) => {
+    if (storageClass && product.storageClass !== storageClass) return false;
     const searchable = normalizeSearchText(`${product.name} ${product.description ?? ""}`);
     return terms.every((term) => searchable.includes(term));
   });

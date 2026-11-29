@@ -10,10 +10,19 @@ const imageUrl = z.union([
     .regex(/^\/[a-zA-Z0-9._\-/]+$/),
 ]);
 
+export const productStorageSchema = z.enum(["ambient", "chilled", "frozen"]);
+export type ProductStorageClass = z.infer<typeof productStorageSchema>;
+export const productStorageLabels: Record<ProductStorageClass, string> = {
+  ambient: "Ambient",
+  chilled: "Chilled",
+  frozen: "Frozen",
+};
+
 export const projectProductSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).default(""),
   priceLabel: z.string().trim().max(60).default(""),
+  storageClass: productStorageSchema.nullable().optional(),
   /** Numeric XOF for JOKO checkout. Null/omit = parse from priceLabel when possible. */
   priceXof: z.number().int().min(0).max(50_000_000).nullable().optional(),
   /** Product UPC / barcode (unique per shop when set). */
@@ -69,6 +78,7 @@ export type ProjectProductRow = {
   name: string;
   description: string;
   price_label: string;
+  storage_class?: ProductStorageClass | null;
   price_xof?: number | null;
   upc?: string | null;
   sku?: string | null;
@@ -86,16 +96,16 @@ export type ProjectProductRow = {
 };
 
 const PRODUCT_SELECT =
-  "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_LEGACY =
-  "id, project_id, business_id, name, description, price_label, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_MID =
-  "id, project_id, business_id, name, description, price_label, price_xof, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 const PRODUCT_SELECT_CODES =
-  "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+  "id, project_id, business_id, name, description, price_label, storage_class, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
 export { PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
 
@@ -117,6 +127,7 @@ export function productRowToSectionItem(
     name: row.name,
     description: row.description,
     priceLabel: row.price_label,
+    storageClass: row.storage_class ?? undefined,
     imageUrl: row.image_url,
     whatsappMessage: row.whatsapp_order_message,
     productId: row.id,

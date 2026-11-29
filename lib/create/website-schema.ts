@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { siteSeoSchema, containsUnsafeSiteContent } from "./site-seo";
+import { productStorageSchema } from "./project-products";
 import { storefrontAisleSchema } from "@/lib/shop/storefront-aisles";
 import { navLinksArraySchema } from "./maylecor-nav";
 
@@ -147,6 +148,7 @@ const storefrontProductSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).default(""),
   priceLabel: z.string().trim().max(60).default(""),
+  storageClass: productStorageSchema.optional(),
   imageUrl: imageUrl.default(""),
   whatsappMessage: z.string().trim().max(300).optional(),
   productId: z.string().uuid().optional(),

@@ -1,5 +1,6 @@
 "use client";
 
+import { productStorageLabels, productStorageSchema, type ProductStorageClass } from "@/lib/create/project-products";
 import { selectStorefrontAisle, useStorefrontAisle } from "./use-storefront-aisle";
 import { filterStorefrontProducts } from "@/lib/shop/storefront-aisles";
 import type { CSSProperties, ReactNode } from "react";
@@ -801,6 +802,7 @@ export function SiteRenderer({
   const linkedAisle = useStorefrontAisle(mode === "live" && Boolean(definition.storefrontAisles?.aisles.length));
   const [selectedAisles, setSelectedAisles] = useState<Record<string, string>>({});
   const [productQueries, setProductQueries] = useState<Record<string, string>>({});
+  const [storageFilters, setStorageFilters] = useState<Record<string, ProductStorageClass | undefined>>({});
   const theme = definition.theme;
   /** Opt-in richer motion for aesthetics that specifically declare it — no-op for every other template. */
   const motionExpressive = theme.motion === "expressive";
@@ -1570,6 +1572,7 @@ export function SiteRenderer({
                 name: string;
                 description?: string;
                 priceLabel?: string;
+                storageClass?: ProductStorageClass;
                 imageUrl?: string;
                 whatsappMessage?: string;
                 productId?: string;
@@ -1604,7 +1607,14 @@ export function SiteRenderer({
             });
             const query = productQueries[sectionId] ?? "";
             const searchableItems = aisleItems ?? p.items ?? [];
-            const items = aisles.length ? filterStorefrontProducts(searchableItems, query) : searchableItems;
+            const activeStorage = storageFilters[sectionId];
+            const items = aisles.length
+              ? filterStorefrontProducts(searchableItems, query, activeStorage)
+              : searchableItems;
+            const availableStorage = new Set(
+              [...(p.items ?? []), ...(storefront?.items ?? [])].map((item) => item.storageClass),
+            );
+            const storageOptions = productStorageSchema.options.filter((value) => availableStorage.has(value));
             const gridClass =
               layout === "list"
                 ? "flex flex-col gap-4"
@@ -1663,6 +1673,9 @@ export function SiteRenderer({
                   )}
                   <div className={`p-4 ${isList ? "flex-1" : ""}`}>
                     <h3 className={`font-semibold ${isFeatured ? "text-xl" : ""}`}>{item.name}</h3>
+                    {item.storageClass && (
+                      <p className="mt-1 text-xs opacity-80">{productStorageLabels[item.storageClass]}</p>
+                    )}
                     {item.priceLabel ? (
                       <p className="text-sm font-bold mt-1" style={{ color: theme.accent }}>
                         {item.priceLabel}
@@ -1803,6 +1816,24 @@ export function SiteRenderer({
                           className="w-full rounded-xl border bg-transparent px-3 py-2 text-sm"
                         />
                       </label>
+                      {storageOptions.length > 0 && (
+                        <label className="grid gap-1 text-sm font-semibold">
+                          Storage category
+                          <select
+                            className="rounded-xl border bg-transparent px-3 py-2 text-sm"
+                            value={activeStorage ?? ""}
+                            onChange={(event) => {
+                              const value = event.target.value as ProductStorageClass | "";
+                              setStorageFilters((current) => ({ ...current, [sectionId]: value || undefined }));
+                            }}
+                          >
+                            <option value="">All storage categories</option>
+                            {storageOptions.map((value) => (
+                              <option key={value} value={value}>{productStorageLabels[value]}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       {query && (
                         <button
                           type="button"
@@ -1813,7 +1844,7 @@ export function SiteRenderer({
                         </button>
                       )}
                     </div>
-                    {query.trim() && (
+                    {(query.trim() || activeStorage) && (
                       <p role="status" className="mt-2 text-sm opacity-80">
                         {items.length === 1 ? "1 product found" : `${items.length} products found`}
                       </p>
@@ -1830,8 +1861,8 @@ export function SiteRenderer({
                 </div>
                 {items.length === 0 ? (
                   <p className="text-sm opacity-80">
-                    {aisles.length && query.trim()
-                      ? "No products match this search. Clear the search or choose a different aisle."
+                    {aisles.length && (query.trim() || activeStorage)
+                      ? "No products match your filters. Clear a filter or choose a different aisle."
                       : "Add products in Kebu Shop (Products tab), then publish this site."}
                   </p>
                 ) : null}

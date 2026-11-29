@@ -170,7 +170,7 @@ test("an opted-in store publishes browsable aisles and can hide them at the next
     await expect(storefront.getByRole("heading", { name: "QA Apples" })).toHaveCount(0);
 
     await fruit.click();
-    await expect(storefront.getByText("No products match this search.", { exact: false })).toBeVisible();
+    await expect(storefront.getByText("No products match your filters.", { exact: false })).toBeVisible();
     await storefront.getByRole("button", { name: "Clear search" }).click();
     await expect(search).toHaveValue("");
     await expect(storefront.getByRole("heading", { name: "QA Apples" })).toBeVisible();

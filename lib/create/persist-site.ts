@@ -333,7 +333,7 @@ async function mergeCatalogProductsIntoSnapshot(
 ): Promise<WebsiteDefinition> {
   const { data: productRows } = await supabase
     .from("project_products")
-    .select("name, description, price_label, image_url, whatsapp_order_message")
+    .select("name, description, price_label, storage_class, image_url, whatsapp_order_message")
     .eq("project_id", projectId)
     .eq("is_active", true)
     .order("sort_order", { ascending: true });
@@ -345,6 +345,7 @@ async function mergeCatalogProductsIntoSnapshot(
     name: r.name,
     description: r.description ?? "",
     priceLabel: r.price_label ?? "",
+    storageClass: r.storage_class ?? undefined,
     imageUrl: r.image_url ?? "",
     whatsappMessage: r.whatsapp_order_message ?? "",
   }));

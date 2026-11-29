@@ -1,0 +1,1 @@
+../../supabase/migrations/20261129155644_shop_product_storage_class.sql

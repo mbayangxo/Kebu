@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
-import type { ProjectProductRow } from "@/lib/create/project-products";
+import { productStorageLabels, type ProductStorageClass, type ProjectProductRow } from "@/lib/create/project-products";
 import { ProductVariantsEditor } from "@/app/components/shop/product-variants-editor";
 
 type ProductForm = {
   name: string;
   description: string;
   priceLabel: string;
+  storageClass: ProductStorageClass | "";
   priceXof: string;
   upc: string;
   sku: string;
@@ -24,6 +25,7 @@ const emptyForm = (): ProductForm => ({
   name: "",
   description: "",
   priceLabel: "",
+  storageClass: "",
   priceXof: "",
   upc: "",
   sku: "",
@@ -85,6 +87,7 @@ export function SiteProductsPanel({
       name: row.name,
       description: row.description,
       priceLabel: row.price_label,
+      storageClass: row.storage_class ?? "",
       priceXof: row.price_xof != null ? String(row.price_xof) : "",
       upc: row.upc ?? "",
       sku: row.sku ?? "",
@@ -114,6 +117,7 @@ export function SiteProductsPanel({
         name: form.name,
         description: form.description,
         priceLabel: form.priceLabel,
+        storageClass: form.storageClass || null,
         priceXof,
         upc: form.upc.trim() || null,
         sku: form.sku.trim() || null,
@@ -398,6 +402,21 @@ export function SiteProductsPanel({
             value={form.description}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
           />
+        </label>
+        <label className="block text-[10px] uppercase tracking-wider">
+          Storage category
+          <select
+            className="mt-1 w-full rounded-lg border border-[#DDE0F0] px-2 py-1.5 text-xs"
+            value={form.storageClass}
+            onChange={(event) => setForm((current) => ({
+              ...current, storageClass: event.target.value as ProductForm["storageClass"],
+            }))}
+          >
+            <option value="">Unspecified</option>
+            {Object.entries(productStorageLabels).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
         </label>
         <SiteImageUpload
           projectId={projectId}

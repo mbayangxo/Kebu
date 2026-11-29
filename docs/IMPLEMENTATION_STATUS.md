@@ -132,6 +132,7 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Shelf product order | **TESTED** | Owner moved products on mobile and reloaded the persisted order. PostgreSQL and anonymous Chromium confirmed the same order after publishing on Kebu QA. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Storefront aisle priority | **TESTED** | Owner updated priorities in Chromium on Kebu QA, reloaded the merchant view and confirmed anonymous storefront ordering after publish. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Aisle cover photos | **TESTED** | Owner upload and reload, Kebu QA Storage byte match and anonymous Chromium image rendering after publish. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
+| Storefront snapshot replacement | **TESTED** | Kebu QA PostgreSQL preserved the previous live site on a rejected publish. Chromium confirmed the replacement appears after a successful publish. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Product stock / inventory | **IMPLEMENTED** | Optional `track_stock` + `stock_qty`; decrement on order/cart; restore on cancel; Shop Products UI |
 | Product UPC + order numbers | **IMPLEMENTED** | `upc`/`sku` on products (unique per shop); `order_number` + snapshots on orders; WhatsApp + Shop Orders UI |
 | Shopper accounts + purchase history | **IMPLEMENTED** | Kebu auth on live shop `/sites/{sub}/account` · `customer_user_id` on orders (`048`) · profile per store · history (status ≠ paid from browser) |
