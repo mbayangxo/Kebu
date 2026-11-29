@@ -83,6 +83,9 @@ export default function StudioVideoEditorPage() {
   const [sourceRefreshBusy, setSourceRefreshBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [renderBusy, setRenderBusy] = useState(false);
+  const [renderResult, setRenderResult] = useState<{ downloadUrl: string | null; warnings: string[] } | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [offlineCacheBusy, setOfflineCacheBusy] = useState(false);
   const [offlineMediaUrls, setOfflineMediaUrls] = useState<Record<string, string>>({});
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
@@ -850,6 +853,43 @@ export default function StudioVideoEditorPage() {
     }
   }
 
+  async function renderVideoOnServer() {
+    if (renderBusy) return;
+    setRenderBusy(true);
+    setRenderError(null);
+    setRenderResult(null);
+    try {
+      // Save first — the server renders the project's last-saved composition, not
+      // whatever is only in this tab's memory.
+      if (comp && (saveState === "pending" || saveState === "error")) {
+        await persist(comp);
+      }
+      const res = await fetch(`/api/studio/video/${projectId}/export`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRenderError(typeof data.error === "string" ? data.error : "Render failed.");
+        return;
+      }
+      setRenderResult({ downloadUrl: data.export?.downloadUrl ?? null, warnings: Array.isArray(data.export?.warnings) ? data.export.warnings : [] });
+      if (data.export?.downloadUrl) {
+        const link = document.createElement("a");
+        link.href = data.export.downloadUrl;
+        link.download = (title.trim() || "kebu-studio-video").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 100) + ".mp4";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+    } catch {
+      setRenderError("Could not reach the render service.");
+    } finally {
+      setRenderBusy(false);
+    }
+  }
+
   function undo() {
     const current = compRef.current, previous = history[history.length - 1];
     if (!current || !previous) return;
@@ -993,6 +1033,15 @@ export default function StudioVideoEditorPage() {
         <button type="button" disabled={exportBusy} onClick={() => void exportVideo("wav")} className="rounded-lg border border-white/20 px-3 py-2 text-xs">Download WAV audio</button>
         <button
           type="button"
+          disabled={renderBusy || saveState === "conflict"}
+          onClick={() => void renderVideoOnServer()}
+          className="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-200 disabled:opacity-40"
+          title="Actually render the edited timeline (trims, soundtrack, captions, graphics) server-side with ffmpeg into a real MP4 — not the quick canvas preview above"
+        >
+          {renderBusy ? "Rendering…" : "Render MP4 (server)"}
+        </button>
+        <button
+          type="button"
           disabled={saveState === "conflict"}
           onClick={() => void persist(comp)}
           className="rounded-full px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
@@ -1016,6 +1065,15 @@ export default function StudioVideoEditorPage() {
       ) : null}
       {error ? <p className="px-3 py-1 text-xs text-red-300 bg-red-950/40">{error}</p> : null}
       {note ? <p className="px-3 py-1 text-xs text-emerald-200/90 bg-emerald-950/30">{note}</p> : null}
+      {renderError ? <p role="alert" aria-label="Render error" className="px-3 py-1 text-xs text-red-300 bg-red-950/40">{renderError}</p> : null}
+      {renderResult ? (
+        <div className="px-3 py-1 text-xs text-emerald-200/90 bg-emerald-950/30">
+          {renderResult.downloadUrl ? <p>Server render complete — download started.</p> : <p>Server render finished but produced no file.</p>}
+          {renderResult.warnings.length ? (
+            <p className="mt-1 text-amber-300/90">Not included in this render: {renderResult.warnings.join(" ")}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-1 min-h-0">
         <aside className="hidden w-[220px] shrink-0 border-r border-white/[.08] bg-[#151515] lg:flex lg:flex-col">
