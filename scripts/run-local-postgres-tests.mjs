@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, chmodSync, rmSync, existsSync, createWriteStream } from "node:fs";
+import { mkdtempSync, mkdirSync, chmodSync, rmSync, existsSync, createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { createServer } from "node:net";
@@ -9,6 +9,9 @@ import pg from "pg";
 const nativeRoot = process.env.KEBU_POSTGRES_NATIVE_ROOT;
 if (!nativeRoot || !existsSync(join(nativeRoot, "bin/postgres")) || !existsSync(join(nativeRoot, "bin/initdb"))) throw Error("Set KEBU_POSTGRES_NATIVE_ROOT to installed native PostgreSQL binaries");
 const directory = mkdtempSync(join(tmpdir(), "kebu-native-3j-")); chmodSync(directory, 0o777);
+// A fresh checkout has no evidence/3j directory yet; create it before opening the log stream
+// (createWriteStream does not create parent directories and previously crashed with ENOENT here).
+mkdirSync(resolve("evidence/3j"), { recursive: true });
 const data = join(directory, "data"), log = createWriteStream(resolve("evidence/3j/native-postgres.log"));
 const env = { ...process.env, LD_LIBRARY_PATH: `${join(nativeRoot, "lib")}${process.env.LD_LIBRARY_PATH ? `:${process.env.LD_LIBRARY_PATH}` : ""}`, TZ: "UTC" };
 const identity = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};

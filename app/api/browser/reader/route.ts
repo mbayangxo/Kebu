@@ -34,7 +34,7 @@ async function fetchSafe(initial: URL) {
     const response = await fetch(url, {
       redirect: "manual",
       signal: controller.signal,
-      headers: { "User-Agent": "KebuBrowserReader/1.0 (+https://thekebu.com)" },
+      headers: { "User-Agent": "KebuBrowserReader/1.0 (+https://kebu.africa)" },
     }).finally(() => clearTimeout(timeout));
 
     if (response.status >= 300 && response.status < 400) {

@@ -35,7 +35,7 @@ await db.exec(`
   grant usage on schema public, auth to authenticated, anon, service_role;
   grant execute on all functions in schema auth to authenticated, anon, service_role;
   create or replace function public.set_updated_at() returns trigger language plpgsql as $$begin new.updated_at = now(); return new; end$$;
-  create table public.businesses(id uuid primary key default gen_random_uuid(), created_by uuid not null references auth.users(id), legal_name text not null default 'Fixture Business', trading_name text, description text not null default '', website text);
+  create table public.businesses(id uuid primary key default gen_random_uuid(), created_by uuid not null references auth.users(id), legal_name text not null default 'Fixture Business', trading_name text, description text not null default '', website text, lifecycle_status text not null default 'active');
   create table public.business_members(
     id uuid primary key default gen_random_uuid(), business_id uuid not null references public.businesses(id) on delete cascade,
     user_id uuid not null references auth.users(id) on delete cascade,
@@ -58,19 +58,54 @@ await db.exec(read('supabase/migrations/20261016210000_liguey_applicant_listing_
 await db.exec(read('supabase/migrations/20261020002000_liguey_yande_applicant_insight.sql'));
 await db.exec(read('supabase/migrations/20261020001000_yande_shared_gateway.sql'));
 await db.exec(read('supabase/migrations/20261020020000_liguey_listing_pay_photo_and_company_reviews.sql'));
+await db.exec(read('supabase/migrations/20261106074222_kebu_builtin_app_installs.sql'));
+await db.exec(read('supabase/migrations/20261116015814_liguey_optional_app_and_employer_safety.sql'));
+
+// Liguey became an optional Kebu App Store install (20261116015814): the
+// employer page now redirects to /app-store unless the viewer already added
+// it there (private.guard_liguey_publishing() enforces this again at the DB
+// trigger on job_listings itself). Pre-seed the install for the fixture
+// identities that open the employer dashboard directly, the same way this
+// harness pre-seeds other already-completed real-world steps it cannot
+// drive live (e.g. mail domain verification in verify-mail-local-ui.mjs).
+await db.exec(`
+  insert into public.kebu_builtin_app_installs(user_id, app_key) values
+    ('${founder}','liguey'), ('${employee}','liguey'), ('${strangerFounder}','liguey'),
+    ('${applicant}','liguey'), ('${otherApplicant}','liguey')
+  on conflict do nothing;
+`);
+
+// Same migration (20261116015814) also requires an admin-approved employer
+// verification before a listing can be *published* (guard_liguey_publishing()).
+// This harness cannot drive Kebu staff's manual review, so pre-seed the
+// fixture business as already-approved — same precedent as pre-seeding
+// already-verified mail domains in verify-mail-local-ui.mjs.
+await db.exec(`
+  insert into public.business_employer_verifications(
+    business_id, country_code, registry_authority, registration_number, registry_url,
+    recruiter_name, office_address, status, registry_checked, recruiter_checked, office_checked,
+    review_note, reviewed_at, expires_at
+  ) values (
+    '${businessId}', 'SN', 'Fixture Registry Authority', 'RC-FIXTURE-0001', 'https://registry.fixture.test/RC-FIXTURE-0001',
+    'Fixture Recruiter', '12 Fixture Street, Dakar', 'approved', true, true, true,
+    'Pre-approved for local-fixture verification.', now(), now() + interval '90 days'
+  );
+`);
 
 const TABLES = {
   worker_profiles: { columns: ['user_id','headline','bio','skills','languages','experience','location','country_code','remote_eligible','availability','is_discoverable','verified_at','created_at','updated_at'], json: new Set(['experience']) },
   worker_profile_evidence: { columns: ['id','user_id','library_node_id','label','created_at'], json: new Set() },
   job_listings: { columns: ['id','business_id','public_id','title','description','requirements','employment_type','location_type','location','pay_label','photo_url','status','created_by','created_at','updated_at'], json: new Set() },
   job_applications: { columns: ['id','listing_id','business_id','applicant_user_id','cover_note','status','decided_at','decided_by','created_at','updated_at'], json: new Set() },
-  businesses: { columns: ['id','created_by','legal_name','trading_name','description','website'], json: new Set() },
+  businesses: { columns: ['id','created_by','legal_name','trading_name','description','website','lifecycle_status'], json: new Set() },
   business_members: { columns: ['id','business_id','user_id','role','status'], json: new Set() },
   library_nodes: { columns: ['id','owner_id','parent_id','kind','title','storage_path','mime_type','byte_size','source_kind','source_id','metadata','starred','trashed_at','created_at','updated_at'], json: new Set(['metadata']) },
   liguey_applicant_insights: { columns: ['id','application_id','business_id','generated_by','model','summary','strengths','questions_to_ask','caution','created_at','updated_at'], json: new Set() },
   liguey_ai_usage: { columns: ['business_id','month_start','generation_count','updated_at'], json: new Set() },
   yande_interactions: { columns: ['id','feature','mode','user_id','model','outcome','input_tokens','output_tokens','error_message','created_at'], json: new Set() },
   liguey_company_reviews: { columns: ['id','business_id','reviewer_user_id','application_id','rating','body','is_anonymous','status','created_at','updated_at'], json: new Set() },
+  kebu_builtin_app_installs: { columns: ['user_id','app_key','installed_at'], json: new Set() },
+  business_employer_verifications: { columns: ['business_id','country_code','registry_authority','registration_number','registry_url','recruiter_name','office_address','status','registry_checked','recruiter_checked','office_checked','review_note','reviewed_at','expires_at','updated_at'], json: new Set() },
 };
 
 async function run(uid, sql, params = []) {
@@ -219,7 +254,7 @@ await new Promise((done) => backend.listen(38441, '127.0.0.1', done));
 const temp = mkdtempSync(join(tmpdir(), 'kebu-liguey-config-'));
 const config = join(temp, 'playwright.config.mjs');
 writeFileSync(config, `import{defineConfig}from${JSON.stringify(join(root, 'node_modules/playwright/test.mjs'))};export default defineConfig({testDir:${JSON.stringify(join(root, 'tests/platform'))},testMatch:'liguey.local.spec.ts',workers:1,retries:0,maxFailures:1,timeout:60000,reporter:[['list'],['json',{outputFile:${JSON.stringify(join(output, 'results.json'))}}]],outputDir:${JSON.stringify(join(output, 'traces'))},use:{actionTimeout:10000,baseURL:'http://127.0.0.1:38440',viewport:{width:1440,height:1000},launchOptions:{executablePath:${JSON.stringify(chromium)},args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote']}}});`);
-const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:38441', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'isolated-local-fixture', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey, SUPABASE_SECRET_KEY: '', SUPABASE_URL: '', DATABASE_URL: '', ANTHROPIC_API_KEY: 'fixture-anthropic-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:38441', VERCEL_ENV: '' };
+const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:38441', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'isolated-local-fixture', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey, SUPABASE_SECRET_KEY: '', SUPABASE_URL: '', DATABASE_URL: '', ANTHROPIC_API_KEY: 'fixture-anthropic-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:38441', VERCEL_ENV: '', KEBU_LIGUEY_QA: 'true' };
 rmSync(join(root, '.next/dev'), { recursive: true, force: true });
 
 async function stopChild(child) {

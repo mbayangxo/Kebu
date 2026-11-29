@@ -43,7 +43,7 @@ export async function refreshPhaseOneSearchIndex(admin: SupabaseClient) {
       entity_id: site.id,
       title: site.title || "Untitled site",
       summary: site.project_type === "store" ? "Published Kebu store" : "Published Kebu site",
-      source_url: "https://" + site.subdomain + ".thekebu.com",
+      source_url: "https://" + site.subdomain + ".kebu.africa",
       source_name: "Kebu Sites",
       trust_label: "published",
       access_scope: "public",
