@@ -135,6 +135,7 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Storefront snapshot replacement | **TESTED** | Kebu QA PostgreSQL preserved the previous live site on a rejected publish. Chromium confirmed the replacement appears after a successful publish. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Product storage categories | **TESTED** | Kebu QA merchant save and PostgreSQL constraints verified. Chromium applied storage categories alongside search on a published aisle. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Low-stock catalog alerts | **TESTED** | Kebu QA Chromium verified live badge updates from editable thresholds. SQL verified exact threshold and tenant-visible counts. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
+| Product stock history | **TESTED** | Kebu QA persists distinct stock movements. Chromium verified merchant history after reload and PostgreSQL verified tenant isolation. [Issue #25](https://github.com/mbayangxo/Kebu/issues/25). |
 | Product stock / inventory | **IMPLEMENTED** | Optional `track_stock` + `stock_qty`; decrement on order/cart; restore on cancel; Shop Products UI |
 | Product UPC + order numbers | **IMPLEMENTED** | `upc`/`sku` on products (unique per shop); `order_number` + snapshots on orders; WhatsApp + Shop Orders UI |
 | Shopper accounts + purchase history | **IMPLEMENTED** | Kebu auth on live shop `/sites/{sub}/account` · `customer_user_id` on orders (`048`) · profile per store · history (status ≠ paid from browser) |
