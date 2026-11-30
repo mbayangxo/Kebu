@@ -11,6 +11,7 @@ export type PaymentLedgerRail =
   | "mobile_money"
   | "card"
   | "manual"
+  | "cash"
   | "unknown";
 
 export type PaymentLedgerEventType =
