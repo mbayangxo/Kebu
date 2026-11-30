@@ -18,6 +18,7 @@ import { SiteEmailPopup, type EmailPopupProps } from "@/app/components/create/si
 import { PublicShopOrder } from "@/app/components/create/public-shop-order";
 import { PublicProductActions } from "@/app/components/create/public-product-actions";
 import { PublicShopCart } from "@/app/components/create/public-shop-cart";
+import { PublicShopAssistantWidget } from "@/app/components/create/public-shop-assistant-widget";
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
@@ -3270,6 +3271,12 @@ export function SiteRenderer({
         const shopReady = definitionHasShop(definition);
         return cartSub && shopReady && !editor ? (
           <PublicShopCart subdomain={cartSub} commerce={shopCommerce} preview={false} />
+        ) : null;
+      })()}
+      {(() => {
+        const liveSub = mode === "live" ? (liveSubdomain ?? liveSubdomainFromBase(siteBase)) : null;
+        return liveSub && shopCommerce.assistantEnabled && !editor ? (
+          <PublicShopAssistantWidget subdomain={liveSub} commerce={shopCommerce} />
         ) : null;
       })()}
     </div>
