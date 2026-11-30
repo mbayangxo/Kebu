@@ -75,6 +75,7 @@ export function rectWebsiteDefinition(): WebsiteDefinition {
             id: "rect-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "RECT",
               subheading:
                 "Entertainment tech for Africa and the world — music streaming and a real label. Lime. Black. Orange.",
@@ -152,6 +153,7 @@ export function rectWebsiteDefinition(): WebsiteDefinition {
             id: "rect-music-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Music first",
               subheading:
                 "RECT is a music platform — streaming, discovery, and artist presence. This is the product we lead with.",
@@ -213,6 +215,7 @@ export function rectWebsiteDefinition(): WebsiteDefinition {
             id: "rect-label-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "RECT Label",
               subheading:
                 "We own a music label — signing, developing, releasing, and campaigning for artists who want a real machine behind the music.",
@@ -256,6 +259,7 @@ export function rectWebsiteDefinition(): WebsiteDefinition {
             id: "rect-company-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Entertainment tech company",
               subheading:
                 "RECT is a music platform and label company — built on Kebu, not a fake streaming or social network.",
@@ -310,6 +314,7 @@ export function rectWebsiteDefinition(): WebsiteDefinition {
             id: "rect-contact-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Contact RECT",
               subheading: "Label, partnerships, press, tech — send a clear note. We reply on WhatsApp or email.",
               buttonLabel: "WhatsApp",

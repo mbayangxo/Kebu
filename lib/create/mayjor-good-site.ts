@@ -80,6 +80,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "For The Mayjor Good",
               subheading:
                 "We help youth with school supplies, care for SST & talibés, food and showers, medical and clinic visits, monthly groceries, support for orphans, and real job opportunities.",
@@ -174,6 +175,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-mission-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Our mission",
               subheading:
                 "Live as an example of God’s love — and help youth with school, care, health, food, and work.",
@@ -253,6 +255,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-art-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Art that uplifts youth",
               subheading:
                 "Creative expression that builds confidence — while our core care work stays school, food, health, and jobs.",
@@ -304,6 +307,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-opp-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Job opportunities for youth",
               subheading:
                 "We want to help youth work — skills, introductions, and real pathways to earn — not empty promises.",
@@ -359,6 +363,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-service-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Service with dignity",
               subheading:
                 "School supplies · SST & talibés · food & shower · medical · monthly groceries · clinic visits · orphans.",
@@ -423,6 +428,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-impact-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Helping youth — honestly",
               subheading:
                 "We track school kits, meals, showers, clinic days, groceries, orphan care, and youth jobs. We only publish what we can stand behind.",
@@ -496,6 +502,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-give-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Give toward the Mayjor Good",
               subheading:
                 "Fund school supplies, SST & talibés care, food and showers, medical and clinic days, monthly groceries, orphan care, and youth jobs. No fake “paid” buttons.",
@@ -561,6 +568,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-contact-hero",
             type: "hero",
             props: {
+              minHeight: "auto",
               heading: "Contact",
               subheading:
                 "School supply drives, SST & talibés care, clinic days, groceries, orphan support, youth jobs, partnerships, and prayer — write clearly.",
