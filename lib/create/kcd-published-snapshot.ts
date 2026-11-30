@@ -49,7 +49,7 @@ function minimumVersion(document: KcdDocument, currentPublication: boolean): 2 |
   if (Object.values(document.nodes).some(node => node.type === "text" && [node.props, ...Object.values(node.overrides)].some(props=>props?.runs !== undefined))) return 9;
   if (Object.values(document.nodes).some(node => !node.type.startsWith("legacy-section:") && [node.props, ...Object.values(node.overrides)].some(props => props && ["mask", "opacity", "blur", "brightness", "saturation", "shadow"].some(key => Object.hasOwn(props, key))))) return 8;
   if (Object.values(document.nodes).some(node => !node.type.startsWith("legacy-section:") && (node.motion !== undefined || node.interaction !== undefined))) return 7;
-  const artKeys = ["fontSize", "lineHeight", "letterSpacing", "focalX", "focalY"];
+  const artKeys = ["fontWeight", "fontSize", "lineHeight", "letterSpacing", "focalX", "focalY"];
   const deviceArtKeys = currentPublication ? [...artKeys, "paddingY", "width", "align", "direction", "gap", "justify", "wrap", "text", "variant", "src", "fit", "aspectRatio"] : artKeys;
   if (Object.values(document.nodes).some(node => !node.type.startsWith("legacy-section:") && (artKeys.some(key => Object.hasOwn(node.props, key)) || Object.values(node.overrides).some(props => props && deviceArtKeys.some(key => Object.hasOwn(props, key)))))) return 6;
   if (Object.values(document.nodes).some(node => (node.type === "section" || node.type === "group") && [node.props, ...Object.values(node.overrides)].some(props => props?.childOrder !== undefined))) return 5;

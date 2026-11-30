@@ -14,10 +14,10 @@ const sizes: Record<string, string> = { heading: "clamp(2rem, 5vw, 3.5rem)", sub
 const devices = ["desktop", "tablet", "mobile"] as const;
 const appearanceKeys: Record<string, readonly string[]> = {
   section: ["paddingY", "width", "align", "minHeightVh", "contentPlacement", "gap"], group: ["direction", "gap", "align", "justify", "wrap", "layout", "columns", "padding"],
-  text: ["text", "runs", "variant", "fontSize", "lineHeight", "letterSpacing", "align"], image: ["src", "fit", "aspectRatio", "focalX", "focalY"], video: ["src", "poster", "captionsSrc", "captionsLanguage", "fit", "aspectRatio"],
+  text: ["text", "runs", "variant", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "align"], image: ["src", "fit", "aspectRatio", "focalX", "focalY"], video: ["src", "poster", "captionsSrc", "captionsLanguage", "fit", "aspectRatio"],
 };
 function textStyle(props: Record<string, unknown>): CSSProperties {
-  return { textAlign: props.align as CSSProperties["textAlign"], fontSize: props.fontSize === undefined ? sizes[String(props.variant ?? "body")] : `${props.fontSize}px`, lineHeight: props.lineHeight as number | undefined ?? (props.variant === "heading" ? 1.1 : 1.5), letterSpacing: props.letterSpacing === undefined ? undefined : `${props.letterSpacing}px` };
+  return { fontWeight: props.fontWeight as number | undefined, textAlign: props.align as CSSProperties["textAlign"], fontSize: props.fontSize === undefined ? sizes[String(props.variant ?? "body")] : `${props.fontSize}px`, lineHeight: props.lineHeight as number | undefined ?? (props.variant === "heading" ? 1.1 : 1.5), letterSpacing: props.letterSpacing === undefined ? undefined : `${props.letterSpacing}px` };
 }
 function imageStyle(props: Record<string, unknown>, boxed: boolean): CSSProperties {
   const ratio = props.aspectRatio === undefined || props.aspectRatio === "auto" ? undefined : String(props.aspectRatio).replace(":", " / ");
@@ -42,7 +42,8 @@ function appearanceCss(node: KcdNode, props: Record<string, unknown>, target: De
   const variantRule = `[data-kcd-device-body-for="${node.id}"]{display:none!important}[data-kcd-device-body-for="${node.id}"][data-kcd-device="${target}"]{display:contents!important}`;
   if (node.type === "text") {
     const style = textStyle(props);
-    return `${variantRule}${body}{font-size:${style.fontSize}!important;line-height:${style.lineHeight}!important;letter-spacing:${style.letterSpacing ?? "normal"}!important;text-align:${style.textAlign ?? "start"}!important}`;
+    const weight = Object.hasOwn(node.props, "fontWeight") || Object.values(node.overrides).some(v => v && Object.hasOwn(v, "fontWeight"));
+    return `${variantRule}${body}{${weight ? `font-weight:${style.fontWeight ?? (props.variant === "heading" || props.variant === "subheading" ? 700 : "inherit")}!important;` : ""}font-size:${style.fontSize}!important;line-height:${style.lineHeight}!important;letter-spacing:${style.letterSpacing ?? "normal"}!important;text-align:${style.textAlign ?? "start"}!important}`;
   }
   if (node.type === "image" || node.type === "video") {
     const style = imageStyle(props, hasSpatialBox(node));
