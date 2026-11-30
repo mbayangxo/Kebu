@@ -2535,7 +2535,7 @@ export function SiteRenderer({
               body: String(readDeviceOverride(raw, device, "body") ?? ""),
               buttonLabel: String(readDeviceOverride(raw, device, "buttonLabel") ?? ""),
               buttonHref: String(raw.buttonHref ?? "#"),
-              image: String(raw.image ?? ""),
+              image: String(raw.imageUrl ?? raw.image ?? ""),
               imagePosition: (raw.imagePosition as "left" | "right" | undefined) ?? "left",
               background: (raw.background as string | undefined) ?? "",
             };
@@ -2545,7 +2545,7 @@ export function SiteRenderer({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={p.image}
-                alt=""
+                alt={String(raw.imageAlt ?? "")}
                 className="h-full w-full object-cover"
                 style={{ minHeight: 320, maxHeight: 560 }}
               />
