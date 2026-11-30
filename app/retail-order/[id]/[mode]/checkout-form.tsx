@@ -8,8 +8,9 @@ type State = Quote | string | null;
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const money = (cents: number) => dollars.format(cents / 100);
 
-export function CheckoutForm({ menu, action }: {
+export function CheckoutForm({ menu, action, pay }: {
   menu: MenuItem[];
+  pay?: () => Promise<void>;
   action: (state: State, form: FormData) => Promise<State>;
 }) {
   const [state, submit, pending] = useActionState(action, null);
@@ -20,7 +21,10 @@ export function CheckoutForm({ menu, action }: {
       <dt>Tax</dt><dd className="text-right">{money(state.tax_cents)}</dd>
       <dt className="font-semibold">Total</dt><dd className="text-right font-semibold">{money(state.total_cents)}</dd>
     </dl>
-    <p>Payment is unavailable. This cart has been priced and has no payment or kitchen ticket.</p>
+    {pay ? <form action={pay} className="space-y-2">
+      <p>Sandbox checkout. Use a test card.</p>
+      <button className="rounded-lg border px-5 py-3 font-semibold">Continue to test payment</button>
+    </form> : <p>Payment is unavailable. This cart has been priced and has no payment or kitchen ticket.</p>}
     <a href="" className="underline">Start a new cart</a>
   </section>;
 
