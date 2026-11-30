@@ -67,6 +67,14 @@ export const siteCommerceSchema = z.object({
    * Used to show multi-currency price hints on product cards.
    */
   acceptedCurrencies: z.string().trim().max(200).default(""),
+  /**
+   * How abandoned-cart recovery goes out.
+   * "automatic" — the cart-abandonment cron enrolls idle carts into the merchant's
+   * active cart_abandoned email flow(s) with no owner action (today's only behavior).
+   * "manual" — the cron does not auto-enroll; the owner reviews idle carts under
+   * Orders → Abandoned carts and sends WhatsApp/email recovery themselves.
+   */
+  cartRecoveryMode: z.enum(["automatic", "manual"]).optional().default("automatic"),
 });
 
 export type SiteCommerce = z.infer<typeof siteCommerceSchema>;

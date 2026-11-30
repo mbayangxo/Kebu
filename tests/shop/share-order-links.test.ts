@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shareChannelHrefs, productShareUrl, buildOrderShareText } from "@/lib/shop/share-order-links";
+import { mergeSiteCommerce } from "@/lib/create/site-commerce";
 
 describe("Senegal share-to-order links", () => {
   it("builds product deep links with from channel", () => {
@@ -18,7 +19,7 @@ describe("Senegal share-to-order links", () => {
         productId: "abc",
         businessName: "Chez Awa",
       },
-      {
+      mergeSiteCommerce({
         merchantWhatsApp: "+221771234567",
         acceptWhatsApp: true,
         acceptCod: false,
@@ -42,7 +43,7 @@ describe("Senegal share-to-order links", () => {
         customCheckoutNote: "",
         shopCurrency: "XOF",
         acceptedCurrencies: "",
-      },
+      }),
     );
     expect(channels.whatsapp).toContain("wa.me/221771234567");
     expect(channels.wave).toBe("https://pay.wave.com/demo");

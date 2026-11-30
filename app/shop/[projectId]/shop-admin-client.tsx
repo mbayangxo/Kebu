@@ -258,7 +258,14 @@ export default function ShopAdminPage() {
                 )}
                 {tab === "orders" && sub === "drafts"   && <ShopDraftOrdersPanel projectId={projectId} />}
                 {tab === "orders" && sub === "shipping" && <ShopShippingPanel projectId={projectId} />}
-                {tab === "abandoned" && <ShopAbandonedCartsPanel projectId={projectId} embedded />}
+                {tab === "abandoned" && (
+                  <ShopAbandonedCartsPanel
+                    projectId={projectId}
+                    embedded
+                    commerce={commerce}
+                    onSaved={(next) => setSeo((prev) => ({ ...prev, commerce: next }))}
+                  />
+                )}
 
                 {tab === "analytics" && sub !== "payouts" && sub !== "expenses" && (
                   <ShopAnalyticsPanel projectId={projectId} embedded />

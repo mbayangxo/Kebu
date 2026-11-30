@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireCronSecret } from "@/lib/api-guard";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
 import { enrollInFlows } from "@/lib/email/automation-flows";
+import { mergeSiteCommerce } from "@/lib/create/site-commerce";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -12,6 +13,11 @@ export const maxDuration = 120;
  * Finds open carts idle for ≥2 hours with a customer email and not yet enrolled in any
  * cart_abandoned flow. Batch-looks up business_id per project, enrolls each cart in
  * matching active flows, then marks flow_enrolled_at so they are never re-enrolled.
+ *
+ * Per-shop opt-out: a project whose seo.commerce.cartRecoveryMode is "manual" is skipped
+ * entirely here — its owner reviews and sends recovery themselves from Orders → Abandoned
+ * carts (ShopAbandonedCartsPanel / PATCH /api/projects/[id]/cart-drafts). Carts are counted
+ * as "skipped", never silently enrolled against the owner's choice.
  */
 export async function GET(req: NextRequest) {
   const denied = requireCronSecret(req);
@@ -56,22 +62,32 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, enrolled: 0, skipped: 0 });
     }
 
-    // Batch-lookup business_id for each unique project_id
+    // Batch-lookup business_id + recovery-mode setting for each unique project_id
     const projectIds = [...new Set(carts.map((c) => c.project_id as string).filter(Boolean))];
     const { data: projects } = await supabase
       .from("projects")
-      .select("id, business_id")
+      .select("id, business_id, seo")
       .in("id", projectIds);
 
     const businessByProject = new Map<string, string>();
+    const manualProjectIds = new Set<string>();
     for (const p of projects ?? []) {
       if (p.business_id) businessByProject.set(p.id as string, p.business_id as string);
+      const commerce = mergeSiteCommerce((p.seo as { commerce?: unknown } | null)?.commerce);
+      if (commerce.cartRecoveryMode === "manual") manualProjectIds.add(p.id as string);
     }
 
     const enrolledIds: string[] = [];
 
     for (const cart of carts) {
-      const businessId = businessByProject.get(cart.project_id as string);
+      const projectId = cart.project_id as string;
+      if (manualProjectIds.has(projectId)) {
+        // Owner chose manual recovery — never auto-enroll. Still visible in
+        // Orders → Abandoned carts for the owner to send themselves.
+        skipped++;
+        continue;
+      }
+      const businessId = businessByProject.get(projectId);
       if (!businessId || !cart.customer_email) {
         skipped++;
         continue;
