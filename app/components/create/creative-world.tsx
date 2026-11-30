@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { creativeWorldSchema, defaultCreativeWorld, wallModes, type CreativeWorld as World } from "@/lib/create/creative-world";
 import { resolveCutoutHref } from "@/lib/create/cutout-links";
+import { nextImageUrl } from "@/lib/create/image-transforms";
 import "./creative-world.css";
 
 const directions = { artists: "↑", releases: "→", world: "↓", videos: "←" };
@@ -66,7 +67,7 @@ export function CreativeWorld({ value, layout, siteBase = "" }: { value?: unknow
       <div className={`world-work world-work-${mode}`} aria-live="polite">
         {cards.map((card, index) => <article key={card.id} className="world-card" style={{ "--card-angle": `${card.rotation}deg`, "--card-x": `${offsets[card.id]?.x ?? card.x}%`, "--card-y": `${offsets[card.id]?.y ?? card.y}%`, "--card-delay": `${Math.min(index, 10) * 45}ms` } as CSSProperties}>
           <button aria-label={`Open ${card.title}`} onClick={() => setSelected(card)}>
-            {card.image ? <img src={card.image} alt={card.title} loading="lazy" /> : <span className="world-card-type">{card.title}</span>}
+            {card.image ? <img src={nextImageUrl(card.image, 1200)} alt={card.title} loading="lazy" /> : <span className="world-card-type">{card.title}</span>}
             <span className="world-card-number">{String(index + 1).padStart(2, "0")}</span><strong>{card.title}</strong>
           </button>
           {mode === "chaos" && layout === "campaign-wall" ? <button className="world-move" aria-label={`Move ${card.title}`} onPointerDown={event => {
@@ -91,7 +92,7 @@ export function CreativeWorld({ value, layout, siteBase = "" }: { value?: unknow
     <footer className="world-footer"><span>{world.brand}</span><span>{world.footer}</span></footer>
     {selected ? <dialog ref={dialog} className="world-dialog" aria-labelledby={`${uid}-title`} onCancel={() => setSelected(null)} onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <button onClick={close} aria-label="Close project">✕ Close</button>
-      {selected.image ? <img src={selected.image} alt="" /> : null}
+      {selected.image ? <img src={nextImageUrl(selected.image, 1600)} alt="" /> : null}
       <h2 id={`${uid}-title`}>{selected.title}</h2><p>{selected.body}</p>
       {selected.href ? <a href={resolveCutoutHref(selected.href, siteBase)}>Explore project ↗</a> : null}
     </dialog> : null}

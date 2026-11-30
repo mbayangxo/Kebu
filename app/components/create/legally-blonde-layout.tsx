@@ -3,6 +3,7 @@ import type { CollageVideo } from "@/lib/create/collage-video";
 import type { CollageText } from "@/lib/create/collage-text";
 
 import { LegallyBlondeEditCanvas } from "./legally-blonde-edit-canvas";
+import { SiteImage } from "./site-image";
 import { SiteThemeFonts } from "./site-theme-fonts";
 import type { LayerMotion } from "./circular-brand-ring";
 import type { BuilderElementSelection } from "@/lib/create/builder-selection";
@@ -156,8 +157,15 @@ export function LegallyBlondeHeroLayout({
       {props.showExtras && props.heroPhoto ? (
         <section id="music" className="relative px-6 py-16">
           <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={props.heroPhoto} alt="" className="w-full rounded-2xl object-cover" />
+            <div className="relative w-full rounded-2xl" style={{ aspectRatio: "819 / 1024" }}>
+              <SiteImage
+                src={props.heroPhoto}
+                alt=""
+                fill
+                sizes="(max-width: 768px) 100vw, 40rem"
+                className="rounded-2xl object-cover"
+              />
+            </div>
             <div><h2 className="text-3xl font-bold">{props.title}</h2><p className="mt-4">{props.subtitle}</p></div>
           </div>
         </section>

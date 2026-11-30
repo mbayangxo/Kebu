@@ -20,7 +20,10 @@ describe("saved collage visitor rendering", () => {
     expect(html).not.toContain("data-kebu-selection");
     expect(html).toContain("z-index:23");
     expect(html).toContain('href="/sites/maylecor/music"');
-    expect(html).toContain("/templates/maylecor/");
+    // Real May photos, not stock Elle/Legally-Blonde placeholders — real-resized
+    // through Next's optimizer (fix: image-optimization-pipeline), so the asset
+    // path survives url-encoded inside `/_next/image?url=...` rather than literal.
+    expect(html).toContain("/_next/image?url=%2Ftemplates%2Fmaylecor%2F");
     expect(html).not.toMatch(/[А-Яа-я]|Drag to move|Resize hero section height|Change background/);
   });
 

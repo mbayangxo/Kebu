@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AestheticGalleryItem } from "@/lib/create/aesthetics-gallery";
 import { getAestheticGalleryGroups } from "@/lib/create/aesthetics-gallery";
 import { AestheticCardVisual } from "@/app/components/create/aesthetic-card-visual";
+import { SiteImage } from "@/app/components/create/site-image";
 import { KEBU } from "@/lib/kebu-brand";
 import { MY_SITES_HREF } from "@/lib/navigation/product-nav";
 
@@ -176,12 +177,7 @@ export function AestheticDetailClient({
               <>
                 <div className="absolute inset-0" style={{ background: item.previewGradient }} />
                 {item.previewImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={item.previewImage}
-                    alt=""
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
+                  <SiteImage src={item.previewImage} alt="" fill sizes="(max-width: 1024px) 100vw, 60vw" className="object-cover" />
                 ) : null}
                 <div
                   className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center"

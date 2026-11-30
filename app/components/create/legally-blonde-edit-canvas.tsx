@@ -23,6 +23,7 @@ import {
   type LayerMotion,
 } from "@/app/components/create/circular-brand-ring";
 import { LEGALLY_BLONDE_ASSETS, localizeLegallyBlondeAssetUrl } from "@/lib/create/legally-blonde-defaults";
+import { nextImageUrl } from "@/lib/create/image-transforms";
 import {
   MAYLECOR_FIGURE_ASSETS,
   MAYLECOR_LOCAL_ASSETS,
@@ -472,7 +473,7 @@ export function LegallyBlondeEditCanvas({
         style={{
           minHeight: parallax ? `max(${sectionMinHeightPx}px, 100dvh)` : sectionMinHeightPx,
           backgroundColor: String(props.accentColor ?? "#E9006B"),
-          backgroundImage: bg ? `url(${bg})` : "none",
+          backgroundImage: bg ? `url(${nextImageUrl(bg, 1920)})` : "none",
           backgroundSize: "cover",
           backgroundPosition: "center",
           touchAction: editable ? "none" : "pan-y",
@@ -990,6 +991,12 @@ function CutoutChip({
   const trailingClick = useRef<(() => void) | null>(null);
   useEffect(() => () => { activeGesture.current?.(); trailingClick.current?.(); }, []);
   const framed = titleText === null && typeof frameAspectRatio === "number" && Number.isFinite(frameAspectRatio) && frameAspectRatio >= .02 && frameAspectRatio <= 50;
+  // Real pan/crop math below is percentage-based and depends only on the source's
+  // aspect ratio, not its pixel resolution — resizing preserves that ratio, so this
+  // is requested at a real, bounded width (via Next's own optimizer) instead of
+  // full resolution. (next/image's `fill` is not used here: this canvas drives its
+  // own pixel-percentage pan/zoom/crop that a replaced-element `fill` box can't express.)
+  const resolvedSrc = nextImageUrl(slot.src, 1920);
   const inset = titleText === null ? Math.max(0, Math.min(45, crop)) : 0;
   const fraction = 1 - inset / 50;
   useLayoutEffect(() => {
@@ -1153,7 +1160,7 @@ function CutoutChip({
       {titleText === null ? (
         // Intrinsic source dimensions are required even with JS disabled; the browser reuses this URL's decoded image.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={slot.src} alt="" aria-hidden draggable={false} className={framed ? "invisible absolute h-full w-full" : "invisible block h-auto w-full"} />
+        <img src={resolvedSrc} alt="" aria-hidden draggable={false} className={framed ? "invisible absolute h-full w-full" : "invisible block h-auto w-full"} />
       ) : null}
       <div className={layerMotionClass(motion, !pauseMotion && !selected && !titleEditing)}
         style={{ position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none" }}>
@@ -1338,7 +1345,7 @@ function CutoutChip({
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={slot.src}
+              src={resolvedSrc}
               alt={slot.label}
               className="pointer-events-none absolute max-w-none select-none"
               style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center" }}

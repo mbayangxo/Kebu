@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { socialPlatform, stockSocialPlatform, type SocialLink } from "@/lib/create/social-links";
+import { SiteImage } from "@/app/components/create/site-image";
 
 export function SocialPlatformIcon({ platform, className = "h-5 w-5" }: { platform?: string; className?: string }) {
   const common = className;
@@ -42,7 +43,7 @@ export function SocialLinkIcon({ link, size }: { link: SocialLink; size: number 
   const platform = stock ?? socialPlatform(link.label);
   return <span aria-hidden style={{ display: "inline-flex", width: size, height: size, flex: "0 0 auto" }}>
     {link.iconUrl.trim() && !stock && failedUrl !== link.iconUrl ? (
-      <img src={link.iconUrl} alt="" width={size} height={size} draggable={false} style={{ width: size, height: size, objectFit: "contain" }} onError={() => setFailedUrl(link.iconUrl)} />
+      <SiteImage src={link.iconUrl} alt="" width={size} height={size} draggable={false} style={{ width: size, height: size, objectFit: "contain" }} onError={() => setFailedUrl(link.iconUrl)} />
     ) : <SocialPlatformIcon platform={platform} className="h-full w-full" />}
   </span>;
 }

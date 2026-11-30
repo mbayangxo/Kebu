@@ -1,6 +1,8 @@
 "use client";
 
 import { SocialPlatformIcon } from "./social-link-icon";
+import { SiteImage } from "@/app/components/create/site-image";
+import { nextImageUrl } from "@/lib/create/image-transforms";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -84,7 +86,9 @@ export function MaylecorHomeLayout({
         <div
           className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-40 blur-md"
           style={{
-            backgroundImage: `url(${props.backgroundImage})`,
+            // Already blurred (`blur-md`) — fine detail is discarded anyway, so a
+            // much smaller real resize is visually identical at a fraction of the bytes.
+            backgroundImage: `url(${nextImageUrl(props.backgroundImage, 768)})`,
             transform: motion ? undefined : `scale(1.08)`,
             animation: motion ? `maylecor-kenburns 18s ease-in-out infinite alternate` : undefined,
             top: motion ? undefined : `${bgShift}px`,
@@ -99,37 +103,37 @@ export function MaylecorHomeLayout({
               style={{ animation: motion ? "maylecor-fade-up 1.2s ease-out both" : undefined }}
             >
               {props.collageTop ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={props.collageTop}
-                  alt=""
-                  className="absolute -top-4 right-0 z-10 w-[52%] object-cover shadow-2xl"
+                <div
+                  className="absolute -top-4 right-0 z-10 w-[52%] shadow-2xl"
                   style={{
+                    aspectRatio: "819 / 1024",
                     animation: motion ? "maylecor-float-a 8s ease-in-out infinite" : undefined,
                   }}
-                />
+                >
+                  <SiteImage src={props.collageTop} alt="" fill sizes="30vw" className="object-cover" />
+                </div>
               ) : null}
               {props.portraitMain ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={props.portraitMain}
-                  alt={props.artistName}
-                  className="relative z-20 mx-auto w-[58%] object-cover shadow-2xl"
+                <div
+                  className="relative z-20 mx-auto w-[58%] shadow-2xl"
                   style={{
+                    aspectRatio: "360 / 655",
                     animation: motion ? "maylecor-float-portrait 6s ease-in-out infinite" : undefined,
                   }}
-                />
+                >
+                  <SiteImage src={props.portraitMain} alt={props.artistName} fill sizes="34vw" className="object-cover" />
+                </div>
               ) : null}
               {props.collageMiddle ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={props.collageMiddle}
-                  alt=""
-                  className="absolute bottom-0 left-0 z-10 w-[55%] object-cover shadow-2xl"
+                <div
+                  className="absolute bottom-0 left-0 z-10 w-[55%] shadow-2xl"
                   style={{
+                    aspectRatio: "360 / 655",
                     animation: motion ? "maylecor-float-b 7s ease-in-out infinite" : undefined,
                   }}
-                />
+                >
+                  <SiteImage src={props.collageMiddle} alt="" fill sizes="32vw" className="object-cover" />
+                </div>
               ) : null}
             </div>
           </div>
@@ -150,12 +154,14 @@ export function MaylecorHomeLayout({
           {props.logoBanner ? (
             <a
               href={props.homeLogoHref || "#top"}
-              className="mx-auto mb-12 block max-w-xl"
-              style={{ animation: motion ? "maylecor-fade-up 1.5s ease-out 0.35s both" : undefined }}
+              className="relative mx-auto mb-12 block w-full max-w-md"
+              style={{
+                aspectRatio: "512 / 412",
+                animation: motion ? "maylecor-fade-up 1.5s ease-out 0.35s both" : undefined,
+              }}
               onClick={(e) => editing && e.preventDefault()}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={props.logoBanner} alt={props.artistName} className="mx-auto w-full max-w-md object-contain" />
+              <SiteImage src={props.logoBanner} alt={props.artistName} fill sizes="28rem" className="object-contain" />
             </a>
           ) : null}
 
@@ -166,14 +172,16 @@ export function MaylecorHomeLayout({
             }}
           >
             {props.bottomLeft ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={props.bottomLeft} alt="" className="w-full object-cover shadow-xl" />
+              <div className="relative w-full shadow-xl" style={{ aspectRatio: "819 / 1024" }}>
+                <SiteImage src={props.bottomLeft} alt="" fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
+              </div>
             ) : (
               <div className="aspect-[3/4] bg-white/5" />
             )}
             {props.bottomRight ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={props.bottomRight} alt="" className="w-full object-cover shadow-xl" />
+              <div className="relative w-full shadow-xl" style={{ aspectRatio: "360 / 655" }}>
+                <SiteImage src={props.bottomRight} alt="" fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
+              </div>
             ) : (
               <div className="aspect-[3/4] bg-white/5" />
             )}
@@ -181,8 +189,13 @@ export function MaylecorHomeLayout({
 
           {props.logoSmall ? (
             <div className="mt-10 flex justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={props.logoSmall} alt="" className="h-16 w-auto object-contain opacity-90 sm:h-24" />
+              <SiteImage
+                src={props.logoSmall}
+                alt=""
+                width={124}
+                height={100}
+                className="h-16 w-auto object-contain opacity-90 sm:h-24"
+              />
             </div>
           ) : null}
         </div>
@@ -284,11 +297,12 @@ export function MaylecorMusicLayout({
           ← {props.artistName}
         </a>
         {props.albumArt ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <SiteImage
             src={props.albumArt}
             alt={`${props.artistName} — music`}
-            className="mx-auto mb-10 max-w-[90vw] object-contain sm:max-w-md"
+            width={512}
+            height={412}
+            className="mx-auto mb-10 h-auto max-w-[90vw] object-contain sm:max-w-md"
             style={{
               animation: motion ? "maylecor-float-portrait 5s ease-in-out infinite" : undefined,
             }}
@@ -305,8 +319,7 @@ export function MaylecorMusicLayout({
             <li key={track.id} className="rounded-2xl border border-white/15 bg-white/[0.04] p-4">
               <div className="flex flex-wrap items-center gap-4">
                 {track.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={track.coverUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                  <SiteImage src={track.coverUrl} alt="" width={64} height={64} className="h-16 w-16 rounded-lg object-cover" />
                 ) : (
                   <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-white/10 text-[10px] text-white/40">
                     Cover

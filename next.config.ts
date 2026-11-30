@@ -15,6 +15,18 @@ const nextConfig: NextConfig = {
   experimental: { turbopackFileSystemCacheForBuild: false, cpus: 1 },
   images: {
     formats: ["image/avif", "image/webp"],
+    // Next 16's default loader refuses to optimize ANY local image that has a
+    // query string ("next-image-unconfigured-localpatterns") unless
+    // `localPatterns` explicitly allows it — and once `localPatterns` is set
+    // at all, it becomes the allowlist for every local image in the app, not
+    // just the one path that needed it. Builder template assets under
+    // /public/templates carry a cache-busting `?v=...` query string (see
+    // lib/create/maylecor-defaults.ts); other local assets across the app
+    // (favicons, uploads referenced by local path, etc.) carry none. `/**`
+    // with no `search` restriction keeps every local path optimizable
+    // (the pre-existing, permissive default) while also allowing the
+    // versioned template paths that were previously rejected.
+    localPatterns: [{ pathname: "/**" }],
     remotePatterns: [
       { protocol: "https", hostname: "**.supabase.co" },
       { protocol: "https", hostname: "img.youtube.com" },

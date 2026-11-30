@@ -20,6 +20,8 @@ import { PublicProductActions } from "@/app/components/create/public-product-act
 import { PublicShopCart } from "@/app/components/create/public-shop-cart";
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
+import { SiteImage } from "@/app/components/create/site-image";
+import { nextImageUrl, rewriteCssImageUrls } from "@/lib/create/image-transforms";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
 import { readDeviceOverride, applyDeviceAwarePatch, mergeDeviceAwareSectionProps } from "@/lib/create/device-overrides";
 import { heroContentPaddingClass, heroMinHeightCss, normalizeLegacyHeroProps, resolveHeroHeight } from "@/lib/create/hero-section";
@@ -1115,10 +1117,11 @@ const LegacySectionView = memo(function LegacySectionView({
               return base ? `${base}/${h}` : `/${h}`;
             };
             const brandEl = p.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SiteImage
                 src={p.logoUrl}
                 alt={p.logoAlt || p.brand || "Site logo"}
+                width={Math.max(24, Math.round(m.brandPx * 1.75 * p.logoScale)) * 4}
+                height={Math.max(24, Math.round(m.brandPx * 1.75 * p.logoScale))}
                 className="kebu-site-nav__logo block max-w-none object-contain"
                 style={{
                   height: Math.max(24, Math.round(m.brandPx * 1.75 * p.logoScale)),
@@ -1260,11 +1263,13 @@ const LegacySectionView = memo(function LegacySectionView({
                 style={{ minHeight: heroMinHeightCss(p.height), background: hasImage ? "#111" : bg, color: textColor }}
               >
                 {hasImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <SiteImage
                     src={p.image}
                     alt=""
-                    className="absolute inset-0 h-full w-full object-cover"
+                    fill
+                    sizes="100vw"
+                    preload
+                    className="object-cover"
                     style={{ opacity: 0.88 }}
                   />
                 ) : null}
@@ -1427,8 +1432,7 @@ const LegacySectionView = memo(function LegacySectionView({
                       <>
                         {img ? (
                           <div className="mays-world-moodboard__media" aria-hidden>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={img} alt="" loading="lazy" />
+                            <SiteImage src={img} alt="" fill sizes="(max-width: 720px) 100vw, 60vw" />
                           </div>
                         ) : null}
                         <div className="mays-world-moodboard__copy">
@@ -1457,14 +1461,15 @@ const LegacySectionView = memo(function LegacySectionView({
                     ) : (
                       <>
                         {img ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={img}
-                            alt={item.title}
-                            className="w-full rounded-xl object-cover mb-5"
-                            style={{ height: 200 }}
-                            loading="lazy"
-                          />
+                          <div className="relative mb-5 h-[200px] w-full rounded-xl">
+                            <SiteImage
+                              src={img}
+                              alt={item.title}
+                              fill
+                              sizes="(max-width: 640px) 100vw, 33vw"
+                              className="rounded-xl object-cover"
+                            />
+                          </div>
                         ) : (
                           <div
                             className="mb-5 flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold"
@@ -1700,23 +1705,32 @@ const LegacySectionView = memo(function LegacySectionView({
                     isList ? "flex flex-col sm:flex-row gap-0" : ""
                   } ${isFeatured ? "sm:col-span-2 lg:col-span-2" : ""}`}
                 >
-                  {item.imageUrl ? (
+                  {item.imageUrl && isList ? (
+                    // List layout lets the photo keep its natural height on wider
+                    // screens (`sm:h-auto`) — there is no fixed box `fill` could
+                    // size against here, so this one stays a plain <img>.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.imageUrl}
+                      src={nextImageUrl(item.imageUrl, 384)}
                       alt={item.name}
-                      className={`${
-                        isList
-                          ? "w-full sm:w-44 h-40 sm:h-auto object-cover shrink-0"
-                          : isFeatured
-                            ? "w-full h-56 sm:h-72 object-cover"
-                            : layout === "grid-dense"
-                              ? "w-full h-36 object-cover"
-                              : "w-full h-40 object-cover"
-                      } ${motionExpressive ? "kebu-hover-zoom-img" : ""}`}
+                      className={`w-full sm:w-44 h-40 sm:h-auto object-cover shrink-0 ${motionExpressive ? "kebu-hover-zoom-img" : ""}`}
                       loading="lazy"
                       decoding="async"
                     />
+                  ) : item.imageUrl ? (
+                    <div
+                      className={`relative ${
+                        isFeatured ? "w-full h-56 sm:h-72" : layout === "grid-dense" ? "w-full h-36" : "w-full h-40"
+                      }`}
+                    >
+                      <SiteImage
+                        src={item.imageUrl}
+                        alt={item.name}
+                        fill
+                        sizes={isFeatured ? "(max-width: 640px) 100vw, 66vw" : "(max-width: 640px) 50vw, 25vw"}
+                        className={`object-cover ${motionExpressive ? "kebu-hover-zoom-img" : ""}`}
+                      />
+                    </div>
                   ) : (
                     <div
                       className={`flex items-center justify-center text-sm opacity-40 bg-black/5 ${
@@ -1975,8 +1989,14 @@ const LegacySectionView = memo(function LegacySectionView({
             if (!p.src) return null;
             return wrap(
               <figure key={key} className="kebu-section px-5 max-w-4xl mx-auto">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt={p.alt || ""} className="w-full rounded-2xl" loading="lazy" />
+                <SiteImage
+                  src={p.src}
+                  alt={p.alt || ""}
+                  width={1600}
+                  height={1000}
+                  sizes="(max-width: 896px) 100vw, 896px"
+                  className="h-auto w-full rounded-2xl"
+                />
                 {p.caption && <figcaption className="text-xs mt-2 opacity-60">{p.caption}</figcaption>}
               </figure>,
             );
@@ -2029,13 +2049,9 @@ const LegacySectionView = memo(function LegacySectionView({
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {rawItems.map((item, i) =>
                       item.src ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={`g-${i}`}
-                          src={item.src}
-                          alt={item.alt || ""}
-                          className="rounded-xl w-full object-cover aspect-square"
-                        />
+                        <div key={`g-${i}`} className="relative aspect-square w-full rounded-xl">
+                          <SiteImage src={item.src} alt={item.alt || ""} fill sizes="33vw" className="rounded-xl object-cover" />
+                        </div>
                       ) : (
                         <div
                           key={`g-empty-${i}`}
@@ -2060,8 +2076,14 @@ const LegacySectionView = memo(function LegacySectionView({
                       {p.heading}
                     </h2>
                   ) : null}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={first.src} alt={first.alt || ""} className="w-full rounded-2xl object-cover" loading="lazy" />
+                  <SiteImage
+                    src={first.src}
+                    alt={first.alt || ""}
+                    width={1600}
+                    height={1000}
+                    sizes="(max-width: 896px) 100vw, 896px"
+                    className="h-auto w-full rounded-2xl object-cover"
+                  />
                 </section>,
               );
             }
@@ -2081,22 +2103,27 @@ const LegacySectionView = memo(function LegacySectionView({
                   </h2>
                 ) : null}
                 {featured ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={items[0]!.src}
-                    alt={items[0]!.alt || ""}
-                    className="w-full rounded-2xl object-cover max-h-[28rem]"
-                  />
+                  <div className="relative h-[28rem] w-full rounded-2xl">
+                    <SiteImage
+                      src={items[0]!.src}
+                      alt={items[0]!.alt || ""}
+                      fill
+                      sizes="(max-width: 896px) 100vw, 896px"
+                      className="rounded-2xl object-cover"
+                    />
+                  </div>
                 ) : null}
                 <div className={`grid gap-3 ${colClass}`}>
                   {rest.map((item, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={`${item.src}-${i}`}
-                      src={item.src}
-                      alt={item.alt || ""}
-                      className="rounded-xl w-full object-cover aspect-square"
-                    />
+                    <div key={`${item.src}-${i}`} className="relative aspect-square w-full rounded-xl">
+                      <SiteImage
+                        src={item.src}
+                        alt={item.alt || ""}
+                        fill
+                        sizes={columns === 1 ? "100vw" : columns === 2 ? "50vw" : "33vw"}
+                        className="rounded-xl object-cover"
+                      />
+                    </div>
                   ))}
                 </div>
               </section>,
@@ -2234,7 +2261,7 @@ const LegacySectionView = memo(function LegacySectionView({
                 style={{
                   minHeight: p.minHeight ?? 420,
                   background: p.backgroundImage
-                    ? `center/cover no-repeat url(${p.backgroundImage})`
+                    ? `center/cover no-repeat url(${nextImageUrl(p.backgroundImage, 1920)})`
                     : theme.background,
                 }}
               >
@@ -2655,11 +2682,12 @@ const LegacySectionView = memo(function LegacySectionView({
                 style={{ minHeight: p.minHeight, background: "#111" }}
               >
                 {p.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <SiteImage
                     src={p.image}
                     alt={p.imageAlt}
-                    className={`absolute inset-0 h-full w-full object-cover${motionExpressive ? " kebu-kenburns" : ""}`}
+                    fill
+                    sizes="100vw"
+                    className={`object-cover${motionExpressive ? " kebu-kenburns" : ""}`}
                     style={{ opacity: 1 - p.overlayOpacity * 0.3 }}
                   />
                 ) : (
@@ -2741,13 +2769,9 @@ const LegacySectionView = memo(function LegacySectionView({
             const patchSplit = (patch: Record<string, unknown>) =>
               applyDeviceAwarePatch(editor?.onPatchSection, sectionId, raw, device, patch);
             const imgEl = p.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={p.image}
-                alt=""
-                className="h-full w-full object-cover"
-                style={{ minHeight: 320, maxHeight: 560 }}
-              />
+              <div className="relative h-full w-full" style={{ minHeight: 320, maxHeight: 560 }}>
+                <SiteImage src={p.image} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
+              </div>
             ) : (
               <div
                 className="flex items-center justify-center text-center text-xs opacity-40"
@@ -2851,11 +2875,12 @@ const LegacySectionView = memo(function LegacySectionView({
                       style={{ aspectRatio: "4/5" }}
                     >
                       {item.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <SiteImage
                           src={item.image}
                           alt={item.label}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          fill
+                          sizes={`(max-width: 640px) 50vw, ${Math.round(100 / cols)}vw`}
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       ) : (
                         <div
@@ -3246,7 +3271,7 @@ export function SiteRenderer({
         overflowX: "clip" as const,
       }}
     >
-      {theme.customCss ? <style>{theme.customCss}</style> : null}
+      {theme.customCss ? <style>{rewriteCssImageUrls(theme.customCss, 1080)}</style> : null}
       {theme.aestheticId === "may-reference" && motionExpressive && !editingPreview ? <MayPageEffects key={page.slug} pageSlug={page.slug} /> : null}
       {chrome}
       {sideNav ? (

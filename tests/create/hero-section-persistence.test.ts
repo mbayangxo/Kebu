@@ -40,6 +40,17 @@ const PAGE_ID = "22222222-2222-4222-8222-222222222222";
 const SECTION_ID = "33333333-3333-4333-8333-333333333333";
 const PHOTO = "https://skqnxyaeimvbyrmdfzvk.supabase.co/storage/v1/object/public/site-assets/u/p/section-1.jpg";
 
+/**
+ * The Hero background image renders through next/image's real optimizer
+ * (fix: image-optimization-pipeline) — a raw, full-resolution `src="<url>"`
+ * is exactly the bug that was fixed, so this asserts the real replacement:
+ * a `/_next/image?url=<encoded source>&w=...` request.
+ */
+function expectOptimizedImage(html: string, src: string) {
+  expect(html).toContain("/_next/image?url=");
+  expect(html).toContain(encodeURIComponent(src));
+}
+
 // ── Route harness: real handlers + real schema/defaults, database stubbed ─────
 
 const db = vi.hoisted(() => ({
@@ -225,7 +236,7 @@ describe("H2 — Hero background image and overlay opacity persist and publish",
   it("an uploaded background image survives PATCH and is rendered on the published page", async () => {
     const stored = await patchHero({ image: PHOTO });
     expect(stored.image).toBe(PHOTO);
-    expect(publishedHtml(stored)).toContain(`src="${PHOTO}"`);
+    expectOptimizedImage(publishedHtml(stored), PHOTO);
   });
 
   it("removing the image (\"\") persists and the published Hero has no photo", async () => {
@@ -279,7 +290,7 @@ describe("H4 — the Aesthetic Editor's Hero background photo reaches the standa
     const patch = heroBackgroundPatch(PHOTO);
     expect(patch).toEqual({ image: PHOTO });
     const stored = await patchHero(patch);
-    expect(publishedHtml(stored)).toContain(`src="${PHOTO}"`);
+    expectOptimizedImage(publishedHtml(stored), PHOTO);
   });
 
   it("a color is written to `background`", () => {
@@ -344,7 +355,7 @@ describe("T1 — legacy template Hero fields are normalized to the canonical mod
 
   it("a legacy background image (same shape, non-empty) renders with its overlay on the published page", () => {
     const html = publishedHtml({ ...LEGACY, backgroundImageUrl: PHOTO, overlay: 0.6 });
-    expect(html).toContain(`src="${PHOTO}"`);
+    expectOptimizedImage(html, PHOTO);
     expect(html).toContain(`rgba(0,0,0,${(0.6 + 0.28).toFixed(2)}) 0%`);
   });
 
@@ -353,7 +364,7 @@ describe("T1 — legacy template Hero fields are normalized to the canonical mod
     const stored = await patchHero({ heading: "Edited in the Builder" });
     expect(stored).toMatchObject({ heading: "Edited in the Builder", image: PHOTO, overlayOpacity: 0.35, buttonLabel: "Voir", buttonHref: "/produits" });
     const html = publishedHtml(stored);
-    expect(html).toContain(`src="${PHOTO}"`);
+    expectOptimizedImage(html, PHOTO);
     expect(html).toContain("Voir");
   });
 

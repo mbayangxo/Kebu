@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { SiteImage } from "@/app/components/create/site-image";
 
 type BlogPost = {
   id: string;
@@ -70,8 +71,15 @@ export function SiteBlogSection({
           {posts.map((post) => (
             <li key={post.id} className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: "#E8E6DF" }}>
               {post.coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={post.coverUrl} alt="" className="mb-4 w-full max-h-48 object-cover rounded-xl" />
+                <div className="relative mb-4 h-48 w-full rounded-xl">
+                  <SiteImage
+                    src={post.coverUrl}
+                    alt=""
+                    fill
+                    sizes="(max-width: 768px) 100vw, 768px"
+                    className="rounded-xl object-cover"
+                  />
+                </div>
               ) : null}
               <h3 className="text-lg font-semibold">
                 <Link href={`${siteBase}/blog/${post.slug}`} className="hover:underline">

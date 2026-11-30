@@ -3,6 +3,8 @@
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
+import { SiteImage } from "@/app/components/create/site-image";
+import { nextImageUrl } from "@/lib/create/image-transforms";
 import {
   applyCollageLayoutPatch,
   builderDeviceFromWidth,
@@ -289,6 +291,7 @@ function DraggablePhoto({
         top: `${photo.topPct}%`,
         left: `${photo.leftPct}%`,
         width: `${photo.widthPct}%`,
+        aspectRatio: "3 / 4",
         transform: `rotate(${photo.rotate}deg)`,
         zIndex: photo.zIndex ?? 3,
         touchAction: editing ? "none" : undefined,
@@ -304,16 +307,14 @@ function DraggablePhoto({
       tabIndex={editing ? 0 : undefined}
       aria-label={editing ? `Move photo ${index + 1}` : undefined}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <SiteImage
         src={localizeKdirectionAssetUrl(photo.src) || KDIRECTION_PORTRAIT}
+        fallbackSrc={KDIRECTION_PORTRAIT}
         alt={photo.alt || altFallback || "Collage"}
-        className="pointer-events-none block aspect-[3/4] w-full object-cover"
+        fill
+        sizes="(max-width: 640px) 45vw, 20vw"
+        className="pointer-events-none object-cover"
         draggable={false}
-        loading="lazy"
-        onError={(e) => {
-          e.currentTarget.src = KDIRECTION_PORTRAIT;
-        }}
       />
       {editing ? (
         <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white">
@@ -447,7 +448,7 @@ export function KdirectionHomeLayout({
       {props.backgroundImage ? (
         <div
           className="pointer-events-none absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${props.backgroundImage})` }}
+          style={{ backgroundImage: `url(${nextImageUrl(props.backgroundImage, 1920)})` }}
           aria-hidden
         />
       ) : null}
@@ -494,10 +495,11 @@ export function KdirectionHomeLayout({
           style={{ minHeight: device === "mobile" ? "22rem" : device === "tablet" ? "26rem" : "28rem" }}
         >
           {props.logoImage ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SiteImage
               src={props.logoImage}
               alt={props.brandLine2 || "Logo"}
+              width={320}
+              height={96}
               className="relative z-20 mx-auto mb-4 h-12 w-auto object-contain sm:h-20"
             />
           ) : null}
@@ -614,10 +616,11 @@ export function KdirectionHomeLayout({
                 onClick={(e) => (editing || !link.href) && e.preventDefault()}
               >
                 {link.iconUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <SiteImage
                     src={localizeKdirectionIconUrl(link.label, link.iconUrl)}
                     alt={link.label}
+                    width={32}
+                    height={32}
                     className="h-8 w-8 object-contain"
                     onError={(e) => {
                       e.currentTarget.style.display = "none";
@@ -817,7 +820,7 @@ export function KdirectionPageLayout({
       {props.backgroundImage ? (
         <div
           className="pointer-events-none absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${props.backgroundImage})` }}
+          style={{ backgroundImage: `url(${nextImageUrl(props.backgroundImage, 1920)})` }}
           aria-hidden
         />
       ) : null}
@@ -854,16 +857,16 @@ export function KdirectionPageLayout({
         </h1>
         {props.subtitle ? <p className="mt-3 text-white/70">{props.subtitle}</p> : null}
         {heroSrc ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={heroSrc}
-            alt=""
-            className="mt-8 w-full max-h-[28rem] object-cover shadow-xl"
-            loading="lazy"
-            onError={(e) => {
-              e.currentTarget.src = KDIRECTION_PORTRAIT;
-            }}
-          />
+          <div className="relative mt-8 h-[28rem] w-full shadow-xl">
+            <SiteImage
+              src={heroSrc}
+              fallbackSrc={KDIRECTION_PORTRAIT}
+              alt=""
+              fill
+              sizes="(max-width: 1024px) 100vw, 768px"
+              className="object-cover"
+            />
+          </div>
         ) : null}
         {editing && projectId ? (
           <div className="mt-4" onClick={(e) => e.stopPropagation()}>

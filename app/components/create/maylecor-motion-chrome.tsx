@@ -21,6 +21,7 @@ import {
   type NavSizePreset,
 } from "@/lib/create/nav-chrome-size";
 import { MaylecorSocialBar, type MaylecorSocialLink } from "@/app/components/create/maylecor-social-bar";
+import { SiteImage } from "@/app/components/create/site-image";
 
 const PINK = "#E9006B";
 
@@ -157,11 +158,12 @@ export function MaylecorMotionChrome({
             active ? "opacity-100" : "opacity-65"
           }`}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <SiteImage
             src={custom}
             alt={showLabel === false ? label : ""}
             className="rounded-full object-cover"
+            width={size + 6}
+            height={size + 6}
             style={{ width: size + 6, height: size + 6 }}
           />
           {showLabel !== false ? (
@@ -441,11 +443,12 @@ export function MaylecorMotionChrome({
       aria-label={`${brandLabel} — Home`}
     >
       {showChromeLogo !== false && titleLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <SiteImage
           src={titleLogo}
           alt={brandLabel}
           className="w-auto object-contain"
+          width={Math.round(resolvedLogoH * 1.243)}
+          height={resolvedLogoH}
           style={{ height: resolvedLogoH, maxWidth: Math.round(resolvedLogoH * 4) }}
         />
       ) : (

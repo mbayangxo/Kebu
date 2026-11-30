@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SiteImage } from "@/app/components/create/site-image";
 
 export type EmailPopupProps = {
   enabled?: boolean;
@@ -169,12 +170,9 @@ export function SiteEmailPopup({
       <button type="button" className="kebu-email-popup__backdrop" aria-label="Close" onClick={dismiss} />
       <div className="kebu-email-popup__card">
         {props.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={props.imageUrl}
-            alt=""
-            className="kebu-email-popup__image"
-          />
+          <div style={{ position: "relative", width: "100%", height: 160, borderRadius: 10, overflow: "hidden", marginBottom: "1rem" }}>
+            <SiteImage src={props.imageUrl} alt="" fill sizes="24rem" style={{ objectFit: "cover" }} />
+          </div>
         ) : null}
         {props.discountTeaser ? (
           <p className="kebu-email-popup__teaser">{props.discountTeaser}</p>

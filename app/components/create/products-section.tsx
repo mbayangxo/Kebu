@@ -8,6 +8,7 @@ import { addToShopCart } from "@/lib/create/shop-cart-storage";
 import type { SiteCommerce } from "@/lib/create/site-commerce";
 import type { ThemeTokens } from "@/lib/create/website-schema";
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
+import { SiteImage } from "@/app/components/create/site-image";
 
 export type ProductItem = {
   name: string;
@@ -140,17 +141,17 @@ function ProductModal({
           <div className="flex-1 overflow-y-auto">
             <div className="grid sm:grid-cols-2 gap-0">
               {/* Image */}
-              <div className="bg-white flex items-center justify-center" style={{ minHeight: 280 }}>
+              <div className="relative h-72 w-full bg-white sm:h-96" style={{ minHeight: 280 }}>
                 {product.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <SiteImage
                     src={product.imageUrl}
                     alt={product.name}
-                    className="w-full h-72 sm:h-96 object-contain"
-                    loading="eager"
+                    fill
+                    sizes="(max-width: 640px) 100vw, 50vw"
+                    className="object-contain"
                   />
                 ) : (
-                  <div className="flex h-72 items-center justify-center opacity-25 text-sm">No image</div>
+                  <div className="flex h-full items-center justify-center opacity-25 text-sm">No image</div>
                 )}
               </div>
 
@@ -233,13 +234,9 @@ function ProductModal({
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onSwitch(p); }}
                     >
                       {p.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={p.imageUrl}
-                          alt={p.name}
-                          className="w-28 h-28 rounded-xl object-cover"
-                          loading="lazy"
-                        />
+                        <div className="relative h-28 w-28 rounded-xl">
+                          <SiteImage src={p.imageUrl} alt={p.name} fill sizes="112px" className="rounded-xl object-cover" />
+                        </div>
                       ) : (
                         <div className="w-28 h-28 rounded-xl bg-black/5 flex items-center justify-center text-xs opacity-40">
                           No image
@@ -433,23 +430,24 @@ export function ProductsSection({
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setOpenProduct(item); }}
         aria-label={`View ${item.name}`}
       >
-        <div className={`overflow-hidden relative bg-white ${isList ? "shrink-0 w-full sm:w-44" : "w-full"}`}>
+        <div
+          className={`overflow-hidden relative bg-white ${
+            isList
+              ? "shrink-0 w-full h-40 sm:h-full sm:w-44"
+              : isFeatured
+                ? "w-full h-56 sm:h-72"
+                : layout === "grid-dense"
+                  ? "w-full h-36"
+                  : "w-full h-44"
+          }`}
+        >
           {item.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SiteImage
               src={item.imageUrl}
               alt={item.name}
-              className={`object-contain transition-transform duration-500 ${hoverZoom ? "group-hover:scale-110" : ""} ${
-                isList
-                  ? "w-full h-40 sm:h-full"
-                  : isFeatured
-                    ? "w-full h-56 sm:h-72"
-                    : layout === "grid-dense"
-                      ? "w-full h-36"
-                      : "w-full h-44"
-              }`}
-              loading="lazy"
-              decoding="async"
+              fill
+              sizes={isFeatured ? "(max-width: 640px) 100vw, 50vw" : "(max-width: 640px) 50vw, 25vw"}
+              className={`object-contain transition-transform duration-500 ${hoverZoom ? "group-hover:scale-110" : ""}`}
             />
           ) : (
             <div
@@ -559,15 +557,8 @@ export function ProductsSection({
       <section id={anchor} className={`kebu-section scroll-mt-20${sectionMx}`}>
         {/* Banner */}
         {bannerImageUrl?.trim() ? (
-          <div className="relative mb-8 overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={bannerImageUrl}
-              alt=""
-              className="w-full h-52 sm:h-72 object-cover"
-              loading="lazy"
-              decoding="async"
-            />
+          <div className="relative mb-8 h-52 w-full overflow-hidden sm:h-72">
+            <SiteImage src={bannerImageUrl} alt="" fill sizes="100vw" className="object-cover" />
             {bannerText?.trim() ? (
               <div
                 className="absolute inset-0 flex items-end px-6 py-6"

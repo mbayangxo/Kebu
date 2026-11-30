@@ -30,7 +30,9 @@ describe("intentional social destinations and original icons", () => {
     const custom = "https://static.wixstatic.com/media/my-original.png";
     expect(stockSocialPlatform(custom)).toBeUndefined();
     const html = renderToStaticMarkup(createElement(EditableSocialRail, { editing: true, links: [{ label: "Instagram", href: "", iconUrl: custom }] }));
-    expect(html).toContain(custom); expect(html).toContain("<img");
+    // Renders through next/image's real optimizer now — the original artwork
+    // URL survives url-encoded inside the `/_next/image?url=` request.
+    expect(html).toContain(encodeURIComponent(custom)); expect(html).toContain("<img");
   });
   it("recognizes only exact stock URLs and common platform labels", () => {
     for (const item of MAYLECOR_SOCIAL_DEFAULTS) expect(stockSocialPlatform(item.iconUrl)).toBe(socialPlatform(item.label));

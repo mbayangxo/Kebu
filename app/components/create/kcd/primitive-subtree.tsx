@@ -3,6 +3,8 @@ import { buildIndex, richTextValue, type RichRun, visualEffectKeys, visualEffect
 
 import { KcdNativeVideo } from "./native-video";
 import { KcdNativeMotion } from "./native-motion";
+import { SiteImage } from "@/app/components/create/site-image";
+import { nextImageUrl } from "@/lib/create/image-transforms";
 
 const definitions = new Map(PILOT_DEFINITIONS.map((definition) => [definition.type, definition]));
 const spacing: Record<string, string> = { none: "0", sm: "0.5rem", md: "1rem", lg: "2rem", xl: "4rem" };
@@ -170,9 +172,24 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
     if(node.type === "video") return <div {...leafAttributes}><KcdNativeVideo key={JSON.stringify([src,values.poster,values.captionsSrc,values.captionsLanguage])} src={src} poster={values.poster as string | undefined} captionsSrc={values.captionsSrc as string | undefined} captionsLanguage={values.captionsLanguage as string | undefined} label={a11y.label ?? "Video"} appearanceId={node.id} style={imageStyle(values,boxed)} /></div>;
     if (src.startsWith("//")) throw new Error("Image paths must be same-origin or use HTTPS.");
     if (!src) return <div {...leafAttributes} role="img" aria-label={a11y.label ?? "No image selected"} />;
-    // Uploaded media has no mandatory dimensions; the saved frame owns its geometry.
+    const imgAlt = a11y.decorative ? "" : a11y.alt ?? "";
+    const imgRole = a11y.decorative ? "presentation" : attributes.role;
+    const imgAriaLabel = a11y.decorative ? undefined : attributes["aria-label"];
+    if (boxed) {
+      // The saved frame already gives this element a real, positioned, sized
+      // box (spatialStyle, above) — real server-side resizing to that box via
+      // next/image, instead of a full-resolution upload shrunk by CSS.
+      const computed = imageStyle(values, boxed);
+      const fillStyle: CSSProperties = { objectFit: computed.objectFit, objectPosition: computed.objectPosition, borderRadius: computed.borderRadius };
+      return link(values.href, <SiteImage {...leafAttributes} data-kcd-appearance-for={node.id} role={imgRole} aria-label={imgAriaLabel} src={src} alt={imgAlt} fill sizes="100vw" style={fillStyle} />, siteBase, node.id);
+    }
+    // Unboxed media has no mandatory frame — the saved element owns its own
+    // natural aspect ratio, so there is no fixed box next/image's `fill` could
+    // size against. Still a plain <img> (resizing preserves aspect ratio, so this
+    // doesn't change the rendered size/shape), but real-resized via Next's own
+    // optimizer instead of the full-resolution original.
     // eslint-disable-next-line @next/next/no-img-element
-    return link(values.href, <img {...leafAttributes} data-kcd-appearance-for={node.id} role={a11y.decorative ? "presentation" : attributes.role} aria-label={a11y.decorative ? undefined : attributes["aria-label"]} src={src} alt={a11y.decorative ? "" : a11y.alt ?? ""} loading="lazy" style={imageStyle(values, boxed)} />, siteBase, node.id);
+    return link(values.href, <img {...leafAttributes} data-kcd-appearance-for={node.id} role={imgRole} aria-label={imgAriaLabel} src={nextImageUrl(src, 1600)} alt={imgAlt} loading="lazy" style={imageStyle(values, boxed)} />, siteBase, node.id);
   };
   if (node.type === "text" || node.type === "image" || node.type === "video") {
     if (!variantBodies) return wrap(leaf(props, bodyAttributes));

@@ -1,6 +1,7 @@
 "use client";
 
 import type { TemplateCardLayout, TemplateCardVisual } from "@/lib/create/template-visuals";
+import { SiteImage } from "@/app/components/create/site-image";
 
 /**
  * Mini website preview for gallery cards — each layout simulates an actual business type.
@@ -21,11 +22,11 @@ export function AestheticCardVisual({
   const photo = visual.previewImage ?? null;
   function ImgFallback({ className, style }: { className?: string; style?: React.CSSProperties }) {
     if (!photo) return null;
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={photo} alt="" className={className} style={style}
-        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-    );
+    // Every call site positions this with `absolute inset-0 h-full w-full` (or an
+    // already-sized, `position: relative` ancestor) — a real `fill` box, not a
+    // guess, so real server-side resizing to that box replaces full-resolution
+    // downloads for every template-gallery card.
+    return <SiteImage src={photo} alt="" fill sizes="240px" className={className} style={style} />;
   }
 
   /* ── DARK ARTIST (music stage) ──────────────────────────────────────────── */
@@ -438,7 +439,7 @@ export function AestheticCardVisual({
         {/* Bottle + text layout */}
         <div className="flex-1 flex items-center gap-2 px-2 py-1.5">
           {/* Bottle / product image */}
-          <div className="flex-shrink-0 flex flex-col items-center gap-0.5 overflow-hidden rounded" style={{ width: "36%", height: "100%" }}>
+          <div className="relative flex-shrink-0 flex flex-col items-center gap-0.5 overflow-hidden rounded" style={{ width: "36%", height: "100%" }}>
             {photo
               ? <ImgFallback className="h-full w-full object-cover rounded" />
               : <>
@@ -631,8 +632,9 @@ export function AestheticCardVisual({
     return (
       <div className="absolute inset-0 overflow-hidden" style={{ background: bg }}>
         {visual.previewImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={visual.previewImage} alt="" className="absolute bottom-[18%] right-[8%] h-[48%] w-[38%] rotate-[-12deg] object-cover shadow-2xl ring-2 ring-white/70" />
+          <div className="absolute bottom-[18%] right-[8%] h-[48%] w-[38%] rotate-[-12deg] shadow-2xl ring-2 ring-white/70">
+            <SiteImage src={visual.previewImage} alt="" fill sizes="240px" className="object-cover" />
+          </div>
         ) : null}
         <div className="absolute inset-x-[8%] top-[12%] z-10 flex flex-wrap justify-center gap-1">
           {["HOME", "ARTISTS", "CONTACT"].map((label) => (
@@ -651,8 +653,7 @@ export function AestheticCardVisual({
     return (
       <div className="absolute inset-0 overflow-hidden" style={{ background: bg }}>
         {visual.previewImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={visual.previewImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" />
+          <SiteImage src={visual.previewImage} alt="" fill sizes="240px" className="object-cover opacity-90" />
         ) : null}
         <div className="absolute left-[8%] top-[12%] z-10 max-w-[70%] text-[11px] font-semibold uppercase leading-none tracking-tight text-white drop-shadow" style={{ fontFamily: "var(--font-jost), system-ui, sans-serif" }}>
           May Lècor
@@ -956,8 +957,7 @@ export function AestheticCardVisual({
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: bg }}>
       {visual.previewImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={visual.previewImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
+        <SiteImage src={visual.previewImage} alt="" fill sizes="240px" className="object-cover opacity-40" />
       ) : null}
       <p className="absolute inset-x-0 top-[28%] z-10 text-center text-[14px] font-black uppercase tracking-tight text-white drop-shadow">{mark}</p>
     </div>
