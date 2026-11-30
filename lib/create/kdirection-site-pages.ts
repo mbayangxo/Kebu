@@ -2,6 +2,7 @@ import {
   defaultKdirectionHomeProps,
   defaultKdirectionPageProps,
 } from "@/lib/create/kdirection-defaults";
+import { KDIRECTION_PORTRAIT } from "@/lib/create/kdirection-local-assets";
 
 export type KdirectionPageSpec = {
   slug: string;
@@ -26,7 +27,7 @@ export function kdirectionWixSitePages(): KdirectionPageSpec[] {
           props: {
             ...defaultKdirectionPageProps("Artist"),
             body: "Our roster. Open an artist page or edit this text and photo in the builder.",
-            heroImage: "",
+            heroImage: KDIRECTION_PORTRAIT,
             ctaLabel: "May L'ECOR",
             ctaHref: "/artists",
           },

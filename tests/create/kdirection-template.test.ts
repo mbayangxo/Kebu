@@ -72,6 +72,14 @@ describe("kdirection builder template", () => {
     }
   });
 
+  it("Artists page ships May L'ECOR's portrait, not an empty hero block", () => {
+    const pages = kdirectionWixSitePages();
+    const artists = pages.find((p) => p.slug === "artists");
+    expect(artists).toBeDefined();
+    const hero = artists!.sections[0]!.props as { heroImage: string };
+    expect(hero.heroImage).toBe(KDIRECTION_PORTRAIT);
+  });
+
   it("multipage Wix shell validates end-to-end", () => {
     const pages = kdirectionWixSitePages();
     const result = validateWebsiteDefinition({
