@@ -95,7 +95,6 @@ const MODES: Array<{ id: string; label: string; live: boolean }> = [
   { id: "trade", label: "Trade", live: true },
   { id: "africa", label: "Africa", live: true },
   { id: "culture", label: "Culture", live: true },
-  { id: "web", label: "Web", live: false },
   { id: "local", label: "Local", live: false },
 ];
 
@@ -320,6 +319,7 @@ export default function KebuSearchPage() {
           ) : null}
 
           <div className="mx-auto mt-5 flex max-w-[680px] flex-wrap justify-center gap-2">
+            <Link href={q.trim() ? `/kebu-search/web?q=${encodeURIComponent(q.trim())}` : "/kebu-search/web"} className="rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide">Web</Link>
             {MODES.map((m) =>
               m.live ? (
                 <button
