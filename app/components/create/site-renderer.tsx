@@ -2,7 +2,8 @@
 
 import { CreativeWorld } from "./creative-world";
 import { MayPageEffects } from "./may-page-effects";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { CrtScreen, DirectionGrid, EditorialCover } from "./creative-sections";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildIndex, isNodeId, type KcdDocument, type NodeId } from "@/lib/creative-core";
 import { canonicalSiteChrome, pageRenderRoots } from "@/lib/create/kcd-adapter/chrome";
@@ -1013,6 +1014,12 @@ const LegacySectionView = memo(function LegacySectionView({
         const _ep = mergeDeviceAwareSectionProps(section.props as Record<string, unknown>, device);
         const sectionEl = (() => {
         switch (section.type) {
+          case "editorial-cover":
+            return wrap(<EditorialCover {...section.props as unknown as ComponentProps<typeof EditorialCover>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "crt-screen":
+            return wrap(<CrtScreen {...section.props as unknown as ComponentProps<typeof CrtScreen>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "direction-grid":
+            return wrap(<DirectionGrid {...section.props as unknown as ComponentProps<typeof DirectionGrid>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
           case "maylecor-home":
             return wrap(
               <MaylecorHomeLayout

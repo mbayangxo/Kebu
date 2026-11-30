@@ -49,11 +49,12 @@ const base: NodeTypeDefinition = {
 };
 
 describe("registry integrity", () => {
-  it("registers the pilot primitives and all 42 legacy sections", () => {
+  it("registers the pilot primitives and all 45 legacy sections", () => {
     expect(registry.types()).toEqual(expect.arrayContaining(["section", "group", "text", "image", "legacy-section:hero", "legacy-section:kdirection-page"]));
-    // 42, not 41: the fan/member "community" section type (consolidation 2026-11-04,
-    // feature-mays-world-fan-community) added one real legacy section definition.
-    expect(LEGACY_DEFINITIONS).toHaveLength(42);
+    // 45, not 42: the three creative Builder sections recovered and wired on 2026-11-30
+    // ("editorial-cover", "crt-screen", "direction-grid" — see docs/IMPLEMENTATION_STATUS.md)
+    // added three real legacy section definitions via SECTION_TYPES.
+    expect(LEGACY_DEFINITIONS).toHaveLength(45);
   });
 
   it("every pilot inspector property has an accessible label and a declared capability", () => {
