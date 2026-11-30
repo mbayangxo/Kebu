@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/app/components/app-shell";
 import { KebuIcon } from "@/app/components/kebu/kebu-icon";
 import { KEBU } from "@/lib/kebu-brand";
@@ -10,9 +11,11 @@ type Channel = {
   id: string;
   created_by: string;
   business_id: string | null;
+  kind: "personal" | "business" | "direct";
   name: string;
   created_at: string;
   updated_at: string;
+  otherParticipant: { id: string; name: string | null; avatar_url: string | null } | null;
 };
 
 type Message = {
@@ -34,6 +37,17 @@ function initials(name: string) {
 }
 
 export default function ChatPage() {
+  return (
+    <Suspense fallback={<AppShell title="Chat"><p className="p-8 text-sm opacity-60">Loading…</p></AppShell>}>
+      <ChatPageContent />
+    </Suspense>
+  );
+}
+
+function ChatPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const startWith = searchParams.get("with");
   const [channels, setChannels] = useState<Channel[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -43,6 +57,7 @@ export default function ChatPage() {
   const [composer, setComposer] = useState("");
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
+  const [startingDirect, setStartingDirect] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -91,12 +106,54 @@ export default function ChatPage() {
     void loadMessages(selectedId);
   }, [loadMessages, selectedId]);
 
+  // Arriving from /people with ?with=<userId> ("Message" on an accepted
+  // friend) starts (or finds) the real 1:1 channel and opens it — the
+  // query param is a one-shot intent, not persisted state, so it's cleared
+  // from the URL once consumed.
+  useEffect(() => {
+    if (!startWith || startingDirect) return;
+    let ignore = false;
+    setStartingDirect(true);
+    void (async () => {
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "start_direct_channel", otherUserId: startWith }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (ignore) return;
+        if (!res.ok || !data.channel) {
+          setError(data.error || "Could not start this conversation.");
+          return;
+        }
+        setChannels((current) => current.some((channel) => channel.id === data.channel.id) ? current : [data.channel as Channel, ...current]);
+        setSelectedId(data.channel.id);
+      } catch {
+        if (!ignore) setError("Could not start this conversation. Check your connection and try again.");
+      } finally {
+        if (!ignore) {
+          setStartingDirect(false);
+          router.replace("/chat");
+        }
+      }
+    })();
+    return () => { ignore = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startWith]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
   const selected = useMemo(() => channels.find((channel) => channel.id === selectedId) ?? null, [channels, selectedId]);
   const profileById = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles]);
+
+  function channelLabel(channel: Channel) {
+    if (channel.kind === "direct") return channel.otherParticipant?.name || "Kebu person";
+    return channel.name;
+  }
 
   async function createChannel() {
     if (!newName.trim() || creating) return;
@@ -181,8 +238,13 @@ export default function ChatPage() {
           </form>
 
           <div className="max-h-[310px] overflow-y-auto lg:max-h-[calc(100vh-300px)]">
+            {startingDirect ? (
+              <div className="px-3.5 py-3 text-[10px]" style={{ color: KEBU.muted }}>Starting conversation…</div>
+            ) : null}
             {channels.length ? channels.map((channel) => {
               const active = channel.id === selectedId;
+              const isDirect = channel.kind === "direct";
+              const label = channelLabel(channel);
               return (
                 <button
                   key={channel.id}
@@ -191,10 +253,19 @@ export default function ChatPage() {
                   className="flex min-h-14 w-full items-center gap-3 border-b px-3.5 text-left outline-none transition hover:bg-black/[.02] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6A00]"
                   style={{ borderColor: KEBU.borders.subtle, background: active ? "rgba(255,106,0,.07)" : undefined }}
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]" style={{ background: active ? KEBU.orange : KEBU.cream, color: active ? "white" : KEBU.black }}>#</span>
+                  {isDirect && channel.otherParticipant?.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={channel.otherParticipant.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]" style={{ background: active ? KEBU.orange : KEBU.cream, color: active ? "white" : KEBU.black }}>
+                      {isDirect ? initials(label) : "#"}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-black">{channel.name}</span>
-                    <span className="mt-0.5 block text-[8px] uppercase tracking-wide" style={{ color: KEBU.muted }}>{channel.business_id ? "Business space" : "Personal space"}</span>
+                    <span className="block truncate text-[11px] font-black">{label}</span>
+                    <span className="mt-0.5 block text-[8px] uppercase tracking-wide" style={{ color: KEBU.muted }}>
+                      {isDirect ? "Direct message" : channel.business_id ? "Business space" : "Personal space"}
+                    </span>
                   </span>
                 </button>
               );
@@ -202,7 +273,7 @@ export default function ChatPage() {
               <div className="p-7 text-center">
                 <KebuIcon name="message" size={26} className="mx-auto" style={{ color: KEBU.faint }} />
                 <p className="mt-3 text-[11px] font-black">No channels yet.</p>
-                <p className="mt-1 text-[9px]" style={{ color: KEBU.muted }}>Create one above when you need a room.</p>
+                <p className="mt-1 text-[9px]" style={{ color: KEBU.muted }}>Create one above, or message an accepted friend from People.</p>
               </div>
             )}
           </div>
@@ -213,8 +284,10 @@ export default function ChatPage() {
             <>
               <header className="flex min-h-16 items-center justify-between border-b px-4" style={{ borderColor: KEBU.borders.default }}>
                 <div>
-                  <p className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.orange }}>{selected.business_id ? "Business channel" : "Personal channel"}</p>
-                  <h2 className="mt-0.5 text-[14px] font-black"># {selected.name}</h2>
+                  <p className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.orange }}>
+                    {selected.kind === "direct" ? "Direct message" : selected.business_id ? "Business channel" : "Personal channel"}
+                  </p>
+                  <h2 className="mt-0.5 text-[14px] font-black">{selected.kind === "direct" ? channelLabel(selected) : `# ${selected.name}`}</h2>
                 </div>
                 <button type="button" onClick={() => void loadMessages(selected.id)} className="rounded-full border px-3 py-2 text-[9px] font-black uppercase tracking-wide" style={{ borderColor: KEBU.borders.default }}>Refresh</button>
               </header>
@@ -263,7 +336,7 @@ export default function ChatPage() {
                     onChange={(event) => setComposer(event.target.value)}
                     rows={2}
                     maxLength={5000}
-                    placeholder={"Message #" + selected.name}
+                    placeholder={selected.kind === "direct" ? "Message " + channelLabel(selected) : "Message #" + selected.name}
                     className="min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none"
                     onKeyDown={(event) => {
                       if (event.key === "Enter" && !event.shiftKey) {

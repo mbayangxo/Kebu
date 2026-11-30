@@ -5,6 +5,9 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { createServiceClient } from "@/lib/opportunity/admin";
 
+const serviceUnavailable = () =>
+  NextResponse.json({ error: "People lookup is unavailable." }, { status: 503 });
+
 export const dynamic = "force-dynamic";
 
 const createSchema = z.object({
@@ -90,7 +93,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid friend request." }, { status: 400 });
   }
 
-  const { data: addressee } = await supabase
+  // user_profiles' own RLS only ever lets a session read its own row
+  // (confirmed directly against the hosted schema: `using (auth.uid() =
+  // id)`, no exception for this), so checking under the requester's own
+  // client always found nobody and 404'd every single friend request ever
+  // sent, to anyone — a real, pre-existing bug, not introduced here. Same
+  // service-role bypass this file's own GET (withProfiles) and
+  // app/api/people/find/route.ts already use to look up another user.
+  const admin = createServiceClient();
+  if (!admin) return serviceUnavailable();
+  const { data: addressee } = await admin
     .from("user_profiles")
     .select("id")
     .eq("id", parsed.data.addresseeId)
