@@ -9,6 +9,7 @@ const TABS=[
   {href:"/opportunity",label:"For you",exact:true},
   {href:"/opportunity/listings",label:"Opportunities",exact:false},
   {href:"/opportunity/countries",label:"Places",exact:false},
+  {href:"/opportunity/raw-materials",label:"Raw materials",exact:false},
   {href:"/opportunity/cards",label:"Saved",exact:false},
   {href:"/opportunity/research",label:"Research",exact:false},
 ] as const;

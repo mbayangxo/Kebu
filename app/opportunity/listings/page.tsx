@@ -26,6 +26,8 @@ export default function OpportunityListingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<string>("");
   const [country, setCountry] = useState("");
+  const [city, setCity] = useState("");
+  const [town, setTown] = useState("");
   const [q, setQ] = useState("");
   const [diasporaOnly, setDiasporaOnly] = useState(false);
 
@@ -33,10 +35,12 @@ export default function OpportunityListingsPage() {
     const p = new URLSearchParams();
     if (type) p.set("type", type);
     if (country.trim()) p.set("country", country.trim());
+    if (city.trim()) p.set("city", city.trim());
+    if (town.trim()) p.set("town", town.trim());
     if (q.trim()) p.set("q", q.trim());
     if (diasporaOnly) p.set("diaspora", "true");
     return p.toString();
-  }, [type, country, q, diasporaOnly]);
+  }, [type, country, city, town, q, diasporaOnly]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,10 +86,31 @@ export default function OpportunityListingsPage() {
         <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: KEBU.muted }}>
           Country
           <input
+            data-testid="filter-country"
             value={country}
             onChange={(e) => setCountry(e.target.value)}
             placeholder="Senegal, Ghana…"
             className="mt-1 block rounded-lg border border-border px-3 py-2 text-sm bg-white min-w-[160px]"
+          />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+          City
+          <input
+            data-testid="filter-city"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="Dakar, Accra…"
+            className="mt-1 block rounded-lg border border-border px-3 py-2 text-sm bg-white min-w-[140px]"
+          />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+          Town
+          <input
+            data-testid="filter-town"
+            value={town}
+            onChange={(e) => setTown(e.target.value)}
+            placeholder="Any town…"
+            className="mt-1 block rounded-lg border border-border px-3 py-2 text-sm bg-white min-w-[140px]"
           />
         </label>
         <label className="text-xs font-semibold uppercase tracking-wider flex-1 min-w-[200px]" style={{ color: KEBU.muted }}>
@@ -106,6 +131,11 @@ export default function OpportunityListingsPage() {
           Diaspora eligible
         </label>
       </div>
+      {(city.trim() || town.trim()) && (
+        <p className="mb-6 text-xs" style={{ color: KEBU.muted }}>
+          Most programs are national or continental — only the few that are explicitly tied to one city or town will match a city/town filter.
+        </p>
+      )}
 
       {loading ? (
         <div className="space-y-3">

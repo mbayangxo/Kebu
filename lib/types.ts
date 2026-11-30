@@ -75,6 +75,8 @@ export interface Opportunity {
   title: string;
   country: string;
   region?: string;
+  city?: string;    // optional — set only when the source program is city-specific
+  town?: string;    // optional — finer than city, set only when the source is explicit
   type: FundingType;
   sectors: Sector[];
   eligibility_age_min?: number;
@@ -104,6 +106,8 @@ export interface Opportunity {
   application_steps?: string[];
   notes?: string;
   tags?: string[];
+  ingestion_source?: "manual_seed" | "daily_ingest";
+  ingested_at?: string;
   created_at: string;
   updated_at: string;
 }
