@@ -9,7 +9,8 @@ import { ligueyT, employmentTypeLabel, locationTypeLabel, type LigueyKey } from 
 
 type Listing = {
   id: string; businessId: string; publicId: string; title: string; description: string; requirements: string;
-  employmentType: string; locationType: string; location: string; payLabel: string; photoUrl: string;
+  employmentType: string; locationType: string; location: string; countryCode: string | null; city: string;
+  industry: string | null; payLabel: string; photoUrl: string;
   employerName: string; employerAbout: string; employerWebsite: string;
 };
 
@@ -168,7 +169,9 @@ export function LigueyPublicListingClient({ publicId }: { publicId: string }) {
       <p className="mt-2 text-[9px] font-semibold uppercase tracking-[.14em] text-black/30">{listing.employerName}</p>
       <h1 className="mt-1 text-[26px] tracking-[-.04em]" style={{ fontFamily: "var(--font-fraunces)" }}>{listing.title}</h1>
       <p className="mt-1 text-[10px]" style={{ color: KEBU.muted }}>
-        {employmentTypeLabel(listing.employmentType, lang)} · {locationTypeLabel(listing.locationType, lang)}{listing.location ? ` · ${listing.location}` : ""}{listing.payLabel ? ` · ${listing.payLabel}` : ""}
+        {employmentTypeLabel(listing.employmentType, lang)} · {locationTypeLabel(listing.locationType, lang)}
+        {listing.city ? ` · ${listing.city}` : ""}{listing.countryCode ? ` · ${listing.countryCode}` : ""}
+        {listing.location ? ` · ${listing.location}` : ""}{listing.industry ? ` · ${listing.industry}` : ""}{listing.payLabel ? ` · ${listing.payLabel}` : ""}
       </p>
       {reviewCount > 0 ? (
         <p className="mt-1 text-[10px]" style={{ color: KEBU.muted }}>{stars(Math.round(reviewAverage ?? 0))} {reviewAverage?.toFixed(1)} ({reviewCount})</p>

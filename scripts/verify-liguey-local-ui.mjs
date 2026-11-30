@@ -35,7 +35,7 @@ await db.exec(`
   grant usage on schema public, auth to authenticated, anon, service_role;
   grant execute on all functions in schema auth to authenticated, anon, service_role;
   create or replace function public.set_updated_at() returns trigger language plpgsql as $$begin new.updated_at = now(); return new; end$$;
-  create table public.businesses(id uuid primary key default gen_random_uuid(), created_by uuid not null references auth.users(id), legal_name text not null default 'Fixture Business', trading_name text, description text not null default '', website text, lifecycle_status text not null default 'active');
+  create table public.businesses(id uuid primary key default gen_random_uuid(), created_by uuid not null references auth.users(id), legal_name text not null default 'Fixture Business', trading_name text, description text not null default '', website text, category text, lifecycle_status text not null default 'active');
   create table public.business_members(
     id uuid primary key default gen_random_uuid(), business_id uuid not null references public.businesses(id) on delete cascade,
     user_id uuid not null references auth.users(id) on delete cascade,
@@ -64,6 +64,7 @@ await db.exec(read('supabase/migrations/20261020020000_liguey_listing_pay_photo_
 // chronological order, same as hosted migrations would be.
 await db.exec(read('supabase/migrations/20261106074222_kebu_builtin_app_installs.sql'));
 await db.exec(read('supabase/migrations/20261116015814_liguey_optional_app_and_employer_safety.sql'));
+await db.exec(read('supabase/migrations/20261130030000_job_listings_location_industry_filters.sql'));
 await db.exec(`
   -- Every fixture identity that acts inside /liguey/* has added the app from
   -- the KEBU App Store first — that install flow has its own separate real
@@ -92,11 +93,11 @@ await db.exec(`
 const TABLES = {
   worker_profiles: { columns: ['user_id','headline','bio','skills','languages','experience','location','country_code','remote_eligible','availability','is_discoverable','verified_at','created_at','updated_at'], json: new Set(['experience']) },
   worker_profile_evidence: { columns: ['id','user_id','library_node_id','label','created_at'], json: new Set() },
-  job_listings: { columns: ['id','business_id','public_id','title','description','requirements','employment_type','location_type','location','pay_label','photo_url','status','created_by','created_at','updated_at'], json: new Set() },
+  job_listings: { columns: ['id','business_id','public_id','title','description','requirements','employment_type','location_type','location','country_code','city','pay_label','photo_url','status','created_by','created_at','updated_at'], json: new Set() },
   job_applications: { columns: ['id','listing_id','business_id','applicant_user_id','cover_note','status','decided_at','decided_by','created_at','updated_at'], json: new Set() },
   kebu_builtin_app_installs: { columns: ['user_id','app_key','installed_at'], json: new Set() },
   business_employer_verifications: { columns: ['business_id','country_code','registry_authority','registration_number','registry_url','recruiter_name','office_address','status','registry_checked','recruiter_checked','office_checked','review_note','reviewed_at','expires_at','updated_at'], json: new Set() },
-  businesses: { columns: ['id','created_by','legal_name','trading_name','description','website'], json: new Set() },
+  businesses: { columns: ['id','created_by','legal_name','trading_name','description','website','category'], json: new Set() },
   business_members: { columns: ['id','business_id','user_id','role','status'], json: new Set() },
   library_nodes: { columns: ['id','owner_id','parent_id','kind','title','storage_path','mime_type','byte_size','source_kind','source_id','metadata','starred','trashed_at','created_at','updated_at'], json: new Set(['metadata']) },
   liguey_applicant_insights: { columns: ['id','application_id','business_id','generated_by','model','summary','strengths','questions_to_ask','caution','created_at','updated_at'], json: new Set() },
@@ -206,6 +207,7 @@ const backend = createServer(async (req, res) => {
       if (key === 'select') continue;
       if (!config.columns.includes(key)) continue;
       if (value.startsWith('eq.')) { values.push(value.slice(3)); clauses.push(`"${key}"=$${values.length}`); }
+      else if (value.startsWith('ilike.')) { values.push(value.slice(6).replace(/\*/g, '%')); clauses.push(`"${key}" ilike $${values.length}`); }
       else if (value === 'is.null') { clauses.push(`"${key}" is null`); }
       else if (value.startsWith('in.(') && value.endsWith(')')) {
         const items = value.slice(4, -1).split(',').filter(Boolean);
