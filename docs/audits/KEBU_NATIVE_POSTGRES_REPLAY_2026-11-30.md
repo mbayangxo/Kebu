@@ -1,0 +1,3 @@
+Exact candidate: `4e40a9e2963f831bd7bcdd1385be2a241f46317f`.
+
+A loopback-only disposable PostgreSQL 17.11 cluster (packaged binary `17.11.0-beta.19`) and local Chromium ran the seven checkout suites that previously accounted for 37 skips. **37 passed, zero skipped.** Covered Wave settlement, cart recovery after response loss and concurrent stock handling, customer order isolation, full customer order-to-refund fixture, concurrent cancellations, seller balances and payouts. The cluster was stopped and removed. No hosted database, real funds or processor were used. Full-suite and hosted checkout/tax certification remain separate and open.
