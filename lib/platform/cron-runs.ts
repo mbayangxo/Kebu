@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type CronJobName = "billing-monthly" | "site-health" | "shop-subscriptions" | "security-check";
+export type CronJobName =
+  | "billing-monthly"
+  | "site-health"
+  | "shop-subscriptions"
+  | "security-check"
+  | "opportunity-ingest";
 
 export async function recordPlatformCronRun(
   supabase: SupabaseClient,

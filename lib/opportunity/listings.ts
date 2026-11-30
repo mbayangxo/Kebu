@@ -6,6 +6,8 @@ export type OpportunityListingRow = {
   title: string;
   country: string;
   region: string | null;
+  city: string | null;
+  town: string | null;
   type: string;
   sectors: string[] | null;
   eligibility_age_min: number | null;
@@ -29,6 +31,8 @@ export type OpportunityListingRow = {
   notes: string | null;
   tags: string[] | null;
   metadata: Record<string, unknown> | null;
+  ingestion_source: string | null;
+  ingested_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -37,6 +41,8 @@ export type ListingFilters = {
   type?: FundingType | null;
   sector?: Sector | null;
   country?: string | null;
+  city?: string | null;
+  town?: string | null;
   diaspora?: boolean;
   q?: string | null;
   limit?: number;
@@ -55,6 +61,8 @@ export function rowToOpportunity(row: OpportunityListingRow): Opportunity {
     title: row.title,
     country: row.country,
     region: row.region ?? undefined,
+    city: row.city ?? undefined,
+    town: row.town ?? undefined,
     type: row.type as FundingType,
     sectors: (row.sectors ?? []) as Sector[],
     eligibility_age_min: row.eligibility_age_min ?? undefined,
@@ -84,13 +92,15 @@ export function rowToOpportunity(row: OpportunityListingRow): Opportunity {
     application_steps: row.application_steps ?? undefined,
     notes: row.notes ?? undefined,
     tags: row.tags ?? undefined,
+    ingestion_source: (row.ingestion_source ?? undefined) as Opportunity["ingestion_source"],
+    ingested_at: row.ingested_at ?? undefined,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
 }
 
 const LISTING_SELECT =
-  "id, title, country, region, type, sectors, eligibility_age_min, eligibility_age_max, eligibility_gender, eligibility_citizenship, eligibility_residence, diaspora_allowed, business_stage_required, amount, amount_max, currency, deadline, source_url, source_name, verified_status, summary, description, documents_required, application_steps, notes, tags, metadata, created_at, updated_at";
+  "id, title, country, region, city, town, type, sectors, eligibility_age_min, eligibility_age_max, eligibility_gender, eligibility_citizenship, eligibility_residence, diaspora_allowed, business_stage_required, amount, amount_max, currency, deadline, source_url, source_name, verified_status, summary, description, documents_required, application_steps, notes, tags, metadata, ingestion_source, ingested_at, created_at, updated_at";
 
 export function opportunityToDbRow(opp: Opportunity): Record<string, unknown> {
   const {
@@ -118,6 +128,8 @@ export function opportunityToDbRow(opp: Opportunity): Record<string, unknown> {
     title: rest.title,
     country: rest.country,
     region: rest.region ?? null,
+    city: rest.city ?? null,
+    town: rest.town ?? null,
     type: rest.type,
     sectors: rest.sectors,
     eligibility_age_min: rest.eligibility_age_min ?? null,
@@ -141,6 +153,8 @@ export function opportunityToDbRow(opp: Opportunity): Record<string, unknown> {
     notes: rest.notes ?? null,
     tags: rest.tags ?? null,
     metadata,
+    ingestion_source: rest.ingestion_source ?? "manual_seed",
+    ingested_at: rest.ingestion_source === "daily_ingest" ? new Date().toISOString() : rest.ingested_at ?? null,
     updated_at: new Date().toISOString(),
   };
 }
@@ -157,6 +171,8 @@ export async function listOpportunityListings(
   if (filters.country) {
     query = query.in("country", [filters.country, "Pan-Africa", "All Africa"]);
   }
+  if (filters.city) query = query.ilike("city", `%${filters.city}%`);
+  if (filters.town) query = query.ilike("town", `%${filters.town}%`);
   if (filters.diaspora) query = query.eq("diaspora_allowed", true);
 
   const { data, error } = await query;

@@ -17,6 +17,8 @@ export async function GET(req: NextRequest) {
   const type = searchParams.get("type") as FundingType | null;
   const sector = searchParams.get("sector") as Sector | null;
   const country = searchParams.get("country");
+  const city = searchParams.get("city");
+  const town = searchParams.get("town");
   const diaspora = searchParams.get("diaspora") === "true";
   const q = searchParams.get("q")?.toLowerCase();
 
@@ -25,6 +27,8 @@ export async function GET(req: NextRequest) {
     type,
     sector,
     country,
+    city,
+    town,
     diaspora,
     q,
   });
