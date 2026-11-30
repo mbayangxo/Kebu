@@ -1,12 +1,18 @@
 /**
  * The actual-purchase test. Real browser UI (Chromium via Playwright) -> real
  * `next dev` -> real Next.js API route handlers (app/api/public/sites/[subdomain]/
- * cart/checkout/route.ts, lib/shop/cart-order.ts) -> real @supabase/supabase-js
- * service client -> a loopback REST/Auth fixture backed by a real PGlite Postgres,
- * running the REAL `create_shop_cart_atomic` / `decrement_product_stock_atomic`
- * SQL functions loaded verbatim from supabase/migrations/. No hosted Supabase
- * project, no live payment provider, no network egress — same convention as
- * scripts/verify-liguey-local-ui.mjs and scripts/verify-mail-local-ui.mjs.
+ * cart/checkout/route.ts and .../orders/route.ts, lib/shop/cart-order.ts) ->
+ * real @supabase/supabase-js service client -> a loopback REST/Auth fixture
+ * backed by a real PGlite Postgres, running the REAL `create_shop_cart_atomic`
+ * / `decrement_product_stock_atomic` SQL functions loaded verbatim from
+ * supabase/migrations/. No hosted Supabase project, no live payment provider,
+ * no network egress — same convention as scripts/verify-liguey-local-ui.mjs
+ * and scripts/verify-mail-local-ui.mjs.
+ *
+ * Also fires a direct double-submit regression check against the single-item
+ * "Place order" quick-buy route — the real route, over real HTTP — proving a
+ * retried/duplicated submission with the same attemptId saves exactly one
+ * order, not two.
  *
  * Drives a COMPLETE real purchase for two different seeded Kebu Shop sites:
  * browse a product -> add to cart -> open cart -> fill checkout form -> submit
@@ -40,6 +46,7 @@ const project1 = "b1111111-1111-4111-8111-111111111111";
 const project2 = "b2222222-2222-4222-8222-222222222222";
 const product1 = "c1111111-1111-4111-8111-111111111111"; // May Lecor: "Sérum Éclat"
 const product2 = "c2222222-2222-4222-8222-222222222222"; // Ksendr: "Kit Rituel"
+const product3 = "c3333333-3333-4333-8333-333333333333"; // May Lecor: quick-buy double-submit target
 const subdomain1 = "maylecor-boutique-qa";
 const subdomain2 = "ksendr-store-qa";
 const serviceRoleKey = "fixture-shop-service-role";
@@ -196,8 +203,8 @@ await db.query(
   [project1, owner1, future, project2, owner2],
 );
 await db.query(
-  "insert into public.project_products(id, project_id, name, price_label, price_xof, is_active) values ($1,$2,'Sérum Éclat','8 000 XOF',8000,true),($3,$4,'Kit Rituel','12 500 XOF',12500,true)",
-  [product1, project1, product2, project2],
+  "insert into public.project_products(id, project_id, name, price_label, price_xof, is_active) values ($1,$2,'Sérum Éclat','8 000 XOF',8000,true),($3,$4,'Kit Rituel','12 500 XOF',12500,true),($5,$2,'Masque Nuit','5 000 XOF',5000,true)",
+  [product1, project1, product2, project2, product3],
 );
 await db.query(
   "insert into public.deployments(project_id, subdomain, status, snapshot) values ($1,$2,'live',$3),($4,$5,'live',$6)",
@@ -429,6 +436,54 @@ try {
   const code = await new Promise((done) => tests.once("exit", done));
   const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
 
+  // Double-submit / lost-response regression check for the single-item
+  // "Place order" quick-buy route (app/api/public/sites/[subdomain]/orders) —
+  // the real route, over real HTTP, against the still-running real `next dev`.
+  // Fires the SAME attemptId twice (simulating a retried/duplicated click)
+  // and proves the server saves exactly one real order, not two.
+  const quickBuyAttemptId = "d0000000-0000-4000-8000-000000000001";
+  const quickBuyBody = JSON.stringify({
+    attemptId: quickBuyAttemptId,
+    productId: product3,
+    customerName: "QA Double-Submit Buyer",
+    customerPhone: "221700111099",
+    quantity: 1,
+    paymentPreference: "whatsapp",
+  });
+  const fireQuickBuy = () =>
+    fetch(`http://127.0.0.1:${APP_PORT}/api/public/sites/${subdomain1}/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: quickBuyBody,
+    }).then(async (res) => ({ status: res.status, body: await res.json().catch(() => ({})) }));
+  const [firstSubmit, secondSubmit] = await Promise.all([fireQuickBuy(), fireQuickBuy()]);
+  const quickBuyOrders = (await db.query(
+    "select id, order_number from public.shop_orders where product_id = $1",
+    [product3],
+  )).rows;
+  const quickBuyItems = (await db.query(
+    "select id from public.shop_order_items where product_id = $1",
+    [product3],
+  )).rows;
+  const doubleSubmitCheck = {
+    firstStatus: firstSubmit.status,
+    secondStatus: secondSubmit.status,
+    firstOrderNumber: firstSubmit.body.orderNumber,
+    secondOrderNumber: secondSubmit.body.orderNumber,
+    oneOfTheTwoMarkedAlreadySaved: Boolean(firstSubmit.body.alreadySaved) !== Boolean(secondSubmit.body.alreadySaved),
+    realOrdersCreated: quickBuyOrders.length,
+    realOrderItemsCreated: quickBuyItems.length,
+  };
+  console.log("SHOP_PURCHASE_DOUBLE_SUBMIT_CHECK", JSON.stringify(doubleSubmitCheck));
+  if (
+    firstSubmit.status !== 200 || secondSubmit.status !== 200 ||
+    !firstSubmit.body.orderNumber || firstSubmit.body.orderNumber !== secondSubmit.body.orderNumber ||
+    !doubleSubmitCheck.oneOfTheTwoMarkedAlreadySaved ||
+    quickBuyOrders.length !== 1 || quickBuyItems.length !== 1
+  ) {
+    throw Error("Double-submit regression: the quick-buy route created more than one real order for one checkout attempt.");
+  }
+
   // Final, independent proof: query the real database directly (not through
   // the app) for a real order + order item for EACH of the two sites.
   const orders = (await db.query(
@@ -450,14 +505,17 @@ try {
   console.log("SHOP_PURCHASE_UI_RESULT", JSON.stringify(receipt));
 
   if (code !== 0 || report.stats.unexpected || report.stats.skipped) throw Error("Shop purchase browser gate failed");
-  if (orders.length !== 2) throw Error(`Expected exactly 2 real orders (one per site), found ${orders.length}`);
+  // 1 cart-checkout order per Playwright site (2) + the single de-duplicated
+  // quick-buy order from the double-submit check above (1) = 3.
+  if (orders.length !== 3) throw Error(`Expected exactly 3 real orders (one per Playwright site + one de-duplicated quick-buy order), found ${orders.length}`);
   for (const order of orders) {
     assert.equal(order.status, "pending"); // never silently marked paid
     assert.ok(order.order_number, "order must have a real order number");
     assert.equal(order.item_count, 1);
   }
-  assert.notEqual(orders[0].project_id, orders[1].project_id, "the two orders must belong to the two different seeded sites");
-  console.log("SHOP_PURCHASE_DB_CHECK { ok: true, orders: 2, message: \"real shop_orders + shop_order_items rows confirmed for both sites\" }");
+  const ordersByProject = new Set(orders.map((o) => o.project_id));
+  assert.equal(ordersByProject.size, 2, "orders must span the two different seeded sites");
+  console.log("SHOP_PURCHASE_DB_CHECK { ok: true, orders: 3, message: \"real shop_orders + shop_order_items rows confirmed for both sites, double-submit produced exactly one order\" }");
 } finally {
   await stopChild(tests);
   await stopChild(server);

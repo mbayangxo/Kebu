@@ -64,6 +64,14 @@ export function PublicShopOrder({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [syncingNote, setSyncingNote] = useState<string | null>(null);
+  // Stable for this form's lifetime (not regenerated per click) so that a
+  // lost response followed by the buyer clicking "Place order" again is a
+  // retry of the SAME attempt, not a second order — the server dedupes on
+  // this id (see app/api/public/sites/[subdomain]/orders/route.ts). Mirrors
+  // the cart checkout's attemptId (public-shop-cart.tsx), minus its
+  // cross-reload recovery banner, which this single-item quick-buy form
+  // does not have.
+  const [attemptId] = useState(() => crypto.randomUUID());
 
   const amountXof = useMemo(() => {
     const unit = parseXofFromLabel(productPrice);
@@ -140,6 +148,7 @@ export function PublicShopOrder({
     const clientChannel = resolveClientChannel();
     const payload = {
       subdomain,
+      attemptId,
       productId,
       variantId,
       productName,
@@ -183,6 +192,7 @@ export function PublicShopOrder({
           "X-Kebu-Data-Mode": mode,
         },
           body: JSON.stringify({
+          attemptId,
           productId,
           variantId: variantId ?? undefined,
           customerName: name,

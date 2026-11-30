@@ -19,6 +19,14 @@ export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
 
 export const shopOrderInputSchema = z
   .object({
+    /**
+     * Client-generated once per checkout attempt and persisted in
+     * localStorage (lib/create/shop-checkout-recovery.ts) exactly like the
+     * cart checkout's attemptId. Lets the server tell "the buyer clicked
+     * twice / retried a lost response" apart from "a second, separate
+     * order" — see app/api/public/sites/[subdomain]/orders/route.ts.
+     */
+    attemptId: z.string().uuid(),
     productId: z.string().uuid(),
     variantId: z.string().uuid().optional().nullable(),
     customerName: z.string().trim().min(1).max(80),
