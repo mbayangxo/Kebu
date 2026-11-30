@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, chmodSync, rmSync, existsSync, createWriteStream } from "node:fs";
+import { mkdtempSync, chmodSync, rmSync, existsSync, mkdirSync, createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { createServer } from "node:net";
 import pg from "pg";
 
@@ -9,7 +9,9 @@ import pg from "pg";
 const nativeRoot = process.env.KEBU_POSTGRES_NATIVE_ROOT;
 if (!nativeRoot || !existsSync(join(nativeRoot, "bin/postgres")) || !existsSync(join(nativeRoot, "bin/initdb"))) throw Error("Set KEBU_POSTGRES_NATIVE_ROOT to installed native PostgreSQL binaries");
 const directory = mkdtempSync(join(tmpdir(), "kebu-native-3j-")); chmodSync(directory, 0o777);
-const data = join(directory, "data"), log = createWriteStream(resolve("evidence/3j/native-postgres.log"));
+const logPath = resolve("evidence/3j/native-postgres.log");
+mkdirSync(dirname(logPath), { recursive: true });
+const data = join(directory, "data"), log = createWriteStream(logPath);
 const env = { ...process.env, LD_LIBRARY_PATH: `${join(nativeRoot, "lib")}${process.env.LD_LIBRARY_PATH ? `:${process.env.LD_LIBRARY_PATH}` : ""}`, TZ: "UTC" };
 const identity = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
 const childOptions = { cwd: tmpdir(), env, ...identity };
