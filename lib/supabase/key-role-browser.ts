@@ -1,6 +1,13 @@
-/** Browser-safe JWT role decode (no key logging). */
+/**
+ * Browser-safe key role decode (no key logging). Mirrors
+ * lib/supabase/key-role.ts's server-side classification — see that file's
+ * comment for why both the legacy JWT and modern sb_publishable_/sb_secret_
+ * key formats need handling here.
+ */
 export function supabaseKeyRole(key: string | undefined): "anon" | "service_role" | "missing" | "invalid" {
   if (!key || key === "placeholder") return "missing";
+  if (key.startsWith("sb_publishable_")) return "anon";
+  if (key.startsWith("sb_secret_")) return "service_role";
   const parts = key.split(".");
   if (parts.length < 2) return "invalid";
   try {
