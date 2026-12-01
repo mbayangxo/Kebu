@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { KEBU } from "@/lib/kebu-brand";
 
 type Connection = {
@@ -149,7 +150,16 @@ export function PersonalPeoplePanel({ friendsSearch = false }: { friendsSearch?:
         </div>
         {friends.length ? (
           <div className="border-y" style={{borderColor:KEBU.border}}>
-            {friends.map((item) => <PersonCard key={item.id} connection={item} />)}
+            {friends.map((item) => (
+              <PersonCard key={item.id} connection={item}>
+                <Link
+                  href={"/chat?with=" + item.other.id}
+                  className="rounded-full bg-black px-3 py-1.5 text-[9px] font-black uppercase tracking-wide text-white"
+                >
+                  Message
+                </Link>
+              </PersonCard>
+            ))}
           </div>
         ) : (
           <div className="border-y py-8 text-center" style={{ borderColor: KEBU.borders.default }}>

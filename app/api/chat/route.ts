@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
+import { createServiceClient } from "@/lib/opportunity/admin";
+import { builderRateLimit } from "@/lib/api-guard";
+import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +19,37 @@ const sendMessageSchema = z.object({
   body: z.string().trim().min(1).max(5000),
 });
 
-const bodySchema = z.discriminatedUnion("action", [createChannelSchema, sendMessageSchema]);
+/** Start (or find the existing) 1:1 conversation with an accepted connection. */
+const startDirectSchema = z.object({
+  action: z.literal("start_direct_channel"),
+  otherUserId: z.string().uuid(),
+});
+
+const bodySchema = z.discriminatedUnion("action", [createChannelSchema, sendMessageSchema, startDirectSchema]);
+
+/**
+ * Resolve display name/avatar for a set of user ids via the service-role
+ * client. The normal RLS'd client can only ever read the signed-in user's
+ * own user_profiles row (`using (auth.uid() = id)` — confirmed directly
+ * against the hosted schema, not assumed), so this was already required
+ * to show a business-channel co-member's name and was silently broken
+ * before: `author.name`/`avatar_url` for anyone but yourself resolved to
+ * nothing. Same bypass app/api/people/connections/route.ts already uses
+ * for exactly this reason.
+ */
+async function profilesById(ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, { id: string; name: string | null; avatar_url: string | null }>();
+  const admin = createServiceClient();
+  if (!admin) return new Map();
+  const { data } = await admin.from("user_profiles").select("id, name, avatar_url").in("id", unique);
+  return new Map((data ?? []).map((row) => [row.id, row]));
+}
 
 export async function GET(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const { supabase } = auth;
+  const { supabase, user } = auth;
   const url = new URL(req.url);
   const channelId = url.searchParams.get("channelId");
   const businessId = url.searchParams.get("businessId");
@@ -38,27 +66,49 @@ export async function GET(req: Request) {
     if (error) return NextResponse.json({ error: "Could not load messages." }, { status: 500 });
 
     const authorIds = [...new Set((data ?? []).map((row) => row.author_id))];
-    let profiles: Array<{ id: string; name: string | null; avatar_url: string | null }> = [];
-    if (authorIds.length) {
-      const { data: rows } = await supabase.from("user_profiles").select("id, name, avatar_url").in("id", authorIds);
-      profiles = rows ?? [];
-    }
-    return NextResponse.json({ messages: data ?? [], profiles });
+    const byId = await profilesById(authorIds);
+    return NextResponse.json({ messages: data ?? [], profiles: [...byId.values()] });
   }
 
   let channelsQuery = supabase
     .from("space_channels")
-    .select("id, created_by, business_id, name, created_at, updated_at")
+    .select("id, created_by, business_id, kind, name, created_at, updated_at")
     .order("updated_at", { ascending: false })
     .limit(100);
   if (businessId) channelsQuery = channelsQuery.eq("business_id", businessId);
-  else if (personal) channelsQuery = channelsQuery.is("business_id", null);
+  else if (personal) channelsQuery = channelsQuery.in("kind", ["personal", "direct"]);
   const { data, error } = await channelsQuery;
   if (error) return NextResponse.json({ error: error.message.includes("space_channels") ? "Apply space chat migration." : "Could not load chat." }, { status: 500 });
-  return NextResponse.json({ channels: data ?? [] });
+
+  const channels = data ?? [];
+  const directIds = channels.filter((channel) => channel.kind === "direct").map((channel) => channel.id);
+  let otherByChannel = new Map<string, { id: string; name: string | null; avatar_url: string | null }>();
+  if (directIds.length) {
+    const { data: participantRows } = await supabase
+      .from("space_channel_participants")
+      .select("channel_id, user_id")
+      .in("channel_id", directIds);
+    const otherIdByChannel = new Map<string, string>();
+    for (const row of participantRows ?? []) {
+      if (row.user_id !== user.id) otherIdByChannel.set(row.channel_id, row.user_id);
+    }
+    const profiles = await profilesById([...otherIdByChannel.values()]);
+    otherByChannel = new Map(
+      [...otherIdByChannel.entries()].map(([chId, otherId]) => [chId, profiles.get(otherId) ?? { id: otherId, name: null, avatar_url: null }]),
+    );
+  }
+
+  return NextResponse.json({
+    channels: channels.map((channel) => ({
+      ...channel,
+      otherParticipant: channel.kind === "direct" ? otherByChannel.get(channel.id) ?? null : null,
+    })),
+  });
 }
 
 export async function POST(req: Request) {
+  const blocked = assertSameOriginMutation(req);
+  if (blocked) return blocked;
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { supabase, user } = auth;
@@ -76,6 +126,27 @@ export async function POST(req: Request) {
       .single();
     if (error) return NextResponse.json({ error: "Could not create chat." }, { status: 500 });
     return NextResponse.json({ channel: data }, { status: 201 });
+  }
+
+  if (parsed.data.action === "start_direct_channel") {
+    const limited = builderRateLimit(req);
+    if (limited) return limited;
+    if (parsed.data.otherUserId === user.id) return NextResponse.json({ error: "Choose a real, different Kebu person to message." }, { status: 400 });
+    const { data: channelId, error } = await supabase.rpc("space_start_direct_channel", { p_other_user: parsed.data.otherUserId });
+    if (error || !channelId) {
+      return NextResponse.json({ error: "You can only message accepted connections." }, { status: 403 });
+    }
+    const { data: channel } = await supabase
+      .from("space_channels")
+      .select("id, created_by, business_id, kind, name, created_at, updated_at")
+      .eq("id", channelId)
+      .single();
+    const profiles = await profilesById([parsed.data.otherUserId]);
+    return NextResponse.json({
+      channel: channel
+        ? { ...channel, otherParticipant: profiles.get(parsed.data.otherUserId) ?? { id: parsed.data.otherUserId, name: null, avatar_url: null } }
+        : null,
+    }, { status: 201 });
   }
 
   const { data, error } = await supabase

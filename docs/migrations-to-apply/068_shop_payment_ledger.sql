@@ -9,7 +9,7 @@ create table if not exists public.shop_payment_ledger_events (
   rail text not null
     check (rail in (
       'joko', 'wave', 'paystack', 'paypal', 'orange_money',
-      'whatsapp', 'cod', 'mobile_money', 'card', 'manual', 'unknown'
+      'whatsapp', 'cod', 'mobile_money', 'card', 'manual', 'unknown', 'cash'
     )),
   event_type text not null
     check (event_type in (

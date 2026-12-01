@@ -3,7 +3,7 @@ import {
   railFromPaymentPreference,
   railFromProvider,
 } from "@/lib/shop/payment-ledger";
-import { defaultPaymentPreference } from "@/lib/create/site-commerce";
+import { defaultPaymentPreference, mergeSiteCommerce } from "@/lib/create/site-commerce";
 
 describe("payment ledger rails", () => {
   it("maps preferences and providers", () => {
@@ -17,7 +17,7 @@ describe("payment ledger rails", () => {
 describe("defaultPaymentPreference", () => {
   it("defaults to joko when native rail is offered", () => {
     expect(
-      defaultPaymentPreference({
+      defaultPaymentPreference(mergeSiteCommerce({
         merchantWhatsApp: "",
         acceptWhatsApp: true,
         acceptCod: false,
@@ -41,7 +41,7 @@ describe("defaultPaymentPreference", () => {
         customCheckoutNote: "",
         shopCurrency: "XOF",
         acceptedCurrencies: "",
-      }),
+      })),
     ).toBe("joko");
   });
 });

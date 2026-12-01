@@ -11,6 +11,21 @@ type SectionType = z.infer<typeof sectionTypeSchema>;
 /** Default props when adding a section in the editor. */
 export function defaultSectionProps(type: SectionType): Record<string, unknown> {
   switch (type) {
+    case "editorial-cover":
+      return { title: "Your cover story", caption: "Introduce your work.", eyebrow: "", imageUrl: "", imageAlt: "", entryLabel: "Explore", entryHref: "/" };
+    case "crt-screen":
+      return { title: "Screening room", caption: "Introduce what is on screen.", entryLabel: "Enter", entryHref: "/" };
+    case "direction-grid":
+      return {
+        title: "Choose a direction",
+        caption: "Explore the site.",
+        links: {
+          up: { label: "Up", href: "/" },
+          right: { label: "Right", href: "/" },
+          down: { label: "Down", href: "/" },
+          left: { label: "Left", href: "/" },
+        },
+      };
     case "hero":
       return { ...DEFAULT_HERO_PROPS, minHeight: NEW_HERO_HEIGHT };
     case "navigation":

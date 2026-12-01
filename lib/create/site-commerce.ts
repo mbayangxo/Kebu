@@ -67,6 +67,50 @@ export const siteCommerceSchema = z.object({
    * Used to show multi-currency price hints on product cards.
    */
   acceptedCurrencies: z.string().trim().max(200).default(""),
+  /**
+   * How abandoned-cart recovery goes out.
+   * "automatic" — the cart-abandonment cron enrolls idle carts into the merchant's
+   * active cart_abandoned email flow(s) with no owner action (today's only behavior).
+   * "manual" — the cron does not auto-enroll; the owner reviews idle carts under
+   * Orders → Abandoned carts and sends WhatsApp/email recovery themselves.
+   */
+  cartRecoveryMode: z.enum(["automatic", "manual"]).optional().default("automatic"),
+  /** Yande AI customer-service widget on the published shop site. */
+  assistantEnabled: z.boolean().optional().default(false),
+  /** Where Yande forwards a visitor message that needs the owner's attention. */
+  assistantForwardChannel: z.enum(["email", "whatsapp", "both"]).optional().default("email"),
+  /**
+   * Business/personal mailbox id (mailboxes.id) Yande forwards to by default.
+   * Empty = resolve automatically (business's first active mailbox, else the
+   * owner's personal Kebu Mail mailbox) at forward time.
+   */
+  assistantMailboxId: z.string().trim().max(100).default(""),
+  /** Owner WhatsApp number used for the "open WhatsApp" forward link (digits, with/without +). */
+  assistantWhatsApp: z.string().trim().max(24).default(""),
+  /** Comma-separated phrases that trigger forwarding to the owner (case-insensitive substring match). */
+  assistantEscalationKeywords: z
+    .string()
+    .trim()
+    .max(400)
+    .default("talk to a human, speak to the owner, forward to owner, refund, complaint, urgent"),
+  /** Optional custom opening line Yande uses in the widget before any keyword hints. */
+  assistantGreeting: z.string().trim().max(240).default(""),
+  /**
+   * Department routing — e.g. "shipping" -> shipping@yourdomain mailbox id,
+   * "refund" -> support@yourdomain mailbox id. First keyword match wins; falls
+   * back to assistantMailboxId when nothing matches. Ties the Yande widget to
+   * Kebu Mail's multiple business mailboxes (shipping@, support@, ...).
+   */
+  assistantDepartmentRoutes: z
+    .array(
+      z.object({
+        keyword: z.string().trim().min(1).max(60),
+        mailboxId: z.string().trim().min(1).max(100),
+      }),
+    )
+    .max(10)
+    .optional()
+    .default([]),
 });
 
 export type SiteCommerce = z.infer<typeof siteCommerceSchema>;

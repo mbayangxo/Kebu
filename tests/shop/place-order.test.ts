@@ -17,7 +17,8 @@ describe("shop orders", () => {
 
   it("accepts a valid order and never claims payment in the WhatsApp copy", () => {
     const parsed = shopOrderInputSchema.parse({
-        productId: "11111111-2222-4333-a444-555555555555",
+      attemptId: "99999999-0000-4000-8000-000000000004",
+      productId: "11111111-2222-4333-a444-555555555555",
       customerName: "Awa",
       customerPhone: "+221 77 000 00 00",
       quantity: 2,
@@ -37,6 +38,7 @@ describe("shop orders", () => {
 
   it("includes payment preference in WhatsApp copy without claiming paid", () => {
     const parsed = shopOrderInputSchema.parse({
+      attemptId: "99999999-0000-4000-8000-000000000005",
       productId: "11111111-2222-4333-a444-555555555555",
       customerName: "Awa",
       customerPhone: "+221 77 000 00 00",

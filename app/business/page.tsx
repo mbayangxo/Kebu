@@ -630,7 +630,7 @@ function MySpaceInner() {
               { href: "/welcome", t: "Personalize", d: "Afri ID / eligibility path" },
               { href: "/create/aesthetics", t: "Aesthetic store", d: "Looks for sites — not your owner brands" },
               { href: "/studio", t: "Kebu Studio", d: "Graphics & video" },
-              { href: "/b2b", t: "Alkebulan B2B", d: "Trade partners — separate from My Space ops" },
+              { href: "/b2b", t: "Askaan B2B", d: "Trade partners — separate from My Space ops" },
             ].map((row) => (
               <Link
                 key={row.href}

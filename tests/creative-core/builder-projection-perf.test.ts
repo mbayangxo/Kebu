@@ -17,6 +17,15 @@ describe("Builder content projection curve", () => {
       const id = uuidFor(1, 0x95) as NodeId; const rows = initialBuilderRows(doc);
       const next = { ...doc, nodes: { ...doc.nodes, [id]: { ...doc.nodes[id], version: 2, props: { heading: "Edited" } } } };
       expect(projectBuilderEdit(doc, next, rows).sections.at(-1)).toBe(rows.sections.at(-1));
+      // Warm up the JIT for this size before timing. Without this, the
+      // smallest size (100 nodes) can get measured cold — its first calls
+      // are dominated by de-opt/inline-cache-miss overhead and timer-
+      // resolution noise rather than real work, producing a median so low
+      // (observed: ~0.02ms) that the growth-ratio assertion below swings
+      // wildly (observed failure: ratio 346x) under nothing more than
+      // ordinary CPU contention from running the full suite in parallel —
+      // never an actual quadratic regression in projectBuilderEdit itself.
+      { const warmStart = performance.now(); do { projectBuilderEdit(doc, next, rows); } while (performance.now() - warmStart < 15); }
       const samples: number[] = [];
       for (let batch = 0; batch < 5; batch++) {
         let iterations = 0; const start = performance.now();

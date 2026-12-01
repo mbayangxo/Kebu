@@ -139,6 +139,8 @@ export function LigueyEmployerPanel({
   const [locationType, setLocationType] =
     useState<(typeof LOCATION_TYPES)[number]>("onsite");
   const [location, setLocation] = useState("");
+  const [countryCode, setCountryCode] = useState("");
+  const [city, setCity] = useState("");
   const [payLabel, setPayLabel] = useState("");
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
   const [photoErrorByListing, setPhotoErrorByListing] = useState<
@@ -159,6 +161,8 @@ export function LigueyEmployerPanel({
           employmentType,
           locationType,
           location,
+          countryCode: countryCode.trim() ? countryCode.trim().toUpperCase() : null,
+          city,
           payLabel,
         }),
       });
@@ -172,6 +176,8 @@ export function LigueyEmployerPanel({
       setDescription("");
       setRequirements("");
       setLocation("");
+      setCountryCode("");
+      setCity("");
       setPayLabel("");
     } catch {
       setError(t("employer_create_error"));
@@ -439,6 +445,22 @@ export function LigueyEmployerPanel({
             onChange={(e) => setLocation(e.target.value)}
             placeholder={t("employer_field_location")}
             className="col-span-2 rounded-[8px] border px-2 py-1.5 text-[11px]"
+            style={fieldStyle}
+          />
+          <input
+            value={countryCode}
+            onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
+            maxLength={2}
+            placeholder={t("employer_field_country")}
+            className="rounded-[8px] border px-2 py-1.5 text-[11px] uppercase"
+            style={fieldStyle}
+          />
+          <input
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            maxLength={120}
+            placeholder={t("employer_field_city")}
+            className="rounded-[8px] border px-2 py-1.5 text-[11px]"
             style={fieldStyle}
           />
           <input

@@ -106,6 +106,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { tab: "discounts",                  label: "Discounts" },
       { tab: "apps",                       label: "Apps" },
       { tab: "sell",                       label: "Channels" },
+      { tab: "assistant",                  label: "Yande assistant" },
       { tab: "team",                       label: "Team" },
     ],
   },

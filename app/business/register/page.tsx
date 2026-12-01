@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { BusinessStructureGuide } from "@/app/components/business/business-structure-guide";
+import { GovernmentRegistrationCard } from "@/app/components/business/government-registration-card";
 import { KEBU } from "@/lib/kebu-brand";
 import type { LegalStructure } from "@/lib/kebu-id/countries/types";
 
@@ -450,6 +451,9 @@ export default function RegisterBusinessWizardPage() {
               <p className="text-xs pt-2">
                 On submit you get a permanent Kebu Business ID. This is not a government filing — it is your identity on Kebu.
               </p>
+              <div className="pt-3">
+                <GovernmentRegistrationCard countryCode={countryCode} region={region} />
+              </div>
             </div>
           )}
 

@@ -15,12 +15,20 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-const postSchema = z.object({
-  amountXof: z.number().int().positive().max(2_000_000_000),
-  method: z.enum(SHOP_PAYOUT_METHODS),
-  destinationPhone: z.string().trim().min(8).max(24),
-  destinationAccountName: z.string().trim().min(1).max(120),
-});
+const postSchema = z
+  .object({
+    amountXof: z.number().int().positive().max(2_000_000_000),
+    method: z.enum(SHOP_PAYOUT_METHODS),
+    // Not required for agent_cash_pickup — there is no destination account, an agent
+    // checks the name on the request instead.
+    destinationPhone: z.string().trim().min(8).max(24).optional(),
+    destinationAccountName: z.string().trim().min(1).max(120),
+    linkedPayoutAccountId: z.string().uuid().optional(),
+  })
+  .refine((v) => v.method === "agent_cash_pickup" || Boolean(v.destinationPhone), {
+    message: "Enter the phone number or account to receive this payout.",
+    path: ["destinationPhone"],
+  });
 
 /** This Shop's payout-request history (requested → processing → paid/failed/cancelled). */
 export async function GET(_req: Request, { params }: Params) {
@@ -50,6 +58,8 @@ export async function GET(_req: Request, { params }: Params) {
       requestedAt: r.requested_at,
       processedAt: r.processed_at,
       failureReason: r.failure_reason,
+      redemptionCode: r.redemption_code,
+      codeExpiresAt: r.code_expires_at,
     })),
   });
 }
@@ -94,13 +104,23 @@ export async function POST(req: Request, { params }: Params) {
     requestedBy: auth.user.id,
     amountXof: parsed.data.amountXof,
     method: parsed.data.method,
-    destinationPhone: parsed.data.destinationPhone,
+    destinationPhone: parsed.data.destinationPhone ?? null,
     destinationAccountName: parsed.data.destinationAccountName,
+    linkedPayoutAccountId: parsed.data.linkedPayoutAccountId ?? null,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
   return NextResponse.json(
-    { ok: true, request: { id: result.request.id, status: result.request.status, amountXof: result.request.amount_xof } },
+    {
+      ok: true,
+      request: {
+        id: result.request.id,
+        status: result.request.status,
+        amountXof: result.request.amount_xof,
+        redemptionCode: result.request.redemption_code,
+        codeExpiresAt: result.request.code_expires_at,
+      },
+    },
     { status: 201 },
   );
 }

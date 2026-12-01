@@ -7,7 +7,7 @@ import {
   giftCardApplyAmount,
   resolveActiveGiftCard,
 } from "@/lib/shop/gift-cards";
-import { parseXofFromLabel } from "@/lib/shop/price-label";
+import { parseXofFromLabel } from "@/lib/shop/cauris";
 import { SHOP_PAYMENT_PREFERENCES } from "@/lib/create/site-commerce";
 import { quoteShippingCorridor } from "@/lib/shop/shipping-corridors";
 import { resolveShippingOptionForOrder } from "@/lib/shop/shipping-options";
@@ -265,6 +265,8 @@ export async function createCartOrder(opts: {
   buyerCountry?: string | null;
   sellerCountry?: string | null;
   shippingOptionId?: string | null;
+  /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
+  channel?: string;
 }): Promise<
   | {
       ok: true;
@@ -375,7 +377,7 @@ export async function createCartOrder(opts: {
       .slice(0, 400),
     payment_preference: opts.paymentPreference,
     status: "pending",
-    channel: "whatsapp",
+    channel: opts.channel ?? "whatsapp",
     order_number: orderNumber,
     ...giftCols,
   };

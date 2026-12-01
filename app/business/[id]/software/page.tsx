@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { marketplaceEnabled } from "@/lib/marketplace/server";
+import { requireUser } from "@/lib/create/auth";
+import { idPattern } from "@/lib/marketplace/model";
+
+const field="min-h-11 w-full rounded-xl border border-black/20 bg-white px-3 py-2 text-base";
+const mainButton="inline-flex min-h-11 items-center justify-center rounded-full bg-[#ff5500] px-4 py-2 text-sm font-semibold text-black hover:bg-[#ff7733] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40";
+const altButton="inline-flex min-h-11 items-center justify-center rounded-full border border-black/15 bg-white px-4 py-2 text-sm font-semibold hover:bg-[#fff8f2] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40";
+
+export default async function Software({params,searchParams}: {
+  params:Promise<{id:string}>; searchParams:Promise<{result?:string}>
+}) {
+  const {id}=await params;
+  if(!marketplaceEnabled() || !idPattern.test(id)) notFound();
+  const path="/business/"+id+"/software";
+  const auth=await requireUser();
+  if("error" in auth) {
+    if(auth.error.status===401) redirect("/login?next="+encodeURIComponent(path));
+    return <p className="mx-auto max-w-3xl p-6 text-sm">Software offers are unavailable. Try again later.</p>;
+  }
+  const membership=await auth.supabase.from("business_members").select("role").eq("business_id",id).eq("user_id",auth.user.id).eq("status","active").in("role",["founder","cofounder"]).maybeSingle();
+  if(membership.error) return <p className="mx-auto max-w-3xl p-6 text-sm">Could not verify business access. Try again later.</p>;
+  if(!membership.data) notFound();
+  const offers=await auth.supabase.from("exchange_software_offers").select("id,seller,seller_label,buyer_label,product,terms,state,monthly_xof").or("buyer.eq."+id+",seller.eq."+id).order("created_at",{ascending:false}).limit(100);
+  async function save(form:FormData){
+    "use server";
+    if(!marketplaceEnabled()) notFound();
+    const actor=await requireUser();
+    if("error" in actor) redirect(path+"?result=error");
+    const decision=form.get("decision");
+    const res=decision===null ? await actor.supabase.rpc("exchange_offer_software",{company:id,recipient:form.get("recipient"),title:form.get("product"),monthly:Number(form.get("price")),conditions:form.get("terms")})
+      :await actor.supabase.rpc("exchange_decide_software",{company:id,offer:form.get("offer"),decision});
+    redirect(path+"?result="+(res.error?"error":"saved"));
+  }
+  const {result}=await searchParams;
+  return <main className="mx-auto max-w-3xl space-y-6 p-6">
+    <Link href={"/business/"+id} className="text-sm font-semibold text-[#5c5348] hover:text-black">← Business workspace</Link>
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wider text-[#5c5348]">Business software · Exchange</p>
+      <h1 className="text-3xl font-bold">Private software offers</h1>
+      <p className="text-sm text-[#5c5348]">Agree on monthly terms with another business. Acceptance records interest only. No payment is taken and software access stays off.</p>
+    </div>
+    {result && <p role="status" className="rounded-xl border border-black/15 bg-white p-4 text-sm">{result==="saved"?"Offer updated.":"Could not save. Check the buyer’s Kebu ID and whether the offer is still open."}</p>}
+    {offers.error ? <p role="alert" className="rounded-xl border border-black/15 bg-white p-4 text-sm">Offers could not load. Try again later.</p> : <>
+    <form action={save} className="grid gap-4 rounded-[20px] border border-black/10 bg-white p-5">
+      <h2 className="text-xl font-bold">Offer software to a business</h2>
+      <label className="grid gap-1 text-sm font-semibold">Buyer’s public Kebu ID
+        <input className={field} name="recipient" required maxLength={100}/>
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Software name
+        <input className={field} name="product" required minLength={2} maxLength={100}/>
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Total monthly price (XOF)
+        <input className={field} name="price" type="number" required min={1} max={2147483647}/>
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Coverage, support and cancellation terms
+        <textarea className={field+" min-h-24"} name="terms" required minLength={10} maxLength={1500}/>
+      </label>
+      <button className={mainButton+" justify-self-start"}>Send private offer</button>
+    </form>
+    <div className="space-y-3">
+      <h2 className="text-xl font-bold">Latest offers</h2>
+      {!offers.data?.length && <p className="text-sm text-[#5c5348]">No offers yet.</p>}
+      {offers.data?.map(o=><article key={o.id} className="space-y-2 rounded-[20px] border border-black/10 bg-white p-5">
+        <h3 className="text-lg font-bold">{o.product}</h3>
+        <p className="text-sm text-[#5c5348]">{o.seller===id?"To "+o.buyer_label:"From "+o.seller_label} · {o.monthly_xof.toLocaleString("en")} XOF/month</p>
+        <p className="whitespace-pre-wrap text-sm">{o.terms}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#5c5348]">Status: {o.state}</p>
+        {o.state==="offered" && <form action={save} className="flex flex-wrap gap-2 pt-1"><input type="hidden" name="offer" value={o.id}/>
+        {(o.seller===id?[["withdrawn","Withdraw offer"]]:[["accepted","Accept terms"],["declined","Decline"]]).map(([v,t])=>
+          <button className={v==="accepted"?mainButton:altButton} key={v} name="decision" value={v}>{t}</button>
+        )}</form>}
+      </article>)}
+    </div></>}
+  </main>;
+}

@@ -59,6 +59,9 @@ export const SECTION_TYPES = [
   "legally-blonde-hero",
   "kdirection-home",
   "kdirection-page",
+  "editorial-cover",
+  "crt-screen",
+  "direction-grid",
 ] as const;
 
 export const sectionTypeSchema = z.enum(SECTION_TYPES);
@@ -207,7 +210,43 @@ export function parseSectionProps<T extends keyof typeof sectionPropsSchemas>(
   return { ...content, ...meta };
 }
 
+// Builder-owned presentation metadata (sectionPaddingY, minHeightPx, builderMotion, …) is merged
+// onto every section's stored props by parseSectionProps/sectionPropsForSave (see that function and
+// lib/create/section-props-boundary.ts) independently of this per-type content schema. These three
+// content schemas use the same plain (non-strict) z.object as every other section type so that
+// those shared, unrelated keys are stripped rather than rejected when present on the same props —
+// a strict object here would make any save that also carries a generic presentation override fail
+// with "Invalid props." even though the save boundary explicitly re-merges that metadata afterward.
+const creativeHref = z.string().regex(/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/).max(61);
+const creativeLink = z.object({ label: z.string().trim().min(1).max(40), href: creativeHref });
+
 export const sectionPropsSchemas = {
+  "editorial-cover": z.object({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    eyebrow: z.string().trim().max(60).optional(),
+    imageUrl: imageUrl.optional(),
+    imageAlt: z.string().trim().max(160).optional(),
+    entryLabel: z.string().trim().min(1).max(40),
+    entryHref: creativeHref,
+  }),
+  "crt-screen": z.object({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    entryLabel: z.string().trim().min(1).max(40),
+    entryHref: creativeHref,
+  }),
+  "direction-grid": z.object({
+    hidden: z.boolean().optional(),
+    sectionPaddingY: z.enum(["tight", "normal", "spacious", "open"]).optional(),
+    title: z.string().trim().min(1).max(100),
+    caption: z.string().trim().min(1).max(220),
+    links: z.object({ up: creativeLink, right: creativeLink, down: creativeLink, left: creativeLink }),
+  }),
   navigation: z.object({
     brand: z.string().trim().min(1).max(80),
     links: z

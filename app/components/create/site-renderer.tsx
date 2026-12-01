@@ -2,7 +2,8 @@
 
 import { CreativeWorld } from "./creative-world";
 import { MayPageEffects } from "./may-page-effects";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { CrtScreen, DirectionGrid, EditorialCover } from "./creative-sections";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildIndex, isNodeId, type KcdDocument, type NodeId } from "@/lib/creative-core";
 import { canonicalSiteChrome, pageRenderRoots } from "@/lib/create/kcd-adapter/chrome";
@@ -18,6 +19,7 @@ import { SiteEmailPopup, type EmailPopupProps } from "@/app/components/create/si
 import { PublicShopOrder } from "@/app/components/create/public-shop-order";
 import { PublicProductActions } from "@/app/components/create/public-product-actions";
 import { PublicShopCart } from "@/app/components/create/public-shop-cart";
+import { PublicShopAssistantWidget } from "@/app/components/create/public-shop-assistant-widget";
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
@@ -1013,6 +1015,12 @@ const LegacySectionView = memo(function LegacySectionView({
         const _ep = mergeDeviceAwareSectionProps(section.props as Record<string, unknown>, device);
         const sectionEl = (() => {
         switch (section.type) {
+          case "editorial-cover":
+            return wrap(<EditorialCover {...section.props as unknown as ComponentProps<typeof EditorialCover>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "crt-screen":
+            return wrap(<CrtScreen {...section.props as unknown as ComponentProps<typeof CrtScreen>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
+          case "direction-grid":
+            return wrap(<DirectionGrid {...section.props as unknown as ComponentProps<typeof DirectionGrid>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
           case "maylecor-home":
             return wrap(
               <MaylecorHomeLayout
@@ -2734,7 +2742,8 @@ const LegacySectionView = memo(function LegacySectionView({
               body: String(readDeviceOverride(raw, device, "body") ?? ""),
               buttonLabel: String(readDeviceOverride(raw, device, "buttonLabel") ?? ""),
               buttonHref: String(raw.buttonHref ?? "#"),
-              image: String(raw.image ?? ""),
+              image: String(raw.imageUrl ?? raw.image ?? ""),
+              imageAlt: String(raw.imageAlt ?? ""),
               imagePosition: (raw.imagePosition as "left" | "right" | undefined) ?? "left",
               background: (raw.background as string | undefined) ?? "",
             };
@@ -2744,7 +2753,7 @@ const LegacySectionView = memo(function LegacySectionView({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={p.image}
-                alt=""
+                alt={p.imageAlt}
                 className="h-full w-full object-cover"
                 style={{ minHeight: 320, maxHeight: 560 }}
               />
@@ -3270,6 +3279,12 @@ export function SiteRenderer({
         const shopReady = definitionHasShop(definition);
         return cartSub && shopReady && !editor ? (
           <PublicShopCart subdomain={cartSub} commerce={shopCommerce} preview={false} />
+        ) : null;
+      })()}
+      {(() => {
+        const liveSub = mode === "live" ? (liveSubdomain ?? liveSubdomainFromBase(siteBase)) : null;
+        return liveSub && shopCommerce.assistantEnabled && !editor ? (
+          <PublicShopAssistantWidget subdomain={liveSub} commerce={shopCommerce} />
         ) : null;
       })()}
     </div>

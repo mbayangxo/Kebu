@@ -12,7 +12,17 @@ const MONTHLY_LIMIT = Number(process.env.LIGUEY_AI_MONTHLY_LIMIT || 50);
 
 type Params = { params: Promise<{ businessId: string; listingId: string; applicationId: string }> };
 
-/** Any active business member can read a previously generated insight. */
+/**
+ * Read a previously generated insight. Despite the broad `job_applications`
+ * read access any active business member has, `liguey_applicant_insights`
+ * itself carries the Nov 16 "Recruitment insight confidentiality" RESTRICTIVE
+ * RLS policy (migration 20261116015814), which narrows SELECT on applicant
+ * insights to hiring managers (`private.is_liguey_manager`) only — a
+ * deliberate privacy decision ("a general company membership never grants
+ * access to recruitment files"), not an oversight. A non-manager member gets
+ * a normal 200 with `insight: null` here (RLS silently filters the row),
+ * not an error — there's simply nothing to show them.
+ */
 export async function GET(_req: Request, { params }: Params) {
   const { businessId, applicationId } = await params;
   const auth = await requireUser();

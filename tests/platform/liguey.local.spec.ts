@@ -290,16 +290,24 @@ test("Ask Yande generates a real, grounded, non-numeric-score insight for a real
   expect(sentText).toContain("translation");
   expect(after.lastAnthropicRequest.system).toContain("Never invent a numeric score");
 
-  // A plain employee can read the cached note via the real RLS-scoped API
-  // (any active member, not only the manager who generated it) — there is
-  // no UI surface for this today, since the listing-management page itself
-  // is manager-only (confirmed by an earlier test in this file), but the
-  // data-layer guarantee is real and worth its own check.
+  // A plain employee (not a hiring manager) cannot read the cached note via
+  // the real RLS-scoped API — migration 20261116015814's "Recruitment
+  // insight confidentiality" RESTRICTIVE policy deliberately narrowed this
+  // from "any active member" (this file's original Oct 20 assertion, now
+  // stale) to hiring managers only ("a general company membership never
+  // grants access to recruitment files"). The request still succeeds
+  // (RLS silently filters the row, not an error) but returns insight: null.
   const listingId = after.listings.find((listing: { title: string }) => listing.title === "Community translator").id;
   await session(page.context(), employee);
   const employeeRes = await page.request.get(`http://127.0.0.1:38440/api/liguey/employers/${businessId}/listings/${listingId}/applications/${after.applications[0].id}/insight`);
   expect(employeeRes.ok()).toBe(true);
-  expect((await employeeRes.json()).insight).toMatchObject({ summary: expect.stringContaining("Fixture-generated") });
+  expect((await employeeRes.json()).insight).toBeNull();
+
+  // The manager who generated it can still read it, same real API.
+  await session(page.context(), founder);
+  const founderRes = await page.request.get(`http://127.0.0.1:38440/api/liguey/employers/${businessId}/listings/${listingId}/applications/${after.applications[0].id}/insight`);
+  expect(founderRes.ok()).toBe(true);
+  expect((await founderRes.json()).insight).toMatchObject({ summary: expect.stringContaining("Fixture-generated") });
 });
 
 test("employer adds pay and a photo to a listing; a hired worker can rate and review the real company, anonymously", async ({ page, request }) => {

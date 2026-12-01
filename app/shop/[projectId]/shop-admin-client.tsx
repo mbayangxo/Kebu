@@ -32,6 +32,7 @@ import { ShopNotificationsBell } from "@/app/components/shop/shop-notifications-
 import { ShopMarketsPanel } from "@/app/components/shop/shop-markets-panel";
 import { ShopAppsPanel } from "@/app/components/shop/shop-apps-panel";
 import { ShopPurchaseOrdersPanel } from "@/app/components/shop/shop-purchase-orders-panel";
+import { ShopAssistantPanel } from "@/app/components/shop/shop-assistant-panel";
 import { BusinessTeamPanel } from "@/app/components/business/business-team-panel";
 import { ShopSideNav, NAV_GROUPS } from "@/app/components/shop/shop-side-nav";
 import { mergeSiteCommerce, type SiteCommerce } from "@/lib/create/site-commerce";
@@ -44,7 +45,7 @@ import { evaluateKb, measureResponseBytes } from "@/lib/create/kb-budget";
 const VALID_TABS = new Set([
   "overview","products","collections","orders","payments","pages","customers",
   "discounts","abandoned","messages","analytics","sell","gift-cards","reviews",
-  "subscriptions","markets","apps","team",
+  "subscriptions","markets","apps","team","assistant",
 ]);
 
 
@@ -258,7 +259,14 @@ export default function ShopAdminPage() {
                 )}
                 {tab === "orders" && sub === "drafts"   && <ShopDraftOrdersPanel projectId={projectId} />}
                 {tab === "orders" && sub === "shipping" && <ShopShippingPanel projectId={projectId} />}
-                {tab === "abandoned" && <ShopAbandonedCartsPanel projectId={projectId} embedded />}
+                {tab === "abandoned" && (
+                  <ShopAbandonedCartsPanel
+                    projectId={projectId}
+                    embedded
+                    commerce={commerce}
+                    onSaved={(next) => setSeo((prev) => ({ ...prev, commerce: next }))}
+                  />
+                )}
 
                 {tab === "analytics" && sub !== "payouts" && sub !== "expenses" && (
                   <ShopAnalyticsPanel projectId={projectId} embedded />
@@ -298,6 +306,13 @@ export default function ShopAdminPage() {
                   />
                 )}
                 {tab === "messages" && <ShopMessagesPanel projectId={projectId} embedded />}
+                {tab === "assistant" && (
+                  <ShopAssistantPanel
+                    projectId={projectId}
+                    commerce={commerce}
+                    onSaved={(next) => setSeo((prev) => ({ ...prev, commerce: next }))}
+                  />
+                )}
                 {tab === "apps"     && <ShopAppsPanel projectId={projectId} />}
                 {tab === "payments" && (
                   <ShopPaymentsPanel

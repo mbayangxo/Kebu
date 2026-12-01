@@ -58,7 +58,7 @@ export async function GET(req: Request, { params }: Params) {
     if (!project?.subdomain || !(await isPublicSite(project.subdomain))) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });
     }
-    const siteUrl = project.subdomain ? `https://${project.subdomain}.thekebu.com` : null;
+    const siteUrl = project.subdomain ? `https://${project.subdomain}.kebu.africa` : null;
 
     return NextResponse.json({
       product: {

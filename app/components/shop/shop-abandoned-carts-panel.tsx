@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { KEBU } from "@/lib/kebu-brand";
+import { mergeSiteCommerce, type SiteCommerce } from "@/lib/create/site-commerce";
 
 type CartDraft = {
   id: string;
@@ -21,9 +22,14 @@ type DiscountOpt = { code: string; percent_off: number; is_active: boolean };
 export function ShopAbandonedCartsPanel({
   projectId,
   embedded = false,
+  commerce,
+  onSaved,
 }: {
   projectId: string;
   embedded?: boolean;
+  /** When provided, shows the Automatic/Manual recovery-mode toggle. */
+  commerce?: SiteCommerce;
+  onSaved?: (next: SiteCommerce) => void;
 }) {
   const [drafts, setDrafts] = useState<CartDraft[]>([]);
   const [shopName, setShopName] = useState("Shop");
@@ -33,6 +39,42 @@ export function ShopAbandonedCartsPanel({
   const [note, setNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [modeBusy, setModeBusy] = useState(false);
+  const recoveryMode = mergeSiteCommerce(commerce).cartRecoveryMode;
+
+  async function setRecoveryMode(mode: "automatic" | "manual") {
+    if (!commerce || mode === recoveryMode || modeBusy) return;
+    setModeBusy(true);
+    setError(null);
+    try {
+      const next = mergeSiteCommerce({ cartRecoveryMode: mode }, commerce);
+      const res = await fetch(`/api/projects/${projectId}/settings`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seo: { commerce: next } }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not save recovery mode.");
+        return;
+      }
+      const saved = mergeSiteCommerce(
+        (data.project?.seo as { commerce?: unknown } | undefined)?.commerce,
+        next,
+      );
+      onSaved?.(saved);
+      setNote(
+        mode === "manual"
+          ? "Manual mode on. Idle carts with an email or phone will no longer be auto-emailed — recover them below."
+          : "Automatic mode on. Idle carts enroll in your active cart-abandonment email flow(s) with no action from you.",
+      );
+    } catch {
+      setError("Network error.");
+    } finally {
+      setModeBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -137,6 +179,44 @@ export function ShopAbandonedCartsPanel({
           .
         </p>
       )}
+      {commerce ? (
+        <div
+          className="mb-4 rounded-xl px-3 py-3"
+          style={{ border: `1px solid ${KEBU.border}`, background: KEBU.white }}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.black }}>
+            Recovery mode
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Abandoned cart recovery mode">
+            {(["automatic", "manual"] as const).map((mode) => {
+              const active = recoveryMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={modeBusy}
+                  onClick={() => void setRecoveryMode(mode)}
+                  className="rounded-full px-3 py-1.5 text-[11px] font-bold disabled:opacity-50"
+                  style={{
+                    background: active ? KEBU.orange : "transparent",
+                    color: active ? KEBU.white : KEBU.muted,
+                    border: `1px solid ${active ? KEBU.orange : KEBU.border}`,
+                  }}
+                >
+                  {mode === "automatic" ? "Automatic — email flow sends itself" : "Manual — I'll send recovery myself"}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[11px]" style={{ color: KEBU.muted }}>
+            {recoveryMode === "manual"
+              ? "Idle carts never auto-enroll in an email flow. Use the list below to recover them yourself, by WhatsApp or email."
+              : "Idle carts with an email automatically enroll in your active cart-abandonment email flow (Mail → Automations)."}
+          </p>
+        </div>
+      ) : null}
       {discounts.length > 0 ? (
         <label className="mt-3 block text-[10px] font-bold uppercase tracking-wider">
           Offer this code in recovery messages
