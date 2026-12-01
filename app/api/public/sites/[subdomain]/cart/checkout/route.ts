@@ -24,6 +24,7 @@ import {
   shopCartCheckoutRequestSchema,
   upsertCartDraft,
 } from "@/lib/shop/cart-order";
+import { assertCheckoutEmailVerified } from "@/lib/shop/checkout-email-otp";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
 
 export const dynamic = "force-dynamic";
@@ -86,17 +87,39 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   let customerUserId: string | null = null;
+  let signedInEmail: string | null = null;
   try {
     const browser = await createServerSupabase();
     const {
       data: { user: shopper },
     } = await browser.auth.getUser();
     if (shopper?.id) customerUserId = shopper.id;
+    if (shopper?.email) signedInEmail = shopper.email;
   } catch {
     /* guest OK */
   }
 
   const customerEmail = parsed.data.customerEmail?.trim().toLowerCase() || null;
+
+  // Guest-checkout email must be a confirmed inbox before an order is created
+  // for it — the OTP flow (shop-checkout-email-verify.tsx + .../checkout/email/send
+  // + .../checkout/email/verify) exists for exactly this, but nothing enforced it:
+  // a buyer's typed email reached subscriber lists, automation flows and payment
+  // receipts completely unverified. Skipped only when the email is the signed-in
+  // shopper's own account email (already verified at login) — no change to
+  // authenticated checkout using its own email, or to checkout with no email at
+  // all (the common WhatsApp-only guest flow).
+  if (customerEmail) {
+    const verified = await assertCheckoutEmailVerified(admin, {
+      projectId: live.project_id,
+      email: customerEmail,
+      proofToken: parsed.data.emailVerificationToken,
+      signedInEmail,
+    });
+    if (!verified.ok) {
+      return NextResponse.json({ error: verified.error }, { status: verified.status });
+    }
+  }
 
   const fingerprint=createHash("sha256").update(JSON.stringify([customerUserId,parsed.data])).digest("hex");
   const replayResponse=(orderNumber:string)=>NextResponse.json({

@@ -15,6 +15,7 @@ import { trackShopEvent } from "@/lib/shop/shop-analytics-events";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { readPendingCheckout, rememberCheckout, forgetCheckout } from "@/lib/create/shop-checkout-recovery";
 import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
+import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
 
 /** Floating cart + checkout for live multi-item orders. */
 export function PublicShopCart({
@@ -36,6 +37,7 @@ export function PublicShopCart({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
   const [discountCode, setDiscountCode] = useState("");
   const [giftCardCode, setGiftCardCode] = useState("");
   const [note, setNote] = useState("");
@@ -234,6 +236,10 @@ export function PublicShopCart({
       setError("Email is required for card or PayPal checkout.");
       return;
     }
+    if (email.trim() && !emailVerificationToken) {
+      setError("Confirm your email with the code we sent before placing the order.");
+      return;
+    }
     if (isGift && (!recipientName.trim() || recipientPhone.trim().length < 8)) {
       setError("For a gift, add the recipient’s name and phone.");
       return;
@@ -254,6 +260,7 @@ export function PublicShopCart({
           customerPhone: phone,
           customerNote: note,
           customerEmail: email.trim() || undefined,
+          emailVerificationToken: emailVerificationToken ?? undefined,
           paymentPreference: pay,
           discountCode: discountCode.trim() || undefined,
           giftCardCode: giftCardCode.trim() || undefined,
@@ -397,18 +404,14 @@ export function PublicShopCart({
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full rounded-lg border px-2 py-1.5 text-xs"
                 />
-                <input
-                  type="email"
+                <ShopCheckoutEmailVerify
+                  subdomain={subdomain}
+                  email={email}
+                  onEmailChange={setEmail}
+                  sessionKey={cartSessionKey(subdomain)}
+                  verifiedToken={emailVerificationToken}
+                  onVerified={setEmailVerificationToken}
                   required={pay === "card" || pay === "paypal"}
-                  maxLength={254}
-                  placeholder={
-                    pay === "card" || pay === "paypal"
-                      ? "Email (required for card / PayPal)"
-                      : "Email (optional)"
-                  }
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border px-2 py-1.5 text-xs"
                 />
                 <input
                   maxLength={32}
