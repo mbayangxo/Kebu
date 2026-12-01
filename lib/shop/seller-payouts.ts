@@ -3,8 +3,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Rails whose money actually lands in a Kebu-controlled account (lib/payments/registry.ts). */
 export const SHOP_KEBU_CONTROLLED_RAILS = ["paystack", "wave", "orange_money", "paypal", "joko"] as const;
 
-export const SHOP_PAYOUT_METHODS = ["wave", "orange_money", "bank_transfer", "manual"] as const;
+export const SHOP_PAYOUT_METHODS = ["wave", "orange_money", "bank_transfer", "manual", "agent_cash_pickup"] as const;
 export type ShopPayoutMethod = (typeof SHOP_PAYOUT_METHODS)[number];
+
+/** Methods a merchant can save a reusable destination account for (not agent pickup — no account). */
+export const LINKED_PAYOUT_ACCOUNT_METHODS = ["wave", "orange_money", "bank_transfer"] as const;
+export type LinkedPayoutAccountMethod = (typeof LINKED_PAYOUT_ACCOUNT_METHODS)[number];
+
+export type LinkedPayoutAccountRow = {
+  id: string;
+  project_id: string;
+  created_by: string | null;
+  method: LinkedPayoutAccountMethod;
+  account_holder_name: string;
+  account_number: string;
+  provider_label: string | null;
+  is_default: boolean;
+  created_at: string;
+  archived_at: string | null;
+};
 
 export type ShopSellerBalance = {
   collectedXof: number;
@@ -24,6 +41,10 @@ export type ShopPayoutRequestRow = {
   method: ShopPayoutMethod;
   destination_phone: string;
   destination_account_name: string;
+  linked_payout_account_id: string | null;
+  /** Only set for method = 'agent_cash_pickup'. Format "JK-XXXXXXXX". */
+  redemption_code: string | null;
+  code_expires_at: string | null;
   status: "requested" | "processing" | "paid" | "failed" | "cancelled";
   provider_reference: string | null;
   failure_reason: string | null;
@@ -101,8 +122,10 @@ export async function requestShopPayout(
     requestedBy: string;
     amountXof: number;
     method: ShopPayoutMethod;
-    destinationPhone: string;
+    /** Required for every method except 'agent_cash_pickup' (no destination account). */
+    destinationPhone?: string | null;
     destinationAccountName: string;
+    linkedPayoutAccountId?: string | null;
   },
 ): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
   const { data, error } = await admin.rpc("request_shop_payout", {
@@ -110,8 +133,9 @@ export async function requestShopPayout(
     p_requested_by: opts.requestedBy,
     p_amount_xof: Math.round(opts.amountXof),
     p_method: opts.method,
-    p_destination_phone: opts.destinationPhone,
+    p_destination_phone: opts.destinationPhone ?? null,
     p_destination_account_name: opts.destinationAccountName,
+    p_linked_payout_account_id: opts.linkedPayoutAccountId ?? null,
   });
   if (error) {
     if (tableMissing(error.message)) {
@@ -124,6 +148,99 @@ export async function requestShopPayout(
   }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) return { ok: false, status: 500, error: "Payout request could not be created." };
+  return { ok: true, request: row as ShopPayoutRequestRow };
+}
+
+// --- Linked (saved, reusable) payout accounts ---
+
+export async function listLinkedPayoutAccounts(
+  db: SupabaseClient,
+  projectId: string,
+): Promise<{ ok: true; items: LinkedPayoutAccountRow[] } | { ok: false; status: number; error: string }> {
+  const { data, error } = await db
+    .from("linked_payout_accounts")
+    .select("*")
+    .eq("project_id", projectId)
+    .is("archived_at", null)
+    .order("created_at", { ascending: false });
+  if (error) {
+    if (tableMissing(error.message)) return { ok: true, items: [] };
+    return { ok: false, status: 500, error: error.message };
+  }
+  return { ok: true, items: (data ?? []) as LinkedPayoutAccountRow[] };
+}
+
+export async function createLinkedPayoutAccount(
+  db: SupabaseClient,
+  opts: {
+    projectId: string;
+    createdBy: string;
+    method: LinkedPayoutAccountMethod;
+    accountHolderName: string;
+    accountNumber: string;
+    providerLabel?: string | null;
+  },
+): Promise<{ ok: true; account: LinkedPayoutAccountRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await db
+    .from("linked_payout_accounts")
+    .insert({
+      project_id: opts.projectId,
+      created_by: opts.createdBy,
+      method: opts.method,
+      account_holder_name: opts.accountHolderName.trim().slice(0, 120),
+      account_number: opts.accountNumber.trim().slice(0, 34),
+      provider_label: opts.providerLabel?.trim().slice(0, 80) || null,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    if (tableMissing(error.message)) {
+      return { ok: false, status: 503, error: "Linked payout accounts not available yet — apply the latest migration." };
+    }
+    return { ok: false, status: 400, error: error.message };
+  }
+  return { ok: true, account: data as LinkedPayoutAccountRow };
+}
+
+export async function archiveLinkedPayoutAccount(
+  db: SupabaseClient,
+  projectId: string,
+  accountId: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const { data, error } = await db
+    .from("linked_payout_accounts")
+    .update({ archived_at: new Date().toISOString() })
+    .eq("id", accountId)
+    .eq("project_id", projectId)
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, status: 500, error: error.message };
+  if (!data) return { ok: false, status: 404, error: "Saved account not found." };
+  return { ok: true };
+}
+
+// --- Agent cash-out redemption (honest boundary: an operator confirms the physical
+// hand-off today — no real agent-terminal network exists yet) ---
+
+export async function redeemShopAgentCashout(
+  admin: SupabaseClient,
+  opts: { code: string; redeemedBy: string | null; note?: string | null },
+): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin.rpc("redeem_shop_agent_cashout", {
+    p_code: opts.code.trim(),
+    p_redeemed_by: opts.redeemedBy,
+    p_note: opts.note?.trim() || null,
+  });
+  if (error) {
+    if (tableMissing(error.message)) {
+      return { ok: false, status: 503, error: "Agent cash-out not available yet — apply the latest migration." };
+    }
+    if (/not found/i.test(error.message)) return { ok: false, status: 404, error: "Redemption code not found." };
+    if (/already/i.test(error.message)) return { ok: false, status: 409, error: error.message.replace(/^.*?:\s*/, "") };
+    return { ok: false, status: 400, error: error.message };
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return { ok: false, status: 500, error: "Redemption could not be recorded." };
   return { ok: true, request: row as ShopPayoutRequestRow };
 }
 
