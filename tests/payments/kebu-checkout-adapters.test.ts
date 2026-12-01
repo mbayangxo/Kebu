@@ -14,6 +14,7 @@ beforeEach(() => {
   vi.stubEnv("WAVE_XOF_PER_USD", ""); vi.stubEnv("WAVE_API_BASE_URL", "https://wave.provider.test");
   vi.stubEnv("ORANGE_MONEY_API_KEY", "fixture-orange-key"); vi.stubEnv("ORANGE_MONEY_MERCHANT_ID", "fixture-merchant"); vi.stubEnv("ORANGE_MONEY_API_BASE_URL", "https://orange.provider.test");
   vi.stubEnv("PAYSTACK_SECRET_KEY", "fixture-card-key"); vi.stubEnv("PAYSTACK_CURRENCY", "USD"); vi.stubEnv("PAYSTACK_XOF_PER_USD", "600");
+  vi.stubEnv("STRIPE_SECRET_KEY", ""); vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("Kebu selected payment adapter and currency contract", () => {
@@ -51,6 +52,11 @@ describe("Kebu selected payment adapter and currency contract", () => {
   });
   it.each(["wave", "orange_money"] as const)("does not convert USD to XOF silently for %s", async method => {
     expect(await startKebuCheckout(request(method, "USD"))).toMatchObject({ ok: false });
+    expect(fetchFixture).not.toHaveBeenCalled();
+  });
+
+  it("recognizes stripe as a Kebu Checkout method and refuses honestly (no provider call) when it isn't configured", async () => {
+    expect(await startKebuCheckout(request("stripe"))).toMatchObject({ ok: false, configured: false });
     expect(fetchFixture).not.toHaveBeenCalled();
   });
 

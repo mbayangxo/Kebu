@@ -14,14 +14,21 @@ country or keyword. It is open discovery, not negotiation: contact happens off-p
 (WhatsApp/email), and Kebu records no offer, no price and no outcome.
 
 **Exchange — private software offers** — `app/business/[id]/software/page.tsx`,
-migration `supabase/migrations/20261129060000_exchange_private_software_offers.sql`,
-table `exchange_software_offers`. A founder-to-founder, invite-only term sheet: one
+migrations `supabase/migrations/20261129060000_exchange_private_software_offers.sql`
+and `20261201130000_exchange_software_offers_payments.sql`, table
+`exchange_software_offers`. A founder-to-founder, invite-only term sheet: one
 business's founder/cofounder proposes a named software product, a monthly XOF price
-and coverage/support/cancellation terms to a specific other business by Kebu ID; that
-business's founder/cofounder can accept, decline, or the sender can withdraw. The
-migration's own comment is explicit: *"acceptance never grants access or initiates a
-charge."* There is no public listing, no checkout, no install step, and no payment
-rail attached — it is a recorded negotiation outcome, nothing more.
+(or an explicit free tier) and coverage/support/cancellation terms to a specific
+other business by Kebu ID; that business's founder/cofounder can accept, decline, or
+the sender can withdraw. As of 20261201130000, accepting a **free** offer grants
+access immediately with no payment provider ever contacted; accepting a **paid**
+offer starts a real Kebu Checkout session (Paystack, or Stripe where Paystack isn't
+configured — the same rails and the same "only a verified webhook can mark it paid"
+law as every other first-party purchase in Kebu, see `lib/payments/kebu-checkout.ts`
+and `lib/payments/mark-purchase-paid.ts`) and only turns access on once that payment
+is confirmed. There is still no public listing and no install/provisioning step —
+"access" here means `exchange_software_offers.access_granted_at` is set, nothing
+more concrete exists yet to actually unlock.
 
 ## Why they're not the same feature
 
@@ -29,14 +36,15 @@ rail attached — it is a recorded negotiation outcome, nothing more.
 |---|---|---|
 | Visibility | Public directory, anyone can browse | Private, one named counterparty only |
 | What's exchanged | Nothing — contact info only | A proposed price + terms, with accept/decline/withdraw state |
-| Purchase | No | No |
+| Purchase | No | Yes — Paystack/Stripe, free tier supported |
 | Install / provisioning | No | No |
-| Payment | No | No |
+| Payment | No | Yes (requirement #4's `is_free` path skips it on purpose for $0 offers) |
 | Scope | Any goods/services supplier relationship | Software subscriptions specifically |
 
 Exchange is narrower (software only) and more structured (a real offer/decision
-state machine) than Askaan, but it stops exactly where a real transaction would
-start: no money moves and no software is ever actually delivered.
+state machine) than Askaan. Money now moves for a paid offer and access now really
+turns on — but there is still no install step and no software is actually delivered;
+"access" is a flag on the offer row, not a provisioned product.
 
 ## Where this is likely headed
 
