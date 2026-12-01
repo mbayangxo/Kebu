@@ -263,6 +263,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 
+  if ((kind === "pos_shop_order" || ((!kind || kind === "unknown") && reference?.startsWith("pos_order_"))) && reference) {
+    // Kebu POS in-person sale, paid via a hosted JOKO checkout link/QR shown
+    // on the register. Deliberately NOT markShopOrderPaid/complete_shop_payment
+    // — see the note in
+    // supabase/migrations/20261129130200_kebu_pos_catalog_and_checkout.sql.
+    const { data, error } = await supabase.rpc("pos_complete_joko_sale", {
+      p_order_id: payload.metadata?.order_id ?? null,
+      p_reference: reference,
+      p_payment_id: paymentId ?? null,
+    });
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    const receipt = Array.isArray(data) ? data[0] : data;
+    if (!receipt?.order_id) {
+      return NextResponse.json({ error: "POS order not found." }, { status: 404 });
+    }
+    console.info(
+      JSON.stringify({ event: "pos.sale_paid_joko", orderId: receipt.order_id, projectId: receipt.project_id, reference }),
+    );
+    return NextResponse.json({ ok: true, kind: "pos_shop_order", orderId: receipt.order_id });
+  }
+
   // Metadata kind sometimes missing — fall back on reference prefix.
   if ((!kind || kind === "unknown") && reference?.startsWith("shop_order_")) {
     const { markShopOrderPaid } = await import("@/lib/shop/joko-order");
