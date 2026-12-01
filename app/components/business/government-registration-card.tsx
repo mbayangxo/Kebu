@@ -1,5 +1,7 @@
 import { getGovernmentRegistrationLink } from "@/lib/kebu-id/government-registration-links";
+import { getRegistrationRouteForCountryCode } from "@/lib/register/country-registration-data";
 import { KEBU } from "@/lib/kebu-brand";
+import Link from "next/link";
 
 type Props = {
   countryCode: string;
@@ -18,6 +20,7 @@ type Props = {
 export function GovernmentRegistrationCard({ countryCode, countryName, region }: Props) {
   const link = getGovernmentRegistrationLink(countryCode);
   const displayCountry = countryName || link?.countryName || countryCode;
+  const guideRoute = getRegistrationRouteForCountryCode(countryCode);
 
   if (!link || !link.verified || !link.url) {
     return (
@@ -41,6 +44,13 @@ export function GovernmentRegistrationCard({ countryCode, countryName, region }:
           right place to register — we don&apos;t want to point you to a link we
           can&apos;t verify.
         </p>
+        <Link
+          href={guideRoute}
+          className="mt-3 inline-block text-[11px] font-semibold hover:underline"
+          style={{ color: KEBU.muted }}
+        >
+          See the full country guide on Kebu →
+        </Link>
       </section>
     );
   }
@@ -82,6 +92,13 @@ export function GovernmentRegistrationCard({ countryCode, countryName, region }:
         government&apos;s own site, not a Kebu page. Kebu points you to the right
         place; you complete registration directly with {link.authorityName}.
       </p>
+      <Link
+        href={guideRoute}
+        className="mt-3 inline-block text-[11px] font-semibold hover:underline"
+        style={{ color: KEBU.muted }}
+      >
+        See the full country guide on Kebu →
+      </Link>
     </section>
   );
 }
