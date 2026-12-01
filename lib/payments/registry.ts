@@ -1,6 +1,7 @@
 import type { PaymentAdapter, PaymentProviderId } from "./adapters";
 import { paypalAdapter, paypalConfigured } from "./paypal-adapter";
 import { paystackAdapter, paystackConfigured } from "./paystack-adapter";
+import { stripeAdapter, stripeConfigured } from "./stripe-adapter";
 import {
   orangeMoneyAdapter,
   orangeMoneyConfigured,
@@ -14,6 +15,8 @@ export {
   paypalConfigured,
   paystackAdapter,
   paystackConfigured,
+  stripeAdapter,
+  stripeConfigured,
   waveAdapter,
   waveConfigured,
   orangeMoneyAdapter,
@@ -29,6 +32,8 @@ export function getShopPaymentAdapter(
       return paypalAdapter;
     case "card":
       return paystackAdapter;
+    case "stripe":
+      return stripeAdapter;
     case "mobile_money":
       // Prefer Wave when configured; Orange when only Orange is set
       if (waveConfigured()) return waveAdapter;
@@ -49,6 +54,7 @@ export function shopPaymentAdapterStatus(): Record<
     joko: { id: "joko", configured: jokoCheckoutAvailable(), label: "JOKO (Cauris)" },
     paypal: { id: "paypal", configured: paypalConfigured(), label: "PayPal" },
     card: { id: "card", configured: paystackConfigured(), label: "Card (Paystack)" },
+    stripe: { id: "stripe", configured: stripeConfigured(), label: "Card — Stripe (US)" },
     wave: { id: "wave", configured: waveConfigured(), label: "Wave" },
     orange_money: {
       id: "orange_money",

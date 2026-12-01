@@ -22,8 +22,16 @@ describe("shop payment adapter registry", () => {
   it("maps preferences to adapters", () => {
     expect(getShopPaymentAdapter("paypal")?.id).toBe("paypal");
     expect(getShopPaymentAdapter("card")?.id).toBe("card");
+    expect(getShopPaymentAdapter("stripe")?.id).toBe("stripe");
     expect(getShopPaymentAdapter("joko")).toBeNull();
     expect(getShopPaymentAdapter("whatsapp")).toBeNull();
+  });
+
+  it("exposes Stripe as a distinct rail from Paystack's card", () => {
+    const status = shopPaymentAdapterStatus();
+    expect(status.stripe.id).toBe("stripe");
+    expect(status.stripe.label).toContain("Stripe");
+    expect(typeof status.stripe.configured).toBe("boolean");
   });
 
   it("reports configured=false without env keys", () => {

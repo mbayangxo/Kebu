@@ -78,9 +78,19 @@ export async function reserveShopCheckout(
   return { ok: true };
 }
 
+/**
+ * commit_shop_checkout (SQL) returns true (single-item reservation committed),
+ * false (a real reservation existed but lapsed — hard failure) or null (this
+ * order was never reservation-tracked, i.e. cart-origin with stock already
+ * decremented at creation — nothing to commit, not a failure). Same contract
+ * complete_shop_payment relies on (see supabase/migrations/20261130120000_
+ * cart_checkout_skips_reservation_commit.sql) — only an explicit false here
+ * means "could not commit"; null must proceed exactly like true, or this
+ * fallback path reintroduces the cart-origin webhook gap that migration fixed.
+ */
 export async function commitShopCheckout(admin: SupabaseClient, orderId: string): Promise<boolean> {
   const { data, error } = await admin.rpc("commit_shop_checkout", { p_order_id: orderId });
-  return !error && data === true;
+  return !error && data !== false;
 }
 
 export async function releaseShopCheckout(admin: SupabaseClient, orderId: string): Promise<void> {
