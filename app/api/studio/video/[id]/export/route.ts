@@ -113,7 +113,14 @@ export async function POST(req: Request, { params }: Params) {
 
   let tempFiles: string[] = [];
   async function writeTemp(bytes: Uint8Array, ext: string): Promise<string> {
-    const path = join(scratchDir, `${crypto.randomUUID()}.${ext}`);
+    // scratchDir is always an OS temp dir from mkdtemp(tmpdir()) (see withTempDir
+    // below) — never anything under the project tree — but Turbopack's build-time
+    // tracer can't prove that for a plain local variable, and its own diagnostic
+    // confirms it falls back to tracing (and bundling into this function) the
+    // entire project when it can't: "Dynamic filesystem access causes tracing of
+    // the whole project". turbopackIgnore tells it this call is provably outside
+    // the project and safe to skip tracing for.
+    const path = join(/*turbopackIgnore: true*/ scratchDir, `${crypto.randomUUID()}.${ext}`);
     await writeFile(path, bytes);
     tempFiles.push(path);
     return path;
