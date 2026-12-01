@@ -77,6 +77,10 @@ export type ProjectProductRow = {
   is_subscription?: boolean;
   subscription_interval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
   has_variants?: boolean;
+  /** D1: digital product delivery (supabase/migrations/20261105235800_promote_shop_digital_downloads.sql). */
+  is_digital?: boolean;
+  digital_file_path?: string | null;
+  digital_file_name?: string | null;
   image_url: string;
   whatsapp_order_message: string;
   sort_order: number;
@@ -85,6 +89,11 @@ export type ProjectProductRow = {
   updated_at: string;
 };
 
+/** Full select, including digital-download fields (migration 098 promotion). */
+const PRODUCT_SELECT_DIGITAL =
+  "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, is_digital, digital_file_path, digital_file_name, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+
+/** Fallback for a database that has not yet applied the digital-downloads promotion. */
 const PRODUCT_SELECT =
   "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
@@ -97,7 +106,7 @@ const PRODUCT_SELECT_MID =
 const PRODUCT_SELECT_CODES =
   "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
-export { PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
+export { PRODUCT_SELECT_DIGITAL, PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
 
 export function productRowToSectionItem(
   row: ProjectProductRow,

@@ -362,7 +362,8 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Slice | Status |
 |-------|--------|
 | Store create/publish | **IN PROGRESS** | `/api/store/*` |
-| Products, cart, checkout | **IN PROGRESS** | Catalog + UPC + cart (`046`) + stock (`047`). **Phone-first** checkout; email optional (required for card/PayPal). **SMS on fulfill** (Africa’s Talking). Email OTP APIs optional (082). Apply `APPLY_SHOP_ORDERS.sql`. |
+| Products, cart, checkout | **IN PROGRESS** | Catalog + UPC + cart (`046`) + stock (`047`). **Phone-first** checkout; email optional (required for card/PayPal), and now **enforced** when given: a guest email must carry a verified OTP proof token (`assertCheckoutEmailVerified`, 082 promoted canonically — `20260919101820`) before single-item or cart-origin order creation, bypassed only for a signed-in shopper's own account email. **SMS on fulfill** (Africa’s Talking). Apply `APPLY_SHOP_ORDERS.sql`. |
+| Digital product downloads | **IMPLEMENTED** | `is_digital`/`digital_file_path` + `shop_digital_downloads` (098, promoted `20261105235800`) and `consume_digital_download` (101, promoted `20261105235900`, atomicity verified — single `UPDATE…WHERE…RETURNING`, row-lock safe under real concurrency). Upload/remove UI (`ProductDigitalFileUpload`) now mounted in Shop → Products edit view; delivery via `/api/dl/[token]` after a paid webhook only. |
 | Multi-item cart checkout | **IMPLEMENTED** | Live FAB cart · Add to cart · `shop_order_items` · draft upsert · WhatsApp multi-line · never browser-paid |
 | Abandoned cart recovery | **IMPLEMENTED** | `shop_cart_drafts` · live draft POST · Shop → Abandoned (idle ≥30m) · WhatsApp / Resend recovery · mark recovered · never marks paid |
 | Product stock / inventory | **IMPLEMENTED** | Optional `track_stock` + `stock_qty`; decrement on order/cart; restore on cancel; Shop Products UI |

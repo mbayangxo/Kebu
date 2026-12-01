@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { builderRateLimit } from "@/lib/api-guard";
 import {
+  PRODUCT_SELECT_DIGITAL,
   PRODUCT_SELECT,
   PRODUCT_SELECT_LEGACY,
   PRODUCT_SELECT_MID,
@@ -31,9 +32,24 @@ export async function GET(_req: Request, { params }: Params) {
 
   let { data: products, error } = await supabase
     .from("project_products")
-    .select(PRODUCT_SELECT)
+    .select(PRODUCT_SELECT_DIGITAL)
     .eq("project_id", projectId)
     .order("sort_order", { ascending: true });
+
+  if (error && /is_digital|digital_file_path|digital_file_name/i.test(error.message ?? "")) {
+    const withoutDigital = await supabase
+      .from("project_products")
+      .select(PRODUCT_SELECT)
+      .eq("project_id", projectId)
+      .order("sort_order", { ascending: true });
+    products = (withoutDigital.data ?? []).map((row) => ({
+      ...row,
+      is_digital: false,
+      digital_file_path: null,
+      digital_file_name: null,
+    }));
+    error = withoutDigital.error;
+  }
 
   if (error && /is_subscription|subscription_interval/i.test(error.message ?? "")) {
     const codes = await supabase
@@ -45,6 +61,9 @@ export async function GET(_req: Request, { params }: Params) {
       ...row,
       is_subscription: false,
       subscription_interval: null,
+      is_digital: false,
+      digital_file_path: null,
+      digital_file_name: null,
     }));
     error = codes.error;
   }
@@ -61,6 +80,9 @@ export async function GET(_req: Request, { params }: Params) {
       stock_qty: null,
       is_subscription: false,
       subscription_interval: null,
+      is_digital: false,
+      digital_file_path: null,
+      digital_file_name: null,
     }));
     error = codes.error;
   }
@@ -79,6 +101,9 @@ export async function GET(_req: Request, { params }: Params) {
       stock_qty: null,
       is_subscription: false,
       subscription_interval: null,
+      is_digital: false,
+      digital_file_path: null,
+      digital_file_name: null,
     }));
     error = mid.error;
   }
@@ -98,6 +123,9 @@ export async function GET(_req: Request, { params }: Params) {
       stock_qty: null,
       is_subscription: false,
       subscription_interval: null,
+      is_digital: false,
+      digital_file_path: null,
+      digital_file_name: null,
     }));
     error = fallback.error;
   }
