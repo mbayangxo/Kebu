@@ -10,8 +10,38 @@ const SECURITY_HEADERS = [
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["playwright", "playwright-core", "@sparticuz/chromium"],
-  outputFileTracingIncludes: { "/api/generation/**": ["./node_modules/@sparticuz/chromium/bin/**/*"], "/api/cron/creative-generation": ["./node_modules/@sparticuz/chromium/bin/**/*"] },
+  serverExternalPackages: [
+    "playwright",
+    "playwright-core",
+    "@sparticuz/chromium",
+    "@ffmpeg-installer/ffmpeg",
+    "@ffprobe-installer/ffprobe",
+  ],
+  outputFileTracingIncludes: {
+    "/api/generation/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    "/api/cron/creative-generation": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    // Real server-side video render: bundle the statically-linked ffmpeg/ffprobe
+    // binaries into this route's deployed function (same class of fix as the
+    // @sparticuz/chromium entries above — Next's output file tracing only follows
+    // static `require`/`import`, and these binaries are resolved as a filesystem
+    // path and spawned, never `require()`'d, so tracing misses them without this).
+    "/api/studio/video/*/export": [
+      "./node_modules/@ffmpeg-installer/**/*",
+      "./node_modules/@ffprobe-installer/**/*",
+    ],
+  },
+  // This route's own trace (verified via its route.js.nft.json) otherwise sweeps
+  // in the entire repo root — the whole docs/ tree and public/ tree (~112MB of
+  // markdown, audit logs, template preview images/video, fonts) that this
+  // server-only render route never reads from local disk at runtime (it only
+  // talks to Supabase and fetches already-validated remote media URLs). Bundling
+  // that dead weight alongside the now-required ~140MB ffmpeg/ffprobe binaries
+  // would push this one function's uncompressed size over Vercel's 250MB
+  // per-function limit and fail the deploy, so exclude it for this route only —
+  // Vercel's own documented remedy for over-inclusive tracing.
+  outputFileTracingExcludes: {
+    "/api/studio/video/*/export": ["./docs/**/*", "./public/**/*"],
+  },
   experimental: { turbopackFileSystemCacheForBuild: false, cpus: 1 },
   images: {
     formats: ["image/avif", "image/webp"],

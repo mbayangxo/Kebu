@@ -11,6 +11,15 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const dynamic = "force-dynamic";
+// 300s is not just this route's chosen limit — it is Vercel Hobby's absolute
+// ceiling (default *and* maximum on Hobby; Pro/Enterprise can go to 800s, or
+// 1800s beta). Raising this number does nothing on Hobby. A long/complex
+// composition (many clips — each clip's source media is fetched serially
+// before encoding — plus a heavier filter_complex graph: overlays, drawtext,
+// per-clip audio mixing) can still exceed 300s of real wall-clock time even
+// with the ffmpeg binary itself now fixed, and Vercel kills the function with
+// a 504 (FUNCTION_INVOCATION_TIMEOUT) when it does — that is a platform
+// ceiling this route cannot work around on the current plan, not a bug here.
 export const maxDuration = 300;
 
 type Params = { params: Promise<{ id: string }> };
