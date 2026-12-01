@@ -1,6 +1,6 @@
 # Kebu Mail — real email, not a fake inbox
 
-**Status:** **IN PROGRESS** — personal and business mail (M1-M3), real send/receive via Resend, RLS, threading, attachments, and automatic forwarding are implemented and locally verified (real browser + real SQL). Live-provider credentials, hosted delivery to/from the open internet, the platform `kebu.africa` domain's own provider verification, and shared mailboxes remain open. See `docs/audits/KEBU-MAIL-AUDIT.md` for exact evidence. (Corrected October 20, 2026 — this line previously said "NOT STARTED," which no longer matched the code.)
+**Status:** **IN PROGRESS** — personal and business mail (M1-M3), real send/receive via Resend, RLS, threading, attachments, automatic forwarding, department-style shared mailboxes (M5), and per-employee mailboxes are implemented and locally verified (real browser + real SQL, or real-RLS PGlite for the two most recent additions). Live-provider credentials, hosted delivery to/from the open internet, and the platform `kebu.africa` domain's own provider verification remain open. See `docs/audits/KEBU-MAIL-AUDIT.md` for the M1-M4 evidence trail; shared mailboxes shipped in a later commit (`c3a5819d`) not reflected in that audit file, and per-employee mailboxes in this one. (Corrected December 1, 2026 — this line had not been updated since shared mailboxes shipped, and still said they "remain open.")
 
 **Agent rule:** `.cursor/rules/kebu-mail.mdc`  
 **Account model:** `docs/product/KEBU-UNIFIED-ACCOUNT.md` · `docs/product/KEBU-ACCOUNT-MODEL.md`
@@ -161,6 +161,20 @@ Maya's Kebu Account
 
 Requires: business role checks · audit · send-as permissions · server-side authz.
 
+### Per-employee mailboxes
+
+`amina@mayabeauty.com` — one real address scoped to exactly **one named
+employee** (`mailbox_type = 'employee'`, `owner_user_id` = that person),
+distinct from a shared mailbox (many people, one address) and from the
+business-wide `'business'` type (hello@/orders@, visible to every active
+member). A business mail admin assigns the address to an active teammate
+from `business_members`; only that employee (while still an active member)
+and business mail admins can read or send from it — offboarding an
+employee (`business_members.status <> 'active'`) revokes their own former
+address immediately, enforced in RLS (`can_access_mailbox`/
+`can_send_mailbox`), not only in the app layer. Management UI: "Employee
+mailboxes" panel in `/email` under a Business Kebu.
+
 ---
 
 ## Kebu Identity + Mail (not “Kebu Gmail”)
@@ -182,7 +196,7 @@ Aligns with: `docs/product/KEBU-UNIFIED-ACCOUNT.md`
 
 Normalized tables (names illustrative):
 
-- `mailboxes` — address, owner (user or business), type personal|business|shared  
+- `mailboxes` — address, owner (user or business), type personal|business|shared|employee  
 - `mail_domains` — domain, verification status, DNS records (SPF/DKIM/DMARC/MX)  
 - `mail_messages` — headers, body, direction, provider ids  
 - `mail_threads` — conversation grouping  
@@ -241,7 +255,7 @@ See: `docs/security/README.md`
 | **M2** | Compose · attachments · threading basics · failed/bounce states |
 | **M3** | Business domain verify + one address (`hello@`) · RBAC send-as |
 | **M4** | Multiple addresses + aliases + forwarding |
-| **M5** | Shared mailbox + team access |
+| **M5** | Shared mailbox + team access (done) · per-employee mailboxes (done) |
 | **M6** | Search · contacts · labels/folders depth |
 | **M7** | Deliverability dashboard (SPF/DKIM/DMARC health) for merchants |
 

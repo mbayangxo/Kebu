@@ -307,7 +307,7 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Kebu Analytics | **IN PROGRESS** | Site beacons (**032**) + Shop insights + My Space. **Depth:** top pages · referrers · countries · 30-day range on site detail. Beacon → DB → dashboard loop live. |
 | Kebu AI — improve/generate | **IN PROGRESS** | Server routes + **monthly AI metering** (`account_ai_usage_events` **081**) on improve · website AI create · Studio generate. Apply **081**. **B6 section accept/reject** in sidebar + command bar; canvas merges accepted sections only. |
 | Kebu Cloud | **NOT STARTED** | Compatibility only |
-| Kebu Mail | **IN PROGRESS** | `docs/product/KEBU-MAIL.md` · `docs/audits/KEBU-MAIL-AUDIT.md` — personal/business mail, real send/receive, forwarding locally verified; live-provider credentials and hosted delivery open |
+| Kebu Mail | **IN PROGRESS** | `docs/product/KEBU-MAIL.md` · `docs/audits/KEBU-MAIL-AUDIT.md` — personal/business mail, real send/receive, forwarding, shared mailboxes, and per-employee mailboxes locally verified; live-provider credentials and hosted delivery open |
 | Billing / JOKO hosting | **IN PROGRESS** | Monthly renew, autopay toggle, expire/suspend live sites; founder exempt |
 | Site health cron | **IN PROGRESS** | Cron route + Vercel schedule; needs `CRON_SECRET` + deploy |
 
@@ -430,7 +430,8 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Inbox UI (Inbox/Sent/Drafts/…) | **IMPLEMENTED**, locally verified (real browser) |
 | Business mail on verified domain | **IMPLEMENTED**, locally verified — found and fixed two real bugs blocking it (missing RLS insert policy, `sending_enabled` never set on verify); see audit |
 | Automatic forwarding | **IMPLEMENTED**, locally verified (internal chains + real external-delivery enqueue) — did not exist before this round |
-| Shared mailboxes + RBAC | RBAC **IMPLEMENTED**; shared mailboxes remain schema-only, **NOT STARTED** |
+| Shared mailboxes + RBAC | **IMPLEMENTED**, locally verified (real-RLS PGlite + real browser) — shipped `c3a5819d` (not reflected in the Oct 20 audit file above; this row was stale until now) |
+| Per-employee mailboxes | **IMPLEMENTED**, locally verified (real-RLS PGlite) — one address scoped to exactly one named employee under `business_members`, admin-assigned, offboarding revokes access immediately; see `docs/audits/KEBU-MAIL-AUDIT.md` addendum |
 | SPF/DKIM/DMARC automation | **IMPLEMENTED** via Resend's real Domains API for business domains; never driven for the platform `kebu.africa` domain |
 | Provider adapter (v1) | **IMPLEMENTED** (Resend) |
 

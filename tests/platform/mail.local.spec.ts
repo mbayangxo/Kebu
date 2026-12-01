@@ -5,6 +5,7 @@ const userB = "22222222-2222-4222-8222-222222222222"; // bob
 const userC = "33333333-3333-4333-8333-333333333333"; // carol
 const founder = "44444444-4444-4444-8444-444444444444";
 const employee = "77777777-7777-4777-8777-777777777777"; // active business member, not a founder
+const employeeTwo = "88888888-8888-4888-8888-888888888888"; // second active business member, used for employee-mailbox isolation
 
 async function session(context: BrowserContext, id: string) {
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -270,4 +271,59 @@ test("shared mailbox: founder creates it, grants an employee access, employee us
 
   const afterRevoke = await state(request);
   expect(afterRevoke.sharedAccess).toHaveLength(1);
+});
+
+test("employee mailbox: founder assigns Eve her own address, Eve sends real mail from it, a different teammate never sees it, and deactivating it removes it from Eve's switcher", async ({ page, request }) => {
+  await reset(request);
+  await session(page.context(), userA);
+  await activateMailbox(page, "Alice", "alice");
+
+  await session(page.context(), founder);
+  await page.goto("/email");
+  await page.getByRole("button", { name: "Employee mailboxes", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "One real address per person", exact: true })).toBeVisible();
+  await page.getByLabel("Teammate to assign", { exact: true }).selectOption({ label: "Eve Employee" });
+  await page.locator('input[placeholder="Display name"]').fill("Amina Employee");
+  await page.getByLabel("Email address local part", { exact: true }).fill("amina");
+  await page.getByRole("button", { name: "Create employee mailbox →", exact: true }).click();
+  await expect(page.getByRole("main").getByText("amina@bizmail.test", { exact: true })).toBeVisible();
+
+  const afterCreate = await state(request);
+  const employeeMailbox = afterCreate.mailboxes.find((m: { address: string }) => m.address === "amina@bizmail.test");
+  expect(employeeMailbox).toMatchObject({ mailbox_type: "employee", owner_user_id: employee, is_active: true });
+
+  // Eve sees her own real address (RLS, not this fixture's trust of the
+  // request) and can send real mail from it like any other mailbox.
+  await session(page.context(), employee);
+  await page.goto("/email");
+  await expect(page.getByRole("button", { name: "Amina Employee amina@bizmail.test" })).toBeVisible();
+  await page.getByRole("button", { name: "Amina Employee amina@bizmail.test" }).click();
+  await composeAndSend(page, { to: "alice@kebu.africa", subject: "From Eve's own address", body: "Hi Alice, this is Eve." });
+  await expect(page.getByPlaceholder("Write your email…")).not.toBeVisible();
+
+  const afterSend = await state(request);
+  const aliceMailbox = afterSend.mailboxes.find((m: { address: string }) => m.address === "alice@kebu.africa");
+  const delivered = afterSend.messages.find((m: { mailbox_id: string; subject: string }) => m.mailbox_id === aliceMailbox.id && m.subject === "From Eve's own address");
+  expect(delivered).toMatchObject({ direction: "inbound", from_address: "amina@bizmail.test" });
+
+  // A different active teammate with no employee mailbox of their own never
+  // sees Eve's address in their switcher — scoped to only that employee.
+  await session(page.context(), employeeTwo);
+  await page.goto("/email");
+  await expect(page.getByRole("button", { name: "Amina Employee amina@bizmail.test" })).not.toBeVisible();
+
+  // Founder deactivates it; it disappears from Eve's own switcher on her next real load.
+  await session(page.context(), founder);
+  await page.goto("/email");
+  await page.getByRole("button", { name: "Employee mailboxes", exact: true }).click();
+  await page.getByRole("button", { name: "Deactivate", exact: true }).click();
+  await expect(page.getByText("Deactivated", { exact: true })).toBeVisible();
+
+  await session(page.context(), employee);
+  await page.goto("/email");
+  await expect(page.getByRole("button", { name: "Amina Employee amina@bizmail.test" })).not.toBeVisible();
+
+  const afterDeactivate = await state(request);
+  const deactivated = afterDeactivate.mailboxes.find((m: { address: string }) => m.address === "amina@bizmail.test");
+  expect(deactivated.is_active).toBe(false);
 });

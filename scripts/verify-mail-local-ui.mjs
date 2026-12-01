@@ -19,6 +19,7 @@ const founder = '44444444-4444-4444-8444-444444444444';
 const businessId = '55555555-5555-4555-8555-555555555555';
 const siteDomainId = '66666666-6666-4666-8666-666666666666';
 const employee = '77777777-7777-4777-8777-777777777777'; // active business member, granted shared-mailbox access in the shared-mailbox tests
+const employeeTwo = '88888888-8888-4888-8888-888888888888'; // active business member, used to prove employee-mailbox isolation
 
 const output = process.env.KEBU_MAIL_UI_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), 'kebu-mail-ui-'));
 mkdirSync(output, { recursive: true });
@@ -58,17 +59,19 @@ await db.exec(`
   create table public.user_profiles(id uuid primary key references auth.users(id), active_business_id uuid references public.businesses(id), name text, email text);
   create table public.projects(id uuid primary key default gen_random_uuid(), business_id uuid references public.businesses(id));
   create table public.site_domains(id uuid primary key default gen_random_uuid(), project_id uuid references public.projects(id), hostname text, status text, verified boolean, is_primary boolean, verified_at timestamptz);
-  insert into auth.users(id) values ('${userA}'),('${userB}'),('${userC}'),('${founder}'),('${employee}');
+  insert into auth.users(id) values ('${userA}'),('${userB}'),('${userC}'),('${founder}'),('${employee}'),('${employeeTwo}');
   insert into public.businesses(id, created_by, trading_name) values ('${businessId}', '${founder}', 'Fixture Biz Co');
   insert into public.business_members(business_id,user_id,role,status) values
     ('${businessId}','${founder}','founder','active'),
-    ('${businessId}','${employee}','employee','active');
+    ('${businessId}','${employee}','employee','active'),
+    ('${businessId}','${employeeTwo}','employee','active');
   insert into public.user_profiles(id, active_business_id, name, email) values
     ('${userA}',null,'Alice','alice@example.test'),
     ('${userB}',null,'Bob','bob@example.test'),
     ('${userC}',null,'Carol','carol@example.test'),
     ('${founder}','${businessId}','Founder','founder@example.test'),
-    ('${employee}','${businessId}','Eve Employee','eve@example.test');
+    ('${employee}','${businessId}','Eve Employee','eve@example.test'),
+    ('${employeeTwo}','${businessId}','Zara Employee','zara@example.test');
   insert into public.site_domains(id, hostname, status, verified, is_primary) values ('${siteDomainId}', 'bizmail.test', 'verified', true, true);
 `);
 await db.exec(read('supabase/migrations/20260920084000_kebu_mail_m1.sql'));
@@ -82,6 +85,7 @@ await db.exec(read('supabase/migrations/20260921011500_mail_message_attention_st
 await db.exec(read('supabase/migrations/20261020000000_kebu_mail_forwarding.sql'));
 await db.exec(read('supabase/migrations/20261020010000_kebu_business_mailbox_insert_repair.sql'));
 await db.exec(read('supabase/migrations/20261027030000_kebu_mail_shared_access.sql'));
+await db.exec(read('supabase/migrations/20261201002000_kebu_mail_employee_mailboxes.sql'));
 
 // Pre-seeded as already-real-provider-verified, bypassing the register/verify
 // steps this harness cannot drive for real without a live Resend account.
@@ -109,7 +113,7 @@ const TABLES = {
   site_domains: { columns: ['id','project_id','hostname','status','verified','is_primary','verified_at'], json: new Set() },
 };
 
-const ALL_IDS = [userA, userB, userC, founder, employee];
+const ALL_IDS = [userA, userB, userC, founder, employee, employeeTwo];
 const serviceRoleKey = 'fixture-service-role-key';
 
 function identity(req) {
