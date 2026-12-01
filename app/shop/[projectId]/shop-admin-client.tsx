@@ -33,6 +33,8 @@ import { ShopMarketsPanel } from "@/app/components/shop/shop-markets-panel";
 import { ShopAppsPanel } from "@/app/components/shop/shop-apps-panel";
 import { ShopPurchaseOrdersPanel } from "@/app/components/shop/shop-purchase-orders-panel";
 import { ShopAssistantPanel } from "@/app/components/shop/shop-assistant-panel";
+import { ShopNewsletterPanel } from "@/app/components/shop/shop-newsletter-panel";
+import { EmailFlowsPanel } from "@/app/components/create/email-flows-panel";
 import { BusinessTeamPanel } from "@/app/components/business/business-team-panel";
 import { ShopSideNav, NAV_GROUPS } from "@/app/components/shop/shop-side-nav";
 import { mergeSiteCommerce, type SiteCommerce } from "@/lib/create/site-commerce";
@@ -45,7 +47,7 @@ import { evaluateKb, measureResponseBytes } from "@/lib/create/kb-budget";
 const VALID_TABS = new Set([
   "overview","products","collections","orders","payments","pages","customers",
   "discounts","abandoned","messages","analytics","sell","gift-cards","reviews",
-  "subscriptions","markets","apps","team","assistant",
+  "subscriptions","markets","apps","team","assistant","newsletter","flows",
 ]);
 
 
@@ -306,6 +308,8 @@ export default function ShopAdminPage() {
                   />
                 )}
                 {tab === "messages" && <ShopMessagesPanel projectId={projectId} embedded />}
+                {tab === "newsletter" && <ShopNewsletterPanel projectId={projectId} />}
+                {tab === "flows" && <EmailFlowsPanel projectId={projectId} />}
                 {tab === "assistant" && (
                   <ShopAssistantPanel
                     projectId={projectId}

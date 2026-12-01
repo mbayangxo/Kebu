@@ -97,6 +97,15 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "marketing",
+    icon: "messages",
+    label: "Marketing",
+    items: [
+      { tab: "newsletter", label: "Newsletter" },
+      { tab: "flows",      label: "Email flows" },
+    ],
+  },
+  {
     id: "settings",
     icon: "settings",
     label: "Settings",
