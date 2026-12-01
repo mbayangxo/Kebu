@@ -1,4 +1,5 @@
 "use client";
+import { THEME_FONT_VARIABLE_CLASSES } from "@/app/components/create/theme-font-faces";
 import { useEffect, useState } from "react";
 import type { KcdDocument, NodeId } from "@/lib/creative-core";
 import { compareOrder } from "@/lib/creative-core";
@@ -46,7 +47,7 @@ export function CandidatePreview({ id }: { id: string }) {
   if (value.kind === "studio") return <main data-generation-preview>{image ? <img src={image} onLoad={() => { window.__kebuGenerationCheck = window.__kebuGenerationInspect?.(); }} onError={() => { setError("Artwork could not be displayed."); window.__kebuGenerationCheck = { rendered: false, pageId, issues: [] }; }} alt="Generated design preview" style={{ display: "block", maxWidth: "100%", height: "auto", margin: "auto" }} /> : <p role="status">Rendering artwork…</p>}</main>;
   const doc = value.document as KcdDocument;
   const roots = Object.values(doc.nodes).filter(node => node.pageId === pageId && node.parentId === null).sort(compareOrder);
-  return <main data-generation-preview onClickCapture={event => {
+  return <main data-generation-preview className={THEME_FONT_VARIABLE_CLASSES} onClickCapture={event => {
     const anchor = (event.target as Element).closest("a"); if (!anchor) return;
     event.preventDefault(); const href = anchor.getAttribute("href") ?? "";
     if (href.startsWith("#")) { document.getElementById(href.slice(1))?.scrollIntoView(); return; }

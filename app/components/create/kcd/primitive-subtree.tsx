@@ -1,6 +1,8 @@
 import React, { createElement, memo, type CSSProperties, type ReactNode } from "react";
 import { buildIndex, richTextValue, type RichRun, visualEffectKeys, visualEffectStyle, validateNativeMotion, constraintAxisCss, isVisible, PILOT_DEFINITIONS, PILOT_DEFAULT_PROPS, orderChildrenForDevice, resolveNode, type NativeMotion, type NativeInteraction, type Device, type DocIndex, type KcdDocument, type KcdNode, type KcdPage, type NodeId, type SpatialConstraint } from "@/lib/creative-core";
 
+import { BUILDER_FONT_OPTIONS, type BuilderFontFamily } from "@/lib/create/builder-fonts";
+import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import { KcdNativeVideo } from "./native-video";
 import { KcdNativeMotion } from "./native-motion";
 
@@ -14,10 +16,12 @@ const sizes: Record<string, string> = { heading: "clamp(2rem, 5vw, 3.5rem)", sub
 const devices = ["desktop", "tablet", "mobile"] as const;
 const appearanceKeys: Record<string, readonly string[]> = {
   section: ["paddingY", "width", "align", "minHeightVh", "contentPlacement", "gap"], group: ["direction", "gap", "align", "justify", "wrap", "layout", "columns", "padding"],
-  text: ["text", "runs", "variant", "fontSize", "lineHeight", "letterSpacing", "align"], image: ["src", "fit", "aspectRatio", "focalX", "focalY"], video: ["src", "poster", "captionsSrc", "captionsLanguage", "fit", "aspectRatio"],
+  text: ["text", "runs", "variant", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "align"], image: ["src", "fit", "aspectRatio", "focalX", "focalY"], video: ["src", "poster", "captionsSrc", "captionsLanguage", "fit", "aspectRatio"],
 };
 function textStyle(props: Record<string, unknown>): CSSProperties {
-  return { textAlign: props.align as CSSProperties["textAlign"], fontSize: props.fontSize === undefined ? sizes[String(props.variant ?? "body")] : `${props.fontSize}px`, lineHeight: props.lineHeight as number | undefined ?? (props.variant === "heading" ? 1.1 : 1.5), letterSpacing: props.letterSpacing === undefined ? undefined : `${props.letterSpacing}px` };
+  const fontFamily = BUILDER_FONT_OPTIONS.includes(props.fontFamily as BuilderFontFamily) ? cssFontStack(String(props.fontFamily)) : undefined;
+  const fontWeight = typeof props.fontWeight === "string" && /^[3-9]00$/.test(props.fontWeight) ? Number(props.fontWeight) : undefined;
+  return { fontFamily, fontWeight, textAlign: props.align as CSSProperties["textAlign"], fontSize: props.fontSize === undefined ? sizes[String(props.variant ?? "body")] : `${props.fontSize}px`, lineHeight: props.lineHeight as number | undefined ?? (props.variant === "heading" ? 1.1 : 1.5), letterSpacing: props.letterSpacing === undefined ? undefined : `${props.letterSpacing}px` };
 }
 function imageStyle(props: Record<string, unknown>, boxed: boolean): CSSProperties {
   const ratio = props.aspectRatio === undefined || props.aspectRatio === "auto" ? undefined : String(props.aspectRatio).replace(":", " / ");
@@ -42,7 +46,11 @@ function appearanceCss(node: KcdNode, props: Record<string, unknown>, target: De
   const variantRule = `[data-kcd-device-body-for="${node.id}"]{display:none!important}[data-kcd-device-body-for="${node.id}"][data-kcd-device="${target}"]{display:contents!important}`;
   if (node.type === "text") {
     const style = textStyle(props);
-    return `${variantRule}${body}{font-size:${style.fontSize}!important;line-height:${style.lineHeight}!important;letter-spacing:${style.letterSpacing ?? "normal"}!important;text-align:${style.textAlign ?? "start"}!important}`;
+    const family = Object.hasOwn(node.props, "fontFamily") || Object.values(node.overrides).some(values => Object.hasOwn(values ?? {}, "fontFamily"))
+      ? `font-family:${style.fontFamily ?? "inherit"}!important;` : "";
+    const weight = Object.hasOwn(node.props, "fontWeight") || Object.values(node.overrides).some(values => Object.hasOwn(values ?? {}, "fontWeight"))
+      ? `font-weight:${style.fontWeight ?? "inherit"}!important;` : "";
+    return `${variantRule}${body}{${family}${weight}font-size:${style.fontSize}!important;line-height:${style.lineHeight}!important;letter-spacing:${style.letterSpacing ?? "normal"}!important;text-align:${style.textAlign ?? "start"}!important}`;
   }
   if (node.type === "image" || node.type === "video") {
     const style = imageStyle(props, hasSpatialBox(node));

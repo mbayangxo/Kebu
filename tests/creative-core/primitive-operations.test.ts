@@ -41,6 +41,17 @@ describe("native editor operation journeys", () => {
     doc = apply(doc, primitiveResetOverrideOperations(doc.nodes[text], "tablet", "text")).document;
     expect(doc.nodes[text].responsiveState?.mode).toBe("auto");
   });
+  it("persists and undoes per-device font edits through native transactions", () => {
+    const doc = fixture();
+    const first = apply(doc, primitivePropertyOperations(doc.nodes[text], "desktop", "fontFamily", "Georgia")).document;
+    const edit = apply(first, primitivePropertyOperations(first.nodes[text], "mobile", "fontWeight", "700"));
+    const restored = rowsToDocument(documentToRows(edit.document)).document;
+    const definition = primitiveDefinition(restored.nodes[text]);
+    expect(resolveNode(restored.nodes[text], "mobile", definition)).toMatchObject({ fontFamily: "Georgia", fontWeight: "700" });
+    expect(resolveNode(restored.nodes[text], "tablet", definition).fontWeight).toBeUndefined();
+    expect(content(apply(edit.document, edit.inverse).document)).toEqual(content(first));
+    expect(() => apply(first, primitivePropertyOperations(first.nodes[text], "mobile", "fontFamily", "Unknown font"))).toThrow();
+  });
   it("shared properties target the base and strict writes reject unsafe image/link addresses", () => {
     const doc = fixture();
     expect(primitivePropertyOperations(doc.nodes[text], "mobile", "color", "#123456")).toEqual([{ op: "setProp", id: text, path: "color", value: "#123456" }]);

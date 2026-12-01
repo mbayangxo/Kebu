@@ -8,6 +8,7 @@
 import { compositionProps, compositionProperties, groupCompositionProps, groupCompositionProperties } from "./composition";
 import { richRunsSchema } from "./rich-text";
 import { z } from "zod";
+import { BUILDER_FONT_OPTIONS, BUILDER_FONT_WEIGHT_OPTIONS } from "../create/builder-fonts";
 import { visualEffectProps, visualEffectProperties } from "./visual-effects";
 import { validateNativeMotion } from "./motion";
 import type { Capability, NodeTypeDefinition, PropertyDescriptor } from "./registry";
@@ -100,6 +101,8 @@ export const groupPropsSchema = z.strictObject({
 
 export const textPropsSchema = z.strictObject({
   ...visualEffectProps,
+  fontFamily: z.enum(BUILDER_FONT_OPTIONS).optional(),
+  fontWeight: z.string().regex(/^[3-9]00$/).optional(),
   fontSize: z.number().finite().min(8).max(256).optional(),
   lineHeight: z.number().finite().min(0.8).max(3).optional(),
   letterSpacing: z.number().finite().min(-10).max(30).optional(),
@@ -232,6 +235,8 @@ export const textDefinition: NodeTypeDefinition = {
     ...spatialProperties,
     ...compositionProperties,
     ...visualEffectProperties,
+    prop({ key: "fontFamily", label: "Font family", control: "select", capability: "typography", overridable: true, group: "style", options: BUILDER_FONT_OPTIONS.map(value => ({ value, label: value })) }),
+    prop({ key: "fontWeight", label: "Font weight", control: "select", capability: "typography", overridable: true, group: "style", options: BUILDER_FONT_WEIGHT_OPTIONS.map(({ value, label }) => ({ value: String(value), label })) }),
     ...([["fontSize", "Font size (px)"], ["lineHeight", "Line height"], ["letterSpacing", "Letter spacing (px)"]] as const).map(([key, label]) => prop({ key, label, control: "number", capability: "typography", overridable: true, group: "style" })),
     prop({ key: "runs", label: "Rich text formatting", control: "rich-text", capability: "text.edit", overridable: true, group: "content" }),
     prop({ key: "text", label: "Text", control: "textarea", capability: "text.edit", overridable: true, group: "content" }),

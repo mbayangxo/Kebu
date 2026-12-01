@@ -40,6 +40,18 @@ describe("S6 native primitive subtree", () => {
     expect(html("mobile")).not.toContain('Desktop story');
   });
 
+  it("applies fonts independently to text objects and resolves phone overrides", () => {
+    const { doc, text, group, html } = fixture();
+    text.props.fontFamily = "Georgia";
+    text.props.fontWeight = "700";
+    text.overrides.mobile = { fontFamily: "Inter", fontWeight: "400" };
+    const sibling = node({ id: uuidFor(105) as NodeId, type: "text", pageId: PAGE_A, parentId: group.id, orderKey: "r", props: { text: "Another text object", fontFamily: "Arial", fontWeight: "500" } });
+    doc.nodes[sibling.id] = sibling;
+    expect(html()).toMatch(/<h1[^>]*font-family:&quot;Georgia&quot;[^>]*font-weight:700/);
+    expect(html("mobile")).toMatch(/<h1[^>]*font-family:var\(--kebu-font-inter[^>]*font-weight:400/);
+    expect(html("mobile")).toMatch(/<p[^>]*font-family:&quot;Arial&quot;[^>]*font-weight:500/);
+  });
+
   it("hides a parent and its descendants without duplicating the DOM", () => {
     const { html, group } = fixture();
     group.visibility = { hideOn: ["mobile"] };

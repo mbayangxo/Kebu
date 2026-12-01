@@ -1,4 +1,5 @@
 "use client";
+import { THEME_FONT_VARIABLE_CLASSES } from "@/app/components/create/theme-font-faces";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Device, KcdDocument, NodeId, Transaction } from "@/lib/creative-core";
 import { prepareBuilderTransaction } from "@/lib/create/kcd-write-boundary";
@@ -15,7 +16,7 @@ export function ExperiencePlanPreview({ document, transaction }: { document: Kcd
     <div><label htmlFor={id} className="block">Preview layout</label><select id={id} value={device} onChange={event => setDevice(event.target.value as Device)} className="mt-1 w-full rounded-lg border p-2"><option value="desktop">Desktop</option><option value="tablet">Tablet</option><option value="mobile">Phone</option></select></div>
     <p>Scaled native preview at {width}px. Check the full canvas after applying; publishing is a separate action.</p>
     <div ref={host} className="min-w-0 overflow-hidden rounded-lg border" onClickCapture={event => { if ((event.target as Element).closest("a")) event.preventDefault(); }}>
-      <div style={{ width, zoom: Math.min(1, available / width) }}>{roots.map(root => <KcdNodeErrorBoundary key={`${root}-${device}`} revision={transaction.txId}><KcdPrimitiveSubtree document={checked.prediction.document} rootId={root} device={device} /></KcdNodeErrorBoundary>)}</div>
+      <div className={THEME_FONT_VARIABLE_CLASSES} style={{ width, zoom: Math.min(1, available / width) }}>{roots.map(root => <KcdNodeErrorBoundary key={`${root}-${device}`} revision={transaction.txId}><KcdPrimitiveSubtree document={checked.prediction.document} rootId={root} device={device} /></KcdNodeErrorBoundary>)}</div>
     </div>
   </details>;
 }
