@@ -201,6 +201,11 @@ export function ShopPaymentsPanel({
               "Paystack live checkout when PAYSTACK_SECRET_KEY is set; otherwise card instructions below.",
             ],
             [
+              "acceptStripe",
+              "Card (USD, via Stripe)",
+              "Stripe live checkout for storefronts outside Paystack's supported countries (e.g. US). US sales tax is calculated automatically.",
+            ],
+            [
               "acceptPaypal",
               "PayPal",
               "PayPal Orders API when PAYPAL_CLIENT_ID + SECRET are set; otherwise PayPal.me / email instructions.",
@@ -327,6 +332,27 @@ export function ShopPaymentsPanel({
               placeholder="Example: After you order, I will send a secure card payment link (Visa / Mastercard)."
             />
           </label>
+        </div>
+      ) : null}
+
+      {draft.acceptStripe ? (
+        <div className="space-y-3 rounded-2xl p-4" style={{ background: KEBU.cream, border: `1px solid ${KEBU.border}` }}>
+          <label className="block space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+              Stripe card label
+            </span>
+            <input
+              className="w-full rounded-xl px-3 py-2 text-sm bg-white"
+              style={{ border: `1px solid ${KEBU.border}` }}
+              value={draft.stripeLabel}
+              onChange={(e) => patch({ stripeLabel: e.target.value })}
+              placeholder="Card (USD)"
+            />
+          </label>
+          <p className="text-[11px] leading-relaxed" style={{ color: KEBU.muted }}>
+            Stripe Checkout opens in USD and calculates US sales tax automatically. Live only
+            when STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are configured on the server.
+          </p>
         </div>
       ) : null}
 

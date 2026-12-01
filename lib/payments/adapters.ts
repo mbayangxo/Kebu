@@ -6,8 +6,12 @@
  *
  * Layers:
  * 1. Preference + instructions — WhatsApp, COD, MM / card / PayPal fallbacks.
- * 2. Live adapters (env-gated): joko · paypal · paystack(card) · wave · orange_money.
+ * 2. Live adapters (env-gated): joko · paypal · paystack(card) · stripe · wave · orange_money.
  *    Paid only after verified webhook (or PayPal server capture). Browser never sets paid.
+ *    Paystack covers card checkout for the African markets its own merchant
+ *    registration serves (Nigeria, Ghana, South Africa, Kenya). Stripe is the
+ *    additive second card rail for merchants Paystack cannot register in
+ *    (e.g. a US storefront) — not a replacement for Paystack.
  * 3. Merchant connect (per-shop OAuth / encrypted keys) = later slice.
  *
  * Path: place_order / cart → awaiting_payment → adapter URL → webhook/capture → paid.
@@ -20,6 +24,7 @@ export type PaymentProviderId =
   | "wave"
   | "orange_money"
   | "card"
+  | "stripe"
   | "cod"
   | "whatsapp";
 

@@ -62,7 +62,9 @@ export async function startShopOrderProviderCheckout(opts: {
 }): Promise<AdapterCheckoutStart> {
   const email = opts.customerEmail?.trim() || "";
   if (
-    (opts.paymentPreference === "card" || opts.paymentPreference === "paypal") &&
+    (opts.paymentPreference === "card" ||
+      opts.paymentPreference === "stripe" ||
+      opts.paymentPreference === "paypal") &&
     !email
   ) {
     return {

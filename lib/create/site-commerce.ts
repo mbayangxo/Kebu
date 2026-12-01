@@ -15,6 +15,13 @@ export const siteCommerceSchema = z.object({
   acceptMobileMoney: z.boolean().optional().default(false),
   /** Debit / credit card (manual link, terminal, or PSP — instructions below). */
   acceptCard: z.boolean().optional().default(false),
+  /**
+   * Card via Stripe — the US/international rail for merchants Paystack's own
+   * merchant registration can't serve (e.g. a US storefront). Additive to
+   * acceptCard/Paystack, not a replacement: a merchant can offer either, both,
+   * or neither depending on where they can register with each PSP.
+   */
+  acceptStripe: z.boolean().optional().default(false),
   /** PayPal (paypal.me / email — instructions below). */
   acceptPaypal: z.boolean().optional().default(false),
   /** Plain-language how to pay (Wave number, bank, card link, etc.). Shown on the live shop. */
@@ -27,6 +34,8 @@ export const siteCommerceSchema = z.object({
   mobileMoneyLabel: z.string().trim().max(60).default("Mobile money"),
   /** Label for card option, e.g. "Debit / credit card". */
   cardLabel: z.string().trim().max(60).default("Debit / credit card"),
+  /** Label for the Stripe card option, e.g. "Card (USD)". */
+  stripeLabel: z.string().trim().max(60).default("Card (USD)"),
   /** Label for PayPal option. */
   paypalLabel: z.string().trim().max(60).default("PayPal"),
   /**
@@ -121,6 +130,7 @@ export const SHOP_PAYMENT_PREFERENCES = [
   "cod",
   "mobile_money",
   "card",
+  "stripe",
   "paypal",
   "joko",
 ] as const;
@@ -186,6 +196,9 @@ export function commercePaymentLabels(commerce: SiteCommerce | null | undefined)
   if (commerce.acceptCard) {
     labels.push(commerce.cardLabel?.trim() || "Debit / credit card");
   }
+  if (commerce.acceptStripe) {
+    labels.push(commerce.stripeLabel?.trim() || "Card (USD)");
+  }
   if (commerce.acceptPaypal) {
     labels.push(commerce.paypalLabel?.trim() || "PayPal");
   }
@@ -234,6 +247,13 @@ export function commercePaymentOptions(
         "Live card checkout when Paystack is configured; otherwise follow the shop’s card steps.",
     });
   }
+  if (c.acceptStripe) {
+    optsList.push({
+      id: "stripe",
+      label: c.stripeLabel?.trim() || "Card (USD)",
+      hint: "Live card checkout via Stripe — US sales tax calculated automatically at checkout.",
+    });
+  }
   if (c.acceptPaypal) {
     const handle = c.paypalHandle?.trim();
     optsList.push({
@@ -264,6 +284,8 @@ export function paymentPreferenceLabel(id: ShopPaymentPreference | string | null
       return "Mobile money";
     case "card":
       return "Debit / credit card";
+    case "stripe":
+      return "Card (USD)";
     case "paypal":
       return "PayPal";
     case "joko":

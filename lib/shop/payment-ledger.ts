@@ -4,6 +4,7 @@ export type PaymentLedgerRail =
   | "joko"
   | "wave"
   | "paystack"
+  | "stripe"
   | "paypal"
   | "orange_money"
   | "whatsapp"
@@ -34,6 +35,7 @@ export function railFromPaymentPreference(pref: string | null | undefined): Paym
   if (p === "whatsapp") return "whatsapp";
   if (p === "wave") return "wave";
   if (p === "paystack") return "paystack";
+  if (p === "stripe") return "stripe";
   if (p === "orange_money" || p === "orange") return "orange_money";
   return "unknown";
 }
@@ -44,6 +46,7 @@ export function railFromProvider(provider: string | null | undefined): PaymentLe
     p === "joko" ||
     p === "paypal" ||
     p === "paystack" ||
+    p === "stripe" ||
     p === "wave" ||
     p === "orange_money" ||
     p === "manual"
