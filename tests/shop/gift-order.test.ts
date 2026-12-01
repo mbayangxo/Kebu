@@ -42,6 +42,7 @@ describe("shop gift / buy-for-someone", () => {
 
   it("accepts gift on single + cart schemas", () => {
     const single = shopOrderInputSchema.parse({
+      attemptId: "99999999-0000-4000-8000-000000000003",
       productId: "11111111-1111-4111-8111-111111111111",
       customerName: "Buyer",
       customerPhone: "+221770000000",

@@ -6,6 +6,7 @@ import { shopOrderInputSchema } from "@/lib/shop/create-order";
 describe("shop customers email capture", () => {
   it("accepts optional customerEmail on place order", () => {
     const parsed = shopOrderInputSchema.parse({
+      attemptId: "99999999-0000-4000-8000-000000000001",
       productId: "11111111-2222-4333-a444-555555555555",
       customerName: "Awa",
       customerPhone: "+221770000000",
@@ -17,6 +18,7 @@ describe("shop customers email capture", () => {
 
   it("treats empty email as omitted", () => {
     const parsed = shopOrderInputSchema.parse({
+      attemptId: "99999999-0000-4000-8000-000000000002",
       productId: "11111111-2222-4333-a444-555555555555",
       customerName: "Awa",
       customerPhone: "+221770000000",

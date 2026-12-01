@@ -40,6 +40,22 @@ export type CaurisAmount = {
   rateNote: string;
 };
 
+/**
+ * Digits from a price label like "8,000 XOF" → 8000.
+ *
+ * Lives here (not in `joko-order.ts`) so client components — the public shop
+ * cart and order views — can import it without pulling in `lib/joko/payments.ts`,
+ * which uses `node:crypto` and breaks the browser bundle (UnhandledSchemeError).
+ */
+export function parseXofFromLabel(label: string | null | undefined): number | null {
+  if (!label) return null;
+  const digits = label.replace(/[^\d]/g, "");
+  if (!digits) return null;
+  const n = Number(digits);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(n, 50_000_000);
+}
+
 /** Convert a shop price in XOF → Cauris for Joko checkout. */
 export function xofToCauris(amountXof: number, book: CaurisRateBook = caurisRateBook()): CaurisAmount {
   const xof = Math.max(0, Math.round(amountXof));

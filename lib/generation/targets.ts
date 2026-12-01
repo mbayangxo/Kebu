@@ -48,7 +48,7 @@ function textReferences(value: unknown): string[] {
   return Object.entries(value).flatMap(([key, child]) => key === "text" && typeof child === "string" ? [child] : textReferences(child));
 }
 export function validateCandidate(run: GenerationRun, candidate: Candidate) {
-  if (run.data.brief.mode !== "inspect" && candidate.document.pages.length > run.data.brief.pageLimit) throw new Error("The candidate exceeds the requested page limit.");
+  if (run.data.brief.mode !== "inspect" && candidate.document.pages.length > Math.min(run.data.brief.pageLimit, run.target_kind === "builder" ? 12 : 20)) throw new Error("The candidate exceeds the requested page limit.");
   const native = candidate.document;
   const objects = run.target_kind === "studio" ? (native as CanvasDocument).pages.flatMap(page => page.layers) : Object.values((native as KcdDocument).nodes).map(node => ({ type: node.type, ...node.props }));
   for (const object of objects) {

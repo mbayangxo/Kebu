@@ -180,6 +180,7 @@ Added three actual-editor regressions at1440/834/390px and740px height. Each ver
 Continue remaining Creative OS journeys from this recovered shared source. Existing managed hosted QA plan/access/quota prerequisites and Claude Search follow-ups retain their documented status; no infrastructure or production changes occurred.
 
 Recovery validation: TypeScript passes with documented6144MB heap; focused ESLint and git diff --check pass. Default2048MB TypeScript run exhausted the heap and is not a pass. Browser gate counts now require78cases after adding these3regressions; full78/remote runs have not been executed at this recovery checkpoint. No application runtime change or release certification.
+
 ## October 25 — first generation pipeline runtime prerequisite
 
 Approved pipeline specification PR20 is merged into the shared development branch as faae4fe0cd956341ecc0c249aa4046a193d1dd1c. Runtime work is isolated on work/codex-builder-pipeline-runtime-oct25, starting from PR20 source0d258af1. The recovered migration checkout remains separate.

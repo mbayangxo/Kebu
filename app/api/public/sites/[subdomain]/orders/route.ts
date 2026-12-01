@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { shopOrderRateLimit } from "@/lib/api-guard";
 import { logCreate } from "@/lib/create/auth";
@@ -20,7 +21,6 @@ import {
 import { parseXofFromLabel } from "@/lib/shop/joko-order";
 import { startShopOrderProviderCheckout } from "@/lib/shop/adapter-checkout";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
-import { reserveShopCheckout, releaseShopCheckout } from "@/lib/shop/stock";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { notifyShopOwnerOfOrder, resolveOrderChannel } from "@/lib/shop/notify-owner";
@@ -148,6 +148,17 @@ export async function POST(req: Request, { params }: Params) {
   }
   const discount = discountResult.discount;
 
+  // Idempotency: dedupe on (project, attemptId), exactly like the cart
+  // checkout route — a buyer whose first "Place order" response was lost
+  // (or who clicks again before the button disables) must get back the
+  // SAME order, never a second one with its own stock reservation and,
+  // for a live payment method, its own separate payment session. The
+  // actual dedup happens inside create_shop_cart_atomic() under an
+  // advisory lock (same function the cart checkout uses); this fingerprint
+  // is what that function compares against the attempt it already has on
+  // file.
+  const fingerprint = createHash("sha256").update(JSON.stringify([customerUserId, input])).digest("hex");
+
   const productUpc =
     typeof (sold as { upc?: string | null }).upc === "string"
       ? (sold as { upc: string }).upc
@@ -218,47 +229,82 @@ export async function POST(req: Request, { params }: Params) {
     insertBase.shipping_quote_version = shippingQuote.quoteVersion;
   }
 
-  const { data: order, error } = await svc
-    .from("shop_orders")
-    .insert(insertBase)
-    .select("id, order_number, gift_public_id")
-    .single();
+  // Single atomic write — the SAME SECURITY-critical RPC the cart checkout
+  // uses (reserves stock, inserts the order + its one item row, and records
+  // this attempt, all under one advisory lock) instead of this route's own
+  // separate insert-then-reserve-then-insert-item sequence, which had no
+  // protection at all against a lost response or a double click creating
+  // two real orders (and, for a live payment method, two separate payment
+  // sessions) from one buyer action.
+  const itemRow = {
+    product_id: sold.id,
+    variant_id: variantId,
+    variant_name: variantId && product ? soldName.slice(product.name.length + 2, -1) : null,
+    product_name: soldName,
+    product_upc: productUpc,
+    product_sku: productSku,
+    price_label: soldPriceLabel,
+    price_xof: soldPriceXof,
+    quantity: input.quantity,
+    line_amount_xof: soldPriceXof != null ? soldPriceXof * input.quantity : null,
+    sort_order: 0,
+  };
+  const rpcResponse = await svc
+    .rpc("create_shop_cart_atomic", {
+      p_attempt: input.attemptId,
+      p_fingerprint: fingerprint,
+      p_order: insertBase,
+      p_items: [itemRow],
+      p_discount: discount?.id ?? null,
+      p_gift_card: null,
+      p_gift_balance: null,
+      p_commission: null,
+    })
+    .then((result) => result, (cause) => ({ data: null, error: cause }));
+  const order = rpcResponse.data as { id?: string; order_number?: string; gift_public_id?: string; replayed?: boolean } | null;
+  if (
+    rpcResponse.error ||
+    typeof order?.id !== "string" ||
+    typeof order.replayed !== "boolean"
+  ) {
+    const code = (rpcResponse.error as { code?: string } | null)?.code ?? "";
+    logCreate("shop.order_failed", { subdomain, message: (rpcResponse.error as { message?: string } | null)?.message });
+    if (code === "P4001") {
+      return NextResponse.json({ error: "This checkout attempt is already tied to a different order." }, { status: 409 });
+    }
+    if (code === "P4002") {
+      return NextResponse.json({ error: "That product, discount or stock changed. Review the order." }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Could not save order." }, { status: 503 });
+  }
+
+  if (order.replayed) {
+    // Same attempt, already saved on a prior request — never re-notify the
+    // seller, re-enroll the buyer in flows, re-record a ledger event or
+    // start a second payment-provider session for it.
+    const bodyBytes0 = Buffer.byteLength(JSON.stringify({ orderId: order.id }), "utf8");
+    return NextResponse.json(
+      {
+        orderId: order.id,
+        orderNumber: order.order_number ?? null,
+        alreadySaved: true,
+        status: "pending" as const,
+        paid: false as const,
+        message: `Order ${order.order_number ?? "saved"} was already saved. Check your order history or contact the store about payment before placing another order.`,
+      },
+      { headers: kebuTransferHeaders(bodyBytes0, "place_order", parseDataModeHeader(req)) },
+    );
+  }
 
   async function afterOrderSaved(
     orderId: string,
     savedOrderNumber: string | null,
     giftPublicId: string | null = null,
   ) {
-    const reservation = await reserveShopCheckout(svc, {
-      orderId,
-      projectId: dep.project_id,
-      productId: sold.id,
-      quantity: input.quantity,
-      discountId: discount?.id ?? null,
-    });
-    if (!reservation.ok) {
-      await svc.from("shop_orders").delete().eq("id", orderId);
-      throw new Error(reservation.error);
-    }
+    // Stock reservation and the shop_order_items row are already written,
+    // atomically, by create_shop_cart_atomic() above — never redo either
+    // here (that would double-reserve stock and double-insert the item).
     const unitXof = soldPriceXof;
-    const { error: itemErr } = await svc.from("shop_order_items").insert({
-      order_id: orderId,
-      project_id: dep.project_id,
-      product_id: sold.id,
-      variant_id: variantId,
-      variant_name: variantId && product ? soldName.slice(product.name.length + 2, -1) : null,
-      product_name: soldName,
-      product_upc: productUpc,
-      product_sku: productSku,
-      price_label: soldPriceLabel,
-      price_xof: unitXof,
-      quantity: input.quantity,
-      line_amount_xof: unitXof != null ? unitXof * input.quantity : null,
-      sort_order: 0,
-    });
-    if (itemErr) {
-      logCreate("shop.order_item_failed", { orderId, message: itemErr.message });
-    }
 
     if (customerEmail && projectRow?.business_id) {
       try {
@@ -467,16 +513,9 @@ export async function POST(req: Request, { params }: Params) {
     });
   }
 
-  if (error || !order) {
-    logCreate("shop.order_failed", { subdomain, message: error?.message });
-    return NextResponse.json({ error: "Could not save order." }, { status: 500 });
-  }
-
   return afterOrderSaved(
     order.id,
-    (order as { order_number?: string }).order_number ?? orderNumber,
-    typeof (order as { gift_public_id?: string }).gift_public_id === "string"
-      ? (order as { gift_public_id: string }).gift_public_id
-      : null,
+    order.order_number ?? orderNumber,
+    typeof order.gift_public_id === "string" ? order.gift_public_id : null,
   );
 }

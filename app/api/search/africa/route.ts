@@ -43,7 +43,7 @@ type Row = {
 };
 
 function toResult(row: Row): SiteResult | null {
-  // source_url is always set by the indexer (https://<subdomain>.thekebu.com)
+  // source_url is always set by the indexer (https://<subdomain>.kebu.africa)
   // for every real row this function can return — but never trust that
   // blindly across a boundary; skip rather than render a brokenly-hrefed card.
   if (!row.source_url) return null;
