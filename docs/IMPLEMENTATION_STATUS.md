@@ -407,7 +407,7 @@ Do **not** mark PRODUCTION READY without Definition of Done (see `docs/product/E
 | Build This → Kebu handoff | **Both** | **PARTIAL** | Card detail links to Builder / Kebu ID — full API handoff slice not started |
 | Hub (`/opportunity`) | **Kebu Opportunity OS** | **IMPLEMENTED** | Intake gate + entitlement gate + personalized feed when verified |
 | Legacy sample opportunity pages | **Opportunity OS** | **IMPLEMENTED** | DB-backed; seed curated listings via admin endpoint |
-| Entitlement gate (`african_opportunity_access`) on for-you APIs | **Kebu Opportunity OS** | **IMPLEMENTED** | `account_entitlements` migration **062** · sync from African ID · server check on `/api/opportunity/for-you` |
+| Entitlement gate (`african_opportunity_access`) on for-you APIs | **Kebu Opportunity OS** | **IMPLEMENTED** | `lib/entitlements/african-opportunity-access.ts` derives status live from `afrique_ids` on every read (no entitlement write of its own) · server check on `/api/opportunity/for-you`. Corrected Dec 1, 2026: the previously-cited `account_entitlements` table/migration **062** was never promoted into the canonical `supabase/migrations/` set and nothing in the app queries it — a leftover reference to it in migration `20260919101805_enforce_opportunity_verified_access.sql` broke a from-scratch replay of the canonical migrations and has been removed; the real, working mechanism was always the live `afrique_ids` derivation above. |
 | Unified account workspace switcher (Personal ↔ Business) | **Kebu Account** | **IMPLEMENTED** | migration **061** · `/api/me/workspace` · sidebar switcher |
 
 ---
