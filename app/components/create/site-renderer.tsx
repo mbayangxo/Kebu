@@ -22,6 +22,9 @@ import { PublicShopCart } from "@/app/components/create/public-shop-cart";
 import { PublicShopAssistantWidget } from "@/app/components/create/public-shop-assistant-widget";
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
+import { SiteCountdown } from "@/app/components/create/site-countdown";
+import { SiteSocialProof } from "@/app/components/create/site-social-proof";
+import { SiteProductReviews } from "@/app/components/create/site-product-reviews";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
 import { readDeviceOverride, applyDeviceAwarePatch, mergeDeviceAwareSectionProps } from "@/lib/create/device-overrides";
 import { heroContentPaddingClass, heroMinHeightCss, normalizeLegacyHeroProps, resolveHeroHeight } from "@/lib/create/hero-section";
@@ -135,6 +138,10 @@ function sectionAnchor(section: { id?: string; type: string }): string | undefin
       return "blog";
     case "whatsapp":
       return "whatsapp";
+    case "countdown":
+      return "countdown";
+    case "reviews":
+      return "reviews";
     default:
       return undefined;
   }
@@ -1975,6 +1982,76 @@ const LegacySectionView = memo(function LegacySectionView({
                 >
                   {p.label || "WhatsApp"}
                 </a>
+              </section>,
+            );
+          }
+          case "countdown": {
+            const p = _ep as {
+              heading?: string; subheading?: string; target?: string; expiredMessage?: string; expiredHref?: string;
+              background?: string; color?: string; accentColor?: string;
+              layout?: "hero" | "strip" | "card"; showDays?: boolean;
+              labelDays?: string; labelHours?: string; labelMinutes?: string; labelSeconds?: string;
+            };
+            return wrap(
+              <section key={key} id={anchor} className="kebu-section scroll-mt-20">
+                <SiteCountdown
+                  target={p.target || new Date(Date.now() + 30 * 86400000).toISOString()}
+                  heading={p.heading}
+                  subheading={p.subheading}
+                  expiredMessage={p.expiredMessage}
+                  expiredHref={p.expiredHref}
+                  background={p.background}
+                  color={p.color}
+                  accent={p.accentColor}
+                  layout={p.layout}
+                  showDays={p.showDays}
+                  labelDays={p.labelDays}
+                  labelHours={p.labelHours}
+                  labelMinutes={p.labelMinutes}
+                  labelSeconds={p.labelSeconds}
+                />
+              </section>,
+            );
+          }
+          case "social-proof": {
+            const p = _ep as {
+              items?: { name: string; location?: string; product?: string; minutesAgo?: number }[];
+              interval?: number;
+              position?: "bottom-left" | "bottom-right";
+            };
+            const items = p.items?.length
+              ? p.items
+              : [
+                  { name: "Fatou", location: "Dakar", product: "Sérum Éclat", minutesAgo: 3 },
+                  { name: "Aminata", location: "Abidjan", product: "Kit Rituel", minutesAgo: 7 },
+                  { name: "Rokhaya", location: "Thiès", product: "Crème Nuit", minutesAgo: 12 },
+                ];
+            return wrap(
+              <SiteSocialProof
+                key={key}
+                items={items}
+                interval={p.interval}
+                position={p.position}
+                isPreview={mode === "preview"}
+              />,
+            );
+          }
+          case "reviews": {
+            const p = _ep as {
+              heading?: string; productId?: string; showForm?: boolean; maxVisible?: number; layout?: "list" | "grid";
+            };
+            return wrap(
+              <section key={key} id={anchor} className="kebu-section px-5 max-w-4xl mx-auto scroll-mt-20">
+                <SiteProductReviews
+                  productId={p.productId}
+                  subdomain={liveSubdomain}
+                  heading={p.heading}
+                  showForm={p.showForm}
+                  maxVisible={p.maxVisible}
+                  layout={p.layout}
+                  accent={theme.accent || theme.primary}
+                  preview={mode === "preview"}
+                />
               </section>,
             );
           }
