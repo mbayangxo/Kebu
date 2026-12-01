@@ -272,6 +272,9 @@ export default function ShopHubPage() {
           <KebuLinkButton href="/create" variant="outline" size="sm">
             Website builder
           </KebuLinkButton>
+          <KebuLinkButton href="/shop/browse" variant="ghost" size="sm">
+            Browse all Kebu shops
+          </KebuLinkButton>
         </div>
 
         {error && (
