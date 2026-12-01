@@ -24,7 +24,7 @@ export async function GET(req: Request, { params }: Params) {
   const { data: listing, error } = await admin
     .from("job_listings")
     .select(
-      "id, business_id, public_id, title, description, requirements, employment_type, location_type, location, pay_label, photo_url, status, updated_at",
+      "id, business_id, public_id, title, description, requirements, employment_type, location_type, location, country_code, city, pay_label, photo_url, status, updated_at",
     )
     .eq("public_id", publicId)
     .maybeSingle();
@@ -46,7 +46,7 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Listing not found." }, { status: 404 });
   const { data: business } = await admin
     .from("businesses")
-    .select("legal_name, trading_name, description, website")
+    .select("legal_name, trading_name, description, website, category")
     .eq("id", listing.business_id)
     .maybeSingle();
 
@@ -61,6 +61,9 @@ export async function GET(req: Request, { params }: Params) {
       employmentType: listing.employment_type,
       locationType: listing.location_type,
       location: listing.location,
+      countryCode: listing.country_code,
+      city: listing.city,
+      industry: business?.category ?? null,
       payLabel: listing.pay_label,
       photoUrl: listing.photo_url,
       employerName: business

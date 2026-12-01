@@ -17,6 +17,8 @@ const listingRow = {
   employment_type: "contract",
   location_type: "remote",
   location: "",
+  country_code: "SN",
+  city: "Dakar",
   pay_label: "2,000 XOF/day",
   photo_url: "https://cdn.test/photo.jpg",
   updated_at: "2026-10-16T00:00:00.000Z",
@@ -35,13 +37,14 @@ function setup(opts: { listResult?: { data: unknown; error: unknown } } = {}) {
   } as never;
   query.select = vi.fn().mockReturnValue(query);
   query.eq = vi.fn().mockReturnValue(query);
+  query.ilike = vi.fn().mockReturnValue(query);
   query.order = vi.fn().mockReturnValue(query);
   query.limit = vi.fn().mockReturnValue(query);
   const businessesIn = vi
     .fn()
     .mockResolvedValue({
       data: [
-        { id: businessId, legal_name: "Legal Co", trading_name: "Trade Co" },
+        { id: businessId, legal_name: "Legal Co", trading_name: "Trade Co", category: "Education" },
       ],
       error: null,
     });
@@ -73,15 +76,53 @@ describe("Public Liguey listings route", () => {
       publicId: "job_abc",
       title: "Translator",
       employerName: "Trade Co",
+      countryCode: "SN",
+      city: "Dakar",
+      industry: "Education",
       payLabel: "2,000 XOF/day",
       photoUrl: "https://cdn.test/photo.jpg",
     });
+    expect(body.availableFilters).toEqual({ countries: ["SN"], industries: ["Education"] });
   });
 
   it("filters by employment type when provided", async () => {
     const { query } = setup();
     await GET(request("?employmentType=contract"));
     expect(query.eq).toHaveBeenCalledWith("employment_type", "contract");
+  });
+
+  it("filters by country at the database level when a valid 2-letter code is given", async () => {
+    const { query } = setup();
+    await GET(request("?country=sn"));
+    expect(query.eq).toHaveBeenCalledWith("country_code", "SN");
+  });
+
+  it("ignores a malformed country filter rather than erroring", async () => {
+    const { query } = setup();
+    await GET(request("?country=Senegal"));
+    expect(query.eq).not.toHaveBeenCalledWith("country_code", expect.anything());
+  });
+
+  it("filters by city at the database level (case-insensitive partial match)", async () => {
+    const { query } = setup();
+    await GET(request("?city=dak"));
+    expect(query.ilike).toHaveBeenCalledWith("city", "%dak%");
+  });
+
+  it("filters by industry (the hiring business's own category) in application code", async () => {
+    setup();
+    const matching = await GET(request("?industry=Education"));
+    expect((await matching.json()).listings).toHaveLength(1);
+    const nonMatching = await GET(request("?industry=Logistics"));
+    expect((await nonMatching.json()).listings).toEqual([]);
+  });
+
+  it("availableFilters reflects every published+reviewed listing, not the filtered subset", async () => {
+    setup();
+    const response = await GET(request("?industry=Logistics"));
+    const body = await response.json();
+    expect(body.listings).toEqual([]);
+    expect(body.availableFilters).toEqual({ countries: ["SN"], industries: ["Education"] });
   });
 
   it("returns 503 when the service client is unavailable", async () => {

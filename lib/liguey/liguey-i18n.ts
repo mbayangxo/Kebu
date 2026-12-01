@@ -56,6 +56,8 @@ export type LigueyKey =
   | "profile_evidence_none_available" | "profile_evidence_all_linked"
 
   | "discover_title" | "discover_intro" | "discover_loading" | "discover_empty"
+  | "discover_filter_country" | "discover_filter_country_all" | "discover_filter_city"
+  | "discover_filter_city_placeholder" | "discover_filter_industry" | "discover_filter_industry_all"
 
   | "public_loading" | "public_not_found" | "public_not_found_hint"
   | "public_requirements_label" | "public_applied" | "public_sign_in_prompt" | "public_sign_in_cta"
@@ -64,6 +66,7 @@ export type LigueyKey =
   | "applications_title" | "applications_empty" | "applications_withdraw"
 
   | "employer_title" | "employer_new_listing" | "employer_field_title" | "employer_field_location"
+  | "employer_field_country" | "employer_field_city"
   | "employer_field_description" | "employer_field_requirements" | "employer_field_pay" | "employer_create" | "employer_creating" | "employer_create_error"
   | "employer_publish" | "employer_close" | "employer_archive" | "employer_view_applicants" | "employer_hide_applicants"
   | "employer_no_applicants" | "employer_no_cover_note" | "employer_mark_reviewed" | "employer_accept" | "employer_decline"
@@ -148,6 +151,12 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     discover_intro: "Real listings published by Kebu businesses — nothing here is invented.",
     discover_loading: "Loading…",
     discover_empty: "No open listings right now. Check back soon.",
+    discover_filter_country: "Country",
+    discover_filter_country_all: "Any country",
+    discover_filter_city: "Town or city",
+    discover_filter_city_placeholder: "e.g. Dakar",
+    discover_filter_industry: "Industry",
+    discover_filter_industry_all: "Any industry",
 
     public_loading: "Loading…",
     public_not_found: "Listing not found.",
@@ -168,6 +177,8 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_new_listing: "New listing",
     employer_field_title: "Title",
     employer_field_location: "Location (city, region)",
+    employer_field_country: "Country",
+    employer_field_city: "Town or city",
     employer_field_description: "Description",
     employer_field_requirements: "Requirements",
     employer_field_pay: "Pay (e.g. 2,000 XOF/day, or Negotiable)",
@@ -283,6 +294,12 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     discover_intro: "Des offres réelles publiées par des entreprises Kebu — rien n'est inventé ici.",
     discover_loading: "Chargement…",
     discover_empty: "Aucune offre ouverte pour le moment. Revenez bientôt.",
+    discover_filter_country: "Pays",
+    discover_filter_country_all: "Tous les pays",
+    discover_filter_city: "Ville ou localité",
+    discover_filter_city_placeholder: "ex. Dakar",
+    discover_filter_industry: "Secteur",
+    discover_filter_industry_all: "Tous les secteurs",
 
     public_loading: "Chargement…",
     public_not_found: "Offre introuvable.",
@@ -303,6 +320,8 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_new_listing: "Nouvelle offre",
     employer_field_title: "Titre",
     employer_field_location: "Lieu (ville, région)",
+    employer_field_country: "Pays",
+    employer_field_city: "Ville ou localité",
     employer_field_description: "Description",
     employer_field_requirements: "Exigences",
     employer_field_pay: "Rémunération (ex. 2 000 XOF/jour, ou À négocier)",
@@ -418,6 +437,12 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     discover_intro: "Liggéey yu dëgg yu ñu publier ci business Kebu yi — lenn fi bindul.",
     discover_loading: "Di yebbi…",
     discover_empty: "Amul liggéey bu ubbi tay. Delloosi.",
+    discover_filter_country: "Réew",
+    discover_filter_country_all: "Réew yépp",
+    discover_filter_city: "Dëkk",
+    discover_filter_city_placeholder: "misal: Dakar",
+    discover_filter_industry: "Mbir",
+    discover_filter_industry_all: "Mbir yépp",
 
     public_loading: "Di yebbi…",
     public_not_found: "Liggéey bi gisu ko.",
@@ -438,6 +463,8 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_new_listing: "Liggéey bu bees",
     employer_field_title: "Tur",
     employer_field_location: "Fa mu nekk (dëkk, diiwaan)",
+    employer_field_country: "Réew",
+    employer_field_city: "Dëkk",
     employer_field_description: "Leeral",
     employer_field_requirements: "Li war",
     employer_field_pay: "Pey (misaal: 2000 XOF/bës, walla Dégg nañu ko)",

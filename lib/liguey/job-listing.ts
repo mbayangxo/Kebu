@@ -5,6 +5,8 @@ export const locationTypeSchema = z.enum(["onsite", "remote", "hybrid"]);
 export const listingStatusSchema = z.enum(["draft", "published", "closed", "archived"]);
 export const applicationStatusSchema = z.enum(["submitted", "reviewed", "accepted", "declined", "withdrawn"]);
 
+const countryCodeSchema = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable();
+
 /** No .default(...) on this shared base — see lib/work/items.ts for why. */
 const jobListingFields = {
   title: z.string().trim().min(1).max(160),
@@ -13,6 +15,8 @@ const jobListingFields = {
   employmentType: employmentTypeSchema,
   locationType: locationTypeSchema,
   location: z.string().trim().max(160),
+  countryCode: countryCodeSchema,
+  city: z.string().trim().max(120),
   status: listingStatusSchema,
   payLabel: z.string().trim().max(60),
 };
@@ -22,6 +26,8 @@ export const createJobListingSchema = z.object(jobListingFields).extend({
   requirements: jobListingFields.requirements.default(""),
   locationType: jobListingFields.locationType.default("onsite"),
   location: jobListingFields.location.default(""),
+  countryCode: jobListingFields.countryCode.default(null),
+  city: jobListingFields.city.default(""),
   status: jobListingFields.status.default("draft"),
   payLabel: jobListingFields.payLabel.default(""),
 });
@@ -45,6 +51,8 @@ export type JobListingRow = {
   employment_type: z.infer<typeof employmentTypeSchema>;
   location_type: z.infer<typeof locationTypeSchema>;
   location: string;
+  country_code: string | null;
+  city: string;
   status: z.infer<typeof listingStatusSchema>;
   pay_label: string;
   photo_url: string;
