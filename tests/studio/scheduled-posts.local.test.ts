@@ -1,5 +1,5 @@
 /**
- * Real-SQL verification of migration 20261130010000_studio_scheduled_posts.sql,
+ * Real-SQL verification of migration 20261130040000_studio_scheduled_posts.sql,
  * applied verbatim (not reimplemented) on top of a minimal real-shaped schema.
  * Covers: exactly-one-asset / allowed-platform constraints, RLS isolation between
  * owners, and the atomic claim_due_scheduled_posts() the cron route depends on
@@ -49,7 +49,7 @@ async function openDb(): Promise<Db> {
     insert into public.create_designs(id, owner_id, title) values ('${designA}', '${ownerA}', 'Launch post');
     insert into public.studio_video_projects(id, owner_id, title) values ('${videoA}', '${ownerA}', 'Launch reel');
   `);
-  await db.exec(readFileSync(resolve("supabase/migrations/20261130010000_studio_scheduled_posts.sql"), "utf8"));
+  await db.exec(readFileSync(resolve("supabase/migrations/20261130040000_studio_scheduled_posts.sql"), "utf8"));
   return db;
 }
 
