@@ -43,13 +43,18 @@ describe("S6 native primitive subtree", () => {
   it("renders independent font weight in the editor and published responsive output", () => {
     const { doc, section, text, html } = fixture();
     text.props.fontWeight = 700;
-    Object.assign(text.overrides.mobile!, { fontWeight: 300 });
+    text.props.fontFamily = "serif";
+    Object.assign(text.overrides.mobile!, { fontWeight: 300, fontFamily: "mono" });
     expect(html()).toContain("font-weight:700");
     expect(html("mobile")).toContain("font-weight:300");
     const published = renderToStaticMarkup(createElement(KcdPrimitiveSubtree, {
       document: doc, rootId: section.id, device: "desktop", responsive: true,
     }));
     expect(published).toContain("font-weight:300!important");
+    expect(published).toContain("font-family:ui-monospace, monospace!important");
+    expect(html()).toContain("font-family:Georgia, serif");
+    text.props.fontFamily = "invalid-family";
+    expect(() => html()).toThrow("Invalid Text properties");
     expect(published).toContain("font-weight:700");
   });
 
