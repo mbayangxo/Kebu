@@ -386,7 +386,7 @@ export default function AccountPage() {
             className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-black/[0.03]"
           >
             <span>
-              <span className="block text-sm font-semibold">Alkebulan B2B profile</span>
+              <span className="block text-sm font-semibold">Askaan B2B profile</span>
               <span className="block text-[11px] mt-0.5" style={{ color: KEBU.muted }}>
                 Trade partners — separate from My KEBU
               </span>

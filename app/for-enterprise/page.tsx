@@ -44,7 +44,7 @@ const FEATURES = [
       </svg>
     ),
     title: "B2B directory listing",
-    body: "Get discovered in Alkebulan — Kebu's Africa-wide B2B marketplace. Showcase products, services, certifications, and contact details.",
+    body: "Get discovered in Askaan — Kebu's Africa-wide B2B marketplace. Showcase products, services, certifications, and contact details.",
   },
   {
     icon: (

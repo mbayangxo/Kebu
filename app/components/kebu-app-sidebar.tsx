@@ -476,7 +476,7 @@ export function KebuAppSidebar({
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <NavLink
                   href="/b2b"
-                  label="Alkebulan"
+                  label="Askaan"
                   active={isActive(pathname, "/b2b")}
                 />
               </div>

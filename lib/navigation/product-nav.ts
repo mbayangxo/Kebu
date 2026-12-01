@@ -23,7 +23,7 @@ export type NavItem = { label: string; href: string; exact?: boolean; children?:
  * - My KEBU = your space / sites / shop (not “Builder” / “Create”)
  * - Aesthetic Gallery = site looks store
  * - Kebu Studio = graphics/video
- * - Alkebulan = B2B — separate, not under Business
+ * - Askaan = B2B — separate, not under Business
  * - Register business stays on Opportunity / signup — not My KEBU chrome
  */
 export const PRODUCT_NAV = {
@@ -59,7 +59,7 @@ export const PRODUCT_NAV = {
   ] satisfies NavItem[],
 
   /** Continent B2B — not under My KEBU */
-  alkebulan: [{ label: "Business Marketplace", href: "/b2b" }] satisfies NavItem[],
+  askaan: [{ label: "Business Marketplace", href: "/b2b" }] satisfies NavItem[],
 
   /** @deprecated use myKebu — kept for any leftover imports */
   businessHome: [
