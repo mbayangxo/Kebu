@@ -403,6 +403,9 @@ const SECTION_THUMB_MAP: Record<string, () => React.ReactElement> = {
 };
 
 const SECTION_GENERIC_ICONS: Record<string, string> = {
+  "editorial-cover": "◩",
+  "crt-screen": "▣",
+  "direction-grid": "✛",
   "joko": "💳",
   "map": "📍",
   "form": "📋",

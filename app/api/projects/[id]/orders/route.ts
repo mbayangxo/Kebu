@@ -9,6 +9,7 @@ import {
   type FulfillNotifyVia,
   type ShopFulfillStatus,
 } from "@/lib/shop/fulfillment";
+import { updateDeliveryProgress } from "@/lib/shop/update-delivery-progress";
 import { SHOP_CARRIERS } from "@/lib/shop/carriers";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
@@ -34,15 +35,20 @@ export async function GET(_req: Request, { params }: Params) {
   }
   const db = access.db;
 
-  const withFulfill = await db
+  const selectOrders = (delivery: boolean) => db
     .from("shop_orders")
     .select(
-      "id, order_number, product_id, product_name, product_upc, product_sku, price_label, quantity, customer_name, customer_phone, customer_email, customer_note, payment_preference, payment_status, amount_xof, status, channel, sales_segment, tracking_number, carrier, tracking_url, fulfilled_at, archived_at, customer_notified_at, customer_notify_via, is_gift, recipient_name, recipient_phone, recipient_email, gift_message, gift_public_id, created_at, updated_at",
+      "id, order_number, product_id, product_name, product_upc, product_sku, price_label, quantity, customer_name, customer_phone, customer_email, customer_note, payment_preference, payment_status, amount_xof, status, channel, sales_segment, tracking_number, carrier, tracking_url, fulfilled_at, archived_at, customer_notified_at, customer_notify_via, is_gift, recipient_name, recipient_phone, recipient_email, gift_message, gift_public_id, created_at, updated_at" + (delivery ? ", delivery_status, delivery_updated_at" : ""),
     )
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
     .limit(150);
 
+  let withFulfill = await selectOrders(true);
+  const deliveryTrackingAvailable = !withFulfill.error;
+  if (withFulfill.error && /delivery_status|delivery_updated_at/i.test(withFulfill.error.message)) {
+    withFulfill = await selectOrders(false);
+  }
   let rows: Record<string, unknown>[] | null = withFulfill.data as Record<string, unknown>[] | null;
   let loadError = withFulfill.error;
 
@@ -154,6 +160,7 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({
       orders: fallback.data ?? [],
       carriers: SHOP_CARRIERS,
+      deliveryTrackingAvailable: false,
     });
   }
 
@@ -213,6 +220,7 @@ export async function GET(_req: Request, { params }: Params) {
       items: itemsByOrder[o.id as string] ?? [],
     })),
     carriers: SHOP_CARRIERS,
+    deliveryTrackingAvailable,
   });
 }
 
@@ -268,6 +276,13 @@ export async function PATCH(req: Request, { params }: Params) {
     if (error) return NextResponse.json({ error: "Could not classify the order." }, { status: 503 });
     if (!data) return NextResponse.json({ error: "Order not found." }, { status: 404 });
     return NextResponse.json({ ok: true });
+  }
+
+  if (rec.action === "delivery") {
+    const result = await updateDeliveryProgress(db, {
+      projectId, orderId, expected: rec.expectedDeliveryStatus, next: rec.deliveryStatus,
+    });
+    return NextResponse.json(result, { status: result.status });
   }
 
   const actionRaw = typeof rec.action === "string" ? rec.action : "status";

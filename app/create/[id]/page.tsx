@@ -27,6 +27,7 @@ import { BuilderElementInspector } from "@/app/components/create/builder-element
 import { BuilderSectionLayoutPanel } from "@/app/components/create/builder-section-layout-panel";
 import type { BuilderElementSelection } from "@/lib/create/builder-selection";
 import { AddSectionPicker } from "@/app/components/create/add-section-picker";
+import { CreativeSectionFields } from "@/app/components/create/creative-section-fields";
 import { BuilderBlogPanel } from "@/app/components/create/builder-blog-panel";
 import {
   CHROME_FOOTER_ID,
@@ -2874,6 +2875,15 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                       })()}
 
                       <SidebarDetails title="Content" group="section-inspector">
+                      {(section.section_type === "crt-screen" || section.section_type === "direction-grid" || section.section_type === "editorial-cover") && (
+                        <CreativeSectionFields
+                          type={section.section_type}
+                          props={section.props}
+                          pages={pages}
+                          projectId={projectId}
+                          onChange={(patch) => updateSectionPropsForDevice(section.id, patch)}
+                        />
+                      )}
                       {section.section_type === "maylecor-home" && (
                         <div className="space-y-2">
                           <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#FF5500" }}>
@@ -5166,7 +5176,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                           </label>
                         </div>
                       )}
-                      {!["hero", "text", "free-text", "navigation", "footer", "whatsapp", "contact", "features", "faq", "testimonials", "video", "audio", "map", "events", "image", "gallery", "products", "newsletter", "email-popup", "maylecor-home", "maylecor-music", "legally-blonde-hero", "kdirection-home", "kdirection-page", "editorial-hero", "announcement-bar", "marquee", "split"].includes(
+                      {!["hero", "text", "free-text", "navigation", "footer", "whatsapp", "contact", "features", "faq", "testimonials", "video", "audio", "map", "events", "image", "gallery", "products", "newsletter", "email-popup", "maylecor-home", "maylecor-music", "legally-blonde-hero", "kdirection-home", "kdirection-page", "editorial-cover", "crt-screen", "direction-grid", "editorial-hero", "announcement-bar", "marquee", "split"].includes(
                         section.section_type
                       ) && (
                         <p className="text-[11px]" style={{ color: "#8A8578" }}>
