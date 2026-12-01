@@ -100,6 +100,8 @@ export const groupPropsSchema = z.strictObject({
 
 export const textPropsSchema = z.strictObject({
   ...visualEffectProps,
+  fontFamily: z.enum(["inherit", "sans", "serif", "mono"]).optional(),
+  fontWeight: z.number().int().min(100).max(900).multipleOf(100).optional(),
   fontSize: z.number().finite().min(8).max(256).optional(),
   lineHeight: z.number().finite().min(0.8).max(3).optional(),
   letterSpacing: z.number().finite().min(-10).max(30).optional(),
@@ -232,7 +234,11 @@ export const textDefinition: NodeTypeDefinition = {
     ...spatialProperties,
     ...compositionProperties,
     ...visualEffectProperties,
-    ...([["fontSize", "Font size (px)"], ["lineHeight", "Line height"], ["letterSpacing", "Letter spacing (px)"]] as const).map(([key, label]) => prop({ key, label, control: "number", capability: "typography", overridable: true, group: "style" })),
+    ...([["fontWeight", "Font weight (100–900)"], ["fontSize", "Font size (px)"], ["lineHeight", "Line height"], ["letterSpacing", "Letter spacing (px)"]] as const).map(([key, label]) => prop({ key, label, control: "number", capability: "typography", overridable: true, group: "style" })),
+    prop({ key: "fontFamily", label: "Typeface", control: "select", capability: "typography", overridable: true, group: "style", options: [
+      { value: "inherit", label: "Site font" }, { value: "sans", label: "Sans serif" },
+      { value: "serif", label: "Serif" }, { value: "mono", label: "Monospace" },
+    ] }),
     prop({ key: "runs", label: "Rich text formatting", control: "rich-text", capability: "text.edit", overridable: true, group: "content" }),
     prop({ key: "text", label: "Text", control: "textarea", capability: "text.edit", overridable: true, group: "content" }),
     prop({
