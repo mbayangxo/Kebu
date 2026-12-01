@@ -10,12 +10,18 @@ export function paystackConfigured(): boolean {
   return Boolean(process.env.PAYSTACK_SECRET_KEY?.trim());
 }
 
-function paystackCurrency(): string {
+export function paystackCurrency(): string {
   return (process.env.PAYSTACK_CURRENCY ?? "NGN").trim().toUpperCase() || "NGN";
 }
 
-/** Map shop XOF total into Paystack amount subunit. Refuses unsafe 1:1 NGN defaults. */
-function paystackAmount(
+/**
+ * Map shop XOF total into Paystack amount subunit. Refuses unsafe 1:1 NGN defaults.
+ * Exported so the payout/transfer side (lib/payments/paystack-transfer-adapter.ts)
+ * converts an outbound XOF payout using the exact same FX convention as inbound
+ * checkout — one conversion rule for the whole Paystack rail, never a second,
+ * silently-different one for money going out.
+ */
+export function paystackAmount(
   amountXof: number,
   currency: string,
 ): { ok: true; amount: number } | { ok: false; error: string } {
