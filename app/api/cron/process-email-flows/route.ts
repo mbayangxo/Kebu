@@ -9,7 +9,8 @@ export const maxDuration = 120;
 
 /**
  * E2 — process due email flow enrollments.
- * Runs hourly. Sends the current step's email, advances to the next step.
+ * Runs daily (Vercel Hobby plan allows at most once/day; see vercel.json). Sends
+ * every step that's due since the last run, advances to the next step.
  * Call with Authorization: Bearer {CRON_SECRET}.
  */
 export async function GET(req: NextRequest) {

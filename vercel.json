@@ -30,11 +30,11 @@
     },
     {
       "path": "/api/cron/cart-abandonment",
-      "schedule": "20 */2 * * *"
+      "schedule": "20 9 * * *"
     },
     {
       "path": "/api/cron/process-email-flows",
-      "schedule": "50 * * * *"
+      "schedule": "35 9 * * *"
     }
   ],
   "git": {

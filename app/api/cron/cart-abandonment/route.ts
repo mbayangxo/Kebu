@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Cron — every 2 hours.
+ * Cron — daily (Vercel Hobby plan allows at most once/day; see vercel.json).
  * Finds open carts idle for ≥2 hours with a customer email and not yet enrolled in any
  * cart_abandoned flow. Batch-looks up business_id per project, enrolls each cart in
  * matching active flows, then marks flow_enrolled_at so they are never re-enrolled.
