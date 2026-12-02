@@ -25,11 +25,21 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import type { CompositionClip, StudioComposition } from "@/lib/studio/composition";
 import { compositionDurationMs } from "@/lib/studio/composition";
 
-export const FFMPEG_PATH = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
-export const FFPROBE_PATH = process.env.FFPROBE_PATH?.trim() || "ffprobe";
+// Vercel's serverless Node.js runtime has no system `ffmpeg`/`ffprobe` binary
+// (confirmed: `spawn ffmpeg ENOENT` when invoked with a Lambda-like PATH). These
+// installer packages ship a real, statically-linked binary for the current
+// platform directly inside node_modules (no postinstall network download, same
+// "prebuilt binary in the package" shape as the existing @sparticuz/chromium
+// dependency), so `.path` always resolves to a binary that is actually present
+// at runtime. FFMPEG_PATH/FFPROBE_PATH still override this for local dev or an
+// operator-provided system binary.
+export const FFMPEG_PATH = process.env.FFMPEG_PATH?.trim() || ffmpegInstaller.path;
+export const FFPROBE_PATH = process.env.FFPROBE_PATH?.trim() || ffprobeInstaller.path;
 
 export type ClipSourceFile = {
   /** Local, already-downloaded/validated file path for this clip's media. */

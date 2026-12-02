@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import {
   renderCompositionToVideoFile,
   escapeDrawtext,
@@ -23,6 +24,92 @@ function ffmpegAvailable(): boolean {
 }
 
 const hasFfmpeg = ffmpegAvailable();
+
+describe("ffmpeg/ffprobe are bundled, not a system-PATH assumption (Vercel serverless has no system ffmpeg)", () => {
+  test("FFMPEG_PATH/FFPROBE_PATH resolve to real, present, executable files under node_modules by default", () => {
+    // Regression guard for the exact failure this repo saw on a Vercel-like
+    // runtime: `spawn ffmpeg ENOENT` because the route relied on a bare
+    // "ffmpeg"/"ffprobe" command name with no binary actually shipped. These
+    // must point at a real file on disk (the @ffmpeg-installer/@ffprobe-installer
+    // packages' bundled static binaries), not just a bare command name that only
+    // happens to resolve on a machine that has ffmpeg pre-installed.
+    expect(FFMPEG_PATH).not.toBe("ffmpeg");
+    expect(FFPROBE_PATH).not.toBe("ffprobe");
+    expect(FFMPEG_PATH).toContain("node_modules");
+    expect(FFPROBE_PATH).toContain("node_modules");
+    expect(existsSync(FFMPEG_PATH)).toBe(true);
+    expect(existsSync(FFPROBE_PATH)).toBe(true);
+  });
+
+  test("renders a real MP4 end-to-end with PATH stripped down to just the Node.js binary (no system ffmpeg, no /usr/bin — mimics Vercel's Lambda-like runtime)", async () => {
+    const previousPath = process.env.PATH;
+    try {
+      process.env.PATH = join(process.execPath, "..");
+      const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-no-path-"));
+      try {
+        const composition = emptyStudioComposition({ width: 320, height: 240 });
+        const videoTrack = composition.tracks.find((t) => t.kind === "video")!;
+        composition.clips = [
+          {
+            id: newCompositionId("cl"),
+            trackId: videoTrack.id,
+            name: "Badge",
+            startMs: 0,
+            durationMs: 500,
+            sourceInMs: 0,
+            speed: 1,
+            volume: 1,
+            opacity: 1,
+            fadeInMs: 0,
+            fadeOutMs: 0,
+            x: 0,
+            y: 0,
+            scale: 1,
+            rotation: 0,
+            chromaEnabled: false,
+            chromaColor: "#00FF00",
+            chromaSimilarity: 0.4,
+            brightness: 0,
+            contrast: 0,
+            saturation: 0,
+            designLayer: { type: "rect", fill: "#FFFFFF" },
+            designWidth: 40,
+            designHeight: 40,
+          } as CompositionClip,
+        ];
+
+        const result = await renderCompositionToVideoFile(composition, {
+          outputDir: outDir,
+          outputName: "no-path-render",
+          resolveSource: async () => ({ error: "no media needed for this clip" }),
+        });
+
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        const bytes = await readFile(result.outputPath);
+        expect(bytes.byteLength).toBeGreaterThan(500);
+
+        const probe = spawnSync(FFPROBE_PATH, [
+          "-v",
+          "error",
+          "-print_format",
+          "json",
+          "-show_streams",
+          "-show_format",
+          result.outputPath,
+        ]);
+        expect(probe.status).toBe(0);
+        const info = JSON.parse(probe.stdout.toString());
+        expect(info.streams.some((s: { codec_type: string }) => s.codec_type === "video")).toBe(true);
+        expect(Number(info.format.duration)).toBeGreaterThan(0.3);
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    } finally {
+      process.env.PATH = previousPath;
+    }
+  }, 30_000);
+});
 
 function ffprobeJson(file: string): { streams: { codec_type: string; width?: number; height?: number }[]; format: { duration: string } } {
   const result = spawnSync(FFPROBE_PATH, ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", file]);
