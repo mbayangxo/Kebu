@@ -59,7 +59,10 @@ export const PRODUCT_NAV = {
   ] satisfies NavItem[],
 
   /** Continent B2B — not under My KEBU */
-  askaan: [{ label: "Business Marketplace", href: "/b2b" }] satisfies NavItem[],
+  askaan: [
+    { label: "Business Marketplace", href: "/b2b" },
+    { label: "My Negotiations", href: "/b2b/rfq" },
+  ] satisfies NavItem[],
 
   /** @deprecated use myKebu — kept for any leftover imports */
   businessHome: [
