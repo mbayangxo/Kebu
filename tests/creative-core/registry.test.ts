@@ -88,9 +88,9 @@ describe("registry integrity", () => {
 describe("capability negotiation", () => {
   it("shows a control only when the type AND the renderer support its capability", () => {
     const all = inspectorControls(textDefinition, manifest()).map((p) => p.key);
-    expect(all).toEqual(["position", "x", "y", "elementWidth", "elementHeight", "layer", "constraintX", "constraintY", "rotation", "scaleX", "scaleY", "fillContainer", "gridSpan", "mask", "opacity", "blur", "brightness", "saturation", "shadow", "fontSize", "lineHeight", "letterSpacing", "runs", "text", "variant", "align", "color", "href"]);
+    expect(all).toEqual(["position", "x", "y", "elementWidth", "elementHeight", "layer", "constraintX", "constraintY", "rotation", "scaleX", "scaleY", "fillContainer", "gridSpan", "mask", "opacity", "blur", "brightness", "saturation", "shadow", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "runs", "text", "variant", "align", "color", "href"]);
     const noLinks = inspectorControls(textDefinition, manifest(["links", "fill", "layout.positioned"])).map((p) => p.key);
-    expect(noLinks).toEqual(["mask", "opacity", "blur", "brightness", "saturation", "shadow", "fontSize", "lineHeight", "letterSpacing", "runs", "text", "variant", "align"]);
+    expect(noLinks).toEqual(["mask", "opacity", "blur", "brightness", "saturation", "shadow", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "runs", "text", "variant", "align"]);
     expect(effectiveCapabilities(textDefinition, manifest(["links"])).has("links")).toBe(false);
   });
 

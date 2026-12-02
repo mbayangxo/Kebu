@@ -161,6 +161,27 @@ export function defaultSectionProps(type: SectionType): Record<string, unknown> 
       return defaultKdirectionHomeProps();
     case "kdirection-page":
       return defaultKdirectionPageProps();
+    case "countdown":
+      return {
+        heading: "Offre limitée",
+        subheading: "Ne la manquez pas",
+        // 7 days out, so a freshly added section shows a real running countdown rather
+        // than immediately reading as "expired" (website-schema.ts defaults target to "").
+        target: new Date(Date.now() + 7 * 86400000).toISOString(),
+        layout: "hero",
+      };
+    case "social-proof":
+      return {
+        items: [
+          { name: "Fatou", location: "Dakar", product: "Sérum Éclat", minutesAgo: 3 },
+          { name: "Aminata", location: "Abidjan", product: "Kit Rituel", minutesAgo: 7 },
+          { name: "Rokhaya", location: "Thiès", product: "Crème Nuit", minutesAgo: 12 },
+        ],
+        interval: 8,
+        position: "bottom-left",
+      };
+    case "reviews":
+      return { heading: "Avis clients", showForm: true, maxVisible: 6, layout: "list" };
     default:
       return {};
   }
