@@ -30,6 +30,7 @@ import {
 } from "@/lib/shop/payment-ledger";
 import { quoteShippingCorridor } from "@/lib/shop/shipping-corridors";
 import { enrollInFlows } from "@/lib/email/automation-flows";
+import { assertCheckoutEmailVerified } from "@/lib/shop/checkout-email-otp";
 
 export const dynamic = "force-dynamic";
 
@@ -120,17 +121,35 @@ export async function POST(req: Request, { params }: Params) {
   const input = parsed.data;
 
   let customerUserId: string | null = null;
+  let signedInEmail: string | null = null;
   try {
     const browser = await createServerSupabase();
     const {
       data: { user: shopper },
     } = await browser.auth.getUser();
     if (shopper?.id) customerUserId = shopper.id;
+    if (shopper?.email) signedInEmail = shopper.email;
   } catch {
     /* guest checkout OK */
   }
 
   const customerEmail = input.customerEmail?.trim().toLowerCase() || null;
+
+  // Same enforcement as the cart checkout route (app/api/public/sites/[subdomain]/cart/checkout/route.ts):
+  // a guest email must carry a proof from the OTP flow before an order is created
+  // for it. Bypassed only when it is the signed-in shopper's own, already-verified
+  // account email; skipped entirely when no email was given at all.
+  if (customerEmail) {
+    const verified = await assertCheckoutEmailVerified(admin, {
+      projectId: live.project_id,
+      email: customerEmail,
+      proofToken: input.emailVerificationToken,
+      signedInEmail,
+    });
+    if (!verified.ok) {
+      return NextResponse.json({ error: verified.error }, { status: verified.status });
+    }
+  }
 
   const { data: projectRow } = await svc
     .from("projects")

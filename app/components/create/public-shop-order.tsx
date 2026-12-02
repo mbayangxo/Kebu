@@ -17,6 +17,7 @@ import { PublicShippingQuote } from "@/app/components/create/public-shipping-quo
 import type { ShippingQuote } from "@/lib/shop/shipping-corridors";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { dispatchCartChanged } from "@/app/components/create/public-shop-cart";
+import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
 
 /** Live-site order form. Saves to shop_orders then opens WhatsApp. Never marks paid. */
 export type ShopOrderFormStyle = "inline" | "sheet" | "card" | "minimal";
@@ -49,6 +50,7 @@ export function PublicShopOrder({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
   const [discountCode, setDiscountCode] = useState("");
   const [note, setNote] = useState("");
   const [isGift, setIsGift] = useState(false);
@@ -145,6 +147,12 @@ export function PublicShopOrder({
       return;
     }
 
+    if (email.trim() && !emailVerificationToken) {
+      setError("Confirm your email with the code we sent before placing the order.");
+      setBusy(false);
+      return;
+    }
+
     const clientChannel = resolveClientChannel();
     const payload = {
       subdomain,
@@ -156,6 +164,7 @@ export function PublicShopOrder({
       customerPhone: phone,
       customerNote: note,
       customerEmail: email.trim() || undefined,
+      emailVerificationToken: emailVerificationToken ?? undefined,
       quantity: qty,
       paymentPreference: pay,
       clientChannel,
@@ -199,6 +208,7 @@ export function PublicShopOrder({
           customerPhone: phone,
           customerNote: note,
           customerEmail: email.trim() || undefined,
+          emailVerificationToken: emailVerificationToken ?? undefined,
           quantity: qty,
           paymentPreference: pay,
           clientChannel,
@@ -328,16 +338,13 @@ export function PublicShopOrder({
         className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
       />
       {orderStyle !== "minimal" || emailRequired ? (
-        <input
-          type="email"
+        <ShopCheckoutEmailVerify
+          subdomain={subdomain}
+          email={email}
+          onEmailChange={setEmail}
+          verifiedToken={emailVerificationToken}
+          onVerified={setEmailVerificationToken}
           required={emailRequired}
-          maxLength={254}
-          placeholder={
-            emailRequired ? "Email (required for card / PayPal)" : "Email (optional)"
-          }
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
         />
       ) : null}
       {orderStyle !== "minimal" ? (

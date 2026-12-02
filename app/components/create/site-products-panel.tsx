@@ -6,6 +6,7 @@ import type { ProjectProductRow } from "@/lib/create/project-products";
 import { ProductVariantsEditor } from "@/app/components/shop/product-variants-editor";
 import { useCatalogSync } from "@/lib/create/use-catalog-sync";
 import { CatalogSyncNotice } from "@/app/components/create/catalog-sync-notice";
+import { ProductDigitalFileUpload } from "@/app/components/create/product-digital-file-upload";
 
 type ProductForm = {
   name: string;
@@ -248,6 +249,11 @@ export function SiteProductsPanel({
                     Subscription · {p.subscription_interval ?? "monthly"}
                   </p>
                 ) : null}
+                {p.is_digital ? (
+                  <p className="text-[9px] font-semibold" style={{ color: "#6366F1" }}>
+                    Digital download{p.digital_file_name ? ` · ${p.digital_file_name}` : ""}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1 shrink-0">
                 <button type="button" className="text-[10px] font-bold underline" onClick={() => startEdit(p)}>
@@ -452,6 +458,23 @@ export function SiteProductsPanel({
           projectId={projectId}
           productId={editingId}
           productName={form.name || "Product"}
+        />
+      ) : null}
+
+      {editingId ? (
+        <ProductDigitalFileUpload
+          projectId={projectId}
+          productId={editingId}
+          currentFileName={products.find((p) => p.id === editingId)?.digital_file_name ?? null}
+          currentIsDigital={Boolean(products.find((p) => p.id === editingId)?.is_digital)}
+          onSaved={({ fileName }) => {
+            setNote(`Digital file "${fileName}" saved — delivered automatically after a paid order.`);
+            void load();
+          }}
+          onRemoved={() => {
+            setNote("Digital file removed — this product is now physical/manual delivery again.");
+            void load();
+          }}
         />
       ) : null}
 
