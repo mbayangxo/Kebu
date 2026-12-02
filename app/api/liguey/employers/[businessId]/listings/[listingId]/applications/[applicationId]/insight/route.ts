@@ -4,11 +4,12 @@ import { requireUser } from "@/lib/create/auth";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertEmployerManager } from "@/lib/liguey/assert-employer-manager";
 import { generateApplicantInsight } from "@/lib/liguey/applicant-insight";
+import { LIGUEY_AI_MONTHLY_LIMIT } from "@/lib/liguey/ai-usage";
 
 export const dynamic = "force-dynamic";
 
 const INSIGHT_COLUMNS = "application_id, model, summary, strengths, questions_to_ask, caution, created_at, updated_at";
-const MONTHLY_LIMIT = Number(process.env.LIGUEY_AI_MONTHLY_LIMIT || 50);
+const MONTHLY_LIMIT = LIGUEY_AI_MONTHLY_LIMIT;
 
 type Params = { params: Promise<{ businessId: string; listingId: string; applicationId: string }> };
 
