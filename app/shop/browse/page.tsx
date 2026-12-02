@@ -119,10 +119,18 @@ export default function ShopBrowsePage() {
         <h1 className="text-3xl font-bold mt-1 mb-2" style={{ fontFamily: "var(--font-fraunces)", color: KEBU.black }}>
           Browse Kebu Shop merchants
         </h1>
-        <p className="text-sm max-w-2xl mb-6" style={{ color: KEBU.muted }}>
+        <p className="text-sm max-w-2xl mb-4" style={{ color: KEBU.muted }}>
           Real, live stores built on Kebu. Tap a product to quick-buy with your JOKO wallet, or open the
           store to browse and check out there directly.
         </p>
+
+        <Link
+          href="/store/onboard"
+          className="inline-flex items-center gap-1 mb-6 text-xs font-bold underline"
+          style={{ color: KEBU.orange }}
+        >
+          Already run a store? Bring it onto Kebu POS →
+        </Link>
 
         {categories.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-6">
