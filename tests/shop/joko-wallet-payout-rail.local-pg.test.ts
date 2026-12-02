@@ -12,7 +12,7 @@
  *   docs/migrations-to-apply/068_shop_payment_ledger.sql
  *   supabase/migrations/20261103180000_shop_seller_balance_and_payouts.sql
  *   supabase/migrations/20261130000000_shop_payout_linked_accounts_and_agent_cashout.sql
- *   supabase/migrations/20261201002000_shop_payout_automated_transfer_paystack.sql
+ *   supabase/migrations/20261201002500_shop_payout_automated_transfer_paystack.sql
  *   supabase/migrations/20261202010000_shop_payout_joko_wallet_rail.sql
  */
 import { readFileSync } from "node:fs";
@@ -31,7 +31,7 @@ const MIGRATIONS = {
   ledger: sql("docs/migrations-to-apply/068_shop_payment_ledger.sql"),
   balanceAndPayouts: sql("supabase/migrations/20261103180000_shop_seller_balance_and_payouts.sql"),
   linkedAccounts: sql("supabase/migrations/20261130000000_shop_payout_linked_accounts_and_agent_cashout.sql"),
-  paystackColumns: sql("supabase/migrations/20261201002000_shop_payout_automated_transfer_paystack.sql"),
+  paystackColumns: sql("supabase/migrations/20261201002500_shop_payout_automated_transfer_paystack.sql"),
   jokoWalletRail: sql("supabase/migrations/20261202010000_shop_payout_joko_wallet_rail.sql"),
 };
 
