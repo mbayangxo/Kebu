@@ -12,9 +12,9 @@
  * path in this app.
  */
 import { createJokoCheckout } from "@/lib/joko/payments";
-import { waveAdapter, orangeMoneyAdapter, paystackAdapter, paypalAdapter, shopPaymentAdapterStatus } from "@/lib/payments/registry";
+import { waveAdapter, orangeMoneyAdapter, paystackAdapter, paypalAdapter, stripeAdapter, shopPaymentAdapterStatus } from "@/lib/payments/registry";
 
-export const KEBU_CHECKOUT_METHODS = ["joko", "wave", "orange_money", "card", "paypal"] as const;
+export const KEBU_CHECKOUT_METHODS = ["joko", "wave", "orange_money", "card", "stripe", "paypal"] as const;
 export type KebuCheckoutMethod = (typeof KEBU_CHECKOUT_METHODS)[number];
 
 export type KebuCheckoutResult =
@@ -29,6 +29,7 @@ export function kebuCheckoutMethodsAvailable(): Record<KebuCheckoutMethod, boole
     wave: status.wave?.configured ?? false,
     orange_money: status.orange_money?.configured ?? false,
     card: status.card?.configured ?? false,
+    stripe: status.stripe?.configured ?? false,
     paypal: status.paypal?.configured ?? false,
   };
 }
@@ -71,7 +72,7 @@ export async function startKebuCheckout(opts: {
     }
 
     // A buyer-selected rail must not use Shop's generic mobile-money fallback.
-    const adapter = { wave: waveAdapter, orange_money: orangeMoneyAdapter, card: paystackAdapter, paypal: paypalAdapter }[opts.method];
+    const adapter = { wave: waveAdapter, orange_money: orangeMoneyAdapter, card: paystackAdapter, stripe: stripeAdapter, paypal: paypalAdapter }[opts.method];
     if (!adapter) return { ok: false, error: `No live adapter for ${opts.method}.`, configured: false };
     if (!adapter.isConfigured()) {
       return { ok: false, error: `${adapter.id} is not configured on this server.`, configured: false };
