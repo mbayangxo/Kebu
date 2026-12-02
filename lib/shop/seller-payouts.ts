@@ -3,11 +3,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Rails whose money actually lands in a Kebu-controlled account (lib/payments/registry.ts). */
 export const SHOP_KEBU_CONTROLLED_RAILS = ["paystack", "wave", "orange_money", "paypal", "joko"] as const;
 
-export const SHOP_PAYOUT_METHODS = ["wave", "orange_money", "bank_transfer", "manual", "agent_cash_pickup"] as const;
+export const SHOP_PAYOUT_METHODS = [
+  "wave",
+  "orange_money",
+  "bank_transfer",
+  "manual",
+  "agent_cash_pickup",
+  /** Cash out through JOKO's own, already-built wallet + physical agent network — see lib/shop/joko-wallet-payout.ts. */
+  "joko_wallet",
+] as const;
 export type ShopPayoutMethod = (typeof SHOP_PAYOUT_METHODS)[number];
 
 /** Methods a merchant can save a reusable destination account for (not agent pickup — no account). */
-export const LINKED_PAYOUT_ACCOUNT_METHODS = ["wave", "orange_money", "bank_transfer"] as const;
+export const LINKED_PAYOUT_ACCOUNT_METHODS = ["wave", "orange_money", "bank_transfer", "joko_wallet"] as const;
 export type LinkedPayoutAccountMethod = (typeof LINKED_PAYOUT_ACCOUNT_METHODS)[number];
 
 export type LinkedPayoutAccountRow = {
@@ -347,6 +355,28 @@ export async function getShopPayoutById(
 }
 
 /**
+ * Look up a payout request by its provider_reference — used by the JOKO payout
+ * webhook (app/api/webhooks/joko/route.ts) to match an inbound
+ * `{"type":"payout"}` delivery back to the right row, since JOKO's webhook body
+ * carries ITS OWN reference/payout_id, not Kebu's shop_payout_requests.id. Same
+ * trust boundary as getShopPayoutById (service-role only, no ownership check —
+ * the caller is the signature-verified webhook route itself).
+ */
+export async function getShopPayoutByProviderReference(
+  admin: SupabaseClient,
+  providerReference: string,
+): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin
+    .from("shop_payout_requests")
+    .select("*")
+    .eq("provider_reference", providerReference)
+    .maybeSingle();
+  if (error) return { ok: false, status: 500, error: error.message };
+  if (!data) return { ok: false, status: 404, error: "Payout not found for this provider reference." };
+  return { ok: true, request: data as ShopPayoutRequestRow };
+}
+
+/**
  * Atomically claim a payout for processing: 'requested' -> 'processing'. A single
  * conditional UPDATE is one Postgres statement, so two concurrent automated-payout
  * attempts (or an automated attempt racing a manual mark-paid click) can never both
@@ -369,10 +399,11 @@ export async function claimShopPayoutForProcessing(
 }
 
 /**
- * Record that Paystack accepted a transfer but has not yet confirmed settlement
- * (status "pending"/"otp") — the payout stays 'processing' with the provider
- * reference attached, for a human to confirm (via Paystack's dashboard or a later
- * mark-paid/mark-failed call) rather than being silently reported as paid.
+ * Record that a provider (Paystack or JOKO) accepted a transfer/payout but has not
+ * yet confirmed completion — the payout stays 'processing' with the provider
+ * reference attached, for a human to confirm (via the provider's dashboard, a
+ * later webhook, or a mark-paid/mark-failed call) rather than being silently
+ * reported as paid.
  */
 export async function recordShopPayoutProcessingReference(
   admin: SupabaseClient,

@@ -98,7 +98,11 @@ async function sendShopOrderPaidMessages(
 type JokoWebhookPayload = {
   reference?: string;
   payment_id?: string;
+  /** Payout-type webhooks (see Mode 3 in docs/JOKO-PARTNER-API.md) carry payout_id instead of/alongside payment_id. */
+  payout_id?: string;
   status?: string;
+  /** Top-level discriminator JOKO sets on payout webhooks ("payout") — distinct from metadata.kind, which checkout/billing webhooks use. */
+  type?: string;
   metadata?: Record<string, string>;
 };
 
@@ -130,6 +134,25 @@ export async function POST(req: NextRequest) {
   const kind = payload.metadata?.kind;
   const reference = payload.reference;
   const paymentId = payload.payment_id;
+
+  // JOKO Partner API Mode 3 payout confirmation — a Shop seller payout through
+  // lib/shop/joko-wallet-payout.ts is marked paid ONLY here, never from the
+  // synchronous POST /v1/payouts response (see that file's header comment for
+  // why). JOKO's own webhook shape (lib/partner-payouts-service.js on the JOKO
+  // side) sets a top-level "type":"payout", not metadata.kind — fall back to the
+  // deterministic reference prefix (jokoWalletPayoutReference) in case a future
+  // JOKO version omits `type`.
+  if ((payload.type === "payout" || reference?.startsWith("shop-wallet-payout-")) && reference) {
+    const { markShopWalletPayoutPaid } = await import("@/lib/shop/joko-wallet-payout");
+    const paid = await markShopWalletPayoutPaid(supabase, reference, paymentId ?? payload.payout_id ?? null);
+    if (!paid.ok) {
+      return NextResponse.json({ error: paid.error }, { status: paid.status });
+    }
+    console.info(
+      JSON.stringify({ event: "shop.payout_paid_joko_wallet", payoutId: paid.payoutId, reference }),
+    );
+    return NextResponse.json({ ok: true, kind: "payout", payoutId: paid.payoutId });
+  }
 
   if (kind === "site_subscription" && reference) {
     const plan = parseHostingPlan(payload.metadata?.plan);
