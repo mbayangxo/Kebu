@@ -12,7 +12,7 @@ vi.mock("@/lib/payments/registry", () => ({
   stripeConfigured: () => stripeConfigured(),
 }));
 
-import { decideSoftwareOffer, resolveSoftwareOfferCardRail } from "@/lib/marketplace/exchange-software";
+import { decideSoftwareOffer, listSoftwarePaymentLedger, resolveSoftwareOfferCardRail } from "@/lib/marketplace/exchange-software";
 
 function chain(result: { data?: unknown; error?: unknown } = { data: null, error: null }) {
   const builder: Record<string, unknown> = {};
@@ -146,5 +146,49 @@ describe("decideSoftwareOffer", () => {
 
     expect(result).toEqual({ ok: false, error: "Paystack rejected the request." });
     expect(adminUpdate).toHaveBeenCalledWith("exchange_software_offers");
+  });
+});
+
+// Regression: exchange_software_payment_ledger (migration 20261201130000) is written by every
+// paid/failed webhook outcome and explicitly RLS-grants founders/cofounders of either side read
+// access ("founders_read_software_ledger"), but nothing in the app ever queried it — a founder
+// had no way to see failure reasons, provider references or past charge history for a software
+// offer, only the offer's current payment_status string. listSoftwarePaymentLedger (and its use
+// in app/business/[id]/software/page.tsx) closes that gap.
+describe("listSoftwarePaymentLedger", () => {
+  it("queries the ledger scoped to the business on either side of the offer, newest first", async () => {
+    const events = [
+      { id: "e2", offer_id: "offer-1", event_type: "failed", amount_xof: 5000, provider: "card", provider_reference: "ref-2", meta: { reason: "insufficient_funds" }, created_at: "2026-12-02T00:00:00Z" },
+      { id: "e1", offer_id: "offer-1", event_type: "paid", amount_xof: 5000, provider: "card", provider_reference: "ref-1", meta: { product: "Paid App" }, created_at: "2026-12-01T00:00:00Z" },
+    ];
+    const builder: Record<string, unknown> = {};
+    const self = () => builder;
+    builder.select = vi.fn(self);
+    builder.or = vi.fn(self);
+    builder.order = vi.fn(self);
+    builder.limit = vi.fn().mockResolvedValue({ data: events, error: null });
+    const from = vi.fn(() => builder);
+    const supabase = { from } as never;
+
+    const result = await listSoftwarePaymentLedger(supabase, "biz-1");
+
+    expect(from).toHaveBeenCalledWith("exchange_software_payment_ledger");
+    expect(builder.or).toHaveBeenCalledWith("seller.eq.biz-1,buyer.eq.biz-1");
+    expect(builder.order).toHaveBeenCalledWith("created_at", { ascending: false });
+    expect(result).toEqual({ ok: true, events });
+  });
+
+  it("surfaces a query error instead of throwing or silently hiding history", async () => {
+    const builder: Record<string, unknown> = {};
+    const self = () => builder;
+    builder.select = vi.fn(self);
+    builder.or = vi.fn(self);
+    builder.order = vi.fn(self);
+    builder.limit = vi.fn().mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    const supabase = { from: vi.fn(() => builder) } as never;
+
+    const result = await listSoftwarePaymentLedger(supabase, "biz-1");
+
+    expect(result).toEqual({ ok: false, error: "permission denied" });
   });
 });
