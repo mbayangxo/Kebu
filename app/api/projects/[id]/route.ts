@@ -29,6 +29,9 @@ export async function GET(_req: Request, { params }: Params) {
     select:
       "id, title, project_type, status, created_at, updated_at, owner_id, business_id, subdomain, theme, source, category, description, locale, country_code, published_at, seo, site_chrome, site_password_enabled, site_password_hash, site_visibility, site_launch_at, site_visibility_message, document_schema_version",
     action: "get",
+    // Reading the Builder/project data is allowed for any seated collaborator, including a
+    // read-only "viewer" — only mutation routes require the "editor" default minimum.
+    minimumRole: "viewer",
   });
 
   if (!access) {
@@ -129,6 +132,8 @@ export async function GET(_req: Request, { params }: Params) {
     renderPath: builderRenderPath(id),
     publishState,
     supportAssist: access.via === "support",
+    collaboratorRole: access.via === "member" ? access.role ?? null : null,
+    canEdit: access.via !== "member" || access.role !== "viewer",
     draftSeedSynced: false,
     draftSeedDetail: null,
   });
