@@ -11,6 +11,7 @@ import {
   segmentsFromPlainTranscript,
   type CaptionSegment,
 } from "@/lib/studio/captions";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -133,7 +134,7 @@ export async function POST(req: Request, { params }: Params) {
       if (!whisperRes.ok) {
         return NextResponse.json(
           {
-            error: whisperJson.error?.message ?? "Whisper transcription failed.",
+            error: sanitizeApiError(whisperJson.error?.message, "Whisper transcription failed."),
             code: "ASR_FAILED",
           },
           { status: 502 },

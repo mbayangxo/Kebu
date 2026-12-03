@@ -8,6 +8,7 @@ import { posDeviceCookieName, posDeviceFingerprint } from "@/lib/pos/device";
 import { startPosJokoCheckout } from "@/lib/pos/joko";
 import type { PosCheckoutResponse } from "@/lib/pos/types";
 import { createCartOrder, resolveCartLines } from "@/lib/shop/cart-order";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { railFromPaymentPreference, recordPaymentLedgerEvent } from "@/lib/shop/payment-ledger";
 
 export const dynamic = "force-dynamic";
@@ -168,7 +169,7 @@ export async function POST(req: Request, { params }: Params) {
       // as retryable so the register can re-run just the completion step by
       // resubmitting the same attemptId (resolves as an idempotent replay).
       return fail(
-        `Sale was recorded but could not be marked paid: ${completed.error.message}`,
+        `Sale was recorded but could not be marked paid: ${sanitizeApiError(completed.error.message)}`,
         503,
         true,
       );

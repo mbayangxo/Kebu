@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { listOpportunityListings } from "@/lib/opportunity/listings";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import type { FundingType, Sector } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest) {
     return Response.json(
       {
         error: missingTable ? "Opportunity listings table missing." : "Could not load listings.",
-        detail: error,
+        detail: sanitizeApiError(error),
       },
       { status: missingTable ? 503 : 500 },
     );

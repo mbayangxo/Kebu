@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { createRegisteredBusiness } from "@/lib/kebu-id/create-registration";
 import { registerBusinessSchema, SAFE_REGISTRATION_FIELDS } from "@/lib/kebu-id/registration-schema";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET() {
   if (memErr) {
     logCreate("business.list_memberships_failed", { userId: user.id, message: memErr.message });
     return NextResponse.json(
-      { error: missingTableMessage(memErr.message) ?? "Could not load memberships.", detail: memErr.message },
+      { error: missingTableMessage(memErr.message) ?? "Could not load memberships.", detail: sanitizeApiError(memErr.message) },
       { status: 500 }
     );
   }
@@ -53,7 +54,7 @@ export async function GET() {
 
   if (error) {
     return NextResponse.json(
-      { error: missingTableMessage(error.message) ?? "Could not load businesses.", detail: error.message },
+      { error: missingTableMessage(error.message) ?? "Could not load businesses.", detail: sanitizeApiError(error.message) },
       { status: 500 }
     );
   }
@@ -111,7 +112,7 @@ export async function POST(req: NextRequest) {
   if (!result.ok) {
     logCreate("business.registration_failed", { userId: user.id, error: result.error, detail: result.detail });
     return NextResponse.json(
-      { error: result.error, detail: result.detail, issues: result.issues },
+      { error: result.error, detail: sanitizeApiError(result.detail), issues: result.issues },
       { status: result.status }
     );
   }

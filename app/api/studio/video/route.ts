@@ -15,6 +15,7 @@ import {
 } from "@/lib/studio/composition";
 import { parseCanvasDocument } from "@/lib/studio/canvas-document";
 import { designDocumentToComposition } from "@/lib/studio/design-to-composition";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -215,7 +216,7 @@ export async function POST(req: Request) {
       {
         error: error?.message?.includes("does not exist")
           ? "Video projects missing. Apply migration 075."
-          : error?.message ?? "Could not create project.",
+          : sanitizeApiError(error?.message, "Could not create project."),
       },
       { status: 500 },
     );

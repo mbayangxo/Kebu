@@ -9,6 +9,7 @@ import { resolveTrustedStudioMedia } from "@/lib/studio/trusted-media";
 import { renderCompositionToVideoFile, withTempDir } from "@/lib/studio/video-render";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 // 300s is not just this route's chosen limit — it is Vercel Hobby's absolute
@@ -88,9 +89,12 @@ export async function POST(req: Request, { params }: Params) {
   const exportId = exportRow.id as string;
 
   const markFailed = async (message: string) => {
+    // Sanitize before it ever reaches the DB: this `error` column is read back
+    // raw by GET below, so a raw ffmpeg stderr line or filesystem path stored
+    // here would leak straight through to the owner's render-history view.
     await supabase
       .from("studio_video_exports")
-      .update({ status: "failed", error: message.slice(0, 2000), completed_at: new Date().toISOString() })
+      .update({ status: "failed", error: sanitizeApiError(message, "Render failed.").slice(0, 2000), completed_at: new Date().toISOString() })
       .eq("id", exportId);
   };
 
@@ -139,8 +143,12 @@ export async function POST(req: Request, { params }: Params) {
     });
 
     if (!outcome.ok) {
-      await markFailed(outcome.error);
-      return NextResponse.json({ error: outcome.error }, { status: 400 });
+      // outcome.error can be a raw ffmpeg stderr tail (lib/studio/video-render.ts),
+      // which can include the render's scratch-directory path — never show that
+      // to the client raw.
+      const safeError = sanitizeApiError(outcome.error, "Render failed.");
+      await markFailed(safeError);
+      return NextResponse.json({ error: safeError }, { status: 400 });
     }
 
     const { readFile } = await import("node:fs/promises");
@@ -160,7 +168,7 @@ export async function POST(req: Request, { params }: Params) {
       upsert: true,
     });
     if (upErr) {
-      await markFailed(`Render succeeded but upload failed: ${upErr.message}`);
+      await markFailed(`Render succeeded but upload failed: ${sanitizeApiError(upErr.message)}`);
       return NextResponse.json({ error: "Render succeeded but the file could not be stored." }, { status: 500 });
     }
 
@@ -199,9 +207,7 @@ export async function POST(req: Request, { params }: Params) {
   } catch (err) {
     const message = untrusted.size
       ? "Render only uses media already uploaded to this Kebu workspace."
-      : err instanceof Error
-        ? err.message
-        : "Render failed unexpectedly.";
+      : sanitizeApiError(err instanceof Error ? err.message : undefined, "Render failed unexpectedly.");
     await markFailed(message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
@@ -222,7 +228,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("does not exist") ? "Video render tracking missing. Apply the latest migration." : error.message },
+      { error: error.message.includes("does not exist") ? "Video render tracking missing. Apply the latest migration." : sanitizeApiError(error.message) },
       { status: error.message.includes("does not exist") ? 503 : 500 },
     );
   }

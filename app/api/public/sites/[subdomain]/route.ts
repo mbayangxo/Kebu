@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { publicSiteRateLimit } from "@/lib/api-guard";
 import { loadPublicDeployment, publicDeploymentLoadError } from "@/lib/create/public-site-loader";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json(
       {
         error: loadError.userMessage,
-        detail: loadError.detail,
+        detail: sanitizeApiError(loadError.detail),
         code: loadError.code,
       },
       { status: loadError.status },

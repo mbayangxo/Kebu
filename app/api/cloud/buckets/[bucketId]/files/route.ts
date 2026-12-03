@@ -11,6 +11,7 @@ import {
   MAX_STORAGE_FILE_BYTES,
   sanitizeFileName,
 } from "@/lib/cloud/constants";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +101,7 @@ export async function POST(req: Request, { params }: Params) {
     .upload(storagePath, buffer, { contentType: mime, upsert: false });
 
   if (uploadErr) {
-    return NextResponse.json({ error: "Upload failed.", detail: uploadErr.message }, { status: 500 });
+    return NextResponse.json({ error: "Upload failed.", detail: sanitizeApiError(uploadErr.message) }, { status: 500 });
   }
 
   const { data: row, error: insertErr } = await supabase

@@ -4,6 +4,7 @@ import { aiRateLimit } from "@/lib/api-guard";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { createClient } from "@/lib/supabase/server";
 import { countryCodeParamSchema } from "@/lib/opportunity/country-schema";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,7 @@ Rules:
           error: error?.message?.includes("does not exist")
             ? "Apply migration 009 for country_ai_analyses."
             : "Could not save AI analysis.",
-          detail: error?.message,
+          detail: sanitizeApiError(error?.message),
         },
         { status: 500 }
       );
@@ -110,7 +111,7 @@ Rules:
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "AI generation failed" },
+      { error: sanitizeApiError(err instanceof Error ? err.message : undefined, "AI generation failed") },
       { status: 502 }
     );
   }

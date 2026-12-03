@@ -14,6 +14,7 @@ import {
 import { assertProjectProductAccess } from "@/lib/create/assert-project-access";
 import { recalculateReadinessForProject } from "@/lib/kebu-id/recalculate-hooks";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -137,7 +138,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message?.includes("does not exist")
           ? "Products table missing. Apply migration 022."
           : "Could not load products.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -202,7 +203,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (!inserted.ok) {
     logCreate("products.add_failed", { userId: user.id, projectId, message: inserted.detail });
-    return NextResponse.json({ error: inserted.error, detail: inserted.detail }, { status: inserted.status });
+    return NextResponse.json({ error: inserted.error, detail: sanitizeApiError(inserted.detail) }, { status: inserted.status });
   }
   const product = inserted.product;
 

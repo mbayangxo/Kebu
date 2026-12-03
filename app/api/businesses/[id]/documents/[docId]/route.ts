@@ -6,6 +6,7 @@ import {
   BUSINESS_DOCUMENTS_BUCKET,
   syncDocumentsUploadedStep,
 } from "@/lib/kebu-id/business-documents";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     .eq("business_id", businessId);
 
   if (error) {
-    return NextResponse.json({ error: "Could not delete document.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete document.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   await supabase.from("business_audit_logs").insert({

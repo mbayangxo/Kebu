@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/create/auth";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertEmployerManager } from "@/lib/liguey/assert-employer-manager";
 import { generateApplicantInsight } from "@/lib/liguey/applicant-insight";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -112,7 +113,10 @@ export async function POST(req: Request, { params }: Params) {
       userId: user.id,
     });
   } catch (cause) {
-    return NextResponse.json({ error: cause instanceof Error ? cause.message : "Yande could not generate an insight." }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeApiError(cause instanceof Error ? cause.message : undefined, "Yande could not generate an insight.") },
+      { status: 502 },
+    );
   }
 
   const { data: insight, error } = await supabase

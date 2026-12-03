@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { guardAiImproveProject, logAiImproveFailure } from "@/lib/create/ai-improve-route";
 import { replaceWebsiteDefinition, buildSnapshotFromDb } from "@/lib/create/persist-site";
@@ -84,7 +85,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!replaced.ok) {
     logAiImproveFailure("website.ai_improve_apply_failed", user.id, project.id, replaced.error);
     return NextResponse.json(
-      { error: replaced.error, detail: replaced.detail },
+      { error: replaced.error, detail: sanitizeApiError(replaced.detail) },
       { status: replaced.status },
     );
   }

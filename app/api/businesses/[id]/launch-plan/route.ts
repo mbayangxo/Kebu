@@ -5,6 +5,7 @@ import {
   defaultAgencyLaunchChecklist,
   upsertLaunchPlanSchema,
 } from "@/lib/business/ops-docs";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +107,7 @@ export async function POST(req: Request, { params }: Params) {
       )
       .single();
     if (error || !data) {
-      return NextResponse.json({ error: error?.message ?? "Update failed." }, { status: 500 });
+      return NextResponse.json({ error: sanitizeApiError(error?.message, "Update failed.") }, { status: 500 });
     }
     plan = data;
   } else {
@@ -122,7 +123,7 @@ export async function POST(req: Request, { params }: Params) {
         {
           error: error?.message.includes("does not exist")
             ? "Launch plans missing. Apply migration 053."
-            : error?.message ?? "Create failed.",
+            : sanitizeApiError(error?.message, "Create failed."),
         },
         { status: 500 },
       );

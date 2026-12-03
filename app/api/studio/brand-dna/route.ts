@@ -8,6 +8,7 @@ import {
   brandDnaSchema,
   rowToBrandDna,
 } from "@/lib/studio/brand-dna";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
         error: error.message?.includes("does not exist")
           ? "Apply migration 076_brand_dna_campaign_projects.sql (and 064 if brand kits missing)."
           : "Could not load Brand DNA.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
           error?.message?.includes("does not exist") || error?.message?.includes("column")
             ? "Apply migration 076_brand_dna_campaign_projects.sql."
             : "Could not save Brand DNA.",
-        detail: error?.message,
+        detail: sanitizeApiError(error?.message),
       },
       { status: 500 },
     );
@@ -202,7 +203,7 @@ export async function PATCH(req: Request) {
     .single();
 
   if (error || !kit) {
-    return NextResponse.json({ error: "Could not update Brand DNA.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update Brand DNA.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   return NextResponse.json({ dna: rowToBrandDna(kit as Record<string, unknown>) });

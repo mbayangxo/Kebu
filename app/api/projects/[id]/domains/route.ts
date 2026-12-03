@@ -10,6 +10,7 @@ import {
   hostingDomainAutoProvisionEnabled,
 } from "@/lib/create/vercel-domains";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Custom domains table missing. Apply migration 015."
           : "Could not load domains.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -188,7 +189,7 @@ export async function POST(req: Request, { params }: Params) {
     : await supabase.from("site_domains").insert(row).select("*").single();
 
   if (error || !domain) {
-    return NextResponse.json({ error: "Could not save domain.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not save domain.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   logCreate("domains.add", { userId: user.id, projectId, hostname });
@@ -269,7 +270,7 @@ export async function DELETE(req: Request, { params }: Params) {
     .eq("project_id", projectId);
 
   if (error) {
-    return NextResponse.json({ error: "Could not remove domain.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not remove domain.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   logCreate("domains.remove", { userId: user.id, projectId, domainId: parsed.data.domainId });

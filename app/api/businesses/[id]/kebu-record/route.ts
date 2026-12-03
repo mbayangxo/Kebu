@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { recalculateAndStoreReadiness } from "@/lib/kebu-id/create-registration";
 import { generateKebuBusinessRecord } from "@/lib/kebu-id/kebu-business-record";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export async function POST(_req: Request, { params }: Params) {
         error: needsMigration
           ? "Apply migration 021_kebu_business_records.sql in Supabase first."
           : "Could not generate Kebu record.",
-        detail: result.error,
+        detail: sanitizeApiError(result.error),
       },
       { status: needsMigration ? 503 : 500 },
     );
@@ -107,7 +108,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Apply migration 021_kebu_business_records.sql in Supabase."
           : "Could not load record.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );

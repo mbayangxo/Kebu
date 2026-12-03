@@ -7,6 +7,7 @@ import {
   newReachSlug,
   summarizeReachEvents,
 } from "@/lib/reach/campaigns";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -163,7 +164,7 @@ export async function POST(req: Request) {
       {
         error: error?.message?.includes("does not exist")
           ? "Reach table missing. Apply migration 072."
-          : error?.message ?? "Could not create campaign.",
+          : sanitizeApiError(error?.message, "Could not create campaign."),
       },
       { status: 500 },
     );

@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/opportunity/admin";
 import { publicSiteRateLimit } from "@/lib/api-guard";
 import { acceptContractSchema } from "@/lib/business/ops-docs";
 import { logCreate } from "@/lib/create/auth";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +121,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     .eq("id", row.id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   logCreate("ops.contract_accepted", {
