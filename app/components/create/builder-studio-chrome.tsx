@@ -20,6 +20,7 @@ export type BuilderStudioTab =
   | "nav"
   | "apps"
   | "connections"
+  | "team"
   | "seo";
 
 const RAIL: { id: BuilderStudioTab; label: string; icon: ReactNode }[] = [
@@ -111,6 +112,18 @@ const RAIL: { id: BuilderStudioTab; label: string; icon: ReactNode }[] = [
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
         <path d="M8 12a4 4 0 014-4h3M16 12a4 4 0 01-4 4H9M15 5l3 3-3 3M9 19l-3-3 3-3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: "team",
+    label: "Team",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3.5 19a5.5 5.5 0 0111 0" strokeLinecap="round" />
+        <circle cx="17" cy="8.5" r="2.4" />
+        <path d="M15.5 12.2a4.6 4.6 0 015.5 4.4" strokeLinecap="round" />
       </svg>
     ),
   },
