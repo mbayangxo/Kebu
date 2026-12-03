@@ -202,3 +202,37 @@ export async function markSoftwareOfferFailed(
   });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+export type SoftwareLedgerEvent = {
+  id: string;
+  offer_id: string;
+  event_type: "paid" | "failed";
+  amount_xof: number;
+  provider: string;
+  provider_reference: string;
+  meta: { reason?: string | null; product?: string | null } | null;
+  created_at: string;
+};
+
+/**
+ * Real payment history for a business's software offers (paid + failed
+ * events), read through the caller's own RLS-scoped client. The ledger is
+ * append-only and only written by exchange_mark_software_offer_paid/failed
+ * (20261201130000); `founders_read_software_ledger` grants founders and
+ * cofounders of either side (seller or buyer) direct read access — this is
+ * the only place that policy is actually exercised from the app.
+ */
+export async function listSoftwarePaymentLedger(
+  supabase: SupabaseClient,
+  businessId: string,
+  limit = 50,
+): Promise<{ ok: true; events: SoftwareLedgerEvent[] } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("exchange_software_payment_ledger")
+    .select("id,offer_id,event_type,amount_xof,provider,provider_reference,meta,created_at")
+    .or(`seller.eq.${businessId},buyer.eq.${businessId}`)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, events: (data ?? []) as SoftwareLedgerEvent[] };
+}
