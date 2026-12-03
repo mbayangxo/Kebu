@@ -16,6 +16,8 @@ import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { readPendingCheckout, rememberCheckout, forgetCheckout } from "@/lib/create/shop-checkout-recovery";
 import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
 import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
+import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
 
 /** Floating cart + checkout for live multi-item orders. */
 export function PublicShopCart({
@@ -50,9 +52,13 @@ export function PublicShopCart({
   const [buyerCountry, setBuyerCountry] = useState("SN");
   const [shippingOptions, setShippingOptions] = useState<ShippingOptionRow[]>([]);
   const [shippingOptionId, setShippingOptionId] = useState<string | null>(null);
+  const orderTypesEnabled = commerce?.orderTypesEnabled ?? [];
+  const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  const [tableNumber, setTableNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
 
   const amountXof = useMemo(() => {
     let total = 0;
@@ -244,6 +250,10 @@ export function PublicShopCart({
       setError("For a gift, add the recipient’s name and phone.");
       return;
     }
+    if (orderType === "dine_in" && !tableNumber.trim()) {
+      setError("Enter your table number for a dine-in order.");
+      return;
+    }
     if(checkoutInFlight.current)return;
     checkoutInFlight.current=true;
     setBusy(true);
@@ -267,6 +277,8 @@ export function PublicShopCart({
           sessionKey: cartSessionKey(subdomain),
           buyerCountry,
           shippingOptionId: shippingOptionId ?? undefined,
+          orderType: orderType || undefined,
+          tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -306,6 +318,7 @@ export function PublicShopCart({
           ? ` Share: ${typeof window !== "undefined" ? window.location.origin : ""}${data.giftPath}`
           : "";
       setDone((typeof data.message === "string" ? data.message : "Order saved.") + giftExtra);
+      if (typeof data.orderId === "string") setPlacedOrderId(data.orderId);
       if (typeof data.paymentUrl === "string" && data.paymentUrl.startsWith("http")) {
         window.location.href = data.paymentUrl;
         return;
@@ -349,6 +362,7 @@ export function PublicShopCart({
                 {recoveredSaved ? <button type="button" className="kebu-cta rounded-full px-4 py-2 text-xs font-bold" onClick={finishRecoveredCheckout}>
                   Clear cart and finish
                 </button> : null}
+                {placedOrderId && orderType ? <OrderStatusTracker subdomain={subdomain} orderId={placedOrderId} /> : null}
               </div>
             ) : pendingAttempt ? (
               <div className="mt-3 space-y-3 text-sm" role="status">
@@ -428,6 +442,40 @@ export function PublicShopCart({
                   className="w-full rounded-lg border px-2 py-1.5 text-xs font-mono"
                   autoComplete="off"
                 />
+                {orderTypesEnabled.length > 0 ? (
+                  <fieldset className="space-y-1.5">
+                    <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">How you&apos;ll get it</legend>
+                    <div className="flex flex-wrap gap-1.5">
+                      {orderTypesEnabled.map((t) => (
+                        <label
+                          key={t}
+                          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                            orderType === t ? "border-black/40 bg-black/[0.03]" : "border-black/10"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="kebu-cart-order-type"
+                            className="sr-only"
+                            checked={orderType === t}
+                            onChange={() => setOrderType(t)}
+                          />
+                          {orderTypeLabel(t)}
+                        </label>
+                      ))}
+                    </div>
+                    {orderType === "dine_in" ? (
+                      <input
+                        required
+                        maxLength={20}
+                        placeholder="Table number"
+                        value={tableNumber}
+                        onChange={(e) => setTableNumber(e.target.value)}
+                        className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                      />
+                    ) : null}
+                  </fieldset>
+                ) : null}
                 {methods.length > 1 ? (
                   <fieldset className="space-y-1.5">
                     <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">

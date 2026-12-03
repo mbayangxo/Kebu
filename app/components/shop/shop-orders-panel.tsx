@@ -6,6 +6,9 @@ import { KEBU } from "@/lib/kebu-brand";
 import { SHOP_CARRIERS, type ShopCarrierId } from "@/lib/shop/carriers";
 import { OrderCelebration } from "@/app/components/shop/order-celebration";
 import { deliveryLabel, nextDeliveryStatuses, type LocalDeliveryStatus } from "@/lib/shop/delivery-progress";
+import { prepLabel, nextPrepStatuses } from "@/lib/shop/prep-progress";
+import type { PrepStatus } from "@/lib/shop/order-type";
+import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
 
 type ShopOrder = {
   id: string;
@@ -34,6 +37,10 @@ type ShopOrder = {
   carrier?: string | null;
   tracking_url?: string | null;
   delivery_status?: LocalDeliveryStatus | null;
+  order_type?: ShopOrderType | null;
+  table_number?: string | null;
+  prep_status?: PrepStatus | null;
+  prep_updated_at?: string | null;
   fulfilled_at?: string | null;
   archived_at?: string | null;
   customer_notified_at?: string | null;
@@ -48,7 +55,7 @@ type ShopOrder = {
 };
 
 type CarrierOpt = { id: string; label: string };
-type FilterTab = "open" | "fulfill" | "done" | "all";
+type FilterTab = "open" | "fulfill" | "kitchen" | "done" | "all";
 
 function StatusChip({ status }: { status: string }) {
   const map: Record<string, { bg: string; color: string }> = {
@@ -96,6 +103,7 @@ export function ShopOrdersPanel({
   embedded?: boolean;
 }) {
   const [deliveryTrackingAvailable, setDeliveryTrackingAvailable] = useState(false);
+  const [digitalOrderingAvailable, setDigitalOrderingAvailable] = useState(false);
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [carriers, setCarriers] = useState<CarrierOpt[]>([...SHOP_CARRIERS]);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +133,7 @@ export function ShopOrdersPanel({
       const ordersArr: ShopOrder[] = Array.isArray(data.orders) ? data.orders : [];
       setOrders(ordersArr);
       setDeliveryTrackingAvailable(data.deliveryTrackingAvailable === true);
+      setDigitalOrderingAvailable(data.digitalOrderingAvailable === true);
       if (Array.isArray(data.carriers) && data.carriers.length) {
         setCarriers(data.carriers);
       }
@@ -158,6 +167,9 @@ export function ShopOrdersPanel({
       if (filter === "open") return o.status === "pending" || o.status === "contacted";
       if (filter === "fulfill") {
         return o.status === "pending" || o.status === "contacted";
+      }
+      if (filter === "kitchen") {
+        return Boolean(o.order_type) && o.prep_status !== "completed" && (o.status === "pending" || o.status === "contacted");
       }
       if (filter === "done") {
         return o.status === "fulfilled" || o.status === "archived" || o.status === "cancelled";
@@ -258,9 +270,15 @@ export function ShopOrdersPanel({
     });
   }
 
+  const kitchenCount = useMemo(
+    () => orders.filter((o) => Boolean(o.order_type) && o.prep_status !== "completed" && (o.status === "pending" || o.status === "contacted")).length,
+    [orders],
+  );
+
   const tabs: { id: FilterTab; label: string }[] = [
     { id: "open", label: "Open" },
     { id: "fulfill", label: "To fulfill" },
+    ...(digitalOrderingAvailable ? [{ id: "kitchen" as const, label: `Kitchen${kitchenCount ? ` (${kitchenCount})` : ""}` }] : []),
     { id: "done", label: "Done" },
     { id: "all", label: "All" },
   ];
@@ -471,6 +489,40 @@ export function ShopOrdersPanel({
                             className="rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
                           >
                             {order.delivery_status ? `Mark ${deliveryLabel(step)?.toLowerCase()}` : "Start tracking"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+
+                {digitalOrderingAvailable && order.order_type ? (
+                  <section className="mt-3 rounded-lg border border-black/10 bg-white p-3">
+                    <p className="text-xs font-semibold">
+                      Kitchen / prep · {orderTypeLabel(order.order_type)}
+                      {order.table_number ? ` · Table ${order.table_number}` : ""}
+                    </p>
+                    {order.prep_status && (
+                      <p className="mt-1 text-xs">
+                        {order.status === "cancelled" ? "Cancelled" : prepLabel(order.prep_status)}
+                      </p>
+                    )}
+                    {(order.status === "pending" || order.status === "contacted") && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {nextPrepStatuses(order.prep_status).map((step) => (
+                          <button
+                            key={step}
+                            type="button"
+                            disabled={busyId === order.id}
+                            onClick={() => void patchOrder(order.id, {
+                              action: "prep",
+                              expectedPrepStatus: order.prep_status ?? null,
+                              prepStatus: step,
+                            })}
+                            className="rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                            style={step === "ready" || step === "completed" ? { background: KEBU.orange, color: "#fff", borderColor: KEBU.orange } : undefined}
+                          >
+                            Mark {prepLabel(step)?.toLowerCase()}
                           </button>
                         ))}
                       </div>

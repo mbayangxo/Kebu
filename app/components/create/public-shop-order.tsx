@@ -18,6 +18,9 @@ import type { ShippingQuote } from "@/lib/shop/shipping-corridors";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { dispatchCartChanged } from "@/app/components/create/public-shop-cart";
 import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
+import type { ShopOrderType } from "@/lib/create/site-commerce";
+import { orderTypeLabel } from "@/lib/create/site-commerce";
 
 /** Live-site order form. Saves to shop_orders then opens WhatsApp. Never marks paid. */
 export type ShopOrderFormStyle = "inline" | "sheet" | "card" | "minimal";
@@ -62,9 +65,13 @@ export function PublicShopOrder({
   const [pay, setPay] = useState<ShopPaymentPreference>(() => defaultPaymentPreference(commerce));
   const [buyerCountry, setBuyerCountry] = useState("SN");
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
+  const orderTypesEnabled = merged.orderTypesEnabled;
+  const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  const [tableNumber, setTableNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
   const [syncingNote, setSyncingNote] = useState<string | null>(null);
   // Stable for this form's lifetime (not regenerated per click) so that a
   // lost response followed by the buyer clicking "Place order" again is a
@@ -153,6 +160,12 @@ export function PublicShopOrder({
       return;
     }
 
+    if (orderType === "dine_in" && !tableNumber.trim()) {
+      setError("Enter your table number for a dine-in order.");
+      setBusy(false);
+      return;
+    }
+
     const clientChannel = resolveClientChannel();
     const payload = {
       subdomain,
@@ -170,6 +183,8 @@ export function PublicShopOrder({
       clientChannel,
       buyerCountry,
       discountCode: discountCode.trim() || undefined,
+      orderType: orderType || undefined,
+      tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
       isGift,
       recipientName: isGift ? recipientName : undefined,
       recipientPhone: isGift ? recipientPhone : undefined,
@@ -214,6 +229,8 @@ export function PublicShopOrder({
           clientChannel,
           buyerCountry,
           discountCode: discountCode.trim() || undefined,
+          orderType: orderType || undefined,
+          tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -233,6 +250,7 @@ export function PublicShopOrder({
           ? ` Share with recipient: ${typeof window !== "undefined" ? window.location.origin : ""}${data.giftPath}`
           : "";
       setDone((typeof data.message === "string" ? data.message : "Order saved.") + giftExtra);
+      if (typeof data.orderId === "string") setPlacedOrderId(data.orderId);
       if (typeof data.paymentUrl === "string" && data.paymentUrl.startsWith("http")) {
         window.location.href = data.paymentUrl;
         return;
@@ -270,6 +288,7 @@ export function PublicShopOrder({
           </p>
         ) : null}
         <p className="text-[10px] text-green-600">The seller will contact you on WhatsApp to confirm.</p>
+        {placedOrderId && orderType ? <OrderStatusTracker subdomain={subdomain} orderId={placedOrderId} /> : null}
       </div>
     );
   }
@@ -373,6 +392,40 @@ export function PublicShopOrder({
         >+</button>
         <span className="text-[10px] opacity-50">qty</span>
       </div>
+      {orderTypesEnabled.length > 0 ? (
+        <fieldset className="space-y-1.5">
+          <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">How you&apos;ll get it</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {orderTypesEnabled.map((t) => (
+              <label
+                key={t}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  orderType === t ? "border-black/40 bg-black/[0.03]" : "border-black/10"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="kebu-order-type"
+                  className="sr-only"
+                  checked={orderType === t}
+                  onChange={() => setOrderType(t)}
+                />
+                {orderTypeLabel(t)}
+              </label>
+            ))}
+          </div>
+          {orderType === "dine_in" ? (
+            <input
+              required
+              maxLength={20}
+              placeholder="Table number"
+              value={tableNumber}
+              onChange={(e) => setTableNumber(e.target.value)}
+              className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+            />
+          ) : null}
+        </fieldset>
+      ) : null}
       {orderStyle !== "minimal" ? (
         <PublicShippingQuote
           subdomain={subdomain}
