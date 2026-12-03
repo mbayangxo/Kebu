@@ -59,6 +59,19 @@ const HISTORY_CAP = 40;
 
 type SaveState = "idle" | "pending" | "saving" | "saved" | "offline" | "conflict" | "error";
 
+type ServerExportRecord = {
+  id: string;
+  status: "queued" | "rendering" | "completed" | "failed";
+  downloadUrl: string | null;
+  durationMs: number | null;
+  width: number | null;
+  height: number | null;
+  warnings: string[];
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+};
+
 /** Full Timeline: multi-track + music-aware V1 → keyframes V2 → AI music edit V3. */
 export default function StudioVideoEditorPage() {
   const params = useParams<{ id: string }>();
@@ -86,6 +99,8 @@ export default function StudioVideoEditorPage() {
   const [renderBusy, setRenderBusy] = useState(false);
   const [renderResult, setRenderResult] = useState<{ downloadUrl: string | null; warnings: string[] } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [exportHistory, setExportHistory] = useState<ServerExportRecord[]>([]);
+  const [exportHistoryOpen, setExportHistoryOpen] = useState(false);
   const [offlineCacheBusy, setOfflineCacheBusy] = useState(false);
   const [offlineMediaUrls, setOfflineMediaUrls] = useState<Record<string, string>>({});
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
@@ -248,6 +263,15 @@ export default function StudioVideoEditorPage() {
       })
       .catch(() => undefined);
   }, [projectId]);
+
+  const loadExportHistory = useCallback(() => {
+    void fetch(`/api/studio/video/${projectId}/export`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { exports: [] }))
+      .then((d) => setExportHistory(Array.isArray(d.exports) ? d.exports : []))
+      .catch(() => undefined);
+  }, [projectId]);
+
+  useEffect(() => { loadExportHistory(); }, [loadExportHistory]);
 
   const loadConflictSnapshot = useCallback(async (isActive: () => boolean = () => true) => {
     try {
@@ -887,6 +911,7 @@ export default function StudioVideoEditorPage() {
       setRenderError("Could not reach the render service.");
     } finally {
       setRenderBusy(false);
+      loadExportHistory();
     }
   }
 
@@ -1042,6 +1067,14 @@ export default function StudioVideoEditorPage() {
         </button>
         <button
           type="button"
+          onClick={() => setExportHistoryOpen((v) => !v)}
+          className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-bold text-white/70 disabled:opacity-40"
+          title="Past server renders of this project, with re-download links and any failure reasons"
+        >
+          {exportHistoryOpen ? "Hide past exports" : `Past exports${exportHistory.length ? ` (${exportHistory.length})` : ""}`}
+        </button>
+        <button
+          type="button"
           disabled={saveState === "conflict"}
           onClick={() => void persist(comp)}
           className="rounded-full px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
@@ -1072,6 +1105,37 @@ export default function StudioVideoEditorPage() {
           {renderResult.warnings.length ? (
             <p className="mt-1 text-amber-300/90">Not included in this render: {renderResult.warnings.join(" ")}</p>
           ) : null}
+        </div>
+      ) : null}
+      {exportHistoryOpen ? (
+        <div className="max-h-48 overflow-y-auto border-b border-white/[.08] bg-[#111] px-3 py-2 text-xs text-white/80">
+          {exportHistory.length === 0 ? (
+            <p className="text-white/50">No server renders yet for this project.</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {exportHistory.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/[.06] pb-1.5 last:border-0 last:pb-0">
+                  <span>
+                    <span className={
+                      e.status === "completed" ? "font-semibold text-emerald-300" :
+                      e.status === "failed" ? "font-semibold text-red-300" : "font-semibold text-amber-300"
+                    }>
+                      {e.status === "completed" ? "Completed" : e.status === "failed" ? "Failed" : e.status === "rendering" ? "Rendering" : "Queued"}
+                    </span>
+                    {" · "}{new Date(e.createdAt).toLocaleString("en")}
+                    {e.durationMs ? ` · ${Math.round(e.durationMs / 1000)}s` : ""}
+                    {e.width && e.height ? ` · ${e.width}×${e.height}` : ""}
+                    {e.status === "failed" && e.error ? <span className="text-red-300/80"> · {e.error}</span> : null}
+                  </span>
+                  {e.downloadUrl ? (
+                    <a href={e.downloadUrl} download className="shrink-0 rounded-full border border-white/20 px-2 py-0.5 font-bold text-white/80 hover:bg-white/10">
+                      Download
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ) : null}
 
