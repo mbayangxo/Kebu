@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { builderRateLimit } from "@/lib/api-guard";
 import {
+  PRODUCT_SELECT_MENU,
   PRODUCT_SELECT_DIGITAL,
   PRODUCT_SELECT,
   PRODUCT_SELECT_LEGACY,
@@ -34,9 +35,23 @@ export async function GET(_req: Request, { params }: Params) {
 
   let { data: products, error } = await supabase
     .from("project_products")
-    .select(PRODUCT_SELECT_DIGITAL)
+    .select(PRODUCT_SELECT_MENU)
     .eq("project_id", projectId)
     .order("sort_order", { ascending: true });
+
+  if (error && /\bcategory\b|is_available/i.test(error.message ?? "")) {
+    const withoutMenu = await supabase
+      .from("project_products")
+      .select(PRODUCT_SELECT_DIGITAL)
+      .eq("project_id", projectId)
+      .order("sort_order", { ascending: true });
+    products = (withoutMenu.data ?? []).map((row) => ({
+      ...row,
+      category: "",
+      is_available: true,
+    }));
+    error = withoutMenu.error;
+  }
 
   if (error && /is_digital|digital_file_path|digital_file_name/i.test(error.message ?? "")) {
     const withoutDigital = await supabase
@@ -49,6 +64,8 @@ export async function GET(_req: Request, { params }: Params) {
       is_digital: false,
       digital_file_path: null,
       digital_file_name: null,
+      category: "",
+      is_available: true,
     }));
     error = withoutDigital.error;
   }
@@ -66,6 +83,8 @@ export async function GET(_req: Request, { params }: Params) {
       is_digital: false,
       digital_file_path: null,
       digital_file_name: null,
+      category: "",
+      is_available: true,
     }));
     error = codes.error;
   }
@@ -85,6 +104,8 @@ export async function GET(_req: Request, { params }: Params) {
       is_digital: false,
       digital_file_path: null,
       digital_file_name: null,
+      category: "",
+      is_available: true,
     }));
     error = codes.error;
   }
@@ -106,6 +127,8 @@ export async function GET(_req: Request, { params }: Params) {
       is_digital: false,
       digital_file_path: null,
       digital_file_name: null,
+      category: "",
+      is_available: true,
     }));
     error = mid.error;
   }
@@ -128,6 +151,8 @@ export async function GET(_req: Request, { params }: Params) {
       is_digital: false,
       digital_file_path: null,
       digital_file_name: null,
+      category: "",
+      is_available: true,
     }));
     error = fallback.error;
   }

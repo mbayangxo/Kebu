@@ -10,6 +10,7 @@ import {
   type ShopFulfillStatus,
 } from "@/lib/shop/fulfillment";
 import { updateDeliveryProgress } from "@/lib/shop/update-delivery-progress";
+import { updatePrepProgress } from "@/lib/shop/update-prep-progress";
 import { SHOP_CARRIERS } from "@/lib/shop/carriers";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
@@ -36,19 +37,26 @@ export async function GET(_req: Request, { params }: Params) {
   }
   const db = access.db;
 
-  const selectOrders = (delivery: boolean) => db
+  const selectOrders = (delivery: boolean, digitalOrdering: boolean) => db
     .from("shop_orders")
     .select(
-      "id, order_number, product_id, product_name, product_upc, product_sku, price_label, quantity, customer_name, customer_phone, customer_email, customer_note, payment_preference, payment_status, amount_xof, status, channel, sales_segment, tracking_number, carrier, tracking_url, fulfilled_at, archived_at, customer_notified_at, customer_notify_via, is_gift, recipient_name, recipient_phone, recipient_email, gift_message, gift_public_id, created_at, updated_at" + (delivery ? ", delivery_status, delivery_updated_at" : ""),
+      "id, order_number, product_id, product_name, product_upc, product_sku, price_label, quantity, customer_name, customer_phone, customer_email, customer_note, payment_preference, payment_status, amount_xof, status, channel, sales_segment, tracking_number, carrier, tracking_url, fulfilled_at, archived_at, customer_notified_at, customer_notify_via, is_gift, recipient_name, recipient_phone, recipient_email, gift_message, gift_public_id, created_at, updated_at"
+        + (delivery ? ", delivery_status, delivery_updated_at" : "")
+        + (digitalOrdering ? ", order_type, table_number, prep_status, prep_updated_at" : ""),
     )
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
     .limit(150);
 
-  let withFulfill = await selectOrders(true);
+  let withFulfill = await selectOrders(true, true);
+  let digitalOrderingAvailable = !withFulfill.error;
+  if (withFulfill.error && /order_type|table_number|prep_status|prep_updated_at/i.test(withFulfill.error.message)) {
+    digitalOrderingAvailable = false;
+    withFulfill = await selectOrders(true, false);
+  }
   const deliveryTrackingAvailable = !withFulfill.error;
   if (withFulfill.error && /delivery_status|delivery_updated_at/i.test(withFulfill.error.message)) {
-    withFulfill = await selectOrders(false);
+    withFulfill = await selectOrders(false, false);
   }
   let rows: Record<string, unknown>[] | null = withFulfill.data as Record<string, unknown>[] | null;
   let loadError = withFulfill.error;
@@ -162,6 +170,7 @@ export async function GET(_req: Request, { params }: Params) {
       orders: fallback.data ?? [],
       carriers: SHOP_CARRIERS,
       deliveryTrackingAvailable: false,
+      digitalOrderingAvailable: false,
     });
   }
 
@@ -222,6 +231,7 @@ export async function GET(_req: Request, { params }: Params) {
     })),
     carriers: SHOP_CARRIERS,
     deliveryTrackingAvailable,
+    digitalOrderingAvailable,
   });
 }
 
@@ -282,6 +292,13 @@ export async function PATCH(req: Request, { params }: Params) {
   if (rec.action === "delivery") {
     const result = await updateDeliveryProgress(db, {
       projectId, orderId, expected: rec.expectedDeliveryStatus, next: rec.deliveryStatus,
+    });
+    return NextResponse.json(result, { status: result.status });
+  }
+
+  if (rec.action === "prep") {
+    const result = await updatePrepProgress(db, {
+      projectId, orderId, expected: rec.expectedPrepStatus, next: rec.prepStatus,
     });
     return NextResponse.json(result, { status: result.status });
   }

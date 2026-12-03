@@ -8,6 +8,9 @@ import { shopAccountPath } from "@/lib/shop/customer-account";
 import type { SiteCommerce } from "@/lib/create/site-commerce";
 import { shopOrderMboloHref } from "@/lib/shop/create-order";
 import { deliveryLabel, LOCAL_DELIVERY_STEPS, type LocalDeliveryStatus } from "@/lib/shop/delivery-progress";
+import { PREP_STEPS, prepLabel } from "@/lib/shop/prep-progress";
+import type { PrepStatus } from "@/lib/shop/order-type";
+import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
 
 type OrderRow = {
   id: string;
@@ -22,6 +25,10 @@ type OrderRow = {
   created_at: string;
   delivery_status?: LocalDeliveryStatus | null;
   delivery_updated_at?: string | null;
+  order_type?: ShopOrderType | null;
+  table_number?: string | null;
+  prep_status?: PrepStatus | null;
+  prep_updated_at?: string | null;
   items?: { product_name: string; quantity: number; price_label: string }[];
 };
 
@@ -467,6 +474,31 @@ export function PublicShopAccount({
                           {o.delivery_updated_at && (
                             <p className="mt-2 text-neutral-600">Updated <time dateTime={o.delivery_updated_at}>
                               {new Date(o.delivery_updated_at).toLocaleString()}
+                            </time></p>
+                          )}
+                        </section>
+                      )}
+                      {o.order_type && o.prep_status && (
+                        <section aria-label="Order status" className="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-800">
+                          <p className="font-semibold">
+                            {orderTypeLabel(o.order_type)}
+                            {o.table_number ? ` · Table ${o.table_number}` : ""}
+                            {" · "}
+                            {o.status === "cancelled" ? "Cancelled" : prepLabel(o.prep_status)}
+                          </p>
+                          {o.status !== "cancelled" && (
+                            <ol className="mt-1 grid grid-cols-4 gap-1">
+                              {PREP_STEPS.map((step) => (
+                                <li key={step.status} aria-current={o.prep_status === step.status ? "step" : undefined}
+                                  className={o.prep_status === step.status ? "font-semibold text-emerald-800" : "text-neutral-600"}>
+                                  {step.label}
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                          {o.prep_updated_at && (
+                            <p className="mt-2 text-neutral-600">Updated <time dateTime={o.prep_updated_at}>
+                              {new Date(o.prep_updated_at).toLocaleString()}
                             </time></p>
                           )}
                         </section>

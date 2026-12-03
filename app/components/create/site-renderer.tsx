@@ -1666,6 +1666,8 @@ const LegacySectionView = memo(function LegacySectionView({
                 productId?: string;
                 isSubscription?: boolean;
                 subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly";
+                category?: string;
+                isAvailable?: boolean;
                 hasVariants?: boolean;
                 variants?: {
                   id: string;
@@ -1742,7 +1744,20 @@ const LegacySectionView = memo(function LegacySectionView({
                     </div>
                   )}
                   <div className={`p-4 ${isList ? "flex-1" : ""}`}>
-                    <h3 className={`font-semibold ${isFeatured ? "text-xl" : ""}`}>{item.name}</h3>
+                    {item.category ? (
+                      <p className="text-[10px] font-bold uppercase tracking-wider opacity-50">{item.category}</p>
+                    ) : null}
+                    <h3 className={`font-semibold ${isFeatured ? "text-xl" : ""}`}>
+                      {item.name}
+                      {item.isAvailable === false ? (
+                        <span
+                          className="ml-2 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider align-middle"
+                          style={{ background: "#FEE2E2", color: "#991B1B" }}
+                        >
+                          Sold out
+                        </span>
+                      ) : null}
+                    </h3>
                     {item.priceLabel ? (
                       <p className="text-sm font-bold mt-1" style={{ color: theme.accent }}>
                         {item.priceLabel}
@@ -1753,31 +1768,35 @@ const LegacySectionView = memo(function LegacySectionView({
                         {item.description}
                       </p>
                     ) : null}
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {liveSub && item.productId && !editor ? (
-                        <PublicProductActions
-                          subdomain={liveSub}
-                          productId={item.productId}
-                          productName={item.name}
-                          priceLabel={item.priceLabel ?? ""}
-                          variants={item.variants as import("@/app/components/create/public-product-variant-picker").ProductVariantOption[] | undefined}
-                          commerce={shopCommerce}
-                          orderStyle={p.orderStyle ?? "inline"}
-                          ctaLabel={p.orderCtaLabel ?? "Place order"}
-                          isSubscription={Boolean(item.isSubscription)}
-                          subscriptionInterval={item.subscriptionInterval}
-                        />
-                      ) : null}
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block rounded-full px-4 py-2 text-xs font-bold"
-                        style={{ background: "#25D366", color: "#fff" }}
-                      >
-                        WhatsApp
-                      </a>
-                    </div>
+                    {item.isAvailable === false ? (
+                      <p className="mt-3 text-xs opacity-60">Not available right now — check back soon.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        {liveSub && item.productId && !editor ? (
+                          <PublicProductActions
+                            subdomain={liveSub}
+                            productId={item.productId}
+                            productName={item.name}
+                            priceLabel={item.priceLabel ?? ""}
+                            variants={item.variants as import("@/app/components/create/public-product-variant-picker").ProductVariantOption[] | undefined}
+                            commerce={shopCommerce}
+                            orderStyle={p.orderStyle ?? "inline"}
+                            ctaLabel={p.orderCtaLabel ?? "Place order"}
+                            isSubscription={Boolean(item.isSubscription)}
+                            subscriptionInterval={item.subscriptionInterval}
+                          />
+                        ) : null}
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block rounded-full px-4 py-2 text-xs font-bold"
+                          style={{ background: "#25D366", color: "#fff" }}
+                        >
+                          WhatsApp
+                        </a>
+                      </div>
+                    )}
                     {!merchantPhone ? (
                       <p className="text-[10px] mt-2 opacity-50">
                         Add your WhatsApp number in Shop → Payments so orders reach you.
