@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { getCloudQuota } from "@/lib/cloud/quota";
 import { BUCKET_NAME_PATTERN } from "@/lib/cloud/constants";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export async function GET() {
         error: error.message.includes("does not exist")
           ? "Apply the Kebu Cloud storage migration."
           : "Could not load buckets.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );

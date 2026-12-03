@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .single();
 
   if (error || !data) {
-    return NextResponse.json({ error: "Could not update step.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update step.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   return NextResponse.json({ step: data });
@@ -106,7 +107,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   const { error } = await supabase.from("email_flow_steps").delete().eq("id", stepId);
   if (error) {
-    return NextResponse.json({ error: "Could not delete step.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete step.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });

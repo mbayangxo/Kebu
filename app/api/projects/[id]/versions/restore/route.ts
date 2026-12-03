@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { builderRateLimit } from "@/lib/api-guard";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import {
@@ -115,7 +116,7 @@ export async function POST(req: Request, { params }: Params) {
 
   if (!restored.ok) {
     return NextResponse.json(
-      { error: restored.error, detail: restored.detail },
+      { error: restored.error, detail: sanitizeApiError(restored.detail) },
       { status: restored.status },
     );
   }

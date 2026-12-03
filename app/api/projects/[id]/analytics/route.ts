@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { summarizeSiteAnalytics, type SiteAnalyticsEventRow } from "@/lib/create/site-analytics";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export async function GET(req: Request, { params }: Params) {
         error: error.message?.includes("does not exist")
           ? "Analytics table missing. Apply migration 032_site_analytics.sql."
           : "Could not load analytics.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );

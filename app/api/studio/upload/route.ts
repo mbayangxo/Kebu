@@ -7,6 +7,7 @@ import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { z } from "zod";
 import { sniffStudioMedia } from "@/lib/studio/media-signature";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -153,7 +154,7 @@ export async function POST(req: Request) {
       {
         error: m.includes("bucket")
           ? "Media storage is not set up. Apply migration 023 (site-assets)."
-          : upErr.message || "Upload failed.",
+          : sanitizeApiError(upErr.message, "Upload failed."),
       },
       { status: 500 },
     );

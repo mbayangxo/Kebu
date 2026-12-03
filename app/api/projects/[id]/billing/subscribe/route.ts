@@ -23,6 +23,7 @@ import {
   type KebuPlanId,
 } from "@/lib/billing/pricing";
 import { createJokoCheckout } from "@/lib/joko/payments";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -144,7 +145,7 @@ export async function POST(req: Request, { params }: Params) {
         error: missing
           ? "Billing tables missing. Apply migrations 010, 035, and 036."
           : "Could not start subscription checkout.",
-        detail: insertErr?.message,
+        detail: sanitizeApiError(insertErr?.message),
       },
       { status: 500 },
     );

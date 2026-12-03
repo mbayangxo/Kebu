@@ -8,6 +8,7 @@ import {
 import { deriveSiteChrome, parseSiteChrome } from "@/lib/create/site-chrome";
 import { builderRenderPath } from "@/lib/create/kcd-render-flag";
 import type { PageRow, SectionRow } from "@/lib/create/kcd-adapter";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -58,7 +59,7 @@ export async function GET(_req: Request, { params }: Params) {
       projectId: id,
       message: pagesError.message,
     });
-    return NextResponse.json({ error: "Could not load pages.", detail: pagesError.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load pages.", detail: sanitizeApiError(pagesError.message) }, { status: 500 });
   }
 
   const pageIds = (pages ?? []).map((p) => p.id);
@@ -75,7 +76,7 @@ export async function GET(_req: Request, { params }: Params) {
 
     if (sectionsError) {
       return NextResponse.json(
-        { error: "Could not load sections.", detail: sectionsError.message },
+        { error: "Could not load sections.", detail: sanitizeApiError(sectionsError.message) },
         { status: 500 },
       );
     }
@@ -165,7 +166,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   if (error) {
     logCreate("projects.delete_failed", { userId: user.id, projectId: id, message: error.message });
-    return NextResponse.json({ error: "Could not delete project.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete project.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   logCreate("projects.deleted", { userId: user.id, projectId: id });

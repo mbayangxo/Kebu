@@ -9,6 +9,7 @@ import {
   pressKitPublicPath,
   slugifyArtistName,
 } from "@/lib/business/press-kit";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Artists table missing. Apply 056_business_artists_press_kits.sql."
           : "Could not load artists.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -149,7 +150,7 @@ export async function POST(req: Request, { params }: Params) {
           ? "That slug is already used for an artist on this business."
           : error?.message?.includes("does not exist")
             ? "Apply 056_business_artists_press_kits.sql."
-            : error?.message || "Could not create artist.",
+            : sanitizeApiError(error?.message, "Could not create artist."),
       },
       { status: 500 },
     );

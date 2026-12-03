@@ -20,6 +20,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
 import { authRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const runtime = "nodejs";
 
@@ -760,7 +761,7 @@ export async function POST(req: NextRequest) {
         return err(id, -32601, `Method not found: ${String(method)}`);
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Internal error";
+    const msg = sanitizeApiError(e instanceof Error ? e.message : undefined, "Internal error");
     return err(id, -32603, msg);
   }
 }

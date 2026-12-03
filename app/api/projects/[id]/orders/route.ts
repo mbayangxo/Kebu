@@ -12,6 +12,7 @@ import {
 import { updateDeliveryProgress } from "@/lib/shop/update-delivery-progress";
 import { SHOP_CARRIERS } from "@/lib/shop/carriers";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -152,7 +153,7 @@ export async function GET(_req: Request, { params }: Params) {
           error: fallback.error.message?.includes("does not exist")
             ? "Orders table missing. Apply APPLY_SHOP_ORDERS.sql in Supabase."
             : "Could not load orders.",
-          detail: fallback.error.message,
+          detail: sanitizeApiError(fallback.error.message),
         },
         { status: 500 },
       );
@@ -170,7 +171,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: loadError.message?.includes("does not exist")
           ? "Orders table missing. Apply APPLY_SHOP_ORDERS.sql in Supabase."
           : "Could not load orders.",
-        detail: loadError.message,
+        detail: sanitizeApiError(loadError.message),
       },
       { status: 500 },
     );

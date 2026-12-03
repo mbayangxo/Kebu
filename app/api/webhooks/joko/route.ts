@@ -6,6 +6,7 @@ import { parseKebuPlanId } from "@/lib/billing/pricing";
 import { verifyJokoWebhookSignature, sendJokoPartnerMessage } from "@/lib/joko/payments";
 import { normalizeWhatsAppPhone } from "@/lib/create/site-commerce";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -297,7 +298,7 @@ export async function POST(req: NextRequest) {
       p_payment_id: paymentId ?? null,
     });
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 404 });
+      return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 404 });
     }
     const receipt = Array.isArray(data) ? data[0] : data;
     if (!receipt?.order_id) {

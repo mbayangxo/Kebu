@@ -4,6 +4,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { customDomainDnsTarget, buildDnsInstructions } from "@/lib/create/dns-target";
 import { verifyDomainPointsToKebu } from "@/lib/create/custom-domains";
 import { provisionCustomDomainOnHosting, hostingDomainAutoProvisionEnabled } from "@/lib/create/vercel-domains";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export async function POST(_req: Request, { params }: Params) {
     .single();
 
   if (error || !updated) {
-    return NextResponse.json({ error: "Could not update domain.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update domain.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   logCreate(check.ok ? "domains.verified" : "domains.verify_failed", {

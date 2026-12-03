@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -115,14 +116,14 @@ export async function POST(req: Request, { params }: Params) {
     });
 
   if (uploadError) {
-    const msg = uploadError.message ?? "";
+    const msg = sanitizeApiError(uploadError.message, "");
     if (msg.includes("bucket not found") || msg.includes("Bucket not found")) {
       return NextResponse.json(
         { error: "Digital files storage bucket not set up. Apply migration 098 and create bucket 'digital-files' in Supabase Storage (set to private)." },
         { status: 503 },
       );
     }
-    return NextResponse.json({ error: `Upload failed: ${msg}` }, { status: 500 });
+    return NextResponse.json({ error: `Upload failed: ${sanitizeApiError(msg)}` }, { status: 500 });
   }
 
   // Mark product as digital and save the path
@@ -136,7 +137,7 @@ export async function POST(req: Request, { params }: Params) {
     .eq("id", productId);
 
   if (updateError) {
-    return NextResponse.json({ error: "File uploaded but product update failed.", detail: updateError.message }, { status: 500 });
+    return NextResponse.json({ error: "File uploaded but product update failed.", detail: sanitizeApiError(updateError.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, path: storagePath, name: rawName });

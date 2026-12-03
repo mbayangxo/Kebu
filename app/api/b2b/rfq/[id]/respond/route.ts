@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { respondRfqSchema } from "@/lib/b2b/rfq";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   });
 
   if (error) {
-    const message = error.message || "";
+    const message = sanitizeApiError(error.message, "");
     if (message.includes("Not an active member")) {
       return NextResponse.json({ error: "Not an active member of that business." }, { status: 403 });
     }
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (message.includes("needs quantity")) {
       return NextResponse.json({ error: "A counter-offer needs quantity, target price and terms." }, { status: 400 });
     }
-    return NextResponse.json({ error: message || "Could not send the response." }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(message, "Could not send the response.") }, { status: 500 });
   }
 
   return NextResponse.json({ messageId }, { status: 201 });

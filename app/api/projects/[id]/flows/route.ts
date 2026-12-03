@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,7 @@ export async function POST(req: Request, { params }: Params) {
     .single();
 
   if (error || !data) {
-    return NextResponse.json({ error: "Could not create flow.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not create flow.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   return NextResponse.json({ flow: { ...data, step_count: 0 } }, { status: 201 });

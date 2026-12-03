@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -131,7 +132,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .eq("id", projectId);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, settings: nextSettings });
@@ -213,7 +214,7 @@ export async function POST(req: Request, { params }: Params) {
         error: "Review requests table not ready. Ask Kebu support to run migration 090_shop_review_requests.",
       }, { status: 503 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, request: row });

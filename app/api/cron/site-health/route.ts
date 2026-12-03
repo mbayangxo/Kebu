@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/api-guard";
 import { createClient } from "@supabase/supabase-js";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
     .limit(100);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   const results: CheckResult[] = [];
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
         { onConflict: "subdomain" },
       );
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Check failed";
+      const message = sanitizeApiError(e instanceof Error ? e.message : undefined, "Check failed");
       results.push({ subdomain, ok: false, error: message, checkedAt });
       await supabase.from("site_health_checks").upsert(
         {
