@@ -169,6 +169,7 @@ export async function POST(req: Request, { params }: Params) {
     giftCardCode: parsed.data.giftCardCode,
     customerUserId,
     gift: parsed.data,
+    orderType: parsed.data,
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
     shippingOptionId: parsed.data.shippingOptionId ?? null,

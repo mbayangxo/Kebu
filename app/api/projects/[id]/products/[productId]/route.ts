@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { builderRateLimit } from "@/lib/api-guard";
 import {
+  PRODUCT_SELECT_MENU,
   PRODUCT_SELECT,
   projectProductSchema,
 } from "@/lib/create/project-products";
@@ -82,14 +83,32 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
   if (parsed.data.sortOrder !== undefined) patch.sort_order = parsed.data.sortOrder;
   if (parsed.data.isActive !== undefined) patch.is_active = parsed.data.isActive;
+  if (parsed.data.category !== undefined) patch.category = parsed.data.category;
+  if (parsed.data.isAvailable !== undefined) patch.is_available = parsed.data.isAvailable;
 
-  const { data: product, error } = await supabase
+  const firstAttempt = await supabase
     .from("project_products")
     .update(patch)
     .eq("id", productId)
     .eq("project_id", projectId)
-    .select(PRODUCT_SELECT)
+    .select(PRODUCT_SELECT_MENU)
     .maybeSingle();
+  let product: Record<string, unknown> | null = firstAttempt.data;
+  let error = firstAttempt.error;
+
+  if (error && /\bcategory\b|is_available/i.test(error.message ?? "")) {
+    delete patch.category;
+    delete patch.is_available;
+    const retry = await supabase
+      .from("project_products")
+      .update(patch)
+      .eq("id", productId)
+      .eq("project_id", projectId)
+      .select(PRODUCT_SELECT)
+      .maybeSingle();
+    product = retry.data ? { ...retry.data, category: "", is_available: true } : null;
+    error = retry.error;
+  }
 
   if (error && /duplicate|unique/i.test(error.message ?? "")) {
     return NextResponse.json(

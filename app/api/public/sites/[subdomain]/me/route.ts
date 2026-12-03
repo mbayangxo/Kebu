@@ -45,17 +45,27 @@ export async function GET(_req: Request, { params }: Params) {
     .maybeSingle();
 
   const fields = "id, order_number, product_name, product_upc, price_label, quantity, status, payment_status, payment_preference, amount_xof, created_at, customer_note";
-  const selectOrders = (delivery: boolean) => (delivery
-    ? supabase.from("shop_orders").select(`${fields}, delivery_status, delivery_updated_at` as const)
-    : supabase.from("shop_orders").select(fields))
-    .eq("project_id", projectId)
-    .eq("customer_user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  // Each branch is its own literal `.select(...)` call (not a `+`-built
+  // string) so postgrest-js can parse the selected columns statically —
+  // string concatenation widens to plain `string` and loses that.
+  const selectBase = () => supabase.from("shop_orders").select(fields)
+    .eq("project_id", projectId).eq("customer_user_id", user.id)
+    .order("created_at", { ascending: false }).limit(50);
+  const selectWithDelivery = () => supabase.from("shop_orders")
+    .select(`${fields}, delivery_status, delivery_updated_at` as const)
+    .eq("project_id", projectId).eq("customer_user_id", user.id)
+    .order("created_at", { ascending: false }).limit(50);
+  const selectWithDigitalOrdering = () => supabase.from("shop_orders")
+    .select(`${fields}, delivery_status, delivery_updated_at, order_type, table_number, prep_status, prep_updated_at` as const)
+    .eq("project_id", projectId).eq("customer_user_id", user.id)
+    .order("created_at", { ascending: false }).limit(50);
 
-  let ordersQuery = await selectOrders(true);
+  let ordersQuery: Awaited<ReturnType<typeof selectBase>> = await selectWithDigitalOrdering();
+  if (ordersQuery.error && /order_type|table_number|prep_status|prep_updated_at/i.test(ordersQuery.error.message ?? "")) {
+    ordersQuery = await selectWithDelivery();
+  }
   if (ordersQuery.error && /delivery_status|delivery_updated_at/i.test(ordersQuery.error.message ?? "")) {
-    ordersQuery = await selectOrders(false);
+    ordersQuery = await selectBase();
   }
 
   if (ordersQuery.error && /customer_user_id|order_number|product_upc/i.test(ordersQuery.error.message ?? "")) {
