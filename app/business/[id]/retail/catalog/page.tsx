@@ -55,7 +55,7 @@ export default async function Page({ params, searchParams }: {
   const db = await getAdminDb(id);
   const [catalog, stores, menuRecipes, menuItems] = await Promise.all([
     db.rpc("retail_recipe_catalog", { target_business: id }),
-    db.from("retail_locations").select("id,name").eq("business_id", id).eq("active", true).order("name"),
+    db.from("business_locations").select("id,name").eq("business_id", id).eq("active", true).order("name"),
     db.rpc("retail_menu_recipes", { tenant: id }),
     db.from("retail_menu_items").select("id,location_id,recipe_id,unit_cents,tax_bps").eq("business_id", id),
   ]);
