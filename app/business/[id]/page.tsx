@@ -120,6 +120,7 @@ export default function BusinessDashboardPage() {
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [shopBusyId, setShopBusyId] = useState<string | null>(null);
   const [inventoryLotsEnabled, setInventoryLotsEnabled] = useState(false);
+  const [productGateEnabled, setProductGateEnabled] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,6 +178,22 @@ export default function BusinessDashboardPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
         if (!cancelled && body?.capability === "active") setInventoryLotsEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Product Gate is capability-gated the same way Inventory Lots is
+  // (business_capabilities, Food & Manufacturing Capabilities Plan Slice 2)
+  // — hide the nav link entirely for a business without an active grant.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/businesses/${id}/product-gate`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.capability === "active") setProductGateEnabled(true);
       })
       .catch(() => {});
     return () => {
@@ -1066,6 +1083,10 @@ export default function BusinessDashboardPage() {
                       {inventoryLotsEnabled && (
                         <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
                           href={`/business/${business.id}/inventory-lots`}>Inventory Lots</Link>
+                      )}
+                      {productGateEnabled && (
+                        <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
+                          href={`/business/${business.id}/product-gate`}>Product Gate</Link>
                       )}
                       <BusinessOpsPanel businessId={business.id} />
                     </section>
