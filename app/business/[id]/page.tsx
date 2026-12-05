@@ -121,6 +121,7 @@ export default function BusinessDashboardPage() {
   const [shopBusyId, setShopBusyId] = useState<string | null>(null);
   const [inventoryLotsEnabled, setInventoryLotsEnabled] = useState(false);
   const [productGateEnabled, setProductGateEnabled] = useState(false);
+  const [manufacturingEnabled, setManufacturingEnabled] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -194,6 +195,23 @@ export default function BusinessDashboardPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
         if (!cancelled && body?.capability === "active") setProductGateEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Manufacturing is capability-gated the same way Inventory Lots/Product
+  // Gate are (business_capabilities, Food & Manufacturing Capabilities Plan
+  // Slice 3) — hide the nav link entirely for a business without an active
+  // grant.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/businesses/${id}/manufacturing`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.capability === "active") setManufacturingEnabled(true);
       })
       .catch(() => {});
     return () => {
@@ -1087,6 +1105,10 @@ export default function BusinessDashboardPage() {
                       {productGateEnabled && (
                         <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
                           href={`/business/${business.id}/product-gate`}>Product Gate</Link>
+                      )}
+                      {manufacturingEnabled && (
+                        <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
+                          href={`/business/${business.id}/manufacturing`}>Manufacturing</Link>
                       )}
                       <BusinessOpsPanel businessId={business.id} />
                     </section>

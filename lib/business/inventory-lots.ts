@@ -63,6 +63,17 @@ export type LotStockRow = {
   quality_status: string;
 };
 
+export type AffectedOrder = {
+  order_id: string;
+  order_number: string | null;
+  order_item_id: string | null;
+  quantity_consumed: number;
+  unit_of_measure: string;
+  customer_name: string;
+  status: string;
+  created_at: string;
+};
+
 export type RecallTraceRow = {
   lot_id: string;
   lot_code: string;
@@ -73,4 +84,5 @@ export type RecallTraceRow = {
   depth: number;
   remaining_quantity: number;
   unit_of_measure: string;
+  affected_orders: AffectedOrder[];
 };

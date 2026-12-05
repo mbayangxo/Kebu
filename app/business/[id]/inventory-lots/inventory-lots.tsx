@@ -387,9 +387,8 @@ export function InventoryLots({ id }: { id: string }) {
         <section className={card}>
           <h2 className="text-xl font-semibold">Recall trace</h2>
           <p className="text-sm">
-            This shows every other lot produced from the traced lot, and how much of each is still on hand. It does not yet show which customer orders
-            contain this lot — that needs Manufacturing (production batches), a later slice, to exist first. Treat this as the real but partial trace it
-            is, not a full recall report.
+            This shows every other lot produced from the traced lot (including lots produced through a Manufacturing batch), how much of each is still on
+            hand, and every real customer order that lot fulfilled.
           </p>
           {trace === null && <p role="status">Loading trace…</p>}
           {trace !== null && !trace.length && <p>Nothing traced — the lot itself was not found.</p>}
@@ -397,8 +396,20 @@ export function InventoryLots({ id }: { id: string }) {
             <ul className="space-y-2">
               {trace.map((row) => (
                 <li key={row.lot_id} className="rounded-lg border p-2 text-sm" style={{ marginLeft: row.depth * 16 }}>
-                  {row.depth === 0 ? "Traced lot: " : "→ produced into: "}
-                  <strong>{row.lot_code}</strong> ({row.product_name}) at {row.location_name} — {row.remaining_quantity} {row.unit_of_measure} remaining
+                  <div>
+                    {row.depth === 0 ? "Traced lot: " : "→ produced into: "}
+                    <strong>{row.lot_code}</strong> ({row.product_name}) at {row.location_name} — {row.remaining_quantity} {row.unit_of_measure} remaining
+                  </div>
+                  {row.affected_orders.length > 0 && (
+                    <ul className="mt-1 ml-4 list-disc text-xs">
+                      {row.affected_orders.map((o, i) => (
+                        <li key={`${o.order_id}-${o.order_item_id ?? i}`}>
+                          Order {o.order_number ?? o.order_id.slice(0, 8)} ({o.customer_name}, {o.status}) — {o.quantity_consumed} {o.unit_of_measure}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {row.affected_orders.length === 0 && <p className="mt-1 ml-4 text-xs">No customer orders recorded against this lot.</p>}
                 </li>
               ))}
             </ul>
