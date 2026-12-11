@@ -11,6 +11,7 @@ import {
   recordConsumptionSchema,
 } from "@/lib/business/manufacturing";
 import { loadBusinessCapabilityStatus } from "@/lib/entitlements/business-capabilities";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 type Context = { params: Promise<{ id: string }> };
@@ -103,13 +104,13 @@ export async function POST(req: Request, ctx: Context) {
       p_batch_date: b.batchDate ?? null,
     });
     if (r.error?.code === "23505") return json({ error: "A batch with this code already exists for this business." }, 409);
-    if (r.error) return json({ error: r.error.message || "Could not create the batch." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not create the batch.") }, 409);
     return json({ batch: r.data }, 201);
   }
 
   if (op.type === "start_batch") {
     const r = await db.rpc("start_production_batch", { p_business: id, p_batch: op.batchId });
-    if (r.error) return json({ error: r.error.message || "Could not start the batch." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not start the batch.") }, 409);
     return json({ batch: r.data });
   }
 
@@ -123,7 +124,7 @@ export async function POST(req: Request, ctx: Context) {
       p_unit: c.unit ?? null,
       p_note: c.note ?? null,
     });
-    if (r.error) return json({ error: r.error.message || "Could not record the consumption." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not record the consumption.") }, 409);
     return json({ consumption: r.data }, 201);
   }
 
@@ -139,13 +140,13 @@ export async function POST(req: Request, ctx: Context) {
       p_expires_at: c.expiresAt ?? null,
     });
     if (r.error?.code === "23505") return json({ error: "A lot with this code already exists for this business." }, 409);
-    if (r.error) return json({ error: r.error.message || "Could not complete the batch." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not complete the batch.") }, 409);
     return json({ batch: r.data });
   }
 
   if (op.type === "cancel_batch") {
     const r = await db.rpc("cancel_production_batch", { p_business: id, p_batch: op.batchId });
-    if (r.error) return json({ error: r.error.message || "Could not cancel the batch." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not cancel the batch.") }, 409);
     return json({ batch: r.data });
   }
 
@@ -159,6 +160,6 @@ export async function POST(req: Request, ctx: Context) {
     p_unit: a.unit ?? null,
     p_note: a.note ?? null,
   });
-  if (r.error) return json({ error: r.error.message || "Could not assign the lot to this order." }, 409);
+  if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not assign the lot to this order.") }, 409);
   return json({ consumption: r.data }, 201);
 }

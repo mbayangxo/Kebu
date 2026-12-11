@@ -5,6 +5,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { requireUser } from "@/lib/create/auth";
 import { canManageInventoryLots, receiveLotSchema, recordMovementSchema } from "@/lib/business/inventory-lots";
 import { loadBusinessCapabilityStatus } from "@/lib/entitlements/business-capabilities";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 type Context = { params: Promise<{ id: string }> };
@@ -98,7 +99,7 @@ export async function POST(req: Request, ctx: Context) {
         : null,
     });
     if (r.error?.code === "23505") return json({ error: "A lot with this code already exists for this business." }, 409);
-    if (r.error) return json({ error: r.error.message || "Could not record the received lot." }, 409);
+    if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not record the received lot.") }, 409);
     return json({ lot: r.data }, 201);
   }
 
@@ -110,6 +111,6 @@ export async function POST(req: Request, ctx: Context) {
     p_quantity: m.quantity,
     p_note: m.note ?? null,
   });
-  if (r.error) return json({ error: r.error.message || "Could not record the movement." }, 409);
+  if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not record the movement.") }, 409);
   return json({ movement: r.data }, 201);
 }

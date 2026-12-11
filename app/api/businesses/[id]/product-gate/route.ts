@@ -10,6 +10,7 @@ import {
   PRODUCT_GATE_BUCKET,
 } from "@/lib/business/product-gate";
 import { ALLOWED_DOCUMENT_MIMES, MAX_DOCUMENT_BYTES, sanitizeFileName } from "@/lib/kebu-id/business-documents";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 type Context = { params: Promise<{ id: string }> };
@@ -116,7 +117,7 @@ export async function POST(req: Request, ctx: Context) {
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const { error: uploadErr } = await db.storage.from(PRODUCT_GATE_BUCKET).upload(storagePath, buffer, { contentType: mime, upsert: false });
-  if (uploadErr) return json({ error: "Upload failed.", detail: uploadErr.message }, 500);
+  if (uploadErr) return json({ error: "Upload failed.", detail: sanitizeApiError(uploadErr.message, "Upload failed.") }, 500);
 
   const { data: row, error: insertErr } = await db
     .from("product_gate_certificates")
@@ -142,7 +143,7 @@ export async function POST(req: Request, ctx: Context) {
 
   if (insertErr || !row) {
     await db.storage.from(PRODUCT_GATE_BUCKET).remove([storagePath]);
-    return json({ error: "Could not save the certificate record.", detail: insertErr?.message }, 500);
+    return json({ error: "Could not save the certificate record.", detail: sanitizeApiError(insertErr?.message, "Could not save the certificate record.") }, 500);
   }
 
   logCreate("business.product_gate_certificate_submitted", { userId, businessId: id, certificateType: f.certificateType });
