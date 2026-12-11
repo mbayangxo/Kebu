@@ -8,6 +8,8 @@ import { AiEngineDisclaimer } from "@/app/components/ai-engine-disclaimer";
 
 import { recentYandeHistory, YANDE_CHAT_MAX_MESSAGE, type YandeMessage } from "@/lib/yande/conversation";
 
+type ChatMessage = YandeMessage & { sources?: { url: string; title: string }[]; webStatus?: string };
+
 const QUICK_PROMPTS = [
   "Help me plan my first week of social posts for a new business.",
   "Turn my idea into a simple project plan.",
@@ -16,7 +18,7 @@ const QUICK_PROMPTS = [
 ];
 
 export default function AssistantPage() {
-  const [messages, setMessages] = useState<YandeMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export default function AssistantPage() {
       if (!res.ok || typeof data?.reply !== "string" || !data.reply.trim()) {
         throw new Error(typeof data?.error === "string" ? data.error : "Yande could not finish that reply.");
       }
-      setMessages((prev) => [...prev, { role: "user", content }, { role: "assistant", content: data.reply }]);
+      setMessages((prev) => [...prev, { role: "user", content }, { role: "assistant", content: data.reply, sources: data.sources, webStatus: data.webStatus }]);
     } catch (cause) {
       setInput(content);
       setError(cause instanceof Error ? cause.message : "Yande couldn't connect. Try again.");
@@ -109,7 +111,11 @@ export default function AssistantPage() {
                       : "bg-white border border-border text-ink"
                   }`}
                 >
-                  {msg.content}
+                  <p>{msg.content}</p>
+                  {msg.sources?.length ? <ul aria-label="Web sources" className="mt-3 list-disc space-y-1 pl-4 text-xs">
+                    {msg.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{source.title}</a></li>)}
+                  </ul> : null}
+                  {msg.webStatus === "unavailable" && <p className="mt-2 text-xs text-muted">Live search was unavailable. This answer has no verified web sources.</p>}
 
                 </div>
               </div>
@@ -153,7 +159,7 @@ export default function AssistantPage() {
             </button>
           </form>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <span>Messages go to the AI provider. Chat history resets on reload. No live web search.</span>
+            <span>Messages go to the AI provider. Chat history resets on reload. Web results are linked when available.</span>
             {messages.length > 0 && <button type="button" disabled={pending !== null} className="underline" onClick={() => { setMessages([]); setInput(""); setError(null); setSignInRequired(false); }}>New chat</button>}
             <Link href="/code" className="underline">Open Kebu Code</Link>
           </div>

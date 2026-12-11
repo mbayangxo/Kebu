@@ -11,7 +11,7 @@ export function recentYandeHistory(messages: YandeMessage[], nextLength: number)
   for (let index = messages.length - 2; index >= 0 && history.length < YANDE_CHAT_MAX_TURNS * 2; index -= 2) {
     const [user, assistant] = messages.slice(index, index + 2);
     if (user.role !== "user" || assistant.role !== "assistant") break;
-    const answer = { ...assistant, content: assistant.content.slice(0, YANDE_CHAT_MAX_MESSAGE) };
+    const answer = { role: assistant.role, content: assistant.content.slice(0, YANDE_CHAT_MAX_MESSAGE) };
     length += user.content.length + answer.content.length;
     if (length > YANDE_CHAT_MAX_CONTEXT) break;
     history.unshift(user, answer);

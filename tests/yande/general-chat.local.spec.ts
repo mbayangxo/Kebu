@@ -6,13 +6,14 @@ test("Yande preserves real follow-up context, restores failed input and starts a
   await page.route("**/api/yande/chat", async (route) => {
     requests.push(route.request().postDataJSON());
     if (requests.length === 2) return route.fulfill({ status: 502, json: { error: "Yande couldn't finish that reply." } });
-    return route.fulfill({ json: { reply: requests.length === 1 ? "We will use YANMAY." : "The chosen name is YANMAY." } });
+    return route.fulfill({ json: { reply: requests.length === 1 ? "We will use YANMAY." : "The chosen name is YANMAY.", sources: [{ url: "https://example.com/source", title: "Supporting source" }] } });
   });
   await page.goto("/assistant");
   const input = page.getByRole("textbox", { name: "Message Yande" });
   await input.fill("Call my shop YANMAY.");
   await input.press("Enter");
   await expect(page.getByText("We will use YANMAY.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Supporting source" })).toHaveAttribute("href", "https://example.com/source");
   await input.fill("What name did we choose?");
   await input.press("Enter");
   await expect(page.getByRole("alert").filter({ hasText: "couldn't finish" })).toBeVisible();

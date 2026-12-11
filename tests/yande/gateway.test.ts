@@ -62,6 +62,20 @@ describe("yandeChat", () => {
     vi.doUnmock("@anthropic-ai/sdk");
   });
 
+  it("enables bounded web lookup and returns only provider-supplied HTTP(S) citations", async () => {
+    const create = vi.fn().mockResolvedValue({ ...messageWithText("Current information"), stop_reason: "end_turn", content: [{ type: "text", text: "Current information", citations: [
+      { type: "web_search_result_location", url: "https://example.com/source", title: "Source" },
+      { type: "web_search_result_location", url: "javascript:alert(1)", title: "Invalid source" },
+      { type: "web_search_result_location", url: "https://example.com/source", title: "Source" },
+    ] }] });
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    const result = await yandeChat({ feature: "general_chat", userId: "user-1", systemPrompt: "Search when needed", userMessage: "Look this up", webSearch: true, requireComplete: true });
+    expect(create.mock.calls[0][0].tools).toEqual([{ type: "web_search_20250305", name: "web_search", max_uses: 3 }]);
+    expect(result).toMatchObject({ webStatus: "cited", sources: [{ url: "https://example.com/source", title: "Source" }] });
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
   it("never lets a logging failure break the real response", async () => {
     createServiceClient.mockImplementation(() => { throw new Error("db down"); });
     const create = vi.fn().mockResolvedValue(messageWithText("Still works."));

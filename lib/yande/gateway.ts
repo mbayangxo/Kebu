@@ -61,7 +61,7 @@ async function recordInteraction(entry: {
   }
 }
 
-export type YandeChatResult = { reply: string; model: string; inputTokens: number; outputTokens: number };
+export type YandeChatResult = { reply: string; model: string; inputTokens: number; outputTokens: number; sources?: { url: string; title: string }[]; webStatus?: "cited" | "unavailable" | "not_used" };
 
 /** Free-text chat — the shape the site-wide Yande assistant uses. */
 export async function yandeChat(opts: {
@@ -70,6 +70,7 @@ export async function yandeChat(opts: {
   systemPrompt: string;
   userMessage: string;
   history?: { role: "user" | "assistant"; content: string }[];
+  webSearch?: boolean;
   maxTokens?: number;
   model?: string;
   thinking?: Anthropic.ThinkingConfigParam;
@@ -99,6 +100,7 @@ export async function yandeChat(opts: {
       ...(opts.thinking ? { thinking: opts.thinking } : {}),
       system,
       messages,
+      ...(opts.webSearch ? { tools: [{ type: "web_search_20250305" as const, name: "web_search" as const, max_uses: 3 }] } : {}),
     });
     inputTokens = response.usage.input_tokens;
     outputTokens = response.usage.output_tokens;
@@ -114,7 +116,24 @@ export async function yandeChat(opts: {
       feature: opts.feature, mode: "chat", userId: opts.userId, model: response.model,
       outcome: "ok", inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens,
     });
-    return { reply, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+    const sources = new Map<string, { url: string; title: string }>();
+    let searchFailed = false;
+    if (opts.webSearch) {
+      for (const block of response.content) {
+        if (block.type === "web_search_tool_result" && !Array.isArray(block.content)) searchFailed = true;
+        if (block.type !== "text") continue;
+        for (const citation of block.citations ?? []) {
+          if (citation.type !== "web_search_result_location" || sources.size >= 8) continue;
+          try {
+            const url = new URL(citation.url);
+            if (url.protocol !== "https:" && url.protocol !== "http:" || url.username || url.password) continue;
+            sources.set(url.href, { url: url.href, title: citation.title?.slice(0, 240) || url.hostname });
+          } catch { /* Do not render malformed provider URLs. */ }
+        }
+      }
+    }
+    return { reply, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens,
+      ...(opts.webSearch ? { sources: [...sources.values()], webStatus: sources.size ? "cited" : searchFailed ? "unavailable" : "not_used" } : {}) };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Yande request failed.";
     await recordInteraction({ feature: opts.feature, mode: "chat", userId: opts.userId, model, outcome: "error", inputTokens, outputTokens, errorMessage: message });

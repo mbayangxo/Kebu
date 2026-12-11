@@ -10,6 +10,8 @@ const SECURITY_HEADERS = [
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 const nextConfig: NextConfig = {
+  // Private TAKK/Node staging can take this artifact without a Vercel adapter.
+  ...(process.env.KEBU_STANDALONE === "1" ? { output: "standalone" } : {}),
   serverExternalPackages: [
     "playwright",
     "playwright-core",
