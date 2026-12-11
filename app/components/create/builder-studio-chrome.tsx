@@ -126,6 +126,8 @@ const RAIL: { id: BuilderStudioTab; label: string; icon: ReactNode }[] = [
   },
 ];
 
+const MOBILE_PRIMARY = new Set<BuilderStudioTab>(["content", "pages", "layers", "versions", "aesthetic"]);
+
 /** Vertical icon rail — Shopify theme-editor style (not horizontal tabs). */
 export function BuilderStudioRail({
   railTab,
@@ -138,10 +140,11 @@ export function BuilderStudioRail({
   onRail: (tab: BuilderStudioTab) => void;
   extras?: ReactNode;
 }) {
-  const { palette, appearance } = useBuilderAppearance();
+  const { palette } = useBuilderAppearance();
+  const moreActive = panelOpen && !MOBILE_PRIMARY.has(railTab);
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-50 flex h-[calc(58px+env(safe-area-inset-bottom))] shrink-0 items-start gap-0 overflow-x-auto border-t px-1 pb-[env(safe-area-inset-bottom)] sm:relative sm:inset-auto sm:z-auto sm:h-auto sm:w-[64px] sm:flex-col sm:items-stretch sm:overflow-y-auto sm:border-r sm:border-t-0 sm:px-1 sm:py-1.5"
+      className="fixed inset-x-0 bottom-0 z-50 flex h-[calc(58px+env(safe-area-inset-bottom))] shrink-0 items-start gap-0 border-t px-1 pb-[env(safe-area-inset-bottom)] sm:relative sm:inset-auto sm:z-auto sm:h-auto sm:w-[64px] sm:flex-col sm:items-stretch sm:overflow-y-auto sm:border-r sm:border-t-0 sm:px-1 sm:py-1.5"
       style={{ borderColor: palette.border, background: palette.surface }}
       role="toolbar"
       aria-label="Builder tools"
@@ -156,7 +159,7 @@ export function BuilderStudioRail({
             aria-label={item.label}
             aria-pressed={on}
             onClick={() => onRail(item.id)}
-            className="group relative flex h-[58px] min-w-[58px] flex-col items-center justify-center gap-1 rounded-[10px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#FF6A00] focus-visible:ring-offset-1 sm:h-[50px] sm:min-w-0 sm:w-full"
+            className={`group relative h-[58px] min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-[10px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#FF6A00] focus-visible:ring-offset-1 sm:flex sm:h-[50px] sm:min-w-0 sm:w-full sm:flex-none ${MOBILE_PRIMARY.has(item.id) ? "flex" : "hidden"}`}
             style={{
               background: on ? palette.action : "transparent",
               color: on ? palette.onAction : palette.muted,
@@ -170,6 +173,27 @@ export function BuilderStudioRail({
           </button>
         );
       })}
+      <label
+        className="relative flex h-[58px] min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-[10px] focus-within:ring-2 focus-within:ring-[#FF6A00] sm:hidden"
+        style={{ background: moreActive ? palette.action : "transparent", color: moreActive ? palette.onAction : palette.muted }}
+      >
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
+        </svg>
+        <span aria-hidden="true" className="text-[9px] font-semibold leading-none">More</span>
+        <select
+          aria-label="More Builder tools"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          value=""
+          onChange={(event) => {
+            const item = RAIL.find(({ id }) => id === event.target.value && !MOBILE_PRIMARY.has(id));
+            if (item) onRail(item.id);
+          }}
+        >
+          <option value="" disabled>More tools</option>
+          {RAIL.filter(({ id }) => !MOBILE_PRIMARY.has(id)).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
       {extras ? <div className="ml-auto hidden flex-col items-center gap-1 px-0.5 pb-1 sm:flex">{extras}</div> : null}
     </nav>
   );

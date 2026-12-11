@@ -96,6 +96,30 @@ for (const width of [390, 640, 768, 1024, 1440]) {
   });
 }
 
+for (const width of [320, 390]) {
+  test(`phone toolbar keeps every tool reachable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await authority(page);
+    await page.goto(`/create/${projectId}`);
+    const toolbar = page.getByRole("toolbar", { name: "Builder tools" });
+    const done = page.getByRole("button", { name: "Done — view site", exact: true });
+    if (await done.isVisible()) await done.click();
+    const more = toolbar.getByRole("combobox", { name: "More Builder tools" });
+    await expect(more).toBeVisible();
+    await expect(more.locator("option")).toHaveText(["More tools", "Assets", "Menu", "Extensions", "Connect", "SEO"]);
+    const bounds = await more.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(await toolbar.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+    await more.selectOption("media");
+    await expect(page.getByRole("button", { name: "+ Upload new file", exact: true })).toBeVisible();
+    await done.click();
+    await expect(more).toHaveValue("");
+    await page.screenshot({ path: `evidence/3c/s7/toolbar-${width}.png` });
+  });
+}
+
 for (const [device, viewport] of [["Desktop", { width: 1440, height: 1000 }], ["Tablet", { width: 768, height: 1024 }], ["Phone", { width: 390, height: 844 }]] as const) {
   test(`${device}: add hierarchy → edit → Undo/Redo → preview → reload`, async ({ page }) => {
     await page.setViewportSize(viewport); const server = await authority(page), errors: string[] = [];
