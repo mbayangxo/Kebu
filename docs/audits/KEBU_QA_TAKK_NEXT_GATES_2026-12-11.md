@@ -14,6 +14,8 @@ First reopen the K-Direction pilot at a private TAKK HTTPS address and repeat tw
 
 Build the transferable KEBU runtime in a clean checkout with `NEXT_PUBLIC_SUPABASE_URL` and `KEBU_TAKK_QA_BACKEND_ORIGIN` both set to the designated QA-only origin, the QA public build settings separately loaded, and run `node scripts/package-takk-runtime.mjs`. Transfer `.next/standalone` to the private Node runtime and start `server.js` behind the TAKK HTTPS proxy with the appropriate runtime QA configuration. The artifact includes runtime assets and does not require the Vercel adapter. Do not attach public domains, enable live money, or modify production DNS for this exercise.
 
+Local verification: the complete standalone production build passed. With no Vercel runtime or live database, a temporary local HTTPS proxy served the login page and a bundled asset; anonymous editor access redirected to login. This verifies the packaging and proxy contract, not a hosted TAKK deploy or signed-in application acceptance.
+
 On that private KEBU instance, prove an ordinary user can sign in, own a workspace, share with an authorized teammate, deny a stranger, upload and retrieve a private file, edit data and reload. Restore a backup into a separate instance and verify checksums and permissions. Repeat against an isolated test workspace backed by TAKK Base. The portable Node build does not replace managed Auth, Storage, REST/RPC, Realtime, or job scheduling by itself.
 
 ## Creator changes
