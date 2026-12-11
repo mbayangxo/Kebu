@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function GET(_req: Request, { params }: Params) {
     .limit(100);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ orders: orders ?? [] });
@@ -107,7 +108,7 @@ export async function POST(req: Request, { params }: Params) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, order });
@@ -169,7 +170,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .eq("status", "draft");
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, newStatus });

@@ -31,6 +31,7 @@ import {
 import { quoteShippingCorridor } from "@/lib/shop/shipping-corridors";
 import { enrollInFlows } from "@/lib/email/automation-flows";
 import { assertCheckoutEmailVerified } from "@/lib/shop/checkout-email-otp";
+import { orderTypeColumnsForInsert } from "@/lib/shop/order-type";
 
 export const dynamic = "force-dynamic";
 
@@ -247,6 +248,7 @@ export async function POST(req: Request, { params }: Params) {
     insertBase.shipping_trust_label = shippingQuote.trustLabel;
     insertBase.shipping_quote_version = shippingQuote.quoteVersion;
   }
+  Object.assign(insertBase, orderTypeColumnsForInsert(input));
 
   // Single atomic write — the SAME SECURITY-critical RPC the cart checkout
   // uses (reserves stock, inserts the order + its one item row, and records

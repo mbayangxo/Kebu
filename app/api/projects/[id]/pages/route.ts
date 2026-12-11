@@ -13,6 +13,7 @@ import {
 } from "@/lib/create/project-access";
 import { z } from "zod";
 import { pageDeviceLayoutsSchema } from "@/lib/create/website-extensions";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -134,7 +135,7 @@ export async function POST(req: Request, { params }: Params) {
     .single();
 
   if (pageError || !page) {
-    return NextResponse.json({ error: "Could not add page.", detail: pageError?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not add page.", detail: sanitizeApiError(pageError?.message) }, { status: 500 });
   }
 
   const heroProps = {
@@ -186,14 +187,14 @@ export async function POST(req: Request, { params }: Params) {
 
   if (secError) {
     await db.from("project_pages").delete().eq("id", page.id);
-    return NextResponse.json({ error: "Could not create default section.", detail: secError.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not create default section.", detail: sanitizeApiError(secError.message) }, { status: 500 });
   }
 
   let navSyncError: string | undefined;
   try {
     await syncProjectChromeNavFromPages(db as never, projectId);
   } catch (err) {
-    navSyncError = err instanceof Error ? err.message : "nav sync failed";
+    navSyncError = sanitizeApiError(err instanceof Error ? err.message : undefined, "nav sync failed");
   }
 
   logCreate("pages.add", { userId: user.id, projectId, pageId: page.id, slug: page.slug });
@@ -249,7 +250,7 @@ export async function PATCH(req: Request, { params }: Params) {
       .select("id, project_id, slug, title, parent_id")
       .eq("project_id", projectId);
     if (listError) {
-      return NextResponse.json({ error: "Could not verify page order.", detail: listError.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not verify page order.", detail: sanitizeApiError(listError.message) }, { status: 500 });
     }
     if (!projectPages || projectPages.length !== order.length || projectPages.some((page) => !order.includes(page.id))) {
       return NextResponse.json({ error: "Page order must include every page exactly once." }, { status: 400 });
@@ -261,7 +262,7 @@ export async function PATCH(req: Request, { params }: Params) {
       .upsert(rows, { onConflict: "id" })
       .select("id, slug, title, sort_order, parent_id");
     if (reorderError) {
-      return NextResponse.json({ error: "Could not reorder pages.", detail: reorderError.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not reorder pages.", detail: sanitizeApiError(reorderError.message) }, { status: 500 });
     }
     if (!reordered || reordered.length !== order.length || new Set(reordered.map(page => page.id)).size !== order.length || reordered.some(page => order[page.sort_order] !== page.id)) {
       return NextResponse.json({ error: "Page order could not be confirmed. Reload the page list before trying again." }, { status: 409 });
@@ -270,7 +271,7 @@ export async function PATCH(req: Request, { params }: Params) {
     try {
       await syncProjectChromeNavFromPages(db as never, projectId);
     } catch (error) {
-      navSyncError = error instanceof Error ? error.message : "nav sync failed";
+      navSyncError = sanitizeApiError(error instanceof Error ? error.message : undefined, "nav sync failed");
     }
     return NextResponse.json({ pages: reordered, ...(navSyncError ? { navSyncError, navSyncStale: true } : {}) });
   }
@@ -322,7 +323,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .single();
 
   if (error || !updated) {
-    return NextResponse.json({ error: "Could not update page.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update page.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   let navSyncError: string | undefined;
@@ -330,7 +331,7 @@ export async function PATCH(req: Request, { params }: Params) {
     try {
       await syncProjectChromeNavFromPages(db as never, projectId);
     } catch (err) {
-      navSyncError = err instanceof Error ? err.message : "nav sync failed";
+      navSyncError = sanitizeApiError(err instanceof Error ? err.message : undefined, "nav sync failed");
     }
   }
 
@@ -401,7 +402,7 @@ export async function DELETE(req: Request, { params }: Params) {
   const { data: deleted, error } = await db.from("project_pages").delete()
     .eq("id", parsed.data.pageId).eq("project_id", projectId).select("id").maybeSingle();
   if (error) {
-    return NextResponse.json({ error: "Could not delete page.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete page.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   if (!deleted || deleted.id !== parsed.data.pageId) {
@@ -412,7 +413,7 @@ export async function DELETE(req: Request, { params }: Params) {
   try {
     await syncProjectChromeNavFromPages(db as never, projectId);
   } catch (err) {
-    navSyncError = err instanceof Error ? err.message : "nav sync failed";
+    navSyncError = sanitizeApiError(err instanceof Error ? err.message : undefined, "nav sync failed");
   }
 
   logCreate("pages.delete", { userId: user.id, projectId, pageId: parsed.data.pageId });

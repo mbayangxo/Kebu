@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function GET(_req: Request, { params }: Params) {
     if (/relation.*does not exist/i.test(error.message) || error.code === "42P01") {
       return NextResponse.json({ companies: [], tableReady: false });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   type CompanyRow = {
@@ -127,7 +128,7 @@ export async function POST(req: Request, { params }: Params) {
     if (/relation.*does not exist/i.test(error.message) || error.code === "42P01") {
       return NextResponse.json({ error: "Companies table not set up yet. Ask Kebu support to run migration 089_shop_companies." }, { status: 503 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, company: row });

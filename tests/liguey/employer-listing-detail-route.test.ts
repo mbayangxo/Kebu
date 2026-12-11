@@ -12,7 +12,7 @@ const request = (method: string, body?: unknown) =>
   new Request(`https://kebu.test/api/liguey/employers/${businessId}/listings/${listingId}`, { method, headers: { "Content-Type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 const ctx = { params: Promise.resolve({ businessId, listingId }) };
 
-function setup(opts: { managerRole?: string | null; listing?: unknown; applications?: unknown[]; updateResult?: { data: unknown; error: unknown }; profiles?: unknown[]; evidence?: unknown[]; evidenceNodes?: unknown[]; insights?: unknown[] } = {}) {
+function setup(opts: { managerRole?: string | null; listing?: unknown; applications?: unknown[]; updateResult?: { data: unknown; error: unknown }; profiles?: unknown[]; evidence?: unknown[]; evidenceNodes?: unknown[]; insights?: unknown[]; aiUsage?: { data: unknown; error: unknown } } = {}) {
   const memberMaybeSingle = vi.fn().mockResolvedValue({ data: opts.managerRole === undefined ? { role: "founder" } : opts.managerRole === null ? null : { role: opts.managerRole }, error: null });
   const listingMaybeSingle = vi.fn().mockResolvedValue({ data: opts.listing === undefined ? listingRow : opts.listing, error: null });
   const applicationsOrder = vi.fn().mockResolvedValue({ data: opts.applications ?? [], error: null });
@@ -21,6 +21,7 @@ function setup(opts: { managerRole?: string | null; listing?: unknown; applicati
   const evidenceIn = vi.fn().mockResolvedValue({ data: opts.evidence ?? [], error: null });
   const evidenceNodesIn = vi.fn().mockResolvedValue({ data: opts.evidenceNodes ?? [], error: null });
   const insightsIn = vi.fn().mockResolvedValue({ data: opts.insights ?? [], error: null });
+  const aiUsageMaybeSingle = vi.fn().mockResolvedValue(opts.aiUsage ?? { data: null, error: null });
   const from = vi.fn((table: string) => {
     if (table === "business_members") return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: memberMaybeSingle };
     if (table === "job_listings") {
@@ -34,6 +35,7 @@ function setup(opts: { managerRole?: string | null; listing?: unknown; applicati
     if (table === "worker_profile_evidence") return { select: vi.fn().mockReturnThis(), in: evidenceIn };
     if (table === "library_nodes") return { select: vi.fn().mockReturnThis(), in: evidenceNodesIn };
     if (table === "liguey_applicant_insights") return { select: vi.fn().mockReturnThis(), in: insightsIn };
+    if (table === "liguey_ai_usage") return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: aiUsageMaybeSingle };
     throw new Error("unexpected table " + table);
   });
   auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
@@ -81,6 +83,22 @@ describe("Liguey single-listing route", () => {
     const { from } = setup({ applications: [] });
     await GET(request("GET"), ctx);
     expect(from).not.toHaveBeenCalledWith("worker_profiles");
+  });
+
+  it("reports this month's real Yande usage from liguey_ai_usage, defaulting to 0 when no row exists yet", async () => {
+    setup({ applications: [] });
+    const response = await GET(request("GET"), ctx);
+    const body = await response.json();
+    expect(body.aiUsage).toMatchObject({ generationCount: 0 });
+    expect(body.aiUsage.monthlyLimit).toBeGreaterThan(0);
+    expect(body.aiUsage.monthStart).toMatch(/^\d{4}-\d{2}-01$/);
+  });
+
+  it("reflects a non-zero liguey_ai_usage row for the business's current month", async () => {
+    setup({ applications: [], aiUsage: { data: { generation_count: 7 }, error: null } });
+    const response = await GET(request("GET"), ctx);
+    const body = await response.json();
+    expect(body.aiUsage.generationCount).toBe(7);
   });
 
   it("404s a listing that does not belong to this business", async () => {

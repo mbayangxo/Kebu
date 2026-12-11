@@ -9,6 +9,7 @@ import {
   sumInvoiceLines,
 } from "@/lib/business/ops-docs";
 import { sendCampaignEmail } from "@/lib/email/send-campaign";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -168,7 +169,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message.includes("does not exist")
           ? "Invoices missing. Apply migration 053_business_invoices_contracts.sql."
-          : error?.message ?? "Could not create invoice.",
+          : sanitizeApiError(error?.message, "Could not create invoice."),
       },
       { status: 500 },
     );

@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { shopOrderRateLimit } from "@/lib/api-guard";
 import { createHelpRequest, helpRequestCreateSchema } from "@/lib/platform/help-requests";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ export async function GET() {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("help_requests") ? "Apply migration 20261103140000_help_requests_cron_runs.sql." : error.message },
+      { error: error.message.includes("help_requests") ? "Apply migration 20261103140000_help_requests_cron_runs.sql." : sanitizeApiError(error.message) },
       { status: 500 },
     );
   }

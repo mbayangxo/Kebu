@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { rowToOpportunityCardListItem } from "@/lib/opportunity/opportunity-card-schema";
 import { OPPORTUNITY_TRUST_LABELS } from "@/lib/opportunity/trust-labels";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
         error: missing
           ? "Opportunity Cards table missing. Apply supabase/migrations/063_opportunity_cards.sql."
           : "Could not load opportunity cards.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
         cards: [],
       },
       { status: missing ? 503 : 500 },

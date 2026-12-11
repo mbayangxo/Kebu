@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { countryCodeParamSchema, SAFE_COUNTRY_FIELDS } from "@/lib/opportunity/country-schema";
 import { OPPORTUNITY_TRUST_LABELS } from "@/lib/opportunity/trust-labels";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Apply migrations 001 and 009."
           : "Could not load country.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 }
     );

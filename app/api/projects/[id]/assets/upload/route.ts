@@ -13,6 +13,7 @@ import {
   dbForProjectAccess,
 } from "@/lib/create/project-access";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ function friendlyUploadError(message: string | undefined): string {
   if (m.includes("payload") || m.includes("too large") || m.includes("size")) {
     return "File is too large for upload.";
   }
-  return message?.trim() || "Upload failed.";
+  return sanitizeApiError(message, "Upload failed.");
 }
 
 /** Upload site media (images, audio, video) to public storage. */
@@ -141,7 +142,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json(
       {
         error: friendlyUploadError(uploadErr.message),
-        detail: uploadErr.message,
+        detail: sanitizeApiError(uploadErr.message),
       },
       { status: 500 },
     );

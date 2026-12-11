@@ -21,6 +21,8 @@ type ProductForm = {
   subscriptionInterval: "weekly" | "monthly" | "quarterly" | "yearly";
   imageUrl: string;
   whatsappOrderMessage: string;
+  category: string;
+  isAvailable: boolean;
 };
 
 const emptyForm = (): ProductForm => ({
@@ -36,6 +38,8 @@ const emptyForm = (): ProductForm => ({
   subscriptionInterval: "monthly",
   imageUrl: "",
   whatsappOrderMessage: "",
+  category: "",
+  isAvailable: true,
 });
 
 export function SiteProductsPanel({
@@ -98,6 +102,8 @@ export function SiteProductsPanel({
       subscriptionInterval: row.subscription_interval ?? "monthly",
       imageUrl: row.image_url,
       whatsappOrderMessage: row.whatsapp_order_message,
+      category: row.category ?? "",
+      isAvailable: row.is_available !== false,
     });
   }
 
@@ -129,6 +135,8 @@ export function SiteProductsPanel({
         subscriptionInterval: form.isSubscription ? form.subscriptionInterval : null,
         imageUrl: form.imageUrl,
         whatsappOrderMessage: form.whatsappOrderMessage,
+        category: form.category,
+        isAvailable: form.isAvailable,
       };
       const res = editingId
         ? await fetch(`/api/projects/${projectId}/products/${editingId}`, {
@@ -152,6 +160,27 @@ export function SiteProductsPanel({
       catalogSync.record(data.catalogSync);
       setEditingId(null);
       setNote(editingId ? "Product updated." : "Product added — publish to update your live shop.");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleAvailability(row: ProjectProductRow) {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/products/${row.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isAvailable: row.is_available === false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNote(data.error ?? "Could not update availability.");
+        return;
+      }
       await load();
     } finally {
       setBusy(false);
@@ -227,7 +256,15 @@ export function SiteProductsPanel({
                 <img src={p.image_url} alt="" className="h-12 w-12 rounded object-cover shrink-0" />
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold truncate">{p.name}</p>
+                <p className="text-xs font-semibold truncate">
+                  {p.name}
+                  {p.is_available === false ? (
+                    <span className="ml-2 rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase" style={{ background: "#FEE2E2", color: "#991B1B" }}>
+                      Sold out
+                    </span>
+                  ) : null}
+                </p>
+                {p.category ? <p className="text-[9px] font-semibold uppercase tracking-wide opacity-60">{p.category}</p> : null}
                 {p.price_label ? <p className="text-[10px] opacity-70">{p.price_label}</p> : null}
                 {p.price_xof != null ? (
                   <p className="text-[9px] opacity-50">JOKO: {p.price_xof.toLocaleString()} XOF</p>
@@ -258,6 +295,14 @@ export function SiteProductsPanel({
               <div className="flex flex-col gap-1 shrink-0">
                 <button type="button" className="text-[10px] font-bold underline" onClick={() => startEdit(p)}>
                   Edit
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void toggleAvailability(p)}
+                  className="text-[10px] font-semibold underline"
+                >
+                  {p.is_available === false ? "Mark available" : "Mark sold out"}
                 </button>
                 <button
                   type="button"
@@ -400,6 +445,29 @@ export function SiteProductsPanel({
         <p className="text-[9px] opacity-60">
           Customers subscribe on your live site. Each period creates a pending order — you collect on WhatsApp,
           Wave, or JOKO (not silent card auto-charge).
+        </p>
+        <label className="block text-[10px] uppercase tracking-wider">
+          Category (optional)
+          <input
+            className="mt-1 w-full rounded-lg px-2 py-1.5 text-xs"
+            style={{ border: "1px solid #DDE0F0" }}
+            placeholder="Starters, Mains, Drinks…"
+            value={form.category}
+            onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+            maxLength={60}
+          />
+        </label>
+        <p className="text-[9px] opacity-60">Groups items on a restaurant menu or a large catalog.</p>
+        <label className="flex items-center gap-2 text-[10px] font-semibold">
+          <input
+            type="checkbox"
+            checked={!form.isAvailable}
+            onChange={(e) => setForm((f) => ({ ...f, isAvailable: !e.target.checked }))}
+          />
+          Sold out right now
+        </label>
+        <p className="text-[9px] opacity-60">
+          Stays on the menu, shown as unavailable — unlike turning the product off entirely.
         </p>
         <label className="block text-[10px] uppercase tracking-wider">
           Description

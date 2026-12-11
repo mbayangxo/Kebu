@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { assertSafePublicUrl } from "@/lib/browser/url-safety";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
@@ -79,6 +80,9 @@ export async function GET(req: Request) {
     const page = await fetchSafe(safe);
     return NextResponse.json(page);
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not open page." }, { status: 400 });
+    return NextResponse.json(
+      { error: sanitizeApiError(error instanceof Error ? error.message : undefined, "Could not open page.") },
+      { status: 400 },
+    );
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .eq("owner_id", user.id);
 
   if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(updateError.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });

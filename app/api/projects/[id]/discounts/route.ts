@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { discountCodeInputSchema } from "@/lib/shop/discounts";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message?.includes("does not exist")
           ? "Discount codes need migration 044. Apply APPLY_SHOP_ORDERS.sql in Supabase."
           : "Could not load discount codes.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -107,7 +108,7 @@ export async function POST(req: Request, { params }: Params) {
           : error?.message?.includes("does not exist")
             ? "Apply migration 044 (APPLY_SHOP_ORDERS.sql)."
             : "Could not save discount code.",
-        detail: error?.message,
+        detail: sanitizeApiError(error?.message),
       },
       { status: 500 },
     );

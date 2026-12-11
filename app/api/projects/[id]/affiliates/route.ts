@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { affiliateCodeInputSchema, getAffiliateAttribution } from "@/lib/shop/affiliates";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,7 @@ export async function POST(req: Request, { params }: Params) {
           : error?.message?.includes("does not exist")
             ? "Apply migration 20261103010000_shop_affiliate_codes.sql."
             : "Could not save affiliate code.",
-        detail: error?.message,
+        detail: sanitizeApiError(error?.message),
       },
       { status: 500 },
     );

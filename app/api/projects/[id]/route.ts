@@ -8,6 +8,7 @@ import {
 import { deriveSiteChrome, parseSiteChrome } from "@/lib/create/site-chrome";
 import { builderRenderPath } from "@/lib/create/kcd-render-flag";
 import type { PageRow, SectionRow } from "@/lib/create/kcd-adapter";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -29,6 +30,9 @@ export async function GET(_req: Request, { params }: Params) {
     select:
       "id, title, project_type, status, created_at, updated_at, owner_id, business_id, subdomain, theme, source, category, description, locale, country_code, published_at, seo, site_chrome, site_password_enabled, site_password_hash, site_visibility, site_launch_at, site_visibility_message, document_schema_version",
     action: "get",
+    // Reading the Builder/project data is allowed for any seated collaborator, including a
+    // read-only "viewer" — only mutation routes require the "editor" default minimum.
+    minimumRole: "viewer",
   });
 
   if (!access) {
@@ -58,7 +62,7 @@ export async function GET(_req: Request, { params }: Params) {
       projectId: id,
       message: pagesError.message,
     });
-    return NextResponse.json({ error: "Could not load pages.", detail: pagesError.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load pages.", detail: sanitizeApiError(pagesError.message) }, { status: 500 });
   }
 
   const pageIds = (pages ?? []).map((p) => p.id);
@@ -75,7 +79,7 @@ export async function GET(_req: Request, { params }: Params) {
 
     if (sectionsError) {
       return NextResponse.json(
-        { error: "Could not load sections.", detail: sectionsError.message },
+        { error: "Could not load sections.", detail: sanitizeApiError(sectionsError.message) },
         { status: 500 },
       );
     }
@@ -129,6 +133,8 @@ export async function GET(_req: Request, { params }: Params) {
     renderPath: builderRenderPath(id),
     publishState,
     supportAssist: access.via === "support",
+    collaboratorRole: access.via === "member" ? access.role ?? null : null,
+    canEdit: access.via !== "member" || access.role !== "viewer",
     draftSeedSynced: false,
     draftSeedDetail: null,
   });
@@ -165,7 +171,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   if (error) {
     logCreate("projects.delete_failed", { userId: user.id, projectId: id, message: error.message });
-    return NextResponse.json({ error: "Could not delete project.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete project.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   logCreate("projects.deleted", { userId: user.id, projectId: id });

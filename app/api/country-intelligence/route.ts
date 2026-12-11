@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest } from "next/server";
 import { aiRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -68,7 +69,7 @@ Cover all five sections in depth. Be specific, honest, and useful. This person i
           }
         }
       } catch (err) {
-        controller.enqueue(encoder.encode(`\n\nError loading intelligence: ${err instanceof Error ? err.message : "Unknown error"}`));
+        controller.enqueue(encoder.encode(`\n\nError loading intelligence: ${sanitizeApiError(err instanceof Error ? err.message : undefined, "Unknown error")}`));
       } finally {
         controller.close();
       }
