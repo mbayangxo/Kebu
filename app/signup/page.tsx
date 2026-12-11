@@ -65,7 +65,7 @@ export default function SignupPage() {
     }
 
     if (data.user && data.user.identities?.length === 0) {
-      setError("An account with this email already exists. Sign in instead.");
+      setError("account_exists");
       setLoading(false);
       return;
     }
@@ -231,7 +231,21 @@ export default function SignupPage() {
 
           {error && (
             <div className="rounded-xl px-4 py-3 text-sm mb-6" style={{ background: KEBU.errorBg, color: KEBU.errorText }}>
-              {error}
+              {error === "account_exists" ? (
+                <>
+                  An account with this email already exists.{" "}
+                  <Link href="/login" className="underline font-semibold">
+                    Sign in
+                  </Link>
+                  , or if you forgot your password,{" "}
+                  <Link href="/forgot-password" className="underline font-semibold">
+                    reset it
+                  </Link>
+                  .
+                </>
+              ) : (
+                error
+              )}
             </div>
           )}
 
