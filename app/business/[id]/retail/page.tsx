@@ -33,7 +33,7 @@ async function createLocation(businessId: string, form: FormData) {
   const { db } = await retailAccess(businessId);
   const input = locationInput.safeParse(Object.fromEntries(form));
   if (!input.success) redirect(`/business/${businessId}/retail?result=invalid`);
-  const { error } = await db.from("retail_locations").insert({ ...input.data, business_id: businessId });
+  const { error } = await db.from("business_locations").insert({ ...input.data, business_id: businessId });
   const result = error ? (error.code === "23505" ? "duplicate" : "failed") : "created";
   redirect(`/business/${businessId}/retail?result=${result}`);
 }
@@ -41,7 +41,7 @@ async function createLocation(businessId: string, form: FormData) {
 async function setLocationActive(businessId: string, id: string, active: boolean) {
   "use server";
   const { db } = await retailAccess(businessId);
-  const { data, error } = await db.from("retail_locations").update({ active })
+  const { data, error } = await db.from("business_locations").update({ active })
     .eq("business_id", businessId).eq("id", id).select("id").maybeSingle();
   redirect(`/business/${businessId}/retail?result=${error || !data ? "failed" : "updated"}`);
 }
@@ -53,7 +53,7 @@ export default async function RetailLocationsPage({ params, searchParams }: {
   const { id } = await params;
   const { result } = await searchParams;
   const { db, canManageStaff } = await retailAccess(id);
-  const { data, error } = await db.from("retail_locations")
+  const { data, error } = await db.from("business_locations")
     .select("id, code, name, address, timezone, active").eq("business_id", id).order("name").order("id");
   const message = typeof result === "string" && Object.hasOwn(feedback, result)
     ? feedback[result as keyof typeof feedback] : null;

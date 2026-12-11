@@ -9,7 +9,7 @@ insert into public.business_members(business_id,user_id,role) values
 ('33400000-0000-4000-8000-000000000023','33400000-0000-4000-8000-000000000021','founder'),
 ('33400000-0000-4000-8000-000000000023','33400000-0000-4000-8000-000000000022','employee')
 on conflict (business_id,user_id) do update set role=excluded.role;
-insert into public.retail_locations(id,business_id,code,name,address,timezone) values
+insert into public.business_locations(id,business_id,code,name,address,timezone) values
 ('33400000-0000-4000-8000-000000000024','33400000-0000-4000-8000-000000000023','QA','QA','QA','UTC');
 insert into public.projects(id,owner_id,business_id,title) values
 ('33400000-0000-4000-8000-000000000025','33400000-0000-4000-8000-000000000021','33400000-0000-4000-8000-000000000023','QA Catalog');

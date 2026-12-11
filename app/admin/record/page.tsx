@@ -224,6 +224,18 @@ export default function KebuRecordPortalPage() {
           >
             Employer reviews and candidate safety reports
           </Link>
+          <Link
+            href="/admin/business-capabilities"
+            className="ml-4 inline-block min-h-11 underline"
+          >
+            Business capability grants
+          </Link>
+          <Link
+            href="/admin/product-gate-certificates"
+            className="ml-4 inline-block min-h-11 underline"
+          >
+            Product Gate certificates
+          </Link>
           <p className="text-ivory/70 text-sm mt-2 max-w-2xl">
             Platform ops — new accounts, help requests, cron / site health,
             businesses and hosted assets.
