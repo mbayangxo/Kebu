@@ -39,6 +39,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "work/yande-chat-dec11": false,
       "work/codex-kebu-release-dec09": false,
       "work/kebu-completion-audit-oct13": false,
       "work/codex-shared-generation-repair-oct26": false,

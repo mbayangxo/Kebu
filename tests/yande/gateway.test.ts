@@ -42,10 +42,12 @@ describe("yandeChat", () => {
     const create = vi.fn().mockResolvedValue(messageWithText("Here is how to start."));
     vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
     const { yandeChat } = await import("@/lib/yande/gateway");
-    const result = await yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help with Kebu.", userMessage: "How do I start?" });
+    const history = [{ role: "user", content: "I want to open a bakery." }, { role: "assistant", content: "Let's plan the first week." }] as const;
+    const result = await yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help with Kebu.", userMessage: "How do I start?", history: [...history] });
     expect(result.reply).toBe("Here is how to start.");
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ system: expect.stringContaining("You are Yande") }));
     expect(create.mock.calls[0][0].system).toContain("Help with Kebu.");
+    expect(create.mock.calls[0][0].messages).toEqual([...history, { role: "user", content: "How do I start?" }]);
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ feature: "chat_assistant", mode: "chat", outcome: "ok", user_id: "user-1" }));
     vi.doUnmock("@anthropic-ai/sdk");
   });

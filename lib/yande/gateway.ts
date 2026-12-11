@@ -69,6 +69,7 @@ export async function yandeChat(opts: {
   userId: string | null;
   systemPrompt: string;
   userMessage: string;
+  history?: { role: "user" | "assistant"; content: string }[];
   maxTokens?: number;
   model?: string;
   thinking?: Anthropic.ThinkingConfigParam;
@@ -86,6 +87,8 @@ export async function yandeChat(opts: {
     ...(process.env.ANTHROPIC_BASE_URL ? { baseURL: process.env.ANTHROPIC_BASE_URL } : {}),
   });
   const system = `${YANDE_IDENTITY}\n\n${opts.systemPrompt}`;
+  const messages: Anthropic.MessageParam[] = [...(opts.history ?? []), { role: "user", content: opts.userMessage }];
+  assertInputSize({ system, messages });
   let inputTokens = 0;
   let outputTokens = 0;
 
@@ -95,7 +98,7 @@ export async function yandeChat(opts: {
       max_tokens: opts.maxTokens ?? 1024,
       ...(opts.thinking ? { thinking: opts.thinking } : {}),
       system,
-      messages: [{ role: "user", content: opts.userMessage }],
+      messages,
     });
     inputTokens = response.usage.input_tokens;
     outputTokens = response.usage.output_tokens;
