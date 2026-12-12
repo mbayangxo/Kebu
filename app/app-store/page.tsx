@@ -9,7 +9,7 @@ import {
   appKeys,
   builtinAccount,
   builtinAppEnabled,
-  palaverEnabled,
+  halatEnabled,
   builtinsEnabled,
   ligueyEnabled,
   type AppKey,
@@ -36,9 +36,9 @@ const apps = [
     info: "Create your own Friends profile, find people, and manage friend requests.",
   },
   {
-    key: "palaver",
-    title: "Palaver",
-    url: "/palaver",
+    key: "halat",
+    title: "Halat",
+    url: "/halat",
     info: "Join local conversations, share firsthand stories, and reply in the language you’re comfortable with.",
   },
 ] as const;
@@ -100,11 +100,11 @@ export default async function AppStore({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  if (!builtinsEnabled() && !ligueyEnabled() && !palaverEnabled() && !marketplaceEnabled())
+  if (!builtinsEnabled() && !ligueyEnabled() && !halatEnabled() && !marketplaceEnabled())
     notFound();
   const { db, user } = await builtinAccount();
   const result =
-    user && (builtinsEnabled() || ligueyEnabled() || palaverEnabled())
+    user && (builtinsEnabled() || ligueyEnabled() || halatEnabled())
       ? await db
           .from("kebu_builtin_app_installs")
           .select("app_key")
@@ -135,7 +135,7 @@ export default async function AppStore({
             Could not load or save your apps. Please try again.
           </p>
         )}
-        {(builtinsEnabled() || ligueyEnabled() || palaverEnabled()) && (
+        {(builtinsEnabled() || ligueyEnabled() || halatEnabled()) && (
           <>
             <section aria-labelledby="my-apps" className="space-y-3">
               <h2 id="my-apps" className="text-xl font-bold">

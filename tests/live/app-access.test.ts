@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { builtinsEnabled, ligueyEnabled, palaverEnabled, qaOrigin } from "@/lib/live/app-access";
+import { builtinsEnabled, ligueyEnabled, halatEnabled, qaOrigin } from "@/lib/live/app-access";
 
 const realProductionOrigin = "https://tnygqgcqlnlsmjpygrca.supabase.co";
 
@@ -72,24 +72,24 @@ describe("ligueyEnabled", () => {
   });
 });
 
-describe("palaverEnabled", () => {
+describe("halatEnabled", () => {
   it("stays off against today's real production database even when VERCEL_ENV is production", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", realProductionOrigin);
-    vi.stubEnv("KEBU_PALAVER_PILOT_SITE", "pilot-business-1");
-    expect(palaverEnabled()).toBe(false);
+    vi.stubEnv("KEBU_HALAT_PILOT_SITE", "pilot-business-1");
+    expect(halatEnabled()).toBe(false);
   });
 
   it("turns on for the migrated QA origin with a pilot site configured, regardless of VERCEL_ENV", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", qaOrigin);
-    vi.stubEnv("KEBU_PALAVER_PILOT_SITE", "pilot-business-1");
-    expect(palaverEnabled()).toBe(true);
+    vi.stubEnv("KEBU_HALAT_PILOT_SITE", "pilot-business-1");
+    expect(halatEnabled()).toBe(true);
   });
 
   it("stays off without a pilot site configured, even on the migrated origin", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", qaOrigin);
-    vi.stubEnv("KEBU_PALAVER_PILOT_SITE", "");
-    expect(palaverEnabled()).toBe(false);
+    vi.stubEnv("KEBU_HALAT_PILOT_SITE", "");
+    expect(halatEnabled()).toBe(false);
   });
 });
