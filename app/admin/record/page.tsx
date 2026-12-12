@@ -262,6 +262,9 @@ export default function KebuRecordPortalPage() {
             <Link href="/admin/fulfillment" className="underline text-ivory/80">
               Joko Fulfillment queue
             </Link>
+            <Link href="/admin/magazines" className="underline text-ivory/80">
+              African Magazines (coming soon)
+            </Link>
           </div>
         </div>
       </div>

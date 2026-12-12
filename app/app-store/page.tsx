@@ -15,6 +15,8 @@ import {
   type AppKey,
 } from "@/lib/live/app-access";
 import { liveBroadcastCount } from "@/lib/live/discovery";
+import { comingSoonAppsEnabled } from "@/lib/live/coming-soon-apps";
+import { ComingSoonSection } from "@/app/components/app-store/coming-soon-section";
 
 const apps = [
   {
@@ -100,7 +102,13 @@ export default async function AppStore({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  if (!builtinsEnabled() && !ligueyEnabled() && !halatEnabled() && !marketplaceEnabled())
+  if (
+    !builtinsEnabled() &&
+    !ligueyEnabled() &&
+    !halatEnabled() &&
+    !marketplaceEnabled() &&
+    !comingSoonAppsEnabled()
+  )
     notFound();
   const { db, user } = await builtinAccount();
   const result =
@@ -135,6 +143,7 @@ export default async function AppStore({
             Could not load or save your apps. Please try again.
           </p>
         )}
+        {comingSoonAppsEnabled() && <ComingSoonSection />}
         {(builtinsEnabled() || ligueyEnabled() || halatEnabled()) && (
           <>
             <section aria-labelledby="my-apps" className="space-y-3">
