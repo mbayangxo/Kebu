@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { aiRateLimit } from "@/lib/api-guard";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { assertBusinessEditor } from "@/lib/create/business-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import {
   buildStructuredSiteFromBrief,
   buildStructuredSiteFromPhotos,
@@ -179,7 +180,7 @@ export async function POST(req: NextRequest) {
 
   if (!result.ok) {
     logCreate("website.create_failed", { userId: user.id, error: result.error });
-    return NextResponse.json({ error: result.error, detail: result.detail }, { status: result.status });
+    return NextResponse.json({ error: result.error, detail: sanitizeApiError(result.detail) }, { status: result.status });
   }
 
   logCreate("website.created", {

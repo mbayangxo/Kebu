@@ -7,10 +7,11 @@
  */
 
 import Stripe from "stripe";
+import { paymentSecret, paymentsRequireSandbox } from "./sandbox-credentials";
 import type { PaymentAdapter, PaymentAdapterCheckoutInput, PaymentAdapterCheckoutResult } from "./adapters";
 
 function stripeSecretKey(): string | null {
-  return process.env.STRIPE_SECRET_KEY?.trim() || null;
+  return paymentSecret(process.env.STRIPE_SECRET_KEY, "stripe");
 }
 
 function stripeWebhookSecret(): string | null {
@@ -173,7 +174,8 @@ export function verifyStripeEvent(rawBody: string, signature: string | null): St
   const webhookSecret = stripeWebhookSecret();
   if (!secret || !webhookSecret || !signature) return null;
   try {
-    return getStripeClient(secret).webhooks.constructEvent(rawBody, signature, webhookSecret);
+    const event = getStripeClient(secret).webhooks.constructEvent(rawBody, signature, webhookSecret);
+    return paymentsRequireSandbox() && event.livemode !== false ? null : event;
   } catch {
     return null;
   }

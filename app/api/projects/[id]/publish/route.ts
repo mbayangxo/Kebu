@@ -1,4 +1,5 @@
 import { builderOperationsEnabled } from "@/lib/create/kcd-render-flag";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
@@ -110,7 +111,7 @@ export async function POST(req: Request, { params }: Params) {
   if (!published.ok) {
     logCreate("website.publish_failed", { userId: user.id, projectId: id, error: published.error });
     const status = published.status ?? (published.error.includes("already published") ? 409 : 500);
-    return NextResponse.json({ error: published.error, detail: published.detail }, { status });
+    return NextResponse.json({ error: published.error, detail: sanitizeApiError(published.detail) }, { status });
   }
 
   // app/sites/[subdomain]/page.tsx ISR-caches for 10 minutes regardless of

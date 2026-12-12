@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { isActiveMember } from "@/lib/b2b/membership";
 import { createRfqSchema, rowToRfqThread, type RfqThreadRow } from "@/lib/b2b/rfq";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (error) {
-    const message = error.message || "";
+    const message = sanitizeApiError(error.message, "");
     if (message.includes("Not an active member")) {
       return NextResponse.json({ error: "Not an active member of the buyer business." }, { status: 403 });
     }
@@ -129,7 +130,7 @@ export async function POST(req: NextRequest) {
     if (message.includes("duplicate key") || message.includes("askaan_rfq_one_open_thread")) {
       return NextResponse.json({ error: "There is already an open negotiation with this business for this product." }, { status: 409 });
     }
-    return NextResponse.json({ error: message || "Could not send the RFQ." }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(message, "Could not send the RFQ.") }, { status: 500 });
   }
 
   return NextResponse.json({ threadId }, { status: 201 });

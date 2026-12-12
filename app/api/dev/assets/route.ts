@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export async function GET() {
           error.message.includes("Bucket not found")
             ? "developer-assets bucket not found — apply migration in Supabase."
             : "Could not list assets.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 }
     );
@@ -141,7 +142,7 @@ export async function POST(req: Request) {
     if (m.includes("bucket not found")) msg = "developer-assets bucket not configured.";
     else if (m.includes("row-level security") || m.includes("policy")) msg = "Storage permission error.";
     else if (m.includes("size") || m.includes("too large")) msg = "File too large.";
-    return NextResponse.json({ error: msg, detail: uploadErr.message }, { status: 500 });
+    return NextResponse.json({ error: msg, detail: sanitizeApiError(uploadErr.message) }, { status: 500 });
   }
 
   const { data: urlData } = svc.storage.from(BUCKET).getPublicUrl(objectPath);
@@ -174,7 +175,7 @@ export async function DELETE(req: Request) {
   const objectPath = `${user.id}/${name}`;
   const { error } = await svc.storage.from(BUCKET).remove([objectPath]);
   if (error) {
-    return NextResponse.json({ error: "Could not delete asset.", detail: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not delete asset.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });

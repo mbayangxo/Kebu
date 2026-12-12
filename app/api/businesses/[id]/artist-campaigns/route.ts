@@ -8,6 +8,7 @@ import {
   newCampaignPublicId,
   updateArtistCampaignSchema,
 } from "@/lib/business/artist-campaigns";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -178,7 +179,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message?.includes("does not exist")
           ? "Apply 057_business_artist_campaigns.sql."
-          : error?.message || "Could not create campaign.",
+          : sanitizeApiError(error?.message, "Could not create campaign."),
       },
       { status: 500 },
     );
@@ -271,7 +272,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (error || !data) {
     return NextResponse.json(
-      { error: error?.message || "Could not update campaign." },
+      { error: sanitizeApiError(error?.message, "Could not update campaign.") },
       { status: 500 },
     );
   }

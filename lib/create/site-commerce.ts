@@ -3,6 +3,23 @@ import type { WebsiteDefinition } from "./website-schema";
 import type { SiteSeo } from "./site-seo";
 import { jokoPayHint } from "@/lib/shop/cauris";
 
+/** Digital-ordering fulfillment types — shared by Shop and restaurant menus alike. */
+export const SHOP_ORDER_TYPES = ["pickup", "delivery", "dine_in"] as const;
+export type ShopOrderType = (typeof SHOP_ORDER_TYPES)[number];
+
+export function orderTypeLabel(type: ShopOrderType | string | null | undefined): string {
+  switch (type) {
+    case "pickup":
+      return "Pickup";
+    case "delivery":
+      return "Delivery";
+    case "dine_in":
+      return "Dine-in";
+    default:
+      return "";
+  }
+}
+
 /** How the merchant takes money for product orders — not hosting billing. */
 export const siteCommerceSchema = z.object({
   /** WhatsApp number for product orders — digits only or with + */
@@ -120,6 +137,14 @@ export const siteCommerceSchema = z.object({
     .max(10)
     .optional()
     .default([]),
+  /**
+   * Digital ordering (shop pickup/delivery, restaurant dine-in): which
+   * fulfillment types the customer picks at checkout. Empty (default) means
+   * no selector is shown at all — existing shops keep today's single
+   * "Place order" flow unchanged. Opting in to "dine_in" also shows a table
+   * number field (free text — Kebu has no formal table/seating registry).
+   */
+  orderTypesEnabled: z.array(z.enum(SHOP_ORDER_TYPES)).max(3).optional().default([]),
 });
 
 export type SiteCommerce = z.infer<typeof siteCommerceSchema>;

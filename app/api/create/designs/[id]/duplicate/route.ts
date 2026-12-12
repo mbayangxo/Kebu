@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/create/auth";
 import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
 import { duplicateDesignTitle } from "@/lib/studio/create-presets";
 import { parseCanvasDocument, type StudioDesignType } from "@/lib/studio/canvas-document";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export async function POST(_req: Request, { params }: Params) {
     .single();
 
   if (insertErr || !design) {
-    return NextResponse.json({ error: insertErr?.message ?? "Could not duplicate." }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(insertErr?.message, "Could not duplicate.") }, { status: 500 });
   }
 
   return NextResponse.json({ design });

@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, chmodSync, rmSync, existsSync, createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { createServer } from "node:net";
+import { createRequire } from "node:module";
 import pg from "pg";
 
 // Disposable native PostgreSQL only. Binaries come from a separately pinned local tool install.
@@ -38,7 +39,13 @@ try {
   if (!ready) throw Error("Native PostgreSQL did not become ready");
   const args = process.argv.slice(2), ci = args[0] === "--ci";
   const command = ci ? "npm" : process.execPath;
-  const testArgs = ci ? ["run", "ci"] : [resolve("node_modules/vitest/vitest.mjs"), "run", ...(args.length ? args : ["tests/creative-core/experience-concurrency.local.test.ts", "tests/creative-core/kcd-publish-concurrency.local.test.ts"])];
+  // Resolve vitest's CLI entry through Node's own module resolution (createRequire), not a
+  // literal "node_modules/..." path relative to cwd: a git worktree checkout has no node_modules
+  // of its own and relies on Node walking up to the parent checkout's node_modules, which a
+  // hardcoded relative path can't do. `vitest/vitest.mjs` itself isn't in the package's `exports`
+  // map, so resolve `vitest/package.json` (which is) and derive the sibling entry file from it.
+  const vitestEntry = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
+  const testArgs = ci ? ["run", "ci"] : [vitestEntry, "run", ...(args.length ? args : ["tests/creative-core/experience-concurrency.local.test.ts", "tests/creative-core/kcd-publish-concurrency.local.test.ts"])];
   tests = spawn(command, testArgs, { cwd: process.cwd(), stdio: "inherit", env: { ...process.env, KEBU_PUBLISH_CONCURRENCY_DATABASE_URL: url } });
   const interrupt = () => { tests.kill("SIGTERM"); server.kill("SIGTERM"); };
   process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);

@@ -7,6 +7,7 @@ import {
   type ShopPaymentPreference,
 } from "@/lib/create/site-commerce";
 import { giftWhatsAppSuffix, shopGiftFieldsSchema } from "@/lib/shop/gift-order";
+import { orderTypeFieldsSchema } from "@/lib/shop/order-type";
 
 export const SHOP_ORDER_STATUSES = [
   "pending",
@@ -62,7 +63,8 @@ export const shopOrderInputSchema = z
       )
       .optional(),
   })
-  .and(shopGiftFieldsSchema);
+  .and(shopGiftFieldsSchema)
+  .and(orderTypeFieldsSchema);
 
 export type ShopOrderInput = z.infer<typeof shopOrderInputSchema>;
 

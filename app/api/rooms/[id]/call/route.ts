@@ -6,6 +6,7 @@ import { callIceServers, privateCallsEnabled } from "@/lib/rooms/call-access";
 import { notifyRoomCallStarted } from "@/lib/rooms/call-notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { platformLog } from "@/lib/platform/observability";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const uuid = z.string().uuid();
 const actions = z.discriminatedUnion("action", [
@@ -50,7 +51,7 @@ export async function POST(
         : {}),
     });
     if (error?.message === "Call is full")
-      return reply({ error: error.message }, 409);
+      return reply({ error: sanitizeApiError(error.message) }, 409);
     if (error)
       return reply({ error: "Calls are unavailable. Try again later." }, 503);
     if (!data)

@@ -37,8 +37,8 @@ const apps = [
   },
   {
     key: "palaver",
-    title: "Palaver",
-    url: "/palaver",
+    title: "Halat",
+    url: "/halat",
     info: "Join local conversations, share firsthand stories, and reply in the language you’re comfortable with.",
   },
 ] as const;

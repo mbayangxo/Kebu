@@ -62,7 +62,14 @@ describe.skipIf(!root)("Liguey interviews and employer review SQL", () => {
       expect(
         (await f.db.query("select * from employer_review_events")).rows,
       ).toHaveLength(1);
+      // The audit trail of Kebu's own review decisions is for Kebu staff
+      // only — no grant to `authenticated` exists at all (migration
+      // 20261116015814), so even the business's own founder, reading as
+      // themselves rather than service_role, must be refused outright.
       await f.actor(ids.owner);
+      await expect(
+        f.db.query("select * from employer_review_events"),
+      ).rejects.toThrow(/permission denied/i);
       await f.db.query(
         "insert into job_listings(business_id,public_id,title,employment_type,status,created_by) values($1,'job_approved','Reviewed employer job','contract','published',$2)",
         [ids.business, ids.owner],

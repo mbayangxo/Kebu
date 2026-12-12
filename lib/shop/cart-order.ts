@@ -18,6 +18,7 @@ import {
   shopGiftFieldsSchema,
   type ShopGiftFields,
 } from "@/lib/shop/gift-order";
+import { orderTypeColumnsForInsert, orderTypeFieldsSchema, type OrderTypeFields } from "@/lib/shop/order-type";
 
 export const cartLineSchema = z.object({
   productId: z.string().uuid(),
@@ -71,7 +72,8 @@ export const shopCartCheckoutSchema = z
     /** Id only — the real price is always looked up server-side, never trusted from the client. */
     shippingOptionId: z.string().trim().uuid().optional(),
   })
-  .and(shopGiftFieldsSchema);
+  .and(shopGiftFieldsSchema)
+  .and(orderTypeFieldsSchema);
 
 export const shopCartCheckoutRequestSchema = shopCartCheckoutSchema.and(z.object({attemptId:z.string().uuid()}));
 
@@ -262,6 +264,16 @@ export async function createCartOrder(opts: {
   giftCardCode?: string | null;
   customerUserId?: string | null;
   gift?: ShopGiftFields;
+  /**
+   * Digital ordering (pickup/delivery/dine-in). Omitted or orderType unset =
+   * no change from today — the order never enters the kitchen/fulfillment
+   * queue. NOT supported together with a Joko Fulfillment shippingOptionId
+   * (that commission path uses a separate insert function — see
+   * create_shop_order_with_fulfillment — which this does not touch); a
+   * caller passing both gets the shipping/commission path and this is
+   * silently ignored.
+   */
+  orderType?: OrderTypeFields;
   buyerCountry?: string | null;
   sellerCountry?: string | null;
   shippingOptionId?: string | null;
@@ -388,6 +400,12 @@ export async function createCartOrder(opts: {
   if (discount) {
     insertOrder.discount_code = discount.code;
     insertOrder.discount_percent = discount.percent_off;
+  }
+  // Only on the plain insert path — not alongside a Joko Fulfillment
+  // shippingOption, which is inserted by a different function below
+  // (create_shop_order_with_fulfillment) that this does not extend.
+  if (opts.orderType && shippingOption?.fulfillmentType !== "joko_fulfillment") {
+    Object.assign(insertOrder, orderTypeColumnsForInsert(opts.orderType));
   }
   if (affiliateCode) insertOrder.affiliate_code = affiliateCode;
   if (giftCard && giftCardAmount > 0) {

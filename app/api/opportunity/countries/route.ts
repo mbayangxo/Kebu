@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { OPPORTUNITY_TRUST_LABELS } from "@/lib/opportunity/trust-labels";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function GET() {
         error: missing
           ? "Country Explorer tables missing. Apply supabase/migrations/001 and 009."
           : "Could not load countries.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
         countries: [],
       },
       { status: missing ? 503 : 500 }

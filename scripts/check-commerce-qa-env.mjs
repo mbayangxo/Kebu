@@ -17,7 +17,8 @@ function keyMatches(key, prefix, role) {
   }
 }
 
-if (env.VERCEL_ENV !== "preview") issues.push("VERCEL_ENV must be preview.");
+if (env.VERCEL_ENV !== "preview" && env.VERCEL_TARGET_ENV !== "staging" && env.KEBU_PAYMENT_MODE !== "test") issues.push("Use Preview, Staging, or an explicit nonproduction test deployment.");
+if (env.VERCEL_ENV === "production" || env.VERCEL_TARGET_ENV === "production") issues.push("Never run the commerce QA gate against production.");
 for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL"]) {
   if (name === "SUPABASE_URL" && !env[name]) continue;
   const url = env[name]?.trim();
@@ -35,12 +36,13 @@ const stripe = env.STRIPE_SECRET_KEY?.trim() ?? "";
 const stripeWebhook = env.STRIPE_WEBHOOK_SECRET?.trim() ?? "";
 const paystack = env.PAYSTACK_SECRET_KEY?.trim() ?? "";
 const testKey = /^sk_test_[A-Za-z0-9]+$/;
-if (stripe && !testKey.test(stripe)) issues.push("Stripe must use a test-mode secret key.");
+const stripeTestKey = /^(?:sk|rk)_test_[A-Za-z0-9]+$/;
+if (stripe && !stripeTestKey.test(stripe)) issues.push("Stripe must use a test-mode secret key.");
 if (paystack && !testKey.test(paystack)) issues.push("Paystack must use a test-mode secret key.");
 if (stripe && !/^whsec_[A-Za-z0-9]+$/.test(stripeWebhook)) {
   issues.push("Stripe requires a Preview webhook signing secret.");
 }
-if (!(testKey.test(stripe) && /^whsec_[A-Za-z0-9]+$/.test(stripeWebhook)) && !testKey.test(paystack)) {
+if (!(stripeTestKey.test(stripe) && /^whsec_[A-Za-z0-9]+$/.test(stripeWebhook)) && !testKey.test(paystack)) {
   issues.push("Configure at least one complete Stripe or Paystack test rail.");
 }
 if (process.argv.includes("--code-checkout") && Buffer.byteLength(env.KEBU_CODE_CHECKOUT_SIGNING_KEY ?? "") < 32) {

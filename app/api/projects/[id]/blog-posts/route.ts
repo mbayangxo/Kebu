@@ -12,6 +12,7 @@ import {
   mapBlogPostRow,
   type BlogPostRow,
 } from "@/lib/create/site-blog";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +91,7 @@ export async function POST(req: Request, { params }: Params) {
     .single();
 
   if (error || !data) {
-    return NextResponse.json({ error: error?.message ?? "Could not create post." }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error?.message, "Could not create post.") }, { status: 500 });
   }
 
   return NextResponse.json({ post: mapBlogPostRow(data as BlogPostRow) }, { status: 201 });

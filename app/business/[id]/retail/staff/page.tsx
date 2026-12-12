@@ -101,7 +101,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { result } = await searchParams;
   const token = (await cookies()).get(cookieName(id))?.value;
   const [locations, members, assignments, devices, enrollment] = await Promise.all([
-    db.from("retail_locations").select("id,name,active").eq("business_id", id).order("name"),
+    db.from("business_locations").select("id,name,active").eq("business_id", id).order("name"),
     db.rpc("retail_staff_roster", { target_business: id }),
     db.from("retail_staff_assignments").select("location_id,user_id,capability").eq("business_id", id),
     db.from("retail_devices").select("id,location_id,label,kind,revoked_at").eq("business_id", id).order("enrolled_at", { ascending: false }),

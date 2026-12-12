@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -104,7 +105,7 @@ export async function POST(req: Request, { params }: Params) {
     .single();
 
   if (error || !data) {
-    return NextResponse.json({ error: "Could not create step.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not create step.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   return NextResponse.json({ step: data }, { status: 201 });

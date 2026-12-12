@@ -16,6 +16,7 @@ import {
   getKebuPlan,
   planLabel,
 } from "@/lib/billing/pricing";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -163,7 +164,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (error) {
     return NextResponse.json(
-      { error: "Could not update autopay. Apply migration 035 if columns are missing.", detail: error.message },
+      { error: "Could not update autopay. Apply migration 035 if columns are missing.", detail: sanitizeApiError(error.message) },
       { status: 500 },
     );
   }

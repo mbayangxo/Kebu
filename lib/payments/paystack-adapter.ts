@@ -4,10 +4,11 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { paymentSecret } from "./sandbox-credentials";
 import type { PaymentAdapter, PaymentAdapterCheckoutInput, PaymentAdapterCheckoutResult } from "./adapters";
 
 export function paystackConfigured(): boolean {
-  return Boolean(process.env.PAYSTACK_SECRET_KEY?.trim());
+  return Boolean(paymentSecret(process.env.PAYSTACK_SECRET_KEY, "paystack"));
 }
 
 export function paystackCurrency(): string {
@@ -55,7 +56,7 @@ export const paystackAdapter: PaymentAdapter = {
   id: "card",
   isConfigured: paystackConfigured,
   async createCheckout(input: PaymentAdapterCheckoutInput): Promise<PaymentAdapterCheckoutResult> {
-    const secret = process.env.PAYSTACK_SECRET_KEY?.trim();
+    const secret = paymentSecret(process.env.PAYSTACK_SECRET_KEY, "paystack");
     if (!secret) {
       return { ok: false, configured: false, error: "Paystack not configured (PAYSTACK_SECRET_KEY)." };
     }
@@ -119,7 +120,7 @@ export const paystackAdapter: PaymentAdapter = {
 };
 
 export function verifyPaystackSignature(rawBody: string, signature: string | null): boolean {
-  const secret = process.env.PAYSTACK_SECRET_KEY?.trim();
+  const secret = paymentSecret(process.env.PAYSTACK_SECRET_KEY, "paystack");
   if (!secret || !signature) return false;
   const hash = createHmac("sha512", secret).update(rawBody).digest("hex");
   try {

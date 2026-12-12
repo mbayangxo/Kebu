@@ -59,6 +59,10 @@ export const projectProductSchema = z.object({
   whatsappOrderMessage: z.string().trim().max(300).default(""),
   sortOrder: z.number().int().min(0).max(999).optional(),
   isActive: z.boolean().optional().default(true),
+  /** Menu/catalog grouping label (e.g. "Starters", "Mains", "Drinks"). Shared by Shop and a restaurant's menu. */
+  category: z.string().trim().max(60).optional().default(""),
+  /** Sold-out toggle — independent of isActive (which removes the item from the storefront entirely). */
+  isAvailable: z.boolean().optional().default(true),
 });
 
 export type ProjectProductInput = z.infer<typeof projectProductSchema>;
@@ -82,6 +86,9 @@ export type ProjectProductRow = {
   is_digital?: boolean;
   digital_file_path?: string | null;
   digital_file_name?: string | null;
+  /** Digital ordering (supabase/migrations/20261203090000_shop_menu_categories_and_availability.sql). */
+  category?: string;
+  is_available?: boolean;
   image_url: string;
   whatsapp_order_message: string;
   sort_order: number;
@@ -90,7 +97,11 @@ export type ProjectProductRow = {
   updated_at: string;
 };
 
-/** Full select, including digital-download fields (migration 098 promotion). */
+/** Full select, including menu category + sold-out toggle (migration 20261203090000). */
+const PRODUCT_SELECT_MENU =
+  "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, is_digital, digital_file_path, digital_file_name, category, is_available, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
+
+/** Fallback for a database that has applied digital downloads but not yet the menu-category promotion. */
 const PRODUCT_SELECT_DIGITAL =
   "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, is_subscription, subscription_interval, is_digital, digital_file_path, digital_file_name, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
@@ -107,7 +118,7 @@ const PRODUCT_SELECT_MID =
 const PRODUCT_SELECT_CODES =
   "id, project_id, business_id, name, description, price_label, price_xof, upc, sku, track_stock, stock_qty, image_url, whatsapp_order_message, sort_order, is_active, created_at, updated_at";
 
-export { PRODUCT_SELECT_DIGITAL, PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
+export { PRODUCT_SELECT_MENU, PRODUCT_SELECT_DIGITAL, PRODUCT_SELECT, PRODUCT_SELECT_LEGACY, PRODUCT_SELECT_MID, PRODUCT_SELECT_CODES };
 
 export type InsertProjectProductResult =
   | { ok: true; product: Record<string, unknown> }
@@ -170,12 +181,32 @@ export async function insertProjectProduct(
     insertRow.is_subscription = input.isSubscription;
     insertRow.subscription_interval = input.isSubscription ? (input.subscriptionInterval ?? "monthly") : null;
   }
+  if (input.category !== undefined) {
+    insertRow.category = input.category;
+  }
+  if (input.isAvailable !== undefined) {
+    insertRow.is_available = input.isAvailable;
+  }
 
-  let { data: product, error } = await supabase
+  const firstAttempt = await supabase
     .from("project_products")
     .insert(insertRow)
-    .select(PRODUCT_SELECT)
+    .select(PRODUCT_SELECT_MENU)
     .single();
+  // Declared as a plain record (not the select-string-derived literal type)
+  // so every fallback tier below — each selecting a different, narrower set
+  // of columns as it strips fields a not-yet-migrated database lacks — can
+  // assign its own differently-shaped result without a type error.
+  let product: Record<string, unknown> | null = firstAttempt.data;
+  let error = firstAttempt.error;
+
+  if (error && /category|is_available/i.test(error.message ?? "")) {
+    delete insertRow.category;
+    delete insertRow.is_available;
+    const retry = await supabase.from("project_products").insert(insertRow).select(PRODUCT_SELECT).single();
+    product = retry.data ? { ...retry.data, category: "", is_available: true } : null;
+    error = retry.error;
+  }
 
   if (error && /is_subscription|subscription_interval/i.test(error.message ?? "")) {
     delete insertRow.is_subscription;
@@ -275,6 +306,8 @@ export function productRowToSectionItem(
     productId: row.id,
     isSubscription: Boolean(row.is_subscription),
     subscriptionInterval: row.subscription_interval ?? undefined,
+    category: row.category || undefined,
+    isAvailable: row.is_available !== false,
     hasVariants: Boolean(row.has_variants) || activeVariants.length > 0,
     variants: activeVariants.map((v) => ({
       id: v.id,

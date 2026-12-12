@@ -16,6 +16,7 @@ import {
 } from "@/lib/create/site-chrome";
 import { z } from "zod";
 import { sectionPropsForSave } from "@/lib/create/section-props-boundary";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 
 export const dynamic = "force-dynamic";
@@ -160,7 +161,7 @@ export async function POST(req: Request, { params }: Params) {
 
   if (error || !section) {
     logCreate("sections.add_failed", { userId: user.id, projectId, message: error?.message });
-    return NextResponse.json({ error: "Could not add section.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not add section.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   await db.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
@@ -268,7 +269,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .single();
 
   if (error || !updated) {
-    return NextResponse.json({ error: "Could not save section.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not save section.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   await db.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);

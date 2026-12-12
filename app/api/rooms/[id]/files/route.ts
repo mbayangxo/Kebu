@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +85,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   if (!service) return NextResponse.json({ error: "Private file storage is unavailable." }, { status: 503 });
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { error: uploadError } = await service.storage.from("digital-files").upload(path, bytes, { contentType: mime, upsert: false });
-  if (uploadError) return NextResponse.json({ error: uploadError.message || "Upload failed." }, { status: 500 });
+  if (uploadError) return NextResponse.json({ error: sanitizeApiError(uploadError.message, "Upload failed.") }, { status: 500 });
 
   const { data, error } = await supabase
     .from("room_files")

@@ -119,6 +119,9 @@ export default function BusinessDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [shopBusyId, setShopBusyId] = useState<string | null>(null);
+  const [inventoryLotsEnabled, setInventoryLotsEnabled] = useState(false);
+  const [productGateEnabled, setProductGateEnabled] = useState(false);
+  const [manufacturingEnabled, setManufacturingEnabled] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -166,6 +169,55 @@ export default function BusinessDashboardPage() {
       setLoading(false);
     }
   }, [id, router]);
+
+  // Inventory Lots is capability-gated (business_capabilities, Slice 0) — a
+  // business without an active grant should not even see the nav link, not
+  // just be blocked when it tries to use the page.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/businesses/${id}/inventory-lots`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.capability === "active") setInventoryLotsEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Product Gate is capability-gated the same way Inventory Lots is
+  // (business_capabilities, Food & Manufacturing Capabilities Plan Slice 2)
+  // — hide the nav link entirely for a business without an active grant.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/businesses/${id}/product-gate`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.capability === "active") setProductGateEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Manufacturing is capability-gated the same way Inventory Lots/Product
+  // Gate are (business_capabilities, Food & Manufacturing Capabilities Plan
+  // Slice 3) — hide the nav link entirely for a business without an active
+  // grant.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/businesses/${id}/manufacturing`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.capability === "active") setManufacturingEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1046,6 +1098,18 @@ export default function BusinessDashboardPage() {
                     >
                       <Link className="mb-3 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
                         href={`/business/${business.id}/recipe-lab`}>Open Recipe Lab</Link>
+                      {inventoryLotsEnabled && (
+                        <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
+                          href={`/business/${business.id}/inventory-lots`}>Inventory Lots</Link>
+                      )}
+                      {productGateEnabled && (
+                        <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
+                          href={`/business/${business.id}/product-gate`}>Product Gate</Link>
+                      )}
+                      {manufacturingEnabled && (
+                        <Link className="mb-3 ml-2 inline-block rounded-lg border px-4 py-2 text-sm font-semibold"
+                          href={`/business/${business.id}/manufacturing`}>Manufacturing</Link>
+                      )}
                       <BusinessOpsPanel businessId={business.id} />
                     </section>
                     <section
