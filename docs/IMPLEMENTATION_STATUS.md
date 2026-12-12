@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## December 11 — local Builder customer walk-through
+
+On the private release branch, a real Chromium session edited text and layout, saved, undid/redid, reopened, and published a disposable site at desktop, tablet, and phone widths. The publish cases used the local migrated SQL bridge and checked the resulting visitor page. Separate browser cases verified motion and video edits, save-conflict recovery, public template preview, and preservation of the guided creation brief when its provider is unavailable.
+
+The phone toolbar clipped the Menu label and put later tools beyond the viewport. Five main tools now fit beside a visible **More** picker that opens the existing Assets, Menu, Extensions, Connect, and SEO panels. The desktop rail keeps its existing layout. The guided creation browser test now allows a cold-start compile before checking for the failed-provider recovery UI.
+
+Local evidence only: hosted sign-in, a real Yande generation call, production publishing, checkout and refund remain separate acceptance gates.
+
 ## December 11 — 40 Shop/commerce sub-routes gated through real project-access, not literal owner-only
 
 Closes the scoped-out follow-up flagged during the sanitization pass: `app/api/projects/[id]/**` sub-routes (affiliates, analytics, assets, cart-drafts, collections, connections, customers, digital-downloads, discounts, domains, flows, form-submissions, gift-cards, markets, messages, newsletter, products variants/digital-file, publish, reviews, shop/open, subscriptions, themes, versions, billing, payment-adapters, and more) checked for the literal project owner only, so a `project_members` collaborator got "not found" on anything but the core project record. Converted to `assertProjectEditorAccess`/`assertShopProjectAccess` at the right role per route (editor by default, viewer for read-only GETs, admin for billing/payment-adapters). Branch `feat-shop-routes-collaborator-access-2026-12-11`.

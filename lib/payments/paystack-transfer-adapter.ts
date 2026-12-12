@@ -23,10 +23,12 @@
  * this file never hits anything but whatever key the environment owner configured.
  */
 
+import { paymentSecret } from "./sandbox-credentials";
+
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 function paystackSecretKey(): string | null {
-  return process.env.PAYSTACK_SECRET_KEY?.trim() || null;
+  return paymentSecret(process.env.PAYSTACK_SECRET_KEY, "paystack");
 }
 
 export function paystackTransfersConfigured(): boolean {

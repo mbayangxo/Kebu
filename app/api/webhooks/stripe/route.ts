@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
-import { verifyStripeEvent } from "@/lib/payments/stripe-adapter";
+import { stripeConfigured, verifyStripeEvent } from "@/lib/payments/stripe-adapter";
 import { markKebuPurchasePaid } from "@/lib/payments/mark-purchase-paid";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ type CheckoutMetadata = {
 
 /** Stripe checkout.session.completed → shop order Money: paid. Browser cannot set paid. */
 export async function POST(req: NextRequest) {
-  if (!process.env.STRIPE_SECRET_KEY?.trim() || !process.env.STRIPE_WEBHOOK_SECRET?.trim()) {
+  if (!stripeConfigured()) {
     return NextResponse.json({ error: "Stripe is not configured." }, { status: 503 });
   }
 

@@ -42,10 +42,12 @@ describe("yandeChat", () => {
     const create = vi.fn().mockResolvedValue(messageWithText("Here is how to start."));
     vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
     const { yandeChat } = await import("@/lib/yande/gateway");
-    const result = await yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help with Kebu.", userMessage: "How do I start?" });
+    const history = [{ role: "user", content: "I want to open a bakery." }, { role: "assistant", content: "Let's plan the first week." }] as const;
+    const result = await yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help with Kebu.", userMessage: "How do I start?", history: [...history] });
     expect(result.reply).toBe("Here is how to start.");
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ system: expect.stringContaining("You are Yande") }));
     expect(create.mock.calls[0][0].system).toContain("Help with Kebu.");
+    expect(create.mock.calls[0][0].messages).toEqual([...history, { role: "user", content: "How do I start?" }]);
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ feature: "chat_assistant", mode: "chat", outcome: "ok", user_id: "user-1" }));
     vi.doUnmock("@anthropic-ai/sdk");
   });
@@ -57,6 +59,20 @@ describe("yandeChat", () => {
     const { yandeChat } = await import("@/lib/yande/gateway");
     await expect(yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help.", userMessage: "Hi" })).rejects.toThrow("rate limited");
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ outcome: "error", error_message: "rate limited" }));
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("enables bounded web lookup and returns only provider-supplied HTTP(S) citations", async () => {
+    const create = vi.fn().mockResolvedValue({ ...messageWithText("Current information"), stop_reason: "end_turn", content: [{ type: "text", text: "Current information", citations: [
+      { type: "web_search_result_location", url: "https://example.com/source", title: "Source" },
+      { type: "web_search_result_location", url: "javascript:alert(1)", title: "Invalid source" },
+      { type: "web_search_result_location", url: "https://example.com/source", title: "Source" },
+    ] }] });
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    const result = await yandeChat({ feature: "general_chat", userId: "user-1", systemPrompt: "Search when needed", userMessage: "Look this up", webSearch: true, requireComplete: true });
+    expect(create.mock.calls[0][0].tools).toEqual([{ type: "web_search_20250305", name: "web_search", max_uses: 3 }]);
+    expect(result).toMatchObject({ webStatus: "cited", sources: [{ url: "https://example.com/source", title: "Source" }] });
     vi.doUnmock("@anthropic-ai/sdk");
   });
 

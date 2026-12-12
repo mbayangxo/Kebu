@@ -1,92 +1,61 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { Nav } from "@/app/components/nav";
 import { PantherEyes } from "@/app/components/panther-motif";
 import { AiEngineDisclaimer } from "@/app/components/ai-engine-disclaimer";
 
-interface Message {
-  role: "user" | "assistant";
-  content: string;
-}
+import { recentYandeHistory, YANDE_CHAT_MAX_MESSAGE, type YandeMessage } from "@/lib/yande/conversation";
+
+type ChatMessage = YandeMessage & { sources?: { url: string; title: string }[]; webStatus?: string };
 
 const QUICK_PROMPTS = [
-  "How do I apply for the Tony Elumelu Foundation grant?",
-  "What documents do I need to get a business loan in Nigeria?",
-  "Is my food business eligible for AfDB AFAWA funding?",
-  "Help me write an application for the YouthConnekt fellowship",
-  "What is a certificate of origin under AfCFTA?",
-  "How can diaspora investors buy equity in African businesses?",
+  "Help me plan my first week of social posts for a new business.",
+  "Turn my idea into a simple project plan.",
+  "Explain how an online store takes and tracks an order.",
+  "Help me outline a grant application.",
 ];
 
 export default function AssistantPage() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [signInRequired, setSignInRequired] = useState(false);
+  const inFlight = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, pending]);
 
   async function sendMessage(text: string) {
-    if (!text.trim() || streaming) return;
-
-    const userMsg: Message = { role: "user", content: text };
-    setMessages((prev) => [...prev, userMsg]);
+    const content = text.trim();
+    if (!content || content.length > YANDE_CHAT_MAX_MESSAGE || inFlight.current) return;
+    inFlight.current = true;
+    setPending(content);
+    setError(null);
+    setSignInRequired(false);
     setInput("");
-    setStreaming(true);
-
-    const assistantMsg: Message = { role: "assistant", content: "" };
-    setMessages((prev) => [...prev, assistantMsg]);
-
     try {
-      const res = await fetch("/api/ai", {
+      const res = await fetch("/api/yande/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: text,
-          system: `You are Kebu AI, an expert African business and funding advisor. You help African entrepreneurs, founders, and diaspora investors navigate funding opportunities, grant applications, government contracts, accelerators, and business regulations across all 54 African countries.
-
-Your expertise includes:
-- African Development Bank (AfDB) programs and AFAWA
-- Tony Elumelu Foundation, Mastercard Foundation, and other philanthropic grants
-- Government tender and procurement processes across Africa
-- AfCFTA trade rules and certificates of origin
-- SME loan products from development finance institutions
-- Application writing and document preparation
-- Business formalization and compliance across African jurisdictions
-
-Be specific, practical, and direct. When asked about a specific opportunity, provide concrete next steps. When asked to write something, write it. Respond in the language the user writes in (English or French).`,
-        }),
+        body: JSON.stringify({ message: content, history: recentYandeHistory(messages, content.length) }),
       });
-
-      if (!res.body) throw new Error("No response body");
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let accumulated = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        accumulated += decoder.decode(value, { stream: true });
-        setMessages((prev) => {
-          const updated = [...prev];
-          updated[updated.length - 1] = { role: "assistant", content: accumulated };
-          return updated;
-        });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) setSignInRequired(true);
+      if (!res.ok || typeof data?.reply !== "string" || !data.reply.trim()) {
+        throw new Error(typeof data?.error === "string" ? data.error : "Yande could not finish that reply.");
       }
-    } catch {
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          role: "assistant",
-          content: "Sorry, I encountered an error. Please try again.",
-        };
-        return updated;
-      });
+      setMessages((prev) => [...prev, { role: "user", content }, { role: "assistant", content: data.reply, sources: data.sources, webStatus: data.webStatus }]);
+    } catch (cause) {
+      setInput(content);
+      setError(cause instanceof Error ? cause.message : "Yande couldn't connect. Try again.");
     } finally {
-      setStreaming(false);
+      inFlight.current = false;
+      setPending(null);
     }
   }
 
@@ -101,10 +70,10 @@ Be specific, practical, and direct. When asked about a specific opportunity, pro
             <PantherEyes size={64} />
           </div>
           <h1 className="font-display text-3xl font-bold text-ink mb-2">
-            AI Application Coach
+            Chat with Yande
           </h1>
           <p className="text-muted text-sm max-w-md mx-auto">
-            Ask me anything about African funding, grant applications, tenders, and business compliance. I know all 54 countries.
+            Ask questions, develop ideas, draft content, and follow up in the same conversation.
           </p>
         </div>
 
@@ -113,7 +82,7 @@ Be specific, practical, and direct. When asked about a specific opportunity, pro
         </div>
 
         {/* Quick prompts — shown when no messages */}
-        {messages.length === 0 && (
+        {messages.length === 0 && !pending && !error && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
             {QUICK_PROMPTS.map((prompt) => (
               <button
@@ -128,7 +97,7 @@ Be specific, practical, and direct. When asked about a specific opportunity, pro
         )}
 
         {/* Messages */}
-        {messages.length > 0 && (
+        {(messages.length > 0 || pending) && (
           <div className="flex-1 space-y-4 mb-6 overflow-y-auto">
             {messages.map((msg, i) => (
               <div
@@ -136,25 +105,34 @@ Be specific, practical, and direct. When asked about a specific opportunity, pro
                 className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-5 py-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] break-words rounded-2xl px-5 py-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
                     msg.role === "user"
                       ? "bg-deep-green text-ivory"
                       : "bg-white border border-border text-ink"
                   }`}
                 >
-                  {msg.content}
-                  {streaming && i === messages.length - 1 && msg.role === "assistant" && (
-                    <span className="inline-block w-1.5 h-4 bg-gold ml-1 animate-pulse align-middle" />
-                  )}
+                  <p>{msg.content}</p>
+                  {msg.sources?.length ? <ul aria-label="Web sources" className="mt-3 list-disc space-y-1 pl-4 text-xs">
+                    {msg.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{source.title}</a></li>)}
+                  </ul> : null}
+                  {msg.webStatus === "unavailable" && <p className="mt-2 text-xs text-muted">Live search was unavailable. This answer has no verified web sources.</p>}
+
                 </div>
               </div>
             ))}
+            {pending && <>
+              <p className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-deep-green px-5 py-3.5 text-sm text-ivory">{pending}</p>
+              <p role="status" className="text-sm text-muted">Yande is thinking…</p>
+            </>}
             <div ref={bottomRef} />
           </div>
         )}
 
         {/* Input */}
         <div className="mt-auto">
+          {error && (
+            <p role="alert" className="mb-3 text-sm text-ink">{error} {signInRequired && <Link className="underline" href="/login?next=/assistant">Sign in</Link>}</p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -166,21 +144,25 @@ Be specific, practical, and direct. When asked about a specific opportunity, pro
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={streaming}
-              placeholder="Ask about grants, tenders, applications, regulations..."
-              className="flex-1 bg-white border border-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:outline-none focus:border-gold disabled:opacity-60"
+              disabled={pending !== null}
+              maxLength={YANDE_CHAT_MAX_MESSAGE}
+              aria-label="Message Yande"
+              placeholder="Ask Yande a question…"
+              className="min-w-0 flex-1 bg-white border border-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:outline-none focus:border-gold disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!input.trim() || streaming}
+              disabled={!input.trim() || pending !== null}
               className="bg-deep-green text-ivory font-bold px-5 py-3 rounded-xl hover:bg-mid-green transition-colors disabled:opacity-40"
             >
-              {streaming ? "..." : "Send"}
+              Send
             </button>
           </form>
-          <p className="text-center text-xs text-muted mt-3">
-            Powered by Claude AI · Always verify deadlines and eligibility directly with funders
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span>Messages go to the AI provider. Chat history resets on reload. Web results are linked when available.</span>
+            {messages.length > 0 && <button type="button" disabled={pending !== null} className="underline" onClick={() => { setMessages([]); setInput(""); setError(null); setSignInRequired(false); }}>New chat</button>}
+            <Link href="/code" className="underline">Open Kebu Code</Link>
+          </div>
         </div>
       </div>
     </div>

@@ -96,6 +96,30 @@ for (const width of [390, 640, 768, 1024, 1440]) {
   });
 }
 
+for (const width of [320, 390]) {
+  test(`phone toolbar keeps every tool reachable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await authority(page);
+    await page.goto(`/create/${projectId}`);
+    const toolbar = page.getByRole("toolbar", { name: "Builder tools" });
+    const done = page.getByRole("button", { name: "Done — view site", exact: true });
+    if (await done.isVisible()) await done.click();
+    const more = toolbar.getByRole("combobox", { name: "More Builder tools" });
+    await expect(more).toBeVisible();
+    await expect(more.locator("option")).toHaveText(["More tools", "Assets", "Menu", "Extensions", "Connect", "SEO"]);
+    const bounds = await more.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(await toolbar.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+    await more.selectOption("media");
+    await expect(page.getByRole("button", { name: "+ Upload new file", exact: true })).toBeVisible();
+    await done.click();
+    await expect(more).toHaveValue("");
+    await page.screenshot({ path: `evidence/3c/s7/toolbar-${width}.png` });
+  });
+}
+
 for (const [device, viewport] of [["Desktop", { width: 1440, height: 1000 }], ["Tablet", { width: 768, height: 1024 }], ["Phone", { width: 390, height: 844 }]] as const) {
   test(`${device}: add hierarchy → edit → Undo/Redo → preview → reload`, async ({ page }) => {
     await page.setViewportSize(viewport); const server = await authority(page), errors: string[] = [];
@@ -473,9 +497,17 @@ for(const device of ["Desktop","Tablet","Phone"] as const)test(`art: ${device} p
  await expect(canvas.locator(`[data-kcd-appearance-for="${f.text}"]`)).toHaveCSS("font-size","42px");
  await page.getByRole("button",{name:"Undo",exact:true}).first().click();await expect.poll(()=>effective(f.text).letterSpacing).toBe(key==="mobile"?0:2);
  await page.getByRole("button",{name:"Redo",exact:true}).first().click();await expect.poll(()=>effective(f.text).letterSpacing).toBe(3);
+ await page.getByRole("combobox",{name:"Font family",exact:true}).selectOption("Georgia");
+ await expect.poll(()=>effective(f.text).fontFamily).toBe("Georgia");
+ await page.getByRole("combobox",{name:"Font weight",exact:true}).selectOption("700");
+ await expect.poll(()=>effective(f.text).fontWeight).toBe("700");
+ await page.getByRole("combobox",{name:"Text alignment",exact:true}).selectOption("center");
+ await expect.poll(()=>effective(f.text).align).toBe("center");
  await canvas.locator(`[data-kcd-node-id="${f.image}"]`).click();const focal=page.getByRole("textbox",{name:"Horizontal focal point (%)",exact:true});await focal.fill("75");await focal.press("Enter");await expect.poll(()=>effective(f.image).focalX).toBe(75);
  await expect(canvas.getByRole("img",{name:"Kebu test image",exact:true})).toHaveCSS("object-position",`75% ${key==="desktop"?50:key==="tablet"?80:10}%`);
  await page.reload();if(device!=="Desktop")await page.getByRole("button",{name:device,exact:true}).first().click();await expect(canvas.locator(`[data-kcd-appearance-for="${f.text}"]`)).toHaveCSS("font-size","42px");
+ await expect(canvas.locator(`[data-kcd-appearance-for="${f.text}"]`)).toHaveCSS("font-weight","700");
+ await expect(canvas.locator(`[data-kcd-appearance-for="${f.text}"]`)).toHaveCSS("font-family",/Georgia/);
  await canvas.locator(`[data-kcd-node-id="${f.text}"]`).click();
  if(key!=="desktop"){
   await page.getByRole("button",{name:"Use desktop value for font size (px)",exact:true}).click();await expect.poll(()=>server.document().nodes[f.text].overrides[key]?.fontSize).toBeUndefined();await expect(canvas.locator(`[data-kcd-appearance-for="${f.text}"]`)).toHaveCSS("font-size","30px");

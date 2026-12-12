@@ -10,6 +10,7 @@ import { xofToCauris } from "@/lib/shop/cauris";
 import { applyJokoWalletLedger, getJokoWalletBalance } from "@/lib/joko/wallet";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
 import { kebuSitePreviewPath } from "@/lib/create/site-urls";
+import { isPublicMarketplaceShop } from "@/lib/shop/marketplace-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -54,23 +55,28 @@ export async function POST(req: Request) {
   const admin = createServiceClient();
   if (!admin) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
-  const { data: product } = await admin
+  const availableProduct = await admin
     .from("project_products")
     .select("id, project_id, is_active")
     .eq("id", parsed.data.productId)
     .eq("is_active", true)
+    .eq("is_available", true)
     .maybeSingle();
+  const { data: product, error: productError } = availableProduct.error?.code === "42703" && /\bis_available\b/.test(availableProduct.error.message)
+    ? await admin.from("project_products").select("id, project_id, is_active").eq("id", parsed.data.productId).eq("is_active", true).maybeSingle()
+    : availableProduct;
+  if (productError) return NextResponse.json({ error: "Could not verify product availability." }, { status: 503 });
   if (!product) {
     return NextResponse.json({ error: "This product is no longer for sale." }, { status: 404 });
   }
 
   const { data: project } = await admin
     .from("projects")
-    .select("id, owner_id, status, subdomain")
+    .select("id, owner_id, status, subdomain, site_visibility, site_password_enabled, site_launch_at, seo")
     .eq("id", product.project_id)
     .eq("status", "published")
     .maybeSingle();
-  if (!project?.subdomain) {
+  if (!project?.subdomain || !isPublicMarketplaceShop(project)) {
     return NextResponse.json({ error: "This shop is not live." }, { status: 404 });
   }
 

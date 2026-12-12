@@ -5,6 +5,7 @@ import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { AppShell } from "@/app/components/app-shell";
 import { KEBU } from "@/lib/kebu-brand";
 import { StudioSchedulePanel } from "@/app/components/studio/studio-schedule-panel";
+import { StudioContentBoard } from "@/app/components/studio/studio-content-board";
 
 export default async function StudioSchedulePage() {
   const supabase = await createClient();
@@ -72,7 +73,10 @@ export default async function StudioSchedulePage() {
           <Link href="/studio/schedule" className="hidden text-[10px] font-semibold sm:block">Schedule</Link>
         </nav>
         <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-          <h1 className="text-xl font-bold" style={{ color: KEBU.black }}>Content schedule</h1>
+          <h1 className="mb-4 text-xl font-bold" style={{ color: KEBU.black }}>Content schedule</h1>
+          <StudioContentBoard designs={designs} videos={videos} />
+          <details className="mt-8 rounded-xl border p-4">
+          <summary className="cursor-pointer font-semibold">Existing scheduled posts</summary>
           <p className="mt-1 text-sm" style={{ color: KEBU.muted }}>
             Queue a Studio design or video to post at a future time. Posting actually reaches Instagram, Facebook
             or TikTok only once a real connected account for that platform exists — until then every attempt is
@@ -96,6 +100,7 @@ export default async function StudioSchedulePage() {
               lastAttemptAt: p.last_attempt_at,
             }))}
           />
+          </details>
         </main>
       </div>
     </AppShell>
