@@ -1,5 +1,17 @@
 # Kebu — Implementation Status
 
+## December 11 — 40 Shop/commerce sub-routes gated through real project-access, not literal owner-only
+
+Closes the scoped-out follow-up flagged during the sanitization pass: `app/api/projects/[id]/**` sub-routes (affiliates, analytics, assets, cart-drafts, collections, connections, customers, digital-downloads, discounts, domains, flows, form-submissions, gift-cards, markets, messages, newsletter, products variants/digital-file, publish, reviews, shop/open, subscriptions, themes, versions, billing, payment-adapters, and more) checked for the literal project owner only, so a `project_members` collaborator got "not found" on anything but the core project record. Converted to `assertProjectEditorAccess`/`assertShopProjectAccess` at the right role per route (editor by default, viewer for read-only GETs, admin for billing/payment-adapters). Branch `feat-shop-routes-collaborator-access-2026-12-11`.
+
+Root-cause fixes beyond the gate itself: several routes write to tables keyed by the project's real `owner_id` (`site_subscriptions`, `site_connections`, AI usage quota events) — passing the acting collaborator's own id through instead would have looked fixed while silently creating orphaned rows or returning empty data. Fixed by resolving and passing the real owner id (and for billing, the owner's email) through `lib/create/persist-site.ts`, `lib/create/project-themes.ts`, `lib/create/ai-improve-route.ts`, `billing/route.ts`, `connections/route.ts`, `publish/route.ts`, while keeping `created_by` attribution to the acting collaborator.
+
+Deliberately left owner-only, documented inline: `billing/subscribe` (starts a real JOKO payment checkout; opening it to a collaborator would misattribute the payer of record), `brand-brain` (its attached brand-kit profile is itself personally owned), `experience-dna`/`experience-engine` (authorization is also baked into SECURITY INVOKER SQL functions and RLS hard-coded to `owner_id = auth.uid()` — a route-only fix would be cosmetic; the real fix needs a coordinated migration teaching those functions `public.can_access_project()`, flagged for a dedicated follow-up).
+
+Found but not fixed, flagged as a separate broader-scope issue: `lib/create/assert-project-access.ts`'s `assertProjectProductAccess` (used by the core `products/route.ts`, not in this pass's list) has the same owner-only gap — a bigger, more central change than this pass's scope.
+
+New regression suite `tests/create/shop-routes-collaborator-access.test.ts` (14 tests against real route handlers: owner/admin/editor/viewer/non-member matrix, including a collaborator write and explicit denials). Also fixed a masking bug in `tests/create/ai-improve-authority.test.ts`'s shared mock (`.eq()` was a no-op, so its "rejects another owner's project" cases were passing for the wrong reason). Full suite: typecheck 0 errors, lint 0 errors, build exit 0; `npm test` 7653 passed, 0 failures (the same pre-existing hosted-QA-only network failures elsewhere in this repo's history, unrelated to this change). Local only — no push, no hosted migration, no deploy.
+
 ## December 11 — "Kebu Today" dashboard trending widget + Kebu Shop Marketplace quick-seller signup
 
 Two founder-requested slices, on branch `feat-dashboard-trending-marketplace-signup-2026-12-11`:
