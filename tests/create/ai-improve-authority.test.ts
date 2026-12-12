@@ -16,7 +16,24 @@ const owner = "11111111-1111-4111-8111-111111111111";
 const projectId = "22222222-2222-4222-8222-222222222222";
 const definition = buildStructuredSiteFromBrief(createWebsiteBriefSchema.parse({ mode: "blank", businessName: "Test artist", category: "music", countryCode: "SN", locale: "en", description: "A portfolio for approved work and supplied artist facts.", desiredPages: ["home"] }));
 const supabase = { from: () => {
-  const query = { select: () => query, eq: () => query, maybeSingle: h.project };
+  // Real Supabase/Postgres actually applies every chained .eq() filter; honor that here too,
+  // so a mismatched owner_id (as in the "another owner's project" tests below) correctly
+  // yields no row, instead of the mock always returning the fixture's data regardless of
+  // the filters assertProjectEditorAccess's owner-path query applies.
+  const filters: Record<string, unknown> = {};
+  const query = {
+    select: () => query,
+    eq: (col: string, val: unknown) => { filters[col] = val; return query; },
+    maybeSingle: async () => {
+      const result = await h.project();
+      const row = result?.data as Record<string, unknown> | null | undefined;
+      if (!row) return result;
+      for (const [col, val] of Object.entries(filters)) {
+        if (row[col] !== val) return { data: null, error: null };
+      }
+      return result;
+    },
+  };
   return query;
 } };
 const params = () => ({ params: Promise.resolve({ id: projectId }) });
