@@ -124,13 +124,22 @@ export default function ShopBrowsePage() {
           store to browse and check out there directly.
         </p>
 
-        <Link
-          href="/store/onboard"
-          className="inline-flex items-center gap-1 mb-6 text-xs font-bold underline"
-          style={{ color: KEBU.orange }}
-        >
-          Already run a store? Bring it onto Kebu POS →
-        </Link>
+        <div className="flex flex-wrap items-center gap-4 mb-6">
+          <Link
+            href="/shop/sell"
+            className="inline-flex items-center gap-1 text-xs font-bold underline"
+            style={{ color: KEBU.orange }}
+          >
+            Want to sell here? Register your shop →
+          </Link>
+          <Link
+            href="/store/onboard"
+            className="inline-flex items-center gap-1 text-xs font-bold underline"
+            style={{ color: KEBU.muted }}
+          >
+            Already run a store? Bring it onto Kebu POS →
+          </Link>
+        </div>
 
         {categories.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-6">

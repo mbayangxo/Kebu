@@ -5,41 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { KEBU } from "@/lib/kebu-brand";
-
-const CATEGORIES = [
-  "agriculture",
-  "fashion",
-  "beauty",
-  "food",
-  "retail",
-  "technology",
-  "education",
-  "services",
-  "tourism",
-  "construction",
-  "manufacturing",
-  "health",
-  "other",
-] as const;
-
-// Senegal is the only country module this slice's registration wizard
-// supports today (see lib/kebu-id/countries) — same real constraint, not a
-// shortcut invented for this page.
-const REGIONS = [
-  "Dakar",
-  "Thiès",
-  "Diourbel",
-  "Fatick",
-  "Kaolack",
-  "Kaffrine",
-  "Kolda",
-  "Louga",
-  "Matam",
-  "Saint-Louis",
-  "Sédhiou",
-  "Tambacounda",
-  "Ziguinchor",
-];
+import { STORE_ONBOARDING_CATEGORIES as CATEGORIES, STORE_ONBOARDING_REGIONS_SN as REGIONS } from "@/lib/business/store-onboarding-constants";
 
 type ProductRow = { name: string; priceXof: string; stockQty: string };
 const emptyRow = (): ProductRow => ({ name: "", priceXof: "", stockQty: "" });
