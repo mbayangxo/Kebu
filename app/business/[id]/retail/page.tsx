@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { AppShell } from "@/app/components/app-shell";
 import { requireUser } from "@/lib/create/auth";
-import { canManageRetailLocations, locationInput } from "@/lib/yanmay/retail-locations";
+import { canManageRetailLocations, locationInput } from "@/lib/retail-ops/retail-locations";
 
 async function retailAccess(businessId: string) {
   if (!z.uuid().safeParse(businessId).success) notFound();

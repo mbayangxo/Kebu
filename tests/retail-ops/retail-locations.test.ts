@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageRetailLocations, locationInput } from "@/lib/yanmay/retail-locations";
+import { canManageRetailLocations, locationInput } from "@/lib/retail-ops/retail-locations";
 
 describe("retail locations", () => {
   const store = { code: " harlem-01 ", name: "Harlem", address: "QA address", timezone: "America/New_York" };
