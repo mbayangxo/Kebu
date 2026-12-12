@@ -7,6 +7,7 @@ import {
   mapGiftCard,
   type GiftCardRow,
 } from "@/lib/shop/gift-cards";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,15 +19,16 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "gift-cards-list",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("shop_gift_cards")
     .select("*")
     .eq("project_id", projectId)
@@ -48,13 +50,14 @@ export async function POST(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "gift-cards-create",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
   let body: unknown;
   try {
@@ -69,7 +72,7 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const code = generateGiftCardCode();
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("shop_gift_cards")
     .insert({
       project_id: projectId,

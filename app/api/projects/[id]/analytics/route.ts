@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { summarizeSiteAnalytics, type SiteAnalyticsEventRow } from "@/lib/create/site-analytics";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -22,18 +23,20 @@ export async function GET(req: Request, { params }: Params) {
   const hours = Math.min(720, Math.max(1, Number(url.searchParams.get("hours") ?? 72) || 72));
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, title, subdomain, published_at, status")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-
-  if (!project) {
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id, title, subdomain, business_id, published_at, status",
+    action: "analytics",
+  });
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const { data: eventRows, error } = await supabase
+  const { data: eventRows, error } = await db
     .from("site_analytics_events")
     .select(
       "id, project_id, subdomain, event_type, path, device, metric_name, metric_value, message, meta, created_at",
@@ -63,7 +66,7 @@ export async function GET(req: Request, { params }: Params) {
   } | null = null;
 
   if (project.subdomain) {
-    const { data: healthRow } = await supabase
+    const { data: healthRow } = await db
       .from("site_health_checks")
       .select("ok, http_status, error_message, checked_at")
       .eq("subdomain", project.subdomain)

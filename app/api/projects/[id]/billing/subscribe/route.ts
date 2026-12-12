@@ -61,6 +61,12 @@ export async function POST(req: Request, { params }: Params) {
   const wantAutopay = body.autopay === true;
   const forceRenew = body.forceRenew === true;
 
+  // Deliberately owner-only (not assertProjectEditorAccess, even at "admin"): this route
+  // starts a real JOKO payment checkout and writes `owner_id: user.id` onto the new
+  // subscription row and into the checkout metadata. Opening it to a collaborator would
+  // misattribute who the payer of record is — billing identity, not project editing
+  // rights — which is a product decision, not an access-control bug. See CLAUDE.md:
+  // "do not weaken security" / project DELETE route's analogous owner-only carve-out.
   const { data: project } = await supabase
     .from("projects")
     .select("id, owner_id, title, subdomain")

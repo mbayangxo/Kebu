@@ -6,6 +6,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { buildSnapshotFromDb } from "@/lib/create/persist-site";
 import { aiImproveBriefSchema } from "@/lib/create/website-schema";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 type AuthUser = { id: string };
 
@@ -61,20 +62,23 @@ export async function guardAiImproveRequest(
     };
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, title")
-    .eq("id", projectId)
-    .maybeSingle();
-
-  if (!project || project.owner_id !== user.id) {
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id, title",
+    action: "ai-improve",
+  });
+  if (!access) {
     return {
       ok: false,
       response: NextResponse.json({ error: "Project not found." }, { status: 404 }),
     };
   }
+  const project = access.project as { id: string; owner_id: string; title: string };
+  const db = dbForProjectAccess(supabase, access.via);
 
-  const current = await buildSnapshotFromDb(supabase, projectId);
+  const current = await buildSnapshotFromDb(db, projectId);
   if (!current) {
     return {
       ok: false,
@@ -143,18 +147,21 @@ export async function guardAiImproveProject(projectId: string): Promise<
     };
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, title")
-    .eq("id", projectId)
-    .maybeSingle();
-
-  if (!project || project.owner_id !== user.id) {
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: (user as { email?: string | null }).email,
+    projectId,
+    select: "id, owner_id, title",
+    action: "ai-improve-apply",
+  });
+  if (!access) {
     return {
       ok: false,
       response: NextResponse.json({ error: "Project not found." }, { status: 404 }),
     };
   }
+  const project = access.project as { id: string; owner_id: string; title: string };
+  const db = dbForProjectAccess(supabase, access.via);
 
-  return { ok: true, supabase, user, project };
+  return { ok: true, supabase: db, user, project };
 }

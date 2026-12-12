@@ -2,31 +2,32 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { affiliateCodeInputSchema, getAffiliateAttribution } from "@/lib/shop/affiliates";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** List affiliate codes for an owned shop project, with real attributed orders/revenue per code. */
+/** List affiliate codes for an owned/collaborator shop project, with real attributed orders/revenue per code. */
 export async function GET(_req: Request, { params }: Params) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-
-  if (!project) {
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "affiliates",
+  });
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
-  const attribution = await getAffiliateAttribution(supabase, projectId);
+  const attribution = await getAffiliateAttribution(db, projectId);
   if (!attribution.ok) {
     return NextResponse.json(
       {
@@ -64,18 +65,19 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid affiliate code.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, business_id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-
-  if (!project) {
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "affiliates-create",
+  });
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("shop_affiliate_codes")
     .insert({
       project_id: projectId,

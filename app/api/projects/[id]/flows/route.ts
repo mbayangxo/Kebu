@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -23,18 +24,20 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, business_id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "flows-list",
+  });
 
-  if (!project?.business_id) {
+  if (!access?.project.business_id) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("email_flows")
     .select(
       "id, name, trigger_type, status, from_email, from_name, reply_to, created_at, updated_at",
@@ -57,7 +60,7 @@ export async function GET(_req: Request, { params }: Params) {
   const flowIds = (data ?? []).map((f) => f.id as string);
   const stepCounts: Record<string, number> = {};
   if (flowIds.length > 0) {
-    const { data: steps } = await supabase
+    const { data: steps } = await db
       .from("email_flow_steps")
       .select("flow_id")
       .in("flow_id", flowIds);
@@ -93,18 +96,20 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid input.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, business_id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "flows-create",
+  });
 
-  if (!project?.business_id) {
+  if (!access?.project.business_id) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("email_flows")
     .insert({
       business_id: project.business_id,

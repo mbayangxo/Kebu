@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { VARIANT_SELECT, productVariantSchema } from "@/lib/shop/product-variants";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,14 @@ export async function PATCH(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId, variantId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "variant-patch",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
   let body: unknown;
   try {
@@ -52,7 +54,7 @@ export async function PATCH(req: Request, { params }: Params) {
   if (parsed.data.sortOrder !== undefined) patch.sort_order = parsed.data.sortOrder;
   if (parsed.data.isActive !== undefined) patch.is_active = parsed.data.isActive;
 
-  const { data: variant, error } = await supabase
+  const { data: variant, error } = await db
     .from("project_product_variants")
     .update(patch)
     .eq("id", variantId)
@@ -66,7 +68,7 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   const { syncCatalogToProductsSections } = await import("@/lib/create/sync-catalog-to-sections");
-  await syncCatalogToProductsSections(supabase, projectId);
+  await syncCatalogToProductsSections(db, projectId);
 
   return NextResponse.json({ variant });
 }
@@ -79,35 +81,36 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId, variantId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "variant-delete",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
-  await supabase
+  await db
     .from("project_product_variants")
     .delete()
     .eq("id", variantId)
     .eq("product_id", productId)
     .eq("project_id", projectId);
 
-  const { count } = await supabase
+  const { count } = await db
     .from("project_product_variants")
     .select("id", { count: "exact", head: true })
     .eq("product_id", productId);
 
   if ((count ?? 0) === 0) {
-    await supabase
+    await db
       .from("project_products")
       .update({ has_variants: false, updated_at: new Date().toISOString() })
       .eq("id", productId);
   }
 
   const { syncCatalogToProductsSections } = await import("@/lib/create/sync-catalog-to-sections");
-  await syncCatalogToProductsSections(supabase, projectId);
+  await syncCatalogToProductsSections(db, projectId);
 
   return NextResponse.json({ ok: true });
 }

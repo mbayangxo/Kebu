@@ -4,6 +4,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { customDomainDnsTarget, buildDnsInstructions } from "@/lib/create/dns-target";
 import { verifyDomainPointsToKebu } from "@/lib/create/custom-domains";
 import { provisionCustomDomainOnHosting, hostingDomainAutoProvisionEnabled } from "@/lib/create/vercel-domains";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -24,18 +25,21 @@ export async function POST(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, subdomain")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id, subdomain",
+    action: "domain-verify",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const project = access.project;
+  const db = dbForProjectAccess(supabase, access.via);
 
-  const { data: domain } = await supabase
+  const { data: domain } = await db
     .from("site_domains")
     .select("id, hostname, dns_target, project_id")
     .eq("id", domainId)
@@ -50,13 +54,13 @@ export async function POST(_req: Request, { params }: Params) {
   const expected = customDomainDnsTarget(subdomain || "site");
 
   if (domain.dns_target !== expected) {
-    await supabase.from("site_domains").update({ dns_target: expected }).eq("id", domainId);
+    await db.from("site_domains").update({ dns_target: expected }).eq("id", domainId);
   }
 
   const check = await verifyDomainPointsToKebu(domain.hostname);
   const now = new Date().toISOString();
 
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await db
     .from("site_domains")
     .update({
       status: check.ok ? "verified" : "failed",

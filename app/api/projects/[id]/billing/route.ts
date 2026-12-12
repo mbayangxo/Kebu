@@ -16,7 +16,27 @@ import {
   getKebuPlan,
   planLabel,
 } from "@/lib/billing/pricing";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
+import { createServiceClient } from "@/lib/opportunity/admin";
 import { sanitizeApiError } from "@/lib/sanitize-error";
+
+/**
+ * The hosting subscription row is keyed by the project's actual `owner_id` (who pays),
+ * never by the caller. An admin collaborator can view/manage billing status, but every
+ * lookup/update must use the project's real owner, not the acting admin's own id/email —
+ * otherwise collaborator queries would silently miss the owner's real subscription.
+ */
+async function resolveOwnerEmail(
+  ownerId: string,
+  actingUserId: string,
+  actingUserEmail: string | undefined | null,
+): Promise<string | null | undefined> {
+  if (ownerId === actingUserId) return actingUserEmail;
+  const admin = createServiceClient();
+  if (!admin) return null;
+  const { data } = await admin.auth.admin.getUserById(ownerId);
+  return data.user?.email ?? null;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -33,21 +53,29 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, title, status, subdomain")
-    .eq("id", id)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId: id,
+    select: "id, owner_id, title, status, subdomain",
+    action: "billing-get",
+    // Billing reveals payment status and controls autopay — a plain editor collaborator
+    // should not see or touch this; only an admin seat (or the owner) may.
+    minimumRole: "admin",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const project = access.project;
+  const db = dbForProjectAccess(supabase, access.via);
+  const ownerId = String(project.owner_id);
+  const ownerEmail = await resolveOwnerEmail(ownerId, user.id, user.email);
 
-  const exempt = isBillingExemptEmail(user.email);
-  const active = await getActiveSiteSubscription(supabase, id, user.id);
-  const latest = await getLatestSiteSubscription(supabase, id, user.id);
-  const canPublish = await projectHasLiveHosting(supabase, id, user.id, user.email);
+  const exempt = isBillingExemptEmail(ownerEmail);
+  const active = await getActiveSiteSubscription(db, id, ownerId);
+  const latest = await getLatestSiteSubscription(db, id, ownerId);
+  const canPublish = await projectHasLiveHosting(db, id, ownerId, ownerEmail);
   const tier = subscriptionTierId(active ?? latest);
   const tierPlan = getKebuPlan(tier);
 
@@ -119,7 +147,28 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  if (isBillingExemptEmail(user.email)) {
+  const body = (await req.json().catch(() => ({}))) as { autopayEnabled?: boolean };
+  if (typeof body.autopayEnabled !== "boolean") {
+    return NextResponse.json({ error: "autopayEnabled (true/false) is required." }, { status: 400 });
+  }
+
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId: id,
+    select: "id, owner_id",
+    action: "billing-patch",
+    minimumRole: "admin",
+  });
+  if (!access) {
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  }
+  const project = access.project;
+  const db = dbForProjectAccess(supabase, access.via);
+  const ownerId = String(project.owner_id);
+  const ownerEmail = await resolveOwnerEmail(ownerId, user.id, user.email);
+
+  if (isBillingExemptEmail(ownerEmail)) {
     return NextResponse.json({
       ok: true,
       billingExempt: true,
@@ -128,22 +177,7 @@ export async function PATCH(req: Request, { params }: Params) {
     });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { autopayEnabled?: boolean };
-  if (typeof body.autopayEnabled !== "boolean") {
-    return NextResponse.json({ error: "autopayEnabled (true/false) is required." }, { status: 400 });
-  }
-
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", id)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) {
-    return NextResponse.json({ error: "Project not found." }, { status: 404 });
-  }
-
-  const latest = await getLatestSiteSubscription(supabase, id, user.id);
+  const latest = await getLatestSiteSubscription(db, id, ownerId);
   if (!latest) {
     return NextResponse.json(
       { error: "Pay for hosting once first, then you can turn on autopay." },
@@ -152,7 +186,7 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   const now = new Date().toISOString();
-  const { error } = await supabase
+  const { error } = await db
     .from("site_subscriptions")
     .update({
       autopay_enabled: body.autopayEnabled,
@@ -160,7 +194,7 @@ export async function PATCH(req: Request, { params }: Params) {
       updated_at: now,
     })
     .eq("id", latest.id)
-    .eq("owner_id", user.id);
+    .eq("owner_id", ownerId);
 
   if (error) {
     return NextResponse.json(

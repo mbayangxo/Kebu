@@ -10,6 +10,7 @@ import {
   sendCartRecoveryEmail,
   cartDraftItemCount,
 } from "@/lib/shop/cart-drafts";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -22,18 +23,21 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, title")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id, title, subdomain, business_id",
+    action: "cart-drafts-list",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const listed = await listAbandonedCartDrafts(supabase, projectId, { minAgeMinutes: 30 });
+  const listed = await listAbandonedCartDrafts(db, projectId, { minAgeMinutes: 30 });
   if (!listed.ok) {
     return NextResponse.json({ error: listed.error }, { status: 500 });
   }
@@ -75,18 +79,21 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, title")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id, title, subdomain, business_id",
+    action: "cart-drafts-patch",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
+  const project = access.project;
 
-  const { data: draft } = await supabase
+  const { data: draft } = await db
     .from("shop_cart_drafts")
     .select(
       "id, subdomain, customer_email, customer_name, customer_phone, discount_code, status, items",
@@ -107,7 +114,7 @@ export async function PATCH(req: Request, { params }: Params) {
   const discountCode = parsed.data.discountCode ?? draft.discount_code;
 
   if (parsed.data.action === "mark_recovered") {
-    const marked = await markCartDraftRecovered(supabase, projectId, draft.id);
+    const marked = await markCartDraftRecovered(db, projectId, draft.id);
     if (!marked.ok) return NextResponse.json({ error: marked.error }, { status: 500 });
     logCreate("shop.cart_draft_recovered", { projectId, draftId: draft.id });
     return NextResponse.json({ ok: true, status: "recovered" });
@@ -136,7 +143,7 @@ export async function PATCH(req: Request, { params }: Params) {
     emailSent = sent.sent;
     emailReason = sent.reason;
     if (sent.sent) {
-      await markCartDraftRecovered(supabase, projectId, draft.id);
+      await markCartDraftRecovered(db, projectId, draft.id);
       logCreate("shop.cart_recovery_email", { projectId, draftId: draft.id });
     }
   }

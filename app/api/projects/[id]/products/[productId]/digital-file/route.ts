@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -45,19 +46,20 @@ export async function POST(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId } = await params;
 
-  // Confirm ownership
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  // Confirm access (owner or project_members editor+/business shop team)
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "digital-file-upload",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
-  const { data: product } = await supabase
+  const { data: product } = await db
     .from("project_products")
     .select("id")
     .eq("id", productId)
@@ -127,7 +129,7 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   // Mark product as digital and save the path
-  const { error: updateError } = await supabase
+  const { error: updateError } = await db
     .from("project_products")
     .update({
       is_digital: true,
@@ -150,16 +152,16 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "digital-file-delete",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-
-  const { data: product } = await supabase
+  const { data: product } = await db
     .from("project_products")
     .select("id, digital_file_path")
     .eq("id", productId)
@@ -176,7 +178,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     }
   }
 
-  await supabase
+  await db
     .from("project_products")
     .update({ is_digital: false, digital_file_path: null, digital_file_name: null })
     .eq("id", productId);

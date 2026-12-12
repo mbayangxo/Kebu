@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { createDemoShopOrder, type DemoOrderWhich } from "@/lib/shop/demo-orders";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -30,18 +31,19 @@ export async function POST(req: Request, { params }: Params) {
   const whichRaw = Number(rec.which ?? 1);
   const which = (whichRaw === 2 ? 2 : 1) as DemoOrderWhich;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "orders-demo",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
-  const result = await createDemoShopOrder(supabase, { projectId, which });
+  const result = await createDemoShopOrder(db, { projectId, which });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 500 });
   }

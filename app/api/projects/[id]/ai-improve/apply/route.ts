@@ -80,6 +80,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     projectId: project.id,
     definition: definitionToApply,
     versionLabel: "AI improve",
+    expectedOwnerId: project.owner_id,
   });
 
   if (!replaced.ok) {

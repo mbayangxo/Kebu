@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -40,16 +41,17 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid update." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "discount-patch",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (parsed.data.isActive !== undefined) patch.is_active = parsed.data.isActive;
@@ -58,7 +60,7 @@ export async function PATCH(req: Request, { params }: Params) {
   if (parsed.data.campaignId !== undefined) patch.campaign_id = parsed.data.campaignId;
   if (parsed.data.percentOff !== undefined) patch.percent_off = parsed.data.percentOff;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("shop_discount_codes")
     .update(patch)
     .eq("id", discountId)
@@ -83,18 +85,19 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, discountId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "discount-delete",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
-  const { error } = await supabase
+  const { error } = await db
     .from("shop_discount_codes")
     .delete()
     .eq("id", discountId)

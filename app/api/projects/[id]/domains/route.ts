@@ -10,6 +10,7 @@ import {
   hostingDomainAutoProvisionEnabled,
 } from "@/lib/create/vercel-domains";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -22,18 +23,24 @@ const addDomainSchema = z.object({
   provider: z.enum(["manual", "namecheap", "kebu"]).optional().default("manual"),
 });
 
-async function assertOwnedProject(
+async function assertOwnedOrCollabProject(
   supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
   userId: string,
+  email: string | null | undefined,
   projectId: string,
 ) {
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, subdomain")
-    .eq("id", projectId)
-    .eq("owner_id", userId)
-    .maybeSingle();
-  return project;
+  const access = await assertProjectEditorAccess(supabase, {
+    userId,
+    email,
+    projectId,
+    select: "id, owner_id, subdomain",
+    action: "domains",
+  });
+  if (!access) return null;
+  return {
+    project: access.project as { id: string; owner_id: string; subdomain: string | null },
+    db: dbForProjectAccess(supabase, access.via),
+  };
 }
 
 export async function GET(_req: Request, { params }: Params) {
@@ -46,10 +53,11 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const project = await assertOwnedProject(supabase, user.id, projectId);
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const owned = await assertOwnedOrCollabProject(supabase, user.id, user.email, projectId);
+  if (!owned) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const { project, db } = owned;
 
-  const { data: domains, error } = await supabase
+  const { data: domains, error } = await db
     .from("site_domains")
     .select(
       "id, hostname, status, verified, is_primary, dns_target, provider, verified_at, last_check_at, last_error, created_at",
@@ -79,7 +87,7 @@ export async function GET(_req: Request, { params }: Params) {
         patch.status = d.status === "failed" ? "pending" : d.status;
       }
       if (d.dns_target !== resolved || patch.last_error === null) {
-        await supabase.from("site_domains").update(patch).eq("id", d.id);
+        await db.from("site_domains").update(patch).eq("id", d.id);
       }
       return { ...d, ...patch, dns_target: resolved };
     }),
@@ -122,10 +130,13 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const project = await assertOwnedProject(supabase, user.id, projectId);
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const owned = await assertOwnedOrCollabProject(supabase, user.id, user.email, projectId);
+  if (!owned) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const { project, db } = owned;
 
-  const planGate = await assertProjectPlanLimit(supabase, projectId, user.id, "customDomain");
+  // Plan limits are keyed by the project's real owner (whose subscription tier applies),
+  // never the acting collaborator.
+  const planGate = await assertProjectPlanLimit(db, projectId, project.owner_id, "customDomain");
   if (!planGate.ok) {
     return NextResponse.json(
       { error: planGate.error, upgradeHint: planGate.upgradeHint, tier: planGate.tier },
@@ -156,7 +167,7 @@ export async function POST(req: Request, { params }: Params) {
   const valid = validateCustomHostname(hostname);
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
-  const { data: taken } = await supabase
+  const { data: taken } = await db
     .from("site_domains")
     .select("id, project_id")
     .eq("hostname", hostname)
@@ -169,7 +180,7 @@ export async function POST(req: Request, { params }: Params) {
   const dnsTarget = customDomainDnsTarget(project.subdomain);
 
   if (parsed.data.isPrimary) {
-    await supabase.from("site_domains").update({ is_primary: false }).eq("project_id", projectId);
+    await db.from("site_domains").update({ is_primary: false }).eq("project_id", projectId);
   }
 
   const row = {
@@ -185,8 +196,8 @@ export async function POST(req: Request, { params }: Params) {
   };
 
   const { data: domain, error } = taken
-    ? await supabase.from("site_domains").update(row).eq("id", taken.id).select("*").single()
-    : await supabase.from("site_domains").insert(row).select("*").single();
+    ? await db.from("site_domains").update(row).eq("id", taken.id).select("*").single()
+    : await db.from("site_domains").insert(row).select("*").single();
 
   if (error || !domain) {
     return NextResponse.json({ error: "Could not save domain.", detail: sanitizeApiError(error?.message) }, { status: 500 });
@@ -229,8 +240,9 @@ export async function DELETE(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const project = await assertOwnedProject(supabase, user.id, projectId);
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const owned = await assertOwnedOrCollabProject(supabase, user.id, user.email, projectId);
+  if (!owned) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const { db } = owned;
 
   let body: unknown;
   try {
@@ -244,7 +256,7 @@ export async function DELETE(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid input." }, { status: 400 });
   }
 
-  const { data: domain } = await supabase
+  const { data: domain } = await db
     .from("site_domains")
     .select("id, hostname")
     .eq("id", parsed.data.domainId)
@@ -263,7 +275,7 @@ export async function DELETE(req: Request, { params }: Params) {
     return NextResponse.json({ error: hosting.detail }, { status: 502 });
   }
 
-  const { error } = await supabase
+  const { error } = await db
     .from("site_domains")
     .delete()
     .eq("id", parsed.data.domainId)

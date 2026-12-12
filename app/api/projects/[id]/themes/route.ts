@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: Params) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { id: projectId } = await params;
-  const result = await listProjectThemes(auth.supabase, auth.user.id, projectId);
+  const result = await listProjectThemes(auth.supabase, auth.user.id, projectId, auth.user.email);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({
     themes: result.themes.map((t) => ({
@@ -75,7 +75,7 @@ export async function POST(req: Request, { params }: Params) {
     source: parsed.data.source,
     catalogSlug: parsed.data.catalogSlug,
     definition,
-  });
+  }, auth.user.email);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({
     ok: true,

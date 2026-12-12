@@ -146,8 +146,17 @@ export async function replaceWebsiteDefinition(opts: {
   projectId: string;
   definition: WebsiteDefinition;
   versionLabel?: string;
+  /**
+   * The project's real owner id, when the caller already verified access through
+   * assertProjectEditorAccess (e.g. a project_members admin/editor collaborator, whose
+   * `user.id` legitimately differs from the project's `owner_id`). Defaults to `user.id`
+   * so an unauthenticated/unverified caller still gets the original owner-only check.
+   * `user.id` is still used for `created_by` attribution below — this only changes whose
+   * id the ownership check compares against.
+   */
+  expectedOwnerId?: string;
 }): Promise<{ ok: true; versionNumber: number } | { ok: false; status: number; error: string; detail?: string }> {
-  const { supabase, user, projectId, definition, versionLabel = "AI improve" } = opts;
+  const { supabase, user, projectId, definition, versionLabel = "AI improve", expectedOwnerId } = opts;
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
@@ -158,7 +167,7 @@ export async function replaceWebsiteDefinition(opts: {
   if (projectError) {
     return { ok: false, status: 500, error: "Could not load project.", detail: projectError.message };
   }
-  if (!project || project.owner_id !== user.id) {
+  if (!project || project.owner_id !== (expectedOwnerId ?? user.id)) {
     return { ok: false, status: 404, error: "Project not found." };
   }
   if (project.document_schema_version === "kcd-1") {
@@ -225,7 +234,7 @@ export async function replaceWebsiteDefinition(opts: {
       updated_at: new Date().toISOString(),
     })
     .eq("id", projectId)
-    .eq("owner_id", user.id);
+    .eq("owner_id", expectedOwnerId ?? user.id);
 
   if (themeError) {
     return { ok: false, status: 500, error: "Could not update project theme.", detail: themeError.message };

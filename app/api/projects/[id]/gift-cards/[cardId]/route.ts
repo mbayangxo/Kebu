@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { mapGiftCard, type GiftCardRow } from "@/lib/shop/gift-cards";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +23,14 @@ export async function PATCH(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, cardId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "gift-card-patch",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
   let body: unknown;
   try {
@@ -41,7 +43,7 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid status." }, { status: 400 });
   }
 
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from("shop_gift_cards")
     .select("*")
     .eq("id", cardId)
@@ -53,7 +55,7 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Depleted cards cannot be re-enabled." }, { status: 400 });
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("shop_gift_cards")
     .update({
       status: parsed.data.status,

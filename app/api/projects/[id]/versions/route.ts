@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +16,21 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id",
+    action: "versions-list",
+    minimumRole: "viewer",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = dbForProjectAccess(supabase, access.via);
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("website_versions")
     .select("id, version_number, label, created_at, created_by")
     .eq("project_id", projectId)
