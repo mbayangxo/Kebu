@@ -1,5 +1,11 @@
 # Kebu — Implementation Status
 
+## December 12 — JOKKO wallet Quick Buy (local QA only)
+
+Owner direction: JOKKO first; Stripe and Paystack are optional, not launch prerequisites for wallet checkout. Keep historical joko identifiers. Apply 20261212010000_atomic_wallet_quick_buy to isolated QA before enabling the updated route and browse client together. The wrapper calls cart creation, debit, and payment completion within one transaction, using web channel and joko preference. Paid retries recover the original receipt by authenticated buyer and fingerprint. The tab stores only an opaque attempt ID per product. Cross-device retries with fresh IDs are separate purchases.
+
+Local SQL regression exercises rollback after debit, insufficient funds, wrong buyer, conflict and replay with a zero remaining balance. Uses PGlite and a cart-only reservation stub. No hosted QA, native concurrent database, real funding, refund, historical reconciliation, or production acceptance claimed. Before rollout audit historical shop_quick_buy debits without a matching paid receipt; do not automatically credit them without checking subsequent adjustments.
+
 ## December 11 — 40 Shop/commerce sub-routes gated through real project-access, not literal owner-only
 
 Closes the scoped-out follow-up flagged during the sanitization pass: `app/api/projects/[id]/**` sub-routes (affiliates, analytics, assets, cart-drafts, collections, connections, customers, digital-downloads, discounts, domains, flows, form-submissions, gift-cards, markets, messages, newsletter, products variants/digital-file, publish, reviews, shop/open, subscriptions, themes, versions, billing, payment-adapters, and more) checked for the literal project owner only, so a `project_members` collaborator got "not found" on anything but the core project record. Converted to `assertProjectEditorAccess`/`assertShopProjectAccess` at the right role per route (editor by default, viewer for read-only GETs, admin for billing/payment-adapters). Branch `feat-shop-routes-collaborator-access-2026-12-11`.

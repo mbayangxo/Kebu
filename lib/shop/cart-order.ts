@@ -252,6 +252,7 @@ export async function createCartOrder(opts: {
   admin: SupabaseClient;
   projectId: string;
   attemptId: string;
+  walletCauris?: number;
   fingerprint: string;
   lines: ResolvedCartLine[];
   customerName: string;
@@ -284,6 +285,7 @@ export async function createCartOrder(opts: {
       ok: true;
       orderId: string;
       replayed: boolean;
+      wallet?: { paid: number; balance: number };
       orderNumber: string;
       amountXof: number | null;
       discountPercent: number | null;
@@ -294,7 +296,7 @@ export async function createCartOrder(opts: {
       shippingAmountXof: number | null;
       shippingLabel: string | null;
     }
-  | { ok: false; error: string; conflict?: boolean }
+  | { ok: false; error: string; insufficient?: boolean; conflict?: boolean }
 > {
   const discountResult = await resolveActiveDiscount(
     opts.admin,
@@ -444,11 +446,16 @@ export async function createCartOrder(opts: {
 
   const commission = shippingOption?.fulfillmentType === "joko_fulfillment"
     ? computeJokoFulfillmentCommissionXof(subtotalBeforeShippingXof ?? 0, shippingOption.commissionBps) : null;
-  const response = await opts.admin.rpc("create_shop_cart_atomic", {
-    p_attempt:opts.attemptId, p_fingerprint:opts.fingerprint, p_order:insertOrder, p_items:itemRows,
-    p_discount:discount?.id??null, p_gift_card:giftCard?.id??null, p_gift_balance:giftCard?.balance_xof??null,
-    p_commission:commission,
-  }).then(result=>result,()=>({data:null,error:null}));
+  const common = {p_attempt:opts.attemptId, p_fingerprint:opts.fingerprint, p_order:insertOrder, p_items:itemRows};
+  const response = await (opts.walletCauris !== undefined
+    ? opts.admin.rpc("buy_shop_cart_with_wallet", {...common, p_cauris:opts.walletCauris})
+    : opts.admin.rpc("create_shop_cart_atomic", {
+        ...common, p_discount:discount?.id??null, p_gift_card:giftCard?.id??null,
+        p_gift_balance:giftCard?.balance_xof??null, p_commission:commission,
+      })).then(result=>result,()=>({data:null,error:null}));
+  if (opts.walletCauris !== undefined && response.error?.code === "P4004") {
+    return {ok:false, insufficient:true, error:"Insufficient JOKKO wallet balance."};
+  }
   const order=response.data;
   if(response.error||typeof order?.id!=="string"||typeof order.replayed!=="boolean"){
     const conflict=["P4001","P4002","P4003"].includes(response.error?.code??"");
@@ -482,6 +489,7 @@ export async function createCartOrder(opts: {
     ok: true,
     orderId: order.id,
     replayed: order.replayed,
+    ...(opts.walletCauris !== undefined ? {wallet:{paid:Number(order.paid_cauris),balance:Number(order.balance_cauris)}} : {}),
     orderNumber: order.order_number ?? orderNumber,
     amountXof: totalXof,
     discountPercent: discount?.percent_off ?? null,

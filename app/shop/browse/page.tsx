@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KebuMark } from "@/app/components/kebu-mark";
 import { KebuAuthHeaderCTA } from "@/app/components/kebu-auth-header-cta";
 import { KEBU } from "@/lib/kebu-brand";
@@ -20,6 +20,7 @@ type QuickBuyState =
   | { status: "idle" }
   | { status: "open"; shop: BrowseShop; product: BrowseProduct }
   | { status: "busy"; shop: BrowseShop; product: BrowseProduct }
+  | { status: "uncertain"; shop: BrowseShop; product: BrowseProduct }
   | { status: "done"; message: string; redirectPath?: string; sitePath?: string | null; ok: boolean };
 
 /** Browse every open, live Kebu Shop storefront — real published shops/products only. */
@@ -30,47 +31,63 @@ export default function ShopBrowsePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quickBuy, setQuickBuy] = useState<QuickBuyState>({ status: "idle" });
+  const submitting = useRef(false);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
 
-  const load = useCallback(async (cat: string | null) => {
+  useEffect(() => {
+    const controller = new AbortController();
+    const {signal} = controller;
+    async function load() {
+      try {
+        const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+        const res = await fetch(`/api/public/shop/browse${qs}`, {signal});
+        const data = await res.json().catch(() => ({}));
+        if (signal.aborted) return;
+        if (!res.ok) {
+          setError(typeof data.error === "string" ? data.error : "Could not load shops.");
+          return;
+        }
+        setShops(Array.isArray(data.shops) ? data.shops : []);
+        setCategories(Array.isArray(data.categories) ? data.categories : []);
+      } catch {
+        if (!signal.aborted) setError("Network error. Check your connection and retry.");
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [category]);
+
+  function chooseCategory(next: string | null) {
+    if (next === category) return;
     setLoading(true);
     setError(null);
-    try {
-      const qs = cat ? `?category=${encodeURIComponent(cat)}` : "";
-      const res = await fetch(`/api/public/shop/browse${qs}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(typeof data.error === "string" ? data.error : "Could not load shops.");
-        return;
-      }
-      setShops(Array.isArray(data.shops) ? data.shops : []);
-      setCategories(Array.isArray(data.categories) ? data.categories : []);
-    } catch {
-      setError("Network error. Check your connection and retry.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load(category);
-  }, [category, load]);
+    setCategory(next);
+  }
 
   async function submitQuickBuy() {
-    if (quickBuy.status !== "open") return;
+    if ((quickBuy.status !== "open" && quickBuy.status !== "uncertain") || submitting.current) return;
     const { shop, product } = quickBuy;
     if (!buyerName.trim() || buyerPhone.trim().length < 8) {
       setQuickBuy({ status: "done", ok: false, message: "Enter your name and a phone number (8+ digits) to continue." });
       return;
     }
+    submitting.current = true;
+    const key = "kebu:wallet-attempt:" + product.id;
     setQuickBuy({ status: "busy", shop, product });
     try {
+      // Keep only the opaque attempt ID, never contact details. Retain it across
+      // reloads on an uncertain response so a retry cannot create a second order.
+      const attemptId = sessionStorage.getItem(key) || crypto.randomUUID();
+      sessionStorage.setItem(key, attemptId);
       const res = await fetch("/api/shop/quick-buy", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          attemptId,
           productId: product.id,
           quantity: 1,
           customerName: buyerName.trim(),
@@ -79,8 +96,11 @@ export default function ShopBrowsePage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        setQuickBuy({ status: "done", ok: false, message: "Sign in to pay with your JOKO wallet.", sitePath: shop.sitePath });
+        setQuickBuy({ status: "done", ok: false, message: "Sign in to pay with your JOKKO wallet.", sitePath: shop.sitePath });
         return;
+      }
+      if (res.status >= 500 || (res.ok && !data.fallback && (!data.ok || !data.orderId))) {
+        throw new Error("Missing receipt");
       }
       if (data.fallback || !res.ok) {
         setQuickBuy({
@@ -91,14 +111,17 @@ export default function ShopBrowsePage() {
         });
         return;
       }
+      sessionStorage.removeItem(key);
       setQuickBuy({
         status: "done",
         ok: true,
-        message: `Paid ${Number(data.paidCauris).toLocaleString("en-US")} Cauris from your JOKO wallet. Order ${data.orderNumber ?? ""} placed.`,
+        message: `Paid ${Number(data.paidCauris).toLocaleString("en-US")} Cauris from your JOKKO wallet. Order ${data.orderNumber ?? ""} placed.`,
         redirectPath: data.redirectPath,
       });
     } catch {
-      setQuickBuy({ status: "done", ok: false, message: "Network error. Try again.", sitePath: shop.sitePath });
+      setQuickBuy({ status: "uncertain", shop, product });
+    } finally {
+      submitting.current = false;
     }
   }
 
@@ -120,7 +143,7 @@ export default function ShopBrowsePage() {
           Browse Kebu Shop merchants
         </h1>
         <p className="text-sm max-w-2xl mb-4" style={{ color: KEBU.muted }}>
-          Real, live stores built on Kebu. Tap a product to quick-buy with your JOKO wallet, or open the
+          Real, live stores built on Kebu. Tap a product to quick-buy with your JOKKO wallet, or open the
           store to browse and check out there directly.
         </p>
 
@@ -145,7 +168,7 @@ export default function ShopBrowsePage() {
           <div className="flex flex-wrap gap-2 mb-6">
             <button
               type="button"
-              onClick={() => setCategory(null)}
+              onClick={() => chooseCategory(null)}
               className="rounded-full px-3 py-1.5 text-xs font-bold"
               style={{
                 background: category === null ? KEBU.orange : "transparent",
@@ -159,7 +182,7 @@ export default function ShopBrowsePage() {
               <button
                 key={c}
                 type="button"
-                onClick={() => setCategory(c)}
+                onClick={() => chooseCategory(c)}
                 className="rounded-full px-3 py-1.5 text-xs font-bold capitalize"
                 style={{
                   background: category === c ? KEBU.orange : "transparent",
@@ -224,7 +247,7 @@ export default function ShopBrowsePage() {
                           className="mt-2 w-full rounded-full px-2 py-1.5 text-[10px] font-bold text-white"
                           style={{ background: KEBU.orange }}
                         >
-                          Quick buy · JOKO
+                          Quick buy · JOKKO
                         </button>
                       </div>
                     ))}
@@ -243,7 +266,14 @@ export default function ShopBrowsePage() {
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 80, padding: 16 }}
         >
           <div className="rounded-2xl p-5 w-full max-w-sm" style={{ background: KEBU.white }}>
-            {quickBuy.status === "done" ? (
+            {quickBuy.status === "uncertain" ? (
+              <>
+                <p className="mb-2 font-bold">Payment not confirmed</p>
+                <p className="mb-4 text-sm">Retry this purchase to retrieve its receipt or complete it once. Don't place another order separately.</p>
+                <button type="button" className="rounded-full border px-4 py-2" onClick={() => void submitQuickBuy()}>Retry same purchase</button>
+                <button type="button" className="ml-2 px-4 py-2" onClick={() => setQuickBuy({status:"idle"})}>Close</button>
+              </>
+            ) : quickBuy.status === "done" ? (
               <>
                 <p className="text-sm font-bold mb-2" style={{ color: quickBuy.ok ? KEBU.black : "#8B1E1E" }}>
                   {quickBuy.ok ? "Order placed" : "Couldn't quick-buy"}
@@ -270,7 +300,7 @@ export default function ShopBrowsePage() {
                   Quick buy — {quickBuy.product.name}
                 </p>
                 <p className="text-xs mb-3" style={{ color: KEBU.muted }}>
-                  Paid instantly from your JOKO wallet balance, if you have enough. Otherwise we'll send you to the store's normal checkout.
+                  Paid instantly from your JOKKO wallet balance, if you have enough. Otherwise we'll send you to the store's normal checkout.
                 </p>
                 <label className="block text-[10px] font-bold uppercase tracking-wider mb-3">
                   Name
@@ -296,9 +326,9 @@ export default function ShopBrowsePage() {
                     className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                     style={{ background: KEBU.orange }}
                   >
-                    {quickBuy.status === "busy" ? "Paying…" : "Pay with JOKO wallet"}
+                    {quickBuy.status === "busy" ? "Paying…" : "Pay with JOKKO wallet"}
                   </button>
-                  <button type="button" onClick={() => setQuickBuy({ status: "idle" })} className="rounded-full border px-4 py-2 text-xs font-bold">
+                  <button type="button" disabled={quickBuy.status === "busy"} onClick={() => setQuickBuy({ status: "idle" })} className="rounded-full border px-4 py-2 text-xs font-bold">
                     Cancel
                   </button>
                 </div>
