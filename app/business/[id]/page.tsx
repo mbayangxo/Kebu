@@ -20,7 +20,7 @@ import { BusinessArtistCampaignsPanel } from "@/app/components/business/business
 import { BusinessArtistMediaPanel } from "@/app/components/business/business-artist-media-panel";
 import { KEBU } from "@/lib/kebu-brand";
 import { MY_SITES_HREF } from "@/lib/navigation/product-nav";
-import { canManageRetailLocations } from "@/lib/yanmay/retail-locations";
+import { canManageRetailLocations } from "@/lib/retail-ops/retail-locations";
 import { portalModulesForCategory } from "@/lib/business/portal-modules";
 
 type Business = {

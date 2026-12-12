@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orderEconomics } from '../../lib/yanmay/order-economics';
+import { orderEconomics } from '../../lib/retail-ops/order-economics';
 const input = { netSales: 699, ingredientCost: 157, packagingCost: 38, directLabor: 95, paymentFees: 30, creatorRoyalties: 14, otherVariableCost: 0, allocatedOverhead: 65 };
 describe('order economics', () => {
   it('separates gross profit, contribution and allocated profit', () => {
