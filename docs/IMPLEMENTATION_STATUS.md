@@ -1,5 +1,9 @@
 # Kebu — Implementation Status
 
+## December 13 — Builder and Shop integration QA
+
+Combined 86bf92eb with 894b0a8f. 116 focused tests passed. The local browser journeys passed signup, template editing, publishing, public rendering, guest checkout and owner fulfillment using local Auth/REST fixtures and PGlite. Repaired missing category/availability fields and analytics filtering in the harness; require a published pageview and fail on skipped journeys. Applied the existing 20261203090000 migration only on Kebu QA; all 17 existing products remained active and available. Local guest checkout does not certify authenticated hosted JOKKO, live domains or independent hosted TAKK.
+
 ## December 12 — daily sweep: clean gate, one dead-code removal, three dormant-code findings
 
 Branch `fix-daily-sweep-2026-12-12`, off the verified real tip of `origin/work/kebu-completion-audit-oct13` (`7f04bc83`, confirmed via `git log -1` + `npm run workspace:check` before editing — not stale `main`). `npm ci` run inside the worktree first (its own `node_modules` was absent; the main checkout's `package.json`/lockfile had already drifted from this branch's, so relying on Node's ancestor `node_modules` resolution — which `scripts/run-local-postgres-tests.mjs` documents other tooling leaning on across worktrees — was not safe to assume here).

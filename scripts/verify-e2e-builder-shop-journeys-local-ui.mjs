@@ -105,6 +105,12 @@ await db.exec(`
     next_billing_at timestamptz, pending_checkout_url text, last_renewal_attempt_at timestamptz,
     created_at timestamptz not null default clock_timestamp()
   );
+  create table public.site_analytics_events(
+    id uuid primary key default gen_random_uuid(), project_id uuid not null references public.projects(id),
+    subdomain text not null, event_type text not null, path text, device text,
+    metric_name text, metric_value numeric, message text, meta jsonb
+  );
+  revoke all on public.site_analytics_events from public, anon, authenticated;
   create table public.project_products(
     id uuid primary key default gen_random_uuid(), project_id uuid not null references public.projects(id),
     business_id uuid, name text not null, description text, price_label text, price_xof integer, upc text, sku text,
@@ -169,6 +175,7 @@ await db.exec(`
 // the real Orders list query to fail silently against this fixture and show "No
 // orders in this view" even though the order existed — found via a real guest
 // checkout -> owner Orders tab browser journey.
+await db.exec(read("supabase/migrations/20261203090000_shop_menu_categories_and_availability.sql"));
 await db.exec(read("supabase/migrations_archive/legacy/043_shop_joko_payment.sql"));
 // 054 creates shop_customers with an updated_at trigger using this real,
 // long-standing helper (supabase/migrations_archive/legacy/004_create_projects.sql)
@@ -221,7 +228,8 @@ const TABLES = {
   template_purchases: { columns: ["id", "owner_id", "template_slug", "status"], json: new Set() },
   deployments: { columns: ["id", "project_id", "subdomain", "status", "snapshot", "published_by", "public_path", "published_at"], json: new Set(["snapshot"]) },
   site_subscriptions: { columns: ["id", "project_id", "owner_id", "status", "amount_usd_cents", "period_start", "period_end", "joko_reference", "joko_payment_id", "plan", "billing_interval", "tier", "autopay_enabled", "next_billing_at", "pending_checkout_url", "last_renewal_attempt_at"], json: new Set() },
-  project_products: { columns: ["id", "project_id", "business_id", "name", "description", "price_label", "price_xof", "upc", "sku", "track_stock", "stock_qty", "is_subscription", "subscription_interval", "is_digital", "digital_file_path", "digital_file_name", "image_url", "whatsapp_order_message", "is_active", "has_variants", "sort_order"], json: new Set() },
+  site_analytics_events: { columns: ["id", "project_id", "subdomain", "event_type", "path", "device", "metric_name", "metric_value", "message", "meta"], json: new Set(["meta"]) },
+  project_products: { columns: ["category", "is_available", "id", "project_id", "business_id", "name", "description", "price_label", "price_xof", "upc", "sku", "track_stock", "stock_qty", "is_subscription", "subscription_interval", "is_digital", "digital_file_path", "digital_file_name", "image_url", "whatsapp_order_message", "is_active", "has_variants", "sort_order"], json: new Set() },
   project_product_variants: { columns: ["id", "project_id", "product_id", "name", "option1", "option2", "option3", "price_label", "price_xof", "sku", "image_url", "sort_order", "is_active", "stock_qty"], json: new Set() },
   shop_orders: { columns: ["id", "project_id", "product_id", "product_name", "price_label", "quantity", "customer_name", "customer_phone", "customer_note", "payment_preference", "status", "channel", "order_number", "is_gift", "recipient_name", "recipient_phone", "gift_message", "recipient_email", "gift_public_id", "customer_email", "customer_user_id", "product_upc", "product_sku", "discount_code", "discount_percent", "affiliate_code", "gift_card_code", "gift_card_amount_xof", "amount_xof_before_discount", "amount_xof", "buyer_country_code", "shipping_option_id", "shipping_option_label", "payment_status", "joko_reference", "joko_payment_id", "tracking_number", "carrier", "tracking_url", "fulfilled_at", "archived_at", "customer_notified_at", "customer_notify_via", "delivery_status", "delivery_updated_at", "sales_segment"], json: new Set() },
   shop_order_items: { columns: ["id", "order_id", "project_id", "product_id", "variant_id", "variant_name", "product_name", "product_upc", "product_sku", "price_label", "price_xof", "quantity", "line_amount_xof", "sort_order"], json: new Set() },
@@ -388,6 +396,7 @@ function handleFixture(req, res) {
       if (!config.columns.includes(key)) continue;
       if (value.startsWith("eq.")) { values.push(value.slice(3)); clauses.push(`"${key}"=$${values.length}`); }
       else if (value.startsWith("ilike.")) { values.push(value.slice(6).replace(/\*/g, "%")); clauses.push(`"${key}" ilike $${values.length}`); }
+      else if (value === "not.is.null") { clauses.push(`"${key}" is not null`); }
       else if (value === "is.null") { clauses.push(`"${key}" is null`); }
       else if (value.startsWith("in.(") && value.endsWith(")")) {
         const items = value.slice(4, -1).split(",").filter(Boolean);
@@ -500,7 +509,10 @@ try {
   writeFileSync(join(output, "verification.json"), JSON.stringify(report.stats, null, 2));
   console.log("E2E_BUILDER_SHOP_RESULT", JSON.stringify(report.stats));
   console.log("E2E_BUILDER_SHOP_OUTPUT_DIR", output);
-  if (code !== 0 || report.stats.unexpected) throw Error("Combined Builder+Shop browser gate failed");
+  if (code !== 0 || report.stats.unexpected || report.stats.skipped || !report.stats.expected) throw Error("Combined Builder+Shop browser gate failed");
+  const events = await db.query("select count(*)::int as n from site_analytics_events e join projects p on p.id=e.project_id and p.subdomain=e.subdomain where p.published_at is not null and e.event_type='pageview'");
+  if (!events.rows[0].n) throw Error("Published site recorded no visitor events");
+  console.log("Published site events:", events.rows[0].n);
 } finally {
   await stopChild(tests); await stopChild(server);
   await new Promise((done) => edgeServer.close(done));
