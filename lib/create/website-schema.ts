@@ -1447,6 +1447,18 @@ export const websiteDefinitionSchema = z.object({
 export type WebsiteDefinition = z.infer<typeof websiteDefinitionSchema>;
 export type ThemeTokens = z.infer<typeof themeSchema>;
 
+// Synthetic site-chrome section ids (lib/create/site-chrome.ts: CHROME_HEADER_ID /
+// CHROME_FOOTER_ID). Inlined here, not imported, to avoid a site-chrome.ts <-> this
+// module import cycle (site-chrome.ts imports sectionPropsSchemas/WebsiteDefinition
+// from here). composePageSectionsWithChrome() stamps the SAME header/footer section
+// (same id) onto every page by design, so these two ids are expected to repeat once
+// per page and must be exempt from the otherwise-site-wide duplicate-id check below.
+// Found via real end-to-end verification: previously, go-live rejected every
+// multi-page site that had site chrome enabled (nav/footer) with
+// "Duplicate section id: kebu-chrome-header" — i.e. the ordinary, default case for
+// any template with more than one page — making Publish impossible for them.
+const CHROME_SECTION_IDS = new Set(["kebu-chrome-header", "kebu-chrome-footer"]);
+
 export function validateWebsiteDefinition(input: unknown): {
   ok: true;
   data: WebsiteDefinition;
@@ -1464,7 +1476,7 @@ export function validateWebsiteDefinition(input: unknown): {
     }
     slugs.add(page.slug);
     for (const section of page.sections) {
-      if (section.id) {
+      if (section.id && !CHROME_SECTION_IDS.has(section.id)) {
         if (ids.has(section.id)) return { ok: false, error: `Duplicate section id: ${section.id}` };
         ids.add(section.id);
       }
