@@ -19,6 +19,14 @@ Branch `fix-daily-sweep-2026-12-12`, off the verified real tip of `origin/work/k
 
 No push, no merge into another branch, no hosted/production migration, no deploy, no worker or cron activated. Branch `fix-daily-sweep-2026-12-12` is local only, built on `7f04bc83`.
 
+## December 13 — JOKKO wallet reconciliation and admin refunds
+Kebu-qa only: applied qa_jokko_atomic_checkout_and_wallet_refunds (20261129121000, 20261212010000, 20261213010000). A rolled-back hosted SQL trial with synthetic identities and one unit of inventory verified 100 XOF / 2.50 Cauris purchase, receipt replay, 33 + 67 XOF refunds, duplicate suppression, two notification records, seller available balance 100 → 67 → 0, restored wallet and refunded order. No live funds. New Quick Buy sales settle in XOF with original Cauris debit retained; do not backfill ambiguous historical rows. External refunds remain manual. Admin entry /admin/wallet-refunds is for these wallet orders only. Hosted HTTP, browser sign-in, concurrent sessions and historical reconciliation remain separate release gates.
+
+## December 12 — JOKKO wallet Quick Buy (local QA only)
+
+Owner direction: JOKKO first; Stripe and Paystack are optional, not launch prerequisites for wallet checkout. Keep historical joko identifiers. Apply 20261212010000_atomic_wallet_quick_buy to isolated QA before enabling the updated route and browse client together. The wrapper calls cart creation, debit, and payment completion within one transaction, using web channel and joko preference. Paid retries recover the original receipt by authenticated buyer and fingerprint. The tab stores only an opaque attempt ID per product. Cross-device retries with fresh IDs are separate purchases.
+
+Local SQL regression exercises rollback after debit, insufficient funds, wrong buyer, conflict and replay with a zero remaining balance. Uses PGlite and a cart-only reservation stub. No hosted QA, native concurrent database, real funding, refund, historical reconciliation, or production acceptance claimed. Before rollout audit historical shop_quick_buy debits without a matching paid receipt; do not automatically credit them without checking subsequent adjustments.
 ## December 11 — local Builder customer walk-through
 
 On the private release branch, a real Chromium session edited text and layout, saved, undid/redid, reopened, and published a disposable site at desktop, tablet, and phone widths. The publish cases used the local migrated SQL bridge and checked the resulting visitor page. Separate browser cases verified motion and video edits, save-conflict recovery, public template preview, and preservation of the guided creation brief when its provider is unavailable.

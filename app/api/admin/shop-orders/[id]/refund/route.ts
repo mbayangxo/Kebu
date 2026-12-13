@@ -35,6 +35,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch {
     return NextResponse.json({ error: "A provider refund reference is required." }, { status: 400 });
   }
+  if (typeof body === "object" && body && "wallet" in body) {
+    const wallet = z.object({
+      wallet:z.literal(true),requestId:z.string().uuid(),
+      amountXof:z.number().int().positive().max(2147483647), reason:z.string().trim().min(1).max(500),
+    }).strict().safeParse(body);
+    if (!wallet.success || !z.string().uuid().safeParse(id).success) {
+      return NextResponse.json({error:"Check the order, amount and reason."},{status:400});
+    }
+    const {data,error}=await admin.rpc("refund_shop_wallet",{
+      p_order:id,p_request:wallet.data.requestId,p_amount:wallet.data.amountXof,p_reason:wallet.data.reason,
+    });
+    if (error || !data) {
+      const messages = ["Refund exceeds remaining purchase","Refund cannot be represented in Cauris",
+        "Missing settled wallet purchase","Conflicting request"];
+      const known = messages.find(message=>message===error?.message);
+      return NextResponse.json({error:known ?? "Refund not confirmed. Retry with the same request."},{status:known?409:503});
+    }
+    return NextResponse.json({ok:true,receipt:data});
+  }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });

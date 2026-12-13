@@ -1,6 +1,6 @@
 /** Actual local component/SQL journeys. No remote credentials or hosted writes. */
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, cpSync, constants, readdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync, createWriteStream } from "node:fs";
+import { realpathSync, mkdtempSync, mkdirSync, cpSync, constants, readdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync, createWriteStream } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ for (const path of ["app/s5-local-probe", "app/s7-local-probe", "app/spatial-loc
 }
 const root = mkdtempSync(join(tmpdir(), "kebu-native-source-"));
 for (const directory of ["app", "lib", "public", "scripts", "supabase", "tests", "node_modules"]) {
-  cpSync(join(sourceRoot, directory), join(root, directory), { recursive: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(realpathSync(join(sourceRoot, directory)), join(root, directory), { recursive: true, mode: constants.COPYFILE_FICLONE });
 }
 for (const entry of readdirSync(sourceRoot, { withFileTypes: true })) {
   if (entry.isFile() && !entry.name.startsWith(".") && /\.(?:[cm]?[jt]sx?|json)$/.test(entry.name)) copyFileSync(join(sourceRoot, entry.name), join(root, entry.name));
