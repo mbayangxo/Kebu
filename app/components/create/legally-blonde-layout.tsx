@@ -350,13 +350,9 @@ function renderLayer(
     window.addEventListener("pointerup", onUp);
   }
 
-  if (layer.type === "text" && layer.text) {
-    return (
-      <div key={layer.id} className={`lb-layer lb-text-steelfish`} style={style}>
-        {layer.text}
-      </div>
-    );
-  }
+  // These fixed text layers belong to the reference artwork, never to the
+  // artist. User-authored titles, branding and navigation render separately.
+  if (layer.type === "text") return null;
 
   if (!url && !(props.titleAsText === true && LB_EDITABLE_LAYER_KEYS[layer.id] === "titleLogo")) return null;
 

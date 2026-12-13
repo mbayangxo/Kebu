@@ -36,7 +36,15 @@ export function EditableSocialRail({
 }) {
   const dragging = useRef(false);
 
-  if (style?.visible === false || !links.length) return null;
+  const visibleLinks = editing ? links : links.filter(({ href }) => {
+    try {
+      const url = new URL(href);
+      return url.protocol === "https:" || url.protocol === "http:";
+    } catch {
+      return false;
+    }
+  });
+  if (style?.visible === false || !visibleLinks.length) return null;
 
   const leftPct = clamp(style?.leftPct ?? 0, 0, 92);
   const topPct = clamp(style?.topPct ?? 12, 0, 85);
@@ -107,7 +115,7 @@ export function EditableSocialRail({
       {editing ? (
         <span className="mb-1 text-[8px] font-bold uppercase tracking-wider text-white/70">Drag</span>
       ) : null}
-      {links.map((link) => (
+      {visibleLinks.map((link) => (
         <a
           key={`${link.label}-${link.href}`}
           href={editing ? undefined : link.href}
