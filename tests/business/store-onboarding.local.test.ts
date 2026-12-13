@@ -73,7 +73,14 @@ describe.skipIf(!root)("Store onboarding: create business → add products → r
     // 1. Real business + founder membership (same tables /api/businesses writes).
     expect(result.business.publicKebuId).toMatch(/^KEBU-SN-/);
     const bizRow = await db.query("select legal_name, lifecycle_status, created_by from public.businesses where id=$1", [result.business.id]);
-    expect(bizRow.rows[0]).toMatchObject({ legal_name: "Chez Awa Boutique", created_by: founder });
+    // Regression: a freshly registered business used to start
+    // lifecycle_status='draft' with no code path anywhere that ever
+    // promoted it to 'active' — permanently invisible to search, its own
+    // public profile, name-uniqueness checks and Liguey job publishing.
+    // Root-caused via a real signup -> register -> post-a-job browser
+    // journey (never exercised by a fixture that always preseeds
+    // lifecycle_status='active' directly).
+    expect(bizRow.rows[0]).toMatchObject({ legal_name: "Chez Awa Boutique", created_by: founder, lifecycle_status: "active" });
     const memberRow = await db.query(
       "select role, status from public.business_members where business_id=$1 and user_id=$2",
       [result.business.id, founder],
