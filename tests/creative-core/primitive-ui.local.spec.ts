@@ -106,7 +106,7 @@ for (const width of [320, 390]) {
     if (await done.isVisible()) await done.click();
     const more = toolbar.getByRole("combobox", { name: "More Builder tools" });
     await expect(more).toBeVisible();
-    await expect(more.locator("option")).toHaveText(["More tools", "Assets", "Menu", "Extensions", "Connect", "SEO"]);
+    await expect(more.locator("option")).toHaveText(["More tools", "Assets", "Menu", "Extensions", "Connect", "Team", "SEO"]);
     const bounds = await more.boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds!.width).toBeGreaterThanOrEqual(44);
@@ -475,7 +475,9 @@ for (const device of ["Desktop", "Tablet", "Phone"] as const) test(`order: ${dev
  }
  await page.getByRole("button",{name:"Undo",exact:true}).first().click();await expect.poll(visualOrder).toEqual(f.children);
  await page.getByRole("button",{name:"Redo",exact:true}).first().click();await expect.poll(visualOrder).toEqual(reordered);
- await page.reload();if(device!=="Desktop")await page.getByRole("button",{name:device,exact:true}).first().click();await expect.poll(visualOrder).toEqual(reordered);
+ await page.reload();if(device!=="Desktop")await page.getByRole("button",{name:device,exact:true}).first().click();
+ await expect(canvas.locator(`[data-kcd-node-id="${f.children[0]}"]`)).toBeVisible();
+ await expect.poll(visualOrder).toEqual(reordered);
  await canvas.locator(`[data-kcd-node-id="${f.children[0]}"]`).click();
  await page.screenshot({path:`evidence/3d/order-editor-${key}.png`,fullPage:true});
  if(key!=="desktop"){
