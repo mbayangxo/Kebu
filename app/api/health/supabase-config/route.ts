@@ -16,6 +16,9 @@ export async function GET() {
 
   return NextResponse.json({
     ok,
+    ...(process.env.VERCEL_ENV === "preview" || process.env.VERCEL_TARGET_ENV === "staging"
+      ? { qaOriginMatches: url?.replace(/\/$/, "") === "https://skqnxyaeimvbyrmdfzvk.supabase.co" }
+      : {}),
     urlConfigured: Boolean(url && !url.includes("placeholder")),
     anonKeyRole: anonRole,
     serviceKeyRole: serviceRole,

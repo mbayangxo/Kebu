@@ -153,6 +153,7 @@ export default function JokoFulfillmentQueuePage() {
         <div className="max-w-5xl mx-auto">
           <p className="text-gold text-xs font-semibold uppercase tracking-widest mb-2">Internal · Team only</p>
           <h1 className="font-display text-3xl font-bold">Joko Fulfillment queue</h1>
+          <Link href="/admin/wallet-refunds" className="block underline mt-3">JOKKO wallet refunds</Link>
           <p className="text-ivory/70 text-sm mt-2 max-w-2xl">
             Orders where a seller asked Kebu to pick up and deliver instead of self-fulfilling. This page is the
             real workflow tool for the physical steps — update a row only after a team member has actually done
