@@ -5,6 +5,19 @@ import { assertAdminCookie, assertSameOriginMutation } from "@/lib/admin/assert-
 
 export const dynamic = "force-dynamic";
 
+const KNOWN_WALLET_REFUND_MESSAGES = [
+  "Refund exceeds remaining purchase",
+  "Refund cannot be represented in Cauris",
+  "Missing settled wallet purchase",
+  "Conflicting request",
+];
+
+/** Maps a raw RPC error message to one of a few fixed, safe-to-show strings, or undefined
+ *  when it isn't one of them — never returns anything other than one of the literals above. */
+function knownWalletRefundMessage(message?: string): string | undefined {
+  return KNOWN_WALLET_REFUND_MESSAGES.find((known) => known === message);
+}
+
 const bodySchema = z.object({
   providerRefundReference: z.string().trim().min(3).max(128),
   reason: z.string().trim().max(500).optional(),
@@ -47,9 +60,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       p_order:id,p_request:wallet.data.requestId,p_amount:wallet.data.amountXof,p_reason:wallet.data.reason,
     });
     if (error || !data) {
-      const messages = ["Refund exceeds remaining purchase","Refund cannot be represented in Cauris",
-        "Missing settled wallet purchase","Conflicting request"];
-      const known = messages.find(message=>message===error?.message);
+      const known = knownWalletRefundMessage(error?.message);
       return NextResponse.json({error:known ?? "Refund not confirmed. Retry with the same request."},{status:known?409:503});
     }
     return NextResponse.json({ok:true,receipt:data});

@@ -133,6 +133,13 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
         "used only to populate the internal recordPlatformCronRun log field a few lines below; the client response is always the fixed generic \"Worker execution failed.\" message, never this value",
     },
   ],
+  "app/api/admin/shop-orders/[id]/refund/route.ts": [
+    {
+      line: 63,
+      reason:
+        "passed only to the local knownWalletRefundMessage() helper, which maps the raw RPC error to one of a few fixed safe strings (or undefined) and never returns the raw message",
+    },
+  ],
   "app/api/mcp/route.ts": (() => {
     // Every `if (error) throw new Error(error.message);` in this file
     // re-throws into the single top-level catch at the bottom of POST(),
