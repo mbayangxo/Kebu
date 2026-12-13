@@ -5,6 +5,7 @@ import {
   applySiteChromeToDefinition,
   deriveSiteChrome,
 } from "./site-chrome";
+import { productRowToSectionItem, type ProjectProductRow } from "./project-products";
 
 type AuthUser = { id: string };
 
@@ -343,27 +344,49 @@ export async function buildSnapshotFromDb(
   return applySiteChromeToDefinition(withProducts, chrome);
 }
 
-async function mergeCatalogProductsIntoSnapshot(
+export async function mergeCatalogProductsIntoSnapshot(
   supabase: SupabaseClient,
   projectId: string,
   def: WebsiteDefinition,
 ): Promise<WebsiteDefinition> {
+  // Regression: this used to select only name/description/price_label/image_url/
+  // whatsapp_order_message and hand-build `items` without `id` (productId) at all.
+  // That ran a SECOND TIME at every publish, after the Builder's own
+  // syncCatalogToProductsSections() had already written a complete, productId-
+  // bearing items array into the draft, and clobbered it with this incomplete one.
+  // Every published site with a catalog-linked "products" section therefore lost
+  // its real add-to-cart/checkout UI (PublicProductActions/PublicShopOrder gate on
+  // item.productId) and silently fell back to a bare WhatsApp-order link — found by
+  // a real signup -> build -> publish -> guest-checkout browser journey, not by any
+  // isolated fixture (none exercises a real publish of a catalog-backed section).
+  // Reuses the same row -> item mapping the Builder-side sync uses, for one source
+  // of truth and so productId/variants/subscription fields never drift apart again.
   const { data: productRows } = await supabase
     .from("project_products")
-    .select("name, description, price_label, image_url, whatsapp_order_message")
+    .select(
+      "id,project_id,business_id,name,description,price_label,image_url,whatsapp_order_message,sort_order,is_active,has_variants,is_subscription,subscription_interval,created_at,updated_at",
+    )
     .eq("project_id", projectId)
     .eq("is_active", true)
     .order("sort_order", { ascending: true });
 
   if (!productRows?.length) return def;
 
-  const items = productRows.map((r) => ({
-    name: r.name,
-    description: r.description ?? "",
-    priceLabel: r.price_label ?? "",
-    imageUrl: r.image_url ?? "",
-    whatsappMessage: r.whatsapp_order_message ?? "",
-  }));
+  const products = productRows as ProjectProductRow[];
+  const variantsByProduct = new Map<string, Parameters<typeof productRowToSectionItem>[1]>();
+  const { data: variantRows } = await supabase
+    .from("project_product_variants")
+    .select("id,product_id,name,option1,option2,option3,price_label,image_url,is_active,sort_order")
+    .eq("project_id", projectId)
+    .in("product_id", products.map((p) => p.id))
+    .order("sort_order", { ascending: true });
+  for (const variant of variantRows ?? []) {
+    const list = variantsByProduct.get(variant.product_id) ?? [];
+    list.push(variant);
+    variantsByProduct.set(variant.product_id, list);
+  }
+
+  const items = products.map((row) => productRowToSectionItem(row, variantsByProduct.get(row.id)));
 
   const pages = def.pages.map((page) => {
     const isShopPage =
