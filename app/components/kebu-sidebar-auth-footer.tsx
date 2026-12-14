@@ -1,41 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
 import { KEBU } from "@/lib/kebu-brand";
 import { useKebuUser } from "@/app/hooks/use-kebu-user";
+import { useKebuSignOut } from "@/app/hooks/use-kebu-sign-out";
 import { displayFirstName } from "@/lib/account/user-profile";
-import { createClient } from "@/lib/supabase/client";
 
 /** Sidebar footer — signed-in greeting + Sign out (or auth links when logged out). */
 export function KebuSidebarAuthFooter({ variant = "light" }: { variant?: "light" | "dark" }) {
   const { profile, loading, error } = useKebuUser();
-  const router = useRouter();
-  const supabase = useMemo(() => {
-    try { return createClient(); } catch { return null; }
-  }, []);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const { signOut: handleSignOut, signingOut, error: signOutError } = useKebuSignOut();
   const dark = variant === "dark";
   const border = dark ? "rgba(255,85,0,0.25)" : KEBU.border;
   const muted = dark ? "rgba(255,255,255,0.55)" : KEBU.muted;
-
-  async function handleSignOut() {
-    if (!supabase) return;
-    setSigningOut(true);
-    setSignOutError(null);
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      router.push("/");
-      router.refresh();
-    } catch {
-      setSignOutError("Could not sign out. Please retry.");
-    } finally {
-      setSigningOut(false);
-    }
-  }
 
   if (loading) {
     return (

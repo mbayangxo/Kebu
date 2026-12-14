@@ -3,7 +3,7 @@ import type { ReactNode, SVGProps } from "react";
 export type KebuIconName =
   | "home" | "search" | "universe" | "spaces" | "library" | "create" | "yande"
   | "notifications" | "more" | "builder" | "studio" | "commerce" | "opportunity"
-  | "work" | "calendar" | "people" | "message" | "settings" | "arrowRight";
+  | "work" | "calendar" | "people" | "message" | "settings" | "arrowRight" | "signOut";
 
 type Props = SVGProps<SVGSVGElement> & { name: KebuIconName; size?: number };
 
@@ -27,6 +27,7 @@ const paths: Record<KebuIconName, ReactNode> = {
   message: <path d="M4 5h16v11H9l-5 4V5Z" />,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>,
   arrowRight: <><path d="M5 12h14M14 7l5 5-5 5" /></>,
+  signOut: <><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" /><path d="M14 8l5 4-5 4M19 12H9" /></>,
 };
 
 export function KebuIcon({ name, size = 20, ...props }: Props) {

@@ -84,16 +84,19 @@ test("Journey 3: a new user signs up, builds a real website from a template, edi
   await expect(page.getByText("Draft saved", { exact: true }).first()).toBeVisible({ timeout: 20000 });
   await shot(page, "10-builder-text-edited");
 
-  // Add a real "Products / shop" section to the page — required for the
-  // real guest-facing cart to ever render on the live site at all
-  // (lib/create/site-shop.ts's definitionHasShop() only returns true for a
-  // "products" section type or a configured merchant WhatsApp number; the
-  // wholesale template's default sections include neither, and the only
-  // UI that would let a merchant set that WhatsApp number instead —
-  // app/components/create/builder-shop-panel.tsx — is never actually
-  // rendered anywhere in the real app, confirmed by a repo-wide search.
-  // Adding a real commerce section here is the one path that is actually
-  // reachable, and is itself real evidence for the report).
+  // Add a real "Products / shop" section to the page — this journey wants
+  // a product to actually sell, not just definitionHasShop() === true.
+  // (lib/create/site-shop.ts's definitionHasShop() returns true for either
+  // a "products" section OR a configured merchant WhatsApp number.
+  // app/components/create/builder-shop-panel.tsx is indeed dead code, never
+  // rendered anywhere — but it is NOT "the only UI that would let a
+  // merchant set that WhatsApp number": app/components/shop/shop-payments-
+  // panel.tsx, reachable via /shop/[projectId]?tab=payments from the
+  // moment ANY website project exists (no Products section required — see
+  // lib/create/persist-site.ts, which always inserts project_type:
+  // "website", and app/shop/page.tsx's hub, which lists every such
+  // project), is live and reachable right now. See
+  // tests/shop/e2e-whatsapp-reachable-without-products.local.spec.ts.)
   await page.getByRole("button", { name: "+ Add section", exact: true }).click();
   await page.getByRole("button", { name: "Products / shop", exact: true }).click();
   await expect(page.getByText("Draft saved", { exact: true }).first()).toBeVisible({ timeout: 20000 });
@@ -207,4 +210,72 @@ test("Journey 4: a guest adds the product to cart, checks out, and the owner see
   } finally {
     await guestContext.close();
   }
+});
+
+test("Journey 5: a founder with NO Products section yet can still reach a real, working WhatsApp-number UI — not a chicken-and-egg gap", async ({ page, request }) => {
+  // Regresses the crash-test finding that no reachable UI path existed to
+  // set a merchant's WhatsApp number (the two components that would —
+  // builder-shop-panel.tsx and products-section.tsx/site-products-panel.tsx
+  // — are confirmed orphaned, never imported anywhere). Verifies the real,
+  // separate path: app/components/shop/shop-payments-panel.tsx via
+  // /shop/[projectId]?tab=payments, reachable the moment ANY website
+  // project exists — before adding a "Products / shop" section, and before
+  // definitionHasShop() is otherwise true.
+  const founder = { name: "Blank Shop Founder", email: uniqueEmail("blankshop"), password: "correct-horse-5" };
+  const blankSubdomain = `blank-shop-fixture-${Date.now()}`;
+  await signUp(page, founder);
+  await logIn(page, founder);
+  await expect(page).not.toHaveURL(/\/login/);
+
+  // Create a brand-new website and open its editor — deliberately never
+  // visiting "+ Add section" / "Products / shop" for this project.
+  await page.goto("/create/new?mode=blank");
+  await page.getByRole("textbox", { name: "Site name", exact: true }).fill("Blank Shop Fixture");
+  await page.getByRole("textbox", { name: /Site address/ }).fill(blankSubdomain);
+  await page.getByRole("textbox", { name: "Short description", exact: true }).fill("A brand-new site with no products section yet.");
+  const createResponse = page.waitForResponse((res) => res.url().includes("/api/projects/create-website") && res.request().method() === "POST");
+  await page.getByRole("button", { name: "Create & open editor →", exact: true }).click();
+  const createBody = await (await createResponse).json();
+  expect(createBody.project?.id).toBeTruthy();
+  const blankProjectId = createBody.project.id as string;
+  await page.waitForURL(new RegExp(`/create/${blankProjectId}`));
+
+  // Confirmed via the real DB: no "products" section exists for this project.
+  const beforeState = await (await request.get("http://127.0.0.1:38490/__qa/state")).json();
+  const sectionsBefore = beforeState.sections.filter((s: { page_id: string }) =>
+    beforeState.pages.some((p: { id: string; project_id: string }) => p.id === s.page_id && p.project_id === blankProjectId),
+  );
+  expect(sectionsBefore.some((s: { section_type: string }) => s.section_type === "products")).toBe(false);
+
+  // The brand-new, product-less website already appears in the real Shop
+  // hub (app/shop/page.tsx lists every project_type === "website" row —
+  // persistWebsiteDefinition always inserts that type, regardless of
+  // template/mode) — no "shop" needs to be "opened" first.
+  await page.goto("/shop");
+  await expect(page.getByText("Blank Shop Fixture", { exact: true })).toBeVisible();
+
+  // Go straight to the real Payments tab for this project.
+  await page.goto(`/shop/${blankProjectId}?tab=payments`);
+  await expect(page.getByText("How customers pay", { exact: true })).toBeVisible();
+  const whatsapp = page.getByPlaceholder("+221 77 000 00 00", { exact: true });
+  await whatsapp.fill("+221 77 123 45 67");
+  const saveResponse = page.waitForResponse((res) => res.url().includes(`/api/projects/${blankProjectId}/settings`) && res.request().method() === "PATCH");
+  await page.getByRole("button", { name: "Save payment settings", exact: true }).click();
+  const saveBody = await (await saveResponse).json();
+  expect(saveBody.project?.seo?.commerce?.merchantWhatsApp).toBe("+221 77 123 45 67");
+  await expect(page.getByText("Payment preferences saved.", { exact: false })).toBeVisible();
+  await shot(page, "17-whatsapp-set-without-products-section");
+
+  // Confirmed via the real DB, directly: the project still has zero
+  // "products" sections, yet now carries a real merchantWhatsApp — exactly
+  // the second branch of lib/create/site-shop.ts's definitionHasShop()
+  // (a "products" section OR a configured WhatsApp number), proving the
+  // WhatsApp-only path to a "real shop" genuinely works end to end.
+  const afterState = await (await request.get("http://127.0.0.1:38490/__qa/state")).json();
+  const project = afterState.projects.find((p: { id: string }) => p.id === blankProjectId);
+  const sectionsAfter = afterState.sections.filter((s: { page_id: string }) =>
+    afterState.pages.some((p: { id: string; project_id: string }) => p.id === s.page_id && p.project_id === blankProjectId),
+  );
+  expect(sectionsAfter.some((s: { section_type: string }) => s.section_type === "products")).toBe(false);
+  expect(project.seo.commerce.merchantWhatsApp).toBe("+221 77 123 45 67");
 });
