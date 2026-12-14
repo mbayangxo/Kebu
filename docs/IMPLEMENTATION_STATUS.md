@@ -1,5 +1,9 @@
 # Kebu — Implementation Status
 
+## December 14 — Password recovery (local)
+
+Recovery code entry with verifyOtp type recovery, link fallback and differentiated callback failures. scripts/verify-recovery-local.mjs passed with simulated Auth in Chromium after cookie removal, incorrect code, valid retry and password update. Hosted acceptance needs the QA recovery template to show {{ .Token }} and an inbox test.
+
 ## December 14 — real Sign out in the primary app shell; WhatsApp-UI gap confirmed already closed
 
 Founder-authorized fix of two concrete crash-test findings on `origin/work/kebu-completion-audit-oct13` (tip `43a957b5`). Branch `fix-signout-whatsapp-2026-12-14`, local only.
