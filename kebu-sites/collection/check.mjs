@@ -26,9 +26,9 @@ for(const width of [390,820,1366]){
  await snap(0);
  if(file==='May-Lecor.html'){
  for(const i of [1,2,3,0]){
- await page.evaluate(n=>scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*[0,.24,.54,1][n]),i);
+ await page.evaluate(n=>scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*[0,.12,.25,1][n]),i);
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))));
- assert.equal(await page.locator('section:not([inert])').getAttribute('class'),['ml-cover','ml-cover','ml-bio','ml-book'][i]);
+ assert.equal(await page.locator('section:not([inert])').getAttribute('class'),['ml-cover','ml-cover','ml-bio','ml-finale'][i]);
  await snap(i);
  }
  await page.emulateMedia({reducedMotion:'reduce'});

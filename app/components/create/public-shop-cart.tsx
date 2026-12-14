@@ -14,7 +14,7 @@ import { cartSessionKey, clearShopCart, readShopCart, writeShopCart, cartLineKey
 import { PublicShippingQuote } from "@/app/components/create/public-shipping-quote";
 import { trackShopEvent } from "@/lib/shop/shop-analytics-events";
 import { xofToCauris } from "@/lib/shop/cauris";
-import { parseXofFromLabel } from "@/lib/shop/joko-order";
+import { parseXofFromLabel } from "@/lib/shop/price-label";
 
 /** Floating cart + checkout for live multi-item orders. */
 export function PublicShopCart({

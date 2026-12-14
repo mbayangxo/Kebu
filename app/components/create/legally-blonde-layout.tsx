@@ -29,7 +29,7 @@ import {
 import { SiteThemeFonts } from "@/app/components/create/site-theme-fonts";
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import "./artist-motion.css";
-import { ArtistStory } from "./artist-story";
+import { MayStory, mayHero, mayProject } from "./owner-story";
 import "./legally-blonde-tilda.css";
 
 type TildaLayer = {
@@ -556,6 +556,7 @@ export function LegallyBlondeHeroLayout({
   projectId,
   siteBase = "",
   pageSlug = "home",
+  definition,
 }: {
   props: LegallyBlondeHeroProps;
   siteBase?: string;
@@ -566,6 +567,7 @@ export function LegallyBlondeHeroLayout({
   editor?: EditorHooks;
   projectId?: string;
   pageSlug?: string;
+  definition?: import("@/lib/create/website-schema").WebsiteDefinition;
 }) {
   const motion = props.motionEnabled !== false;
   const viewportOnly = props.scrollMode === "viewport";
@@ -624,8 +626,8 @@ export function LegallyBlondeHeroLayout({
   }, [motion, viewportOnly, editing]);
 
   // Only the published artist composition. Leave other customers and the layer editor intact.
-  const story = projectId === "c11f9749-2d33-46d1-9649-8d762db4ce25" &&
-    sectionId === "62ad77aa-2e58-44ba-9efe-bc407ebf0407" && pageSlug === "home" &&
+  const story = projectId === mayProject &&
+    sectionId === mayHero && pageSlug === "home" &&
     !builderPreview && !viewportOnly && motion;
   const hero = LEGALLY_BLONDE_LAYERS.hero;
   const scroll = LEGALLY_BLONDE_LAYERS.scroll;
@@ -771,7 +773,7 @@ export function LegallyBlondeHeroLayout({
       ) : null}
 
       {story ? (
-        <ArtistStory base={siteBase} name={props.title === "MAY LECOR" ? "May Lècor" : props.title}
+        <MayStory definition={definition} base={siteBase} name={props.title === "MAY LECOR" ? "May Lècor" : props.title}
           photo={props.heroPhoto || "/templates/maylecor/portrait.jpg"}
           logo={String((props as unknown as Record<string, unknown>).chromeLogo || "/templates/maylecor/logo-stacked.png")} />
       ) : !viewportOnly && !editing && motion ? (

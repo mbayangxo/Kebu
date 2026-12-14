@@ -8,9 +8,13 @@ const logo='data:image/png;base64,'+read('public/templates/maylecor/logo-stacked
 const bundle=await build({configFile:false,publicDir:false,define:{'process.env.NODE_ENV':'"production"'},build:{write:false,lib:{entry:resolve('kebu-sites/collection/may.jsx'),name:'May',formats:['iife']}}});
 const out=[bundle].flat()[0].output;
 const css=out.find(x=>x.fileName.endsWith('.css')).source;
-const js=out.find(x=>x.type==='chunk').code;
+let js=out.find(x=>x.type==='chunk').code;
+for(const file of ['press-photoshoot.png','yaw-laa-taan-cover.png','may-figure.png']){
+ const path='/templates/maylecor/'+file;
+ js=js.replaceAll(path,'data:image/png;base64,'+read('public'+path,'base64'));
+}
 write(dir+'/May-Lecor.html',`<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>May Lècor</title><style>body{margin:0}${css}</style><div id="root"></div><script>${js.replaceAll('PHOTO_ASSET',photo).replaceAll('LOGO_ASSET',logo)}</script></html>`);
-for(const name of ['Museum','K-Direction','NDAOAN','DKLNS','OUEST','Mayjor-Good']){
+for(const name of ['K-Direction','NDAOAN','DKLNS']){
  const path='kebu-sites/collection/'+name+'.html';
  const html=read(path,'utf8');
  write(dir+'/'+name+'.html',html.replaceAll('/templates/maylecor/portrait.jpg',photo));

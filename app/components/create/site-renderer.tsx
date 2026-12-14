@@ -1,5 +1,6 @@
 "use client";
 
+import { ArtistArchive,mayProject } from "./owner-story";
 import type { CSSProperties, ReactNode } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion as fx } from "motion/react";
@@ -1034,7 +1035,7 @@ export function SiteRenderer({
             const device = editor?.editDevice ?? "desktop";
             const resolved = mergeDeviceAwareSectionProps(raw, device);
             return wrap(
-              <LegallyBlondeHeroLayout
+              <LegallyBlondeHeroLayout definition={definition}
                 key={key}
                 props={resolved as LegallyBlondeHeroProps}
                 contained={mode === "preview"}
@@ -1303,6 +1304,13 @@ export function SiteRenderer({
             );
           }
           case "features": {
+            if(projectId===mayProject&&!editor&&Array.isArray(section.props.items)){
+              const titles=section.props.items.map(item=>item.title).join("|");
+              const bodies=section.props.items.map(item=>item.body).join("|");
+              const defaults=activeSlug==="press" && titles==="Feature — add outlet name|Interview — add outlet name|Performance / festival" && bodies==="Paste the article title and link when a new interview or review lands.|Keep this list fresh so press always sees your latest story.|List notable stages, tours, or festival appearances here."
+                || activeSlug==="updates" && titles==="New drop coming|On set / in studio|Meet May" && bodies==="Replace this with your real update — date, city, or link. Edit in Content → Latest.|Share a short note about what you are filming or recording this week.|Shows, pop-ups, or Mayjor Good moments — keep fans close.";
+              if(defaults)return wrap(<ArtistArchive definition={definition} base={siteBase} press={activeSlug==="press"}/>);
+            }
             const raw = section.props as Record<string, unknown>;
             const device = editor?.editDevice ?? "desktop";
             const layout = (raw.layout as "grid" | "moodboard" | undefined) ?? "grid";
@@ -1865,6 +1873,7 @@ export function SiteRenderer({
             );
           }
           case "image": {
+            if(projectId===mayProject&&!editor&&sectionId==="1309afd9-3909-4e84-82fc-ae86f7dd1420"&&section.props.src==="https://forthemayjorgood.com/")return null;
             const p = section.props as { src?: string; alt?: string; caption?: string };
             if (!p.src) return null;
             return wrap(

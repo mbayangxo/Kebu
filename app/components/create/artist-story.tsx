@@ -1,62 +1,64 @@
 "use client";
-import { useEffect, useRef } from "react";
+/* eslint-disable @next/next/no-img-element */
+import {useEffect,useRef} from "react";
 import "./artist-story.css";
 
-export function ArtistStory({photo,logo,base="",name="May Lècor",motion=true}:{
-  photo:string;logo:string;base?:string;name?:string;motion?:boolean;
-}) {
-  const ref=useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    const el=ref.current;
-    if(!el||!motion)return;
-    const mq=matchMedia("(prefers-reduced-motion: reduce)");
-    let frame=0;
-    const draw=()=>{
-      frame=0;
-      const p=Math.max(0,Math.min(1,-el.getBoundingClientRect().top/Math.max(1,el.offsetHeight-window.innerHeight)));
-      const stacked=getComputedStyle(el.firstElementChild!).position!=="sticky";
-      el.querySelectorAll("section").forEach((section,i)=>{
-        section.inert=!stacked && i!==(p<.38?0:p<.75?1:2);
-      });
-      for(const [key,start,end] of [["exit",0,.24],["rise",.25,.49],["turn",.61,.88]] as const){
-        const x=Math.min(1,Math.max(0,(p-start)/(end-start)));
-        el.style.setProperty("--"+key,String(x*x*(3-2*x)));
-      }
-    };
-    const queue=()=>{if(!frame)frame=requestAnimationFrame(draw)};
-    draw();
-    window.addEventListener("scroll",queue,{passive:true});
-    window.addEventListener("resize",queue);
-    mq.addEventListener("change",queue);
-    return ()=>{cancelAnimationFrame(frame);window.removeEventListener("scroll",queue);window.removeEventListener("resize",queue);mq.removeEventListener("change",queue)};
-  },[motion]);
-  return <div className="ml-story" data-still={!motion} ref={ref}>
-    <div className="ml-stage">
-      <section className="ml-cover">
-        <svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
-          {Array.from({length:38},(_,i)=>{
-            const h=40+(i*71)%150;
-            return <path key={i} d={`M${i*33} 300v-${h}h8v-12h6v-${i%7===0?65:5}h3v${i%7===0?65:5}h7v12h12V300Z`} fill={["#b94162","#f79699","#87264c"][i%3]}/>;
-          })}
-        </svg>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo} alt={name} className="ml-face"/>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <h1><img src={logo} alt={name}/></h1>
-        <strong>New York<br/><i>to Dakar.</i></strong>
-        <small>01 / 03　 SCROLL ↓</small>
-      </section>
-      <section className="ml-bio">
-        <div><small>02 / 03　 THE ARTIST</small><h2>Before<br/>the <i>mic.</i></h2>
-        <p>At five, {name} was writing poems in New York. By eight, she was recording her songs on cassette with a karaoke machine her uncle gave her.</p>
-        <a href={base+"/about"}>Read the biography ↗</a></div>
-      </section>
-      <section className="ml-book">
-        <div><small>03 / 03　 THE NOTEBOOK</small><h2>May’s<br/><i>pages</i></h2>
-        <a href={base+"/updates"}>01　Updates ↗</a>
-        <a href={base+"/press"}>02　Press ↗</a>
-        <a href={base+"/about"}>03　About May ↗</a></div>
-      </section>
+export type StoryEntry={src:string;alt?:string;href?:string;copy?:string};
+export function ArtistStory({name,photo,logo,figure,subtitle,entries}:{
+ name:string;photo:string;logo?:string;figure?:string;subtitle:string;entries:StoryEntry[];
+}){
+ const ref=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const el=ref.current;
+  if(!el)return;
+  const query=matchMedia("(prefers-reduced-motion: reduce)");
+  const stage=el.firstElementChild as HTMLElement;
+  const scenes=Array.from(el.querySelectorAll("section"));
+  let raf=0;
+  function draw(){
+   raf=0;
+   if(!el)return;
+   const stacked=getComputedStyle(stage).position!=="sticky";
+   const length=Math.max(1,el.offsetHeight-stage.offsetHeight);
+   const p=Math.min(1,Math.max(0,-el.getBoundingClientRect().top/length))*(scenes.length+.45);
+   const ramp=(x:number)=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t)};
+   el.style.setProperty("--exit",String(stacked?0:ramp((p-.1)/.68)));
+   scenes.forEach((scene,i)=>{
+    const progress=stacked?1:ramp((p-i+.12)/.74);
+    scene.style.setProperty("--in",String(i===0?1:progress));
+    scene.style.setProperty("--out",String(stacked?0:ramp((p-i-.9)/.84)));
+    scene.inert=!stacked && i!==Math.max(0,Math.min(scenes.length-1,Math.floor(p-.25)));
+   });
+  }
+  const queue=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+  draw();
+  window.addEventListener("scroll",queue,true);
+  window.addEventListener("resize",queue);
+  query.addEventListener("change",queue);
+  return ()=>{cancelAnimationFrame(raf);window.removeEventListener("scroll",queue,true);window.removeEventListener("resize",queue);query.removeEventListener("change",queue)};
+ },[entries.length]);
+ return <div ref={ref} className="ml-story" style={{"--length":entries.length+2} as React.CSSProperties}>
+  <div className="ml-stage">
+   <section className="ml-cover">
+    <div className="ml-clouds"/>
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+    {Array.from({length:50},(_,i)=>{
+     const h=42+(i*73)%152;
+     return <path key={i} d={`M${i*25} 300v-${h}h5v-12h5v-${i%7===0?65:5}h3v${i%7===0?65:5}h6v12h7V300Z`} fill={["#50647e","#94a3b4","#384657"][i%3]}/>;
+    })}</svg>
+    <div className="ml-figure"><img src={figure||photo} alt={name}/></div>
+    <h1>{logo?<img src={logo} alt={name}/>:name}</h1>
+    <strong>{subtitle}</strong><small>01　 /　 SCROLL ↓</small>
+   </section>
+   {entries.map((entry,i)=><section key={i} className={["ml-bio","ml-split","ml-paper","ml-book","ml-finale"][i%5]}>
+    <div className="ml-print"><img src={entry.src||photo} alt="" loading={i>0?"lazy":"eager"}/></div>
+    <div className="ml-copy">
+     <small>0{i+2}　 /　 {name}</small>
+     <h2>{entry.alt}</h2>
+     {entry.copy&&<p>{entry.copy}</p>}
+     {entry.href&&<a href={entry.href}>Explore ↗</a>}
     </div>
+   </section>)}
   </div>
+ </div>
 }
