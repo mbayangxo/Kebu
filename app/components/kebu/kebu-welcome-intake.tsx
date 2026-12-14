@@ -34,12 +34,13 @@ const PERSONA_LABELS: Record<(typeof KEBU_PERSONAS)[number], string> = {
   personal: "Just me",
 };
 
-const INTENT_ICONS: Record<KebuIntentId, KebuIconName> = { create:"studio", business:"spaces", build_online:"builder", communicate:"message", organize:"work", opportunities:"opportunity", technology:"search", explore:"search" };
+const INTENT_ICONS: Record<KebuIntentId, KebuIconName> = { create:"studio", business:"spaces", build_online:"builder", communicate:"message", organize:"work", find_work:"work", opportunities:"opportunity", technology:"search", explore:"search" };
 
 const TOOL_ICONS: Record<KebuToolId, KebuIconName> = {
   browser: "search",
   search: "search",
   opportunities: "opportunity",
+  liguey: "work",
   studio: "studio",
   sites: "builder",
   shop: "commerce",
@@ -61,6 +62,7 @@ function toggleIn<T extends string>(items: T[], value: T): T[] {
 
 function onboardingGoal(intents: KebuIntentId[]) {
   if (intents.includes("business")) return "start_business";
+  if (intents.includes("find_work")) return "find_job";
   if (intents.includes("opportunities")) return "find_my_path";
   if (intents.includes("technology") || intents.includes("create")) return "learn_skills";
   return "explore_africa";
@@ -96,8 +98,20 @@ export function KebuWelcomeIntake() {
       if (cancelled) return;
       const setup = setupData?.setup;
       if (setup) {
-        setIntents(Array.isArray(setup.intents) ? setup.intents : []);
-        setTools(Array.isArray(setup.tools) ? setup.tools : []);
+        // A brand-new account has never made a real choice yet — the GET
+        // route still returns DEFAULT_KEBU_SETUP's placeholder
+        // intents/tools (["explore"] / ["search","opportunities","spaces"])
+        // as a safe fallback shape, not a real prior answer. Pre-seeding
+        // from it here used to silently merge "explore" into whatever the
+        // person actually clicked next, so a real answer like "Find work
+        // or hire" landed diluted among leftover default tools instead of
+        // cleanly recommending Liguey first. Only a real prior answer
+        // (onboardingComplete, or explicitly revisiting via ?edit=1) is
+        // worth pre-filling.
+        if (setup.onboardingComplete || editMode) {
+          setIntents(Array.isArray(setup.intents) ? setup.intents : []);
+          setTools(Array.isArray(setup.tools) ? setup.tools : []);
+        }
         setPersona(setup.persona || "personal");
         setWorkspaceName(setup.workspaceName || "");
         if (setup.onboardingComplete && !editMode) {

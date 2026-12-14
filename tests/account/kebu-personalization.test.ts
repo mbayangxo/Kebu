@@ -32,6 +32,13 @@ describe("Kebu personalization", () => {
     ).toBe(false);
   });
 
+  it("treats first-login job seekers (Liguey) as a real build intent, not explore-only", () => {
+    expect(mainGoalLabel("find_job")).toBe("Find work or contracts");
+    expect(
+      userIsExploreOnly({ ...exploreProfile, mainGoal: "find_job", goals: ["find_job"] }),
+    ).toBe(false);
+  });
+
   it("formats profile for Yande without pushing business", () => {
     const text = formatProfileForYande(exploreProfile);
     expect(text).toMatch(/exploring/i);

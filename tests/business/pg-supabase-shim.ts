@@ -30,6 +30,17 @@ type Filter = { col: string; op: "eq" | "gt" | "gte" | "lt" | "lte" | "is" | "in
 type PgError = { message: string; code?: string } | null;
 
 function toSqlValue(value: unknown, params: unknown[]): string {
+  // A real Postgres array column (e.g. text[]) needs the raw JS array as
+  // the bound parameter — casting it to ::jsonb (as below) sends a JSON
+  // string where the column expects a native array and Postgres rejects
+  // it ("column is of type text[] but expression is of type jsonb").
+  // Passing the array through untouched is also exactly right for a
+  // jsonb column holding an array value: Postgres infers the bind type
+  // from the target column either way, so this one branch serves both.
+  if (Array.isArray(value)) {
+    params.push(value);
+    return `$${params.length}`;
+  }
   if (value && typeof value === "object" && !(value instanceof Date)) {
     params.push(JSON.stringify(value));
     return `$${params.length}::jsonb`;
@@ -61,11 +72,12 @@ function shapeError(err: unknown): PgError {
 }
 
 class QueryBuilder implements PromiseLike<{ data: unknown; error: PgError; count?: number }> {
-  private op: "select" | "insert" | "update" | "delete" = "select";
+  private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
   private cols = "*";
   private countOpt: "exact" | null = null;
   private headOpt = false;
   private payload: Record<string, unknown> | Record<string, unknown>[] | null = null;
+  private conflictCols: string[] | null = null;
   private filters: Filter[] = [];
   private orderCol: string | null = null;
   private orderAsc = true;
@@ -88,6 +100,12 @@ class QueryBuilder implements PromiseLike<{ data: unknown; error: PgError; count
   update(patch: Record<string, unknown>): this {
     this.op = "update";
     this.payload = patch;
+    return this;
+  }
+  upsert(row: Record<string, unknown> | Record<string, unknown>[], opts?: { onConflict?: string }): this {
+    this.op = "upsert";
+    this.payload = row;
+    this.conflictCols = opts?.onConflict ? opts.onConflict.split(",").map((c) => c.trim()) : null;
     return this;
   }
   delete(): this {
@@ -157,6 +175,28 @@ class QueryBuilder implements PromiseLike<{ data: unknown; error: PgError; count
           .join(",");
         const colsSql = keys.map((k) => `"${k}"`).join(",");
         const sql = `insert into "${this.table}" (${colsSql}) values ${valuesSql} returning ${this.returningCols()}`;
+        const { rows: result } = await this.db.query(sql, params);
+        return this.shapeRows(result);
+      }
+
+      if (this.op === "upsert") {
+        const rows = Array.isArray(this.payload) ? this.payload : [this.payload as Record<string, unknown>];
+        const keys = Object.keys(rows[0] ?? {});
+        const valuesSql = rows
+          .map((row) => `(${keys.map((k) => toSqlValue(row[k], params)).join(",")})`)
+          .join(",");
+        const colsSql = keys.map((k) => `"${k}"`).join(",");
+        const conflictTarget = this.conflictCols?.length ? `(${this.conflictCols.map((c) => `"${c}"`).join(",")})` : "";
+        const updateCols = keys.filter((k) => !this.conflictCols?.includes(k));
+        const setSql = updateCols.length
+          ? updateCols.map((k) => `"${k}" = excluded."${k}"`).join(",")
+          : "nothing";
+        const conflictClause = conflictTarget
+          ? updateCols.length
+            ? `on conflict ${conflictTarget} do update set ${setSql}`
+            : `on conflict ${conflictTarget} do nothing`
+          : "";
+        const sql = `insert into "${this.table}" (${colsSql}) values ${valuesSql} ${conflictClause} returning ${this.returningCols()}`;
         const { rows: result } = await this.db.query(sql, params);
         return this.shapeRows(result);
       }
