@@ -29,6 +29,7 @@ import {
 import { SiteThemeFonts } from "@/app/components/create/site-theme-fonts";
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import "./artist-motion.css";
+import { ArtistStory } from "./artist-story";
 import "./legally-blonde-tilda.css";
 
 type TildaLayer = {
@@ -622,6 +623,10 @@ export function LegallyBlondeHeroLayout({
     };
   }, [motion, viewportOnly, editing]);
 
+  // Only the published artist composition. Leave other customers and the layer editor intact.
+  const story = projectId === "c11f9749-2d33-46d1-9649-8d762db4ce25" &&
+    sectionId === "62ad77aa-2e58-44ba-9efe-bc407ebf0407" && pageSlug === "home" &&
+    !builderPreview && !viewportOnly && motion;
   const hero = LEGALLY_BLONDE_LAYERS.hero;
   const scroll = LEGALLY_BLONDE_LAYERS.scroll;
   const scrollTrackHeight = viewportOnly || editing ? undefined : motion ? "220vh" : `${scroll.artboardHeight}px`;
@@ -723,6 +728,7 @@ export function LegallyBlondeHeroLayout({
       className={`lb-page relative ${motion && !editing ? "artist-motion-on" : ""} ${viewportOnly || editing ? "lb-page--viewport" : ""} ${contained || editing ? "lb-page--contained" : ""} ${props.appearance === "dark" ? "bg-black text-white" : ""}`}
       style={
         {
+          ...(story ? {overflowX:"clip"} : {}),
           ["--lb-accent" as string]: props.accentColor || "#e9006b",
           ["--lb-display-font" as string]:
             props.displayFont && props.displayFont !== "Steelfish"
@@ -747,7 +753,7 @@ export function LegallyBlondeHeroLayout({
         }
       />
 
-      {splashVisible && !viewportOnly && !editing ? (
+      {!story && splashVisible && !viewportOnly && !editing ? (
         <div
           className={`lb-splash${splashHide ? " lb-splash--hide" : ""}${contained ? " lb-splash--contained" : ""}`}
           aria-hidden={splashHide}
@@ -764,7 +770,11 @@ export function LegallyBlondeHeroLayout({
         </section>
       ) : null}
 
-      {!viewportOnly && !editing && motion ? (
+      {story ? (
+        <ArtistStory base={siteBase} name={props.title === "MAY LECOR" ? "May Lècor" : props.title}
+          photo={props.heroPhoto || "/templates/maylecor/portrait.jpg"}
+          logo={String((props as unknown as Record<string, unknown>).chromeLogo || "/templates/maylecor/logo-stacked.png")} />
+      ) : !viewportOnly && !editing && motion ? (
         <div ref={scrollTrackRef} className="lb-scroll-scene" style={{ height: scrollTrackHeight }}>
           <div className={motion ? "lb-scroll-pin" : undefined}>
             <ScaledArtboard
