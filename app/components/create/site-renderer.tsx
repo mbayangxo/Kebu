@@ -1,5 +1,6 @@
 "use client";
 
+import { InteractiveGallery } from "./interactive-gallery";
 import { ArtistArchive,mayProject } from "./owner-story";
 import type { CSSProperties, ReactNode } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -1893,6 +1894,9 @@ export function SiteRenderer({
             };
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src);
+            if (items.length && p.layout && ["boarding","television","campaign-wall","scroll-story"].includes(p.layout)) {
+              return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items}/>);
+            }
             const editingGallery = Boolean(editor?.inlineEdit);
             if (!items.length && !editingGallery) {
               // No populated images on a LIVE site: don't silently drop the whole section (it breaks

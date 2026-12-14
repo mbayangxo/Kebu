@@ -1,0 +1,77 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+import {useState,useRef} from "react";
+import {ArtistStory,type StoryEntry} from "./artist-story";
+import "./interactive-gallery.css";
+
+type Slide=StoryEntry & {group?:string};
+function safe(url?:string){
+ return url && /^(https:\/\/|\/(?![\/\\])|#)/i.test(url) ? url : undefined;
+}
+function Card({item,index}:{item:Slide;index:number}){
+ const start=useRef<number[]>([]);
+ const drag=useRef(false);
+ const detail=useRef<HTMLDialogElement>(null);
+ function move(el:HTMLButtonElement,x:number,y:number){
+   const area=el.parentElement!;
+   el.style.left=Math.max(0,Math.min(x,area.clientWidth-el.offsetWidth))+"px";
+   el.style.top=Math.max(0,Math.min(y,area.clientHeight-el.offsetHeight))+"px";
+ }
+ return <>
+ <button type="button" className="ig-card" style={{left:(4+(index%3)*30)+"%",top:(index%2?24:6)+"%"}}
+ onPointerDown={e=>{
+   const el=e.currentTarget;
+   el.setPointerCapture(e.pointerId);
+   el.focus({preventScroll:true});
+   start.current=[e.clientX,e.clientY,el.offsetLeft,el.offsetTop];drag.current=false;
+ }}
+ onPointerMove={e=>{
+   if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+   const [a,b,x,y]=start.current;
+   if(Math.hypot(e.clientX-a,e.clientY-b)<5)return;
+   drag.current=true;move(e.currentTarget,x+e.clientX-a,y+e.clientY-b);
+ }}
+ onKeyDown={e=>{
+   const i=["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"].indexOf(e.key);
+   if(i<0)return;
+   e.preventDefault();const el=e.currentTarget;
+   move(el,el.offsetLeft+[0,16,0,-16][i],el.offsetTop+[-16,0,16,0][i]);
+ }}
+ onClick={e=>{if(!drag.current||!e.detail)detail.current?.showModal()}}>
+ <img src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
+ </button>
+ <dialog ref={detail}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
+ <h3>{item.alt}</h3><img src={item.src} alt={item.alt||""}/><p>{item.copy}</p>
+ {item.href&&<a href={item.href}>View project ↗</a>}</dialog></>;
+}
+export function InteractiveGallery({layout,heading,items}:{layout:string;heading?:string;items:Slide[]}){
+ const [index,set]=useState(0);
+ const [paused,pause]=useState(false);
+ const [open,board]=useState(false);
+ const [group,filter]=useState("");
+ const [reset,refresh]=useState(0);
+ const slides=items.filter(i=>safe(i.src)&&!i.src.startsWith("#")).map(i=>({...i,href:safe(i.href)}));
+ if(!slides.length)return null;
+ const n=index%slides.length;
+ const slide=slides[n];
+ if(layout==="scroll-story")return <ArtistStory name={heading||slide.alt||"Story"} subtitle={slide.alt||heading||"Story"} photo={slides[0].src} entries={slides}/>;
+ const buttons=slides.length>1&&<nav>{[-1,1].map(d=><button type="button" key={d} onClick={()=>{set((n+d+slides.length)%slides.length);board(false)}}>{d===1?"Next →":"← Previous"}</button>)}</nav>;
+ if(layout==="campaign-wall"){
+  const cards=slides.filter(i=>!group||i.group===group);
+  return <div className="ig ig-wall"><h2>{heading}</h2><nav>
+  {Array.from(new Set(["",...slides.map(i=>i.group||"")])).map(g=><button type="button" key={g} aria-pressed={group===g} onClick={()=>filter(g)}>{g||"All"}</button>)}
+  <button type="button" onClick={()=>refresh(reset+1)}>Reset</button></nav>
+  <p>Drag or use arrow keys. Select a card for details.</p>
+  <div key={group+":"+reset}>{Array.from({length:Math.ceil(cards.length/3)},(_,row)=><div key={row} className="ig-row">
+  {cards.slice(row*3,row*3+3).map((item,i)=><Card key={i} item={item} index={i}/>)}</div>)}</div></div>
+ }
+ const tv=layout==="television";
+ return <div className={"ig ig-"+layout}>
+ <h2>{heading}</h2>
+ <div className="ig-view" key={n}><img src={slide.src} alt={slide.alt||""}/>
+ {tv&&!paused&&<div className="ig-static"/>}</div>
+ <div aria-live="polite"><small>{tv?"CH":"Flight"} {String(n+1).padStart(2,"0")}</small><h3>{slide.alt}</h3>
+ {(tv||open)&&<><p>{slide.copy}</p>{slide.href&&<a href={slide.href}>Explore ↗</a>}</>}</div>
+ {tv?<button type="button" onClick={()=>pause(!paused)}>{paused?"Enable static":"Disable static"}</button>:<button type="button" aria-expanded={open} onClick={()=>board(!open)}>{open?"Back":"Board ✈"}</button>}
+ {buttons}</div>
+}

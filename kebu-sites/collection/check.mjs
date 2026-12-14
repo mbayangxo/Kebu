@@ -43,17 +43,18 @@ for(const width of [390,820,1366]){
  assert.equal(await page.locator('article').count(),1);
  }
  if(file==='K-Direction.html'){
- await click('#start button');assert.ok(await page.locator('#ticket a').isVisible());await page.locator("#ticket").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));await snap(1);await click('#ticket button');
+ await click('#start button');assert.ok(await page.locator('#ticket a').isVisible());await page.locator("#ticket").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));await snap(1);await page.keyboard.press('Escape');assert.ok(await page.locator('#start button').isVisible());
  }
  if(file==='NDAOAN.html'){
  await click('#dial');assert.equal(await page.textContent('h1'),'Shutters');await click('#play');assert.equal(await page.textContent('#play'),'Play');
- await page.keyboard.press('ArrowLeft');assert.equal(await page.textContent('h1'),'Eclipse');
+ assert.ok(await page.locator('canvas').isHidden());await page.keyboard.press('ArrowLeft');assert.equal(await page.textContent('h1'),'Eclipse');
  }
  if(file==='DKLNS.html'){
  await click('nav button:nth-child(3)');await click('.single:visible');assert.ok(await page.locator('dialog').isVisible());await page.keyboard.press('Escape');await click('#reset');
  const c=page.locator('.card').first();const box=await c.boundingBox();
  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+50,box.y+box.height/2+40,{steps:5});await page.mouse.up();
  assert.ok((await c.boundingBox()).x>box.x+20);assert.ok(!await page.locator('dialog').isVisible());
+ await c.focus();const x=await c.evaluate(e=>e.offsetLeft);await page.keyboard.press('ArrowRight');assert.ok(await c.evaluate(e=>e.offsetLeft)>x);await page.keyboard.press('Enter');assert.ok(await page.locator('dialog').isVisible());await page.keyboard.press('Escape');
  }
  if(file==='OUEST.html'){await click('footer button:last-child');assert.equal(await page.textContent('h2'),'At the loom.');await page.keyboard.press('ArrowLeft')}
  if(file==='Mayjor-Good.html'){await click('details:last-child summary');assert.ok(await page.locator('details:last-child p').isVisible())}

@@ -296,6 +296,8 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            group: z.string().trim().max(60).optional(),
+            copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),
           }),
         )
@@ -307,7 +309,7 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.enum(["grid", "single", "featured", "carousel", "masonry"]).optional().default("grid"),
+    layout: z.enum(["grid", "single", "featured", "carousel", "masonry", "boarding", "television", "campaign-wall", "scroll-story"]).optional().default("grid"),
     columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().default(3),
     /**
      * Instagram handle (without @) — renders a "On the Gram" CTA card inside the grid

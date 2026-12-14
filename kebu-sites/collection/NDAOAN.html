@@ -14,7 +14,7 @@ main{max-width:1000px;margin:5vh auto;padding:0 4vw}section{border:2px solid #72
 @keyframes transit{from{transform:translate(-32%,-20%) rotate(-35deg)}to{transform:translate(22%,20%) rotate(25deg)}}
 #screen h1{font:italic clamp(38px,8vw,103px)/1 Georgia,serif;letter-spacing:-.06em;color:ivory}
 #screen small{position:absolute;top:10%;left:10%;color:white}
-#noise{position:absolute;width:100%;height:100%;opacity:.09}.tune #noise{opacity:.72}
+#noise{position:absolute;width:100%;height:100%;pointer-events:none;opacity:.065}.tune #noise{opacity:.53}
 aside{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:10px}
 button{border:1px solid #83796c;color:#ffe0b7;background:linear-gradient(#423b33,#171513);padding:13px 5px;border-radius:9px;cursor:pointer;min-width:88px;box-shadow:0 4px 0 black}
 button:active{transform:translateY(3px)}#dial{width:79px;height:79px;min-width:0;border-radius:50%;border:7px double #786c5b;background:conic-gradient(#b2a894,#352a21,#d1bba7,#352a21,#b2a894);color:#15110e;font-weight:bold}
@@ -33,8 +33,10 @@ const $=s=>document.querySelector(s),titles=['Eclipse','Shutters','Echoes'],ctx=
 let index=0,paused=matchMedia('(prefers-reduced-motion:reduce)').matches,timeout;
 function grain(){const frame=ctx.createImageData(200,140);for(let i=0;i<frame.data.length;i+=4){frame.data[i]=frame.data[i+1]=frame.data[i+2]=Math.random()*255;frame.data[i+3]=255}ctx.putImageData(frame,0,0)}
 grain();setInterval(()=>{if(!paused&&!document.hidden)grain()},150);
-function tune(delta){index=(index+delta+3)%3;document.body.dataset.channel=index;$('#dial').textContent='0'+(index+1);$('#num').textContent='CH 0'+(index+1);$('h1').textContent=titles[index];if(!paused){clearTimeout(timeout);document.body.classList.add('tune');timeout=setTimeout(()=>document.body.classList.remove('tune'),170)}}
-function sync(){document.body.classList.toggle('paused',paused);$('#play').textContent=paused?'Play':'Pause'}
+function tune(delta){index=(index+delta+3)%3;document.body.dataset.channel=index;$('#dial').textContent='0'+(index+1);$('#num').textContent='CH 0'+(index+1);$('h1').textContent=titles[index];if(!paused){grain();clearTimeout(timeout);document.body.classList.add('tune');timeout=setTimeout(()=>document.body.classList.remove('tune'),170)}}
+const preference=matchMedia('(prefers-reduced-motion:reduce)');
+preference.onchange=()=>{paused=preference.matches;sync()};
+function sync(){clearTimeout(timeout);document.body.classList.remove('tune');$('canvas').hidden=paused;$('#play').setAttribute('aria-pressed',String(!paused));document.body.classList.toggle('paused',paused);$('#play').textContent=paused?'Play':'Pause'}
 $('#play').onclick=()=>{paused=!paused;sync()};sync();
 $('#prev').onclick=()=>tune(-1);$('#next').onclick=$('#dial').onclick=()=>tune(1);
 document.onkeydown=e=>{if(e.key==='ArrowLeft')tune(-1);if(e.key==='ArrowRight')tune(1)};
