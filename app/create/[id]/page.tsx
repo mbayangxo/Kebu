@@ -2577,7 +2577,21 @@ export default function ProjectEditorPage() {
                             value={String(section.props.albumArt ?? "")}
                             onChange={(url) => updateProps(section.id, { albumArt: url })}
                           />
-                          <SocialLinksEditor
+                          {(() => {
+                           const tracks=Array.isArray(section.props.tracks)?section.props.tracks:[];
+                           const save=(next:unknown[])=>updateProps(section.id,{tracks:next});
+                           return <>
+                             {tracks.map((track,index)=><fieldset key={track.id} className="grid gap-2">
+                               <legend>Track {index+1}</legend>
+                               {(["title","audioUrl"] as const).map(field=><label key={field}>{field==="title"?"Title":"Direct HTTPS audio URL"}
+                               <input className="w-full border rounded p-2" type={field==="title"?"text":"url"} value={track[field]??""}
+                                onChange={e=>save(tracks.map((t,i)=>i===index?{...t,[field]:e.target.value}:t))}/></label>)}
+                               <button type="button" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove track</button>
+                             </fieldset>)}
+                             <button type="button" disabled={tracks.length>=24} onClick={()=>save([...tracks,{id:crypto.randomUUID(),title:"Track "+(tracks.length+1),links:[]}])}>+ Add track</button>
+                           </>;
+                         })()}
+                         <SocialLinksEditor
                             projectId={projectId}
                             links={((section.props.socialLinks as { label?: string; href?: string; iconUrl?: string }[]) ?? []).map(
                               (l) => ({
@@ -3242,7 +3256,7 @@ export default function ProjectEditorPage() {
                               }
                             >
                               <option value="grid">Grid</option>
-                              <option value="boarding">Flight and boarding pass</option>
+                              <option value="reveal">Image reveal</option>
                               <option value="television">TV channels with static</option>
                               <option value="campaign-wall">Draggable campaign wall</option>
                               <option value="scroll-story">Scrolling chapters</option>

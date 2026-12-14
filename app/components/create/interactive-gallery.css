@@ -19,3 +19,9 @@
 .ig dialog{margin:auto;padding:24px;max-width:min(90%,700px);max-height:85svh;overflow:auto}
 .ig dialog::backdrop{background:#000b}
 .ig dialog img{max-height:44svh;max-width:100%;margin:auto}
+
+.ig-chapters{background:inherit;color:inherit}
+.ig-chapters article{display:flex;gap:6%;align-items:center;min-height:110svh;text-align:left}
+.ig-chapters img{position:sticky;top:10svh;align-self:flex-start;width:48%;height:75svh;object-fit:cover}
+@media(max-width:640px),(prefers-reduced-motion:reduce){.ig-chapters article{display:block;min-height:0;margin:28px 0}.ig-chapters img{width:100%;position:static;height:auto}}
+.ig-reveal .ig-view{border-radius:8px;border:0}

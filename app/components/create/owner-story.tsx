@@ -23,10 +23,16 @@ export function MayStory({definition,base,photo,logo,name}:{definition?:WebsiteD
 }
 export function ArtistArchive({press,base,definition}:{press:boolean;base:string;definition:WebsiteDefinition}){
  const intro=definition?.pages.find(p=>p.slug==="about")?.sections.find(s=>s.type==="text"&&!s.props.hidden);
+ const bio=definition?.pages.find(p=>p.slug==="about")?.sections.filter(s=>s.type==="text"&&!s.props.hidden).map(s=>[s.props.heading,s.props.body].filter(Boolean).join("\n")).join("\n\n");
  return <section style={{padding:"15vh 8% 10vh",background:"#fff3f6",color:"#721032",minHeight:"100svh"}}>
  <h1 style={{font:"italic clamp(44px,8vw,104px)/1 Georgia"}}>{press?"Press":"Updates"}</h1>
  <p style={{whiteSpace:"pre-line",maxWidth:"50ch",font:"20px/1.5 Georgia",margin:"24px 0"}}>{press?String(intro?.props.body??""):"Yaw Laa Taan · Cover artwork"}</p>
  <a href={base+"/about"} style={{textDecoration:"underline"}}>Full biography ↗</a>
+ {press&&<nav style={{display:"flex",flexWrap:"wrap",gap:24,marginTop:24,textDecoration:"underline"}}>
+ {bio&&<a download="May-Lecor-Biography.txt" href={"data:text/plain;charset=utf-8,"+encodeURIComponent(bio)}>Download biography ↓</a>}
+ <a href="/templates/maylecor/yaw-laa-taan-cover.png" download>Cover artwork ↓</a>
+ <a href="mailto:Bookings@k-direction.com">Booking enquiries ↗</a>
+ <a href="mailto:mgmt@k-direction.com">Management ↗</a></nav>}
  {!press&&<img src="/templates/maylecor/yaw-laa-taan-cover.png" alt="Yaw Laa Taan cover artwork" style={{width:"min(100%,540px)",marginTop:24}}/>}
  {press&&<a href="/templates/maylecor/press-photoshoot.png" download style={{display:"block",marginTop:28}}>Download press photographs ↓
  <img src="/templates/maylecor/press-photoshoot.png" alt="May Lècor in pink against a wall of roses" style={{width:"min(100%,820px)",marginTop:15}}/></a>}

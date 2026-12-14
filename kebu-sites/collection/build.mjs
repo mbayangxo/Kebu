@@ -14,8 +14,12 @@ for(const file of ['press-photoshoot.png','yaw-laa-taan-cover.png','may-figure.p
  js=js.replaceAll(path,'data:image/png;base64,'+read('public'+path,'base64'));
 }
 write(dir+'/May-Lecor.html',`<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>May Lècor</title><style>body{margin:0}${css}</style><div id="root"></div><script>${js.replaceAll('PHOTO_ASSET',photo).replaceAll('LOGO_ASSET',logo)}</script></html>`);
-for(const name of ['K-Direction','NDAOAN','DKLNS']){
- const path='kebu-sites/collection/'+name+'.html';
- const html=read(path,'utf8');
+for(const name of ['K-Direction','NDAOAN','DKLNS','Mayjor-Good']){
+ const path=name==='Mayjor-Good'?'public/templates/maylecor/for-the-mayjor-good.html':'kebu-sites/collection/'+name+'.html';
+ let html=read(path,'utf8');
+ for(const file of ['press-photoshoot.png','yaw-laa-taan-cover.png']){
+  const src='/templates/maylecor/'+file;
+  if(html.includes(src))html=html.replaceAll(src,'data:image/png;base64,'+read('public'+src,'base64'));
+ }
  write(dir+'/'+name+'.html',html.replaceAll('/templates/maylecor/portrait.jpg',photo));
 }

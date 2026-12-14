@@ -12,15 +12,15 @@ section{position:relative;height:clamp(410px,44vw,680px);margin-top:22px;backgro
 .card em{font:italic 8vw Georgia,serif;align-self:center}.card[hidden]{display:none}.card.single{left:36%;rotate:0deg}
 footer{border-top:2px solid}dialog{background:#fffcef;padding:32px;max-width:min(500px,90%);border:none;font:24px/1.35 Georgia,serif}dialog::backdrop{background:#000a}
 @media(max-width:680px){nav{gap:10px}nav button{font-size:11px}h1{font-size:11vw;margin:30px 0}section{height:555px}.card{height:45%;width:44%;padding:3%;font-size:12px}.card:nth-child(1){left:4%;top:4%}.card:nth-child(2){left:51%;top:7%}.card:nth-child(3){left:23%;top:49%}.card.single{left:28%;top:20%}.card em{font-size:50px}.card b{font-size:clamp(16px,5vw,27px)}}
-</style>
+.card img{height:48%;width:100%;object-fit:cover;pointer-events:none;user-select:none}dialog{max-height:90svh;overflow:auto}dialog img{width:100%;max-height:44svh;object-fit:contain}dialog a{color:inherit;text-decoration:underline}dialog small{display:block;margin:16px 0}footer{flex-wrap:wrap}footer a{color:inherit}</style>
 <header><b>DKLNS</b><nav><button aria-pressed="true">Wall</button><button>Film</button><button>People</button><button>Campaigns</button><button>Chaos ↗</button></nav></header>
 <main><h1>WE MAKE PEOPLE<br>HARD TO <i>IGNORE.</i></h1>
 <section aria-label="Drag cards or use arrow keys to rearrange. Enter opens details">
-<button class="card"><span>01 / Film</span><em>◑</em><b>Visual<br>direction</b></button>
-<button class="card"><span>02 / People</span><em>✳</em><b>Talent<br>strategy</b></button>
-<button class="card"><span>03 / Campaigns</span><em>↗</em><b>Release<br>planning</b></button></section></main>
-<footer>Management · Creative direction · Marketing<button id="reset">Reset wall ↺</button></footer>
-<dialog><form method="dialog"><button>Close ×</button></form><h2></h2><p></p></dialog>
+<button class="card"><span>01 / Film</span><img draggable="false" alt="" src="/templates/maylecor/press-photoshoot.png"><b>Visual<br>direction</b></button>
+<button class="card"><span>02 / People</span><img draggable="false" alt="" src="/templates/maylecor/portrait.jpg"><b>Talent<br>strategy</b></button>
+<button class="card"><span>03 / Campaigns</span><img draggable="false" alt="" src="/templates/maylecor/yaw-laa-taan-cover.png"><b>Release<br>planning</b></button></section></main>
+<footer>Management · Creative direction · Marketing <a href="https://www.k-direction.com/contact">May Lècor enquiries ↗</a><button id="reset">Reset wall ↺</button></footer>
+<dialog><form method="dialog"><button>Close ×</button></form><h2></h2><img alt=""><small></small><p></p><a href="https://www.maylecor.com/">Visit May Lècor ↗</a></dialog>
 <script>
 const cards=[...document.querySelectorAll('.card')],nav=[...document.querySelectorAll('nav button')],wall=document.querySelector('section'),info=document.querySelector('dialog');
 const copy=['Build a visual treatment around a song or story. Define the references, locations and shot list before a camera comes out.','Map an artist’s goals to the right collaborators, press opportunities and partnerships.','Plan the sequence from first teaser to launch day, then decide what needs a second life after release.'];
@@ -38,5 +38,5 @@ c.onkeydown=e=>{
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,c.offsetLeft,c.offsetTop];moved=false;c.style.zIndex=++z};
 c.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.hypot(dx,dy)<6)return;moved=true;c.style.left=Math.max(0,Math.min(wall.clientWidth-c.offsetWidth,dx+drag[2]))+'px';c.style.top=Math.max(0,Math.min(wall.clientHeight-c.offsetHeight,dy+drag[3]))+'px'};
 c.onlostpointercapture=()=>drag=null;
-c.onclick=e=>{if(moved&&e.detail)return;info.querySelector('h2').textContent=nav[i+1].textContent;info.querySelector('p').textContent=copy[i];info.showModal()}});
+c.onclick=e=>{if(moved&&e.detail)return;info.querySelector('h2').textContent=nav[i+1].textContent;info.querySelector('p').textContent=copy[i];info.querySelector('img').src=c.querySelector('img').src;info.querySelector('small').textContent=['May Lècor · Press photography / visual study','May Lècor · Artist portrait / management study','Yaw Laa Taan · Cover artwork / campaign study'][i];info.showModal()}});
 </script></html>

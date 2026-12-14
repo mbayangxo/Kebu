@@ -1,5 +1,6 @@
 "use client";
 
+import { LabelFlight } from "./label-flight";
 import { InteractiveGallery } from "./interactive-gallery";
 import { ArtistArchive,mayProject } from "./owner-story";
 import type { CSSProperties, ReactNode } from "react";
@@ -887,6 +888,7 @@ export function SiteRenderer({
   const chrome =
     motionSite && motionHero && !hideOuterChrome ? (
       <MaylecorMotionChrome
+        foundationPage={projectId===mayProject?"/templates/maylecor/for-the-mayjor-good.html":undefined}
         siteBase={siteBase}
         brandLabel={motionHero.brandLabel ?? motionHero.title}
         titleLogo={
@@ -1000,6 +1002,11 @@ export function SiteRenderer({
               />,
             );
           case "maylecor-music":
+            if(projectId===mayProject&&!editor&&Array.isArray(section.props.tracks)&&!section.props.tracks.length){
+              return wrap(<section className="may-media"><h1>Music</h1>
+              <a href="https://soundcloud.com/maylecor">May Lècor on SoundCloud ↗</a>
+              <a href={siteBase+"/videos"}>Video archive →</a></section>);
+            }
             return wrap(
               <MaylecorMusicLayout
                 key={key}
@@ -1010,6 +1017,7 @@ export function SiteRenderer({
               />,
             );
           case "kdirection-home":
+            if(projectId==="a2a3d59c-996e-4819-880f-f7afe8816c4b"&&sectionId==="d8e3ff32-bd5c-45ee-b11d-80f40e8fa3d2"&&!editor&&activeSlug==="home")return wrap(<LabelFlight/>);
             return wrap(
               <KdirectionHomeLayout
                 key={key}
@@ -1894,7 +1902,7 @@ export function SiteRenderer({
             };
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src);
-            if (items.length && p.layout && ["boarding","television","campaign-wall","scroll-story"].includes(p.layout)) {
+            if (items.length && p.layout && ["reveal","television","campaign-wall","scroll-story"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items}/>);
             }
             const editingGallery = Boolean(editor?.inlineEdit);
@@ -2028,7 +2036,12 @@ export function SiteRenderer({
               p.src?.trim()
                 ? [{ src: p.src.trim(), title: p.title, caption: p.caption, thumbnail: p.thumbnail }]
                 : [];
-            const videos = fromItems.length ? fromItems : legacy;
+            const populated=projectId===mayProject&&!editor?fromItems.filter(v=>v.src):fromItems;
+            const videos = populated.length ? populated : legacy;
+            if(!videos.length&&projectId===mayProject&&!editor&&activeSlug==="videos")return wrap(
+              <section className="may-media"><h1>Video archive</h1>
+              <a href="https://youtube.com/user/maylecor">Watch May Lècor on YouTube ↗</a>
+              <a href={siteBase+"/music"}>Music →</a></section>);
             if (!videos.length) return null;
             return wrap(
               <section

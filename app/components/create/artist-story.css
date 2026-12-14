@@ -41,3 +41,7 @@
 .ml-cover small,.ml-cover strong{display:none}.ml-copy{max-height:none;overflow:visible}
 .ml-stage .ml-print,.ml-stage .ml-copy{transform:none}
 }
+
+.may-media{min-height:92svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:10vh 6vw;text-align:center;background:linear-gradient(#0004,#240011ce),url(/templates/maylecor/press-photoshoot.png) center/cover;color:white}
+.may-media h1{font:italic clamp(40px,9vw,118px)/1 Georgia;letter-spacing:-.06em}
+.may-media a{background:#fff4e7;color:#800637;padding:14px 22px;border-radius:99px}

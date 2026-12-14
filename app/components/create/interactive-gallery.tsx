@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState,useRef} from "react";
-import {ArtistStory,type StoryEntry} from "./artist-story";
+import type {StoryEntry} from "./artist-story";
 import "./interactive-gallery.css";
 
 type Slide=StoryEntry & {group?:string};
@@ -47,15 +47,17 @@ function Card({item,index}:{item:Slide;index:number}){
 export function InteractiveGallery({layout,heading,items}:{layout:string;heading?:string;items:Slide[]}){
  const [index,set]=useState(0);
  const [paused,pause]=useState(false);
- const [open,board]=useState(false);
+ const [open,toggle]=useState(false);
  const [group,filter]=useState("");
  const [reset,refresh]=useState(0);
  const slides=items.filter(i=>safe(i.src)&&!i.src.startsWith("#")).map(i=>({...i,href:safe(i.href)}));
  if(!slides.length)return null;
  const n=index%slides.length;
  const slide=slides[n];
- if(layout==="scroll-story")return <ArtistStory name={heading||slide.alt||"Story"} subtitle={slide.alt||heading||"Story"} photo={slides[0].src} entries={slides}/>;
- const buttons=slides.length>1&&<nav>{[-1,1].map(d=><button type="button" key={d} onClick={()=>{set((n+d+slides.length)%slides.length);board(false)}}>{d===1?"Next →":"← Previous"}</button>)}</nav>;
+ if(layout==="scroll-story")return <div className="ig ig-chapters"><h2>{heading}</h2>
+ {slides.map((item,i)=><article key={i}><img src={item.src} alt={item.alt||""}/>
+ <div><h3>{item.alt}</h3><p>{item.copy}</p>{item.href&&<a href={item.href}>Explore ↗</a>}</div></article>)}</div>;
+ const buttons=slides.length>1&&<nav>{[-1,1].map(d=><button type="button" key={d} onClick={()=>{set((n+d+slides.length)%slides.length);toggle(false)}}>{d===1?"Next →":"← Previous"}</button>)}</nav>;
  if(layout==="campaign-wall"){
   const cards=slides.filter(i=>!group||i.group===group);
   return <div className="ig ig-wall"><h2>{heading}</h2><nav>
@@ -70,8 +72,8 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  <h2>{heading}</h2>
  <div className="ig-view" key={n}><img src={slide.src} alt={slide.alt||""}/>
  {tv&&!paused&&<div className="ig-static"/>}</div>
- <div aria-live="polite"><small>{tv?"CH":"Flight"} {String(n+1).padStart(2,"0")}</small><h3>{slide.alt}</h3>
+ <div aria-live="polite"><small>{tv?"CH":"Item"} {String(n+1).padStart(2,"0")}</small><h3>{slide.alt}</h3>
  {(tv||open)&&<><p>{slide.copy}</p>{slide.href&&<a href={slide.href}>Explore ↗</a>}</>}</div>
- {tv?<button type="button" onClick={()=>pause(!paused)}>{paused?"Enable static":"Disable static"}</button>:<button type="button" aria-expanded={open} onClick={()=>board(!open)}>{open?"Back":"Board ✈"}</button>}
+ {tv?<button type="button" onClick={()=>pause(!paused)}>{paused?"Enable static":"Disable static"}</button>:<button type="button" aria-expanded={open} onClick={()=>toggle(!open)}>{open?"Back":"View details"}</button>}
  {buttons}</div>
 }

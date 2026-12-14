@@ -37,6 +37,7 @@ export function MaylecorMotionChrome({
   accentColor = PINK,
   contained = false,
   overlayOnSite = true,
+  foundationPage,
   navLinks,
   socialLinks,
   navScale = 1,
@@ -53,6 +54,7 @@ export function MaylecorMotionChrome({
   accentColor?: string;
   contained?: boolean;
   overlayOnSite?: boolean;
+  foundationPage?: string;
   navLinks?: Parameters<typeof sanitizeMaylecorNavLinks>[0];
   socialLinks?: MaylecorSocialLink[];
   navScale?: number;
@@ -202,6 +204,7 @@ export function MaylecorMotionChrome({
 
   function resolveLink(href: string): string {
     const h = href.trim();
+    if (foundationPage && /^https:\/\/(www\.)?forthemayjorgood\.com\/?$/i.test(h)) return foundationPage;
     if (!h || h === "#" || h === "/") return siteBase.replace(/\/$/, "") || "/";
     if (h.startsWith("http")) {
       try {

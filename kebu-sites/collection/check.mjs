@@ -43,10 +43,10 @@ for(const width of [390,820,1366]){
  assert.equal(await page.locator('article').count(),1);
  }
  if(file==='K-Direction.html'){
- await click('#start button');assert.ok(await page.locator('#ticket a').isVisible());await page.locator("#ticket").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));await snap(1);await page.keyboard.press('Escape');assert.ok(await page.locator('#start button').isVisible());
+ await click('#departures button');assert.ok(await page.locator('#ticket a').isVisible());await page.locator("#ticket").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));await snap(1);await page.keyboard.press('Escape');assert.ok(await page.locator('#start button').isVisible());
  }
  if(file==='NDAOAN.html'){
- await click('#dial');assert.equal(await page.textContent('h1'),'Shutters');await click('#play');assert.equal(await page.textContent('#play'),'Play');
+ await click('#dial');assert.equal(await page.textContent('h1'),'Shutters');await click('#cinema');assert.ok(await page.locator('body.cinema').count());await page.keyboard.press('Escape');assert.equal(await page.locator('body.cinema').count(),0);await click('#play');assert.equal(await page.textContent('#play'),'Play');
  assert.ok(await page.locator('canvas').isHidden());await page.keyboard.press('ArrowLeft');assert.equal(await page.textContent('h1'),'Eclipse');
  }
  if(file==='DKLNS.html'){
