@@ -14,6 +14,9 @@ export default function KebuDomainsPage() {
     hostname: string;
     available: boolean | null;
     message: string;
+    price?: number;
+    renewalPrice?: number;
+    years?: number;
   } | null>(null);
 
   const canonicalCname = customDomainDnsTarget();
@@ -38,10 +41,16 @@ export default function KebuDomainsPage() {
         available?: boolean;
         message?: string;
         hostname?: string;
+        price?: number;
+        renewalPrice?: number;
+        years?: number;
       };
       setResult({
         hostname: data.hostname ?? hostname,
         available: typeof data.available === "boolean" ? data.available : null,
+        price: data.price,
+        renewalPrice: data.renewalPrice,
+        years: data.years,
         message: data.message ?? "Could not check availability.",
       });
     } catch {
@@ -62,49 +71,52 @@ export default function KebuDomainsPage() {
             Your domain, inside Kebu
           </h1>
           <p className="text-sm leading-relaxed" style={{ color: KEBU.muted }}>
-            Search a name, connect one you already own, or attach it to a site. Connecting a domain you own works today
-            (DNS + HTTPS). Buying a new domain inside Kebu checkout is still rolling out — names are often about $5+/year
-            at a registrar.
+            Check availability and registration and renewal prices. To connect a name you own, choose the site it belongs to.
           </p>
         </div>
 
         <section className="rounded-2xl p-6 bg-white border space-y-4" style={{ borderColor: KEBU.border }}>
           <h2 className="text-sm font-bold uppercase tracking-wider">Search a domain</h2>
-          <div className="flex gap-2">
+          <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (!checking) void checkDomain(); }}>
             <input
               className="flex-1 rounded-xl px-4 py-3 text-sm"
               style={{ border: `1px solid ${KEBU.border}` }}
+              aria-label="Domain name"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="maylecor.com"
               value={query}
               onChange={(e) => setQuery(e.target.value.toLowerCase())}
-              onKeyDown={(e) => e.key === "Enter" && void checkDomain()}
+              disabled={checking}
             />
             <button
-              type="button"
+              type="submit"
               disabled={checking || !query.trim()}
-              onClick={() => void checkDomain()}
               className="rounded-full px-6 py-3 text-xs font-bold uppercase text-white disabled:opacity-50"
               style={{ background: KEBU.orange }}
             >
               {checking ? "Checking…" : "Search"}
             </button>
-          </div>
+          </form>
           {result ? (
-            <div className="rounded-xl p-4 text-sm" style={{ background: KEBU.cream }}>
+            <div role="status" className="rounded-xl p-4 text-sm" style={{ background: KEBU.cream }}>
               <p className="font-bold">{result.hostname}</p>
               <p className="mt-2" style={{ color: KEBU.muted }}>
                 {result.message}
               </p>
-              {result.available === true ? (
-                <p className="mt-3 text-xs">
-                  Domain purchase checkout in Kebu is not live yet (~$5+/year at most registrars). Buy the name
-                  elsewhere, then connect it in{" "}
-                  <Link href={MY_SITES_HREF} className="font-bold underline" style={{ color: KEBU.orange }}>
-                    My sites → Domain &amp; SEO
-                  </Link>
-                  . Connecting + HTTPS on Kebu is what works end-to-end today.
+              {result.available === true && typeof result.price === "number" && (
+                <p className="mt-3 font-semibold">
+                  {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(result.price)}
+                  {" for "}{result.years ?? 1}{result.years && result.years > 1 ? " years" : " year"}
+                  {typeof result.renewalPrice === "number" && (
+                    <> · Renews at {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(result.renewalPrice)}</>
+                  )}
                 </p>
-              ) : null}
+              )}
+              {result.available === true && <p className="mt-3 text-xs">Register the domain with a registrar, then connect it to a site. Prices can change before checkout.</p>}
+              <Link href={MY_SITES_HREF} className="mt-3 inline-block font-bold underline" style={{ color: KEBU.orange }}>
+                Choose a site to connect a domain
+              </Link>
             </div>
           ) : null}
         </section>
@@ -112,8 +124,7 @@ export default function KebuDomainsPage() {
         <section className="rounded-2xl p-6 bg-white border space-y-3" style={{ borderColor: KEBU.border }}>
           <h2 className="text-sm font-bold uppercase tracking-wider">Already own a domain?</h2>
           <p className="text-sm" style={{ color: KEBU.muted }}>
-            Open <strong>My sites</strong>, pick your site, and connect the domain there. Use this CNAME at your
-            registrar:
+            Open <strong>My sites</strong> and select the website that should use this domain. The connection wizard will show the DNS records to add at your registrar.
           </p>
           <div className="rounded-xl p-4 font-mono text-sm" style={{ background: KEBU.black, color: KEBU.white }}>
             <p>
@@ -121,7 +132,7 @@ export default function KebuDomainsPage() {
             </p>
           </div>
           <p className="text-xs" style={{ color: KEBU.muted }}>
-            Do not point DNS at kebu.africa — that zone is not live yet.
+            Use the exact records shown for your domain. DNS and HTTPS status appear in the connection wizard.
           </p>
           <Link
             href={MY_SITES_HREF}
