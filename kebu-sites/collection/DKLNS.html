@@ -12,7 +12,14 @@ section{position:relative;height:clamp(410px,44vw,680px);margin-top:22px;backgro
 .card em{font:italic 8vw Georgia,serif;align-self:center}.card[hidden]{display:none}.card.single{left:36%;rotate:0deg}
 footer{border-top:2px solid}dialog{background:#fffcef;padding:32px;max-width:min(500px,90%);border:none;font:24px/1.35 Georgia,serif}dialog::backdrop{background:#000a}
 @media(max-width:680px){nav{gap:10px}nav button{font-size:11px}h1{font-size:11vw;margin:30px 0}section{height:555px}.card{height:45%;width:44%;padding:3%;font-size:12px}.card:nth-child(1){left:4%;top:4%}.card:nth-child(2){left:51%;top:7%}.card:nth-child(3){left:23%;top:49%}.card.single{left:28%;top:20%}.card em{font-size:50px}.card b{font-size:clamp(16px,5vw,27px)}}
-.card img{height:48%;width:100%;object-fit:cover;pointer-events:none;user-select:none}dialog{max-height:90svh;overflow:auto}dialog img{width:100%;max-height:44svh;object-fit:contain}dialog a{color:inherit;text-decoration:underline}dialog small{display:block;margin:16px 0}footer{flex-wrap:wrap}footer a{color:inherit}</style>
+.card img{height:48%;width:100%;object-fit:cover;pointer-events:none;user-select:none}dialog{max-height:90svh;overflow:auto}dialog img{width:100%;max-height:44svh;object-fit:contain}dialog a{color:inherit;text-decoration:underline}dialog small{display:block;margin:16px 0}footer{flex-wrap:wrap}footer a{color:inherit}
+main section{background-color:#dcd8cd;border:1px solid #a39a88;box-shadow:inset 0 0 42px #44351f1a}
+.card{border:1px solid #ffffff50}
+.card::before{content:"";position:absolute;top:-8px;left:38%;width:24%;height:16px;background:#f4cf809c;transform:rotate(-7deg);pointer-events:none}
+.card img{box-shadow:0 0 0 1px #fff6}
+dialog{border-top:6px solid #be2305;box-shadow:0 22px 90px #20150b55}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
 <header><b>DKLNS</b><nav><button aria-pressed="true">Wall</button><button>Film</button><button>People</button><button>Campaigns</button><button>Chaos ↗</button></nav></header>
 <main><h1>WE MAKE PEOPLE<br>HARD TO <i>IGNORE.</i></h1>
 <p id="wall-help">Drag a card to move it, or use the arrow keys. Select a card to open it.</p>

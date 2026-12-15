@@ -20,3 +20,10 @@ h2{font:italic 6vw/1 Georgia,serif;letter-spacing:-.07em;margin:32px 0}p{line-he
 &.board #window{animation:kd-arrive 1.2s ease-out}@media(prefers-reduced-motion:reduce){&.board #window{animation:none}}}
 @keyframes kd-in{from{transform:translateY(50%);opacity:0}}
 @keyframes kd-arrive{from{opacity:.2;transform:scale(.8)}to{opacity:1;transform:none}}
+.kd-flight{
+#window{box-shadow:0 0 0 2px #7c97b655,0 0 0 8px #ffffff66,0 22px 70px #142e7538}
+#window::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(124deg,#fff7,transparent 27%,transparent 70%,#102f9422);box-shadow:inset 0 0 25px #0d2c7140}
+#ticket{border:1px solid #cbd4e1;color:#11296a}
+#departures button:focus-visible,#ticket a:focus-visible,#ticket button:focus-visible,#start button:focus-visible{outline:3px solid #e7ac36;outline-offset:5px}
+}
+@media(prefers-reduced-motion:no-preference){.kd-flight #flight path:first-child{animation:kd-route 1.4s ease-out both}@keyframes kd-route{from{opacity:0;stroke-dashoffset:80}to{opacity:1;stroke-dashoffset:0}}}
