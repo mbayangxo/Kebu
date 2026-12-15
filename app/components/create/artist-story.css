@@ -138,3 +138,9 @@
 .may-reel img{width:100%;aspect-ratio:1;object-fit:cover;margin-bottom:16px}.may-reel h2,.may-pass h2{font:italic clamp(28px,3vw,57px)/1 Georgia;letter-spacing:-.04em;margin:12px 0}
 @media(max-width:800px){.may-room,.may-desk,.may-reel{grid-template-columns:1fr;gap:40px}.may-deck{width:min(92%,420px);margin:auto}.may-reel{padding:24px 4%}.may-room h1{font-size:17vw}}
 @media(prefers-reduced-motion:no-preference){.may-disc{animation:ml-spin 12s linear infinite}.may-deck,.may-reel,.may-pass{animation:ml-open 1s cubic-bezier(.15,.8,.3,1) both}@keyframes ml-spin{to{transform:rotate(360deg)}}@keyframes ml-open{from{opacity:0;transform:perspective(900px) rotateX(24deg) translateY(60px)}}}
+
+.may-watch{display:block;color:inherit;background:transparent;font-weight:600;cursor:pointer;padding:20px 0}
+.may-room video{aspect-ratio:16/9;background:#210413;object-fit:contain}
+.may-room>div{min-width:0}
+.may-top header nav[aria-label="Site pages"] [role=menu]{max-width:calc(100vw - 36px);background:#fff9ef}
+.may-top header nav [role=menu]>div{background:#fff9ef!important}

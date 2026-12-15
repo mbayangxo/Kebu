@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import {useRef,useState} from "react";
 import type {WebsiteDefinition} from "@/lib/create/website-schema";
 import {ArtistStory} from "./artist-story";
 
@@ -40,11 +41,21 @@ export function ArtistArchive({press,base,definition}:{press:boolean;base:string
  ].map(([title,label,img,url],i)=><a key={title} href={url}><img src={img} alt="" /><small>0{i+1}　/　{label}</small><h2>{title} ↗</h2></a>)}</div></section>
 }
 export function MayListeningRoom({base}:{base:string}){
+ const clip=useRef<HTMLVideoElement>(null);
+ const [open,setOpen]=useState(false);
+ const [failed,setFailed]=useState(false);
  return <section className="may-room">
  <div className="may-deck"><div className="may-disc"><img alt="" src="/templates/maylecor/yaw-laa-taan-cover.png"/></div>
  <img className="may-art" alt="May Lècor · Yaw Laa Taan" src="/templates/maylecor/yaw-laa-taan-cover.png"/></div>
  <div><small>MAY LÈCOR　 /　 LISTENING ROOM</small><h1>Yaw Laa<br/><i>Taan</i></h1>
  <div className="may-actions"><a href="https://soundcloud.com/maylecor">Listen on SoundCloud ↗</a><a href={base+"/videos"}>Video archive →</a></div>
- <details><summary>▶　Play the lyric cut · 40 sec</summary><video preload="none" playsInline controls aria-label="Yaw Laa Taan lyric cut" src="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.mp4"/></details></div>
+ <button className="may-watch" type="button" aria-expanded={open} onClick={()=>{
+ const video=clip.current;
+ if(!video)return;
+ if(open)video.pause();
+ else{setFailed(false);video.play().catch(()=>setFailed(true))}
+ setOpen(!open)
+ }}>{open?"Close film ×":"▶　Play the lyric cut · 40 sec"}</button>
+ <div hidden={!open}><video ref={clip} poster="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.jpg" preload="none" playsInline controls aria-label="Yaw Laa Taan lyric cut" src="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.mp4"/>{failed&&<p>Playback didn’t start. Try the player controls or <a href="https://ndaoan-house.genial-wasp-1417.chatgpt.site/#ch27">watch at NDAOAN House ↗</a>.</p>}</div></div>
  </section>
 }
