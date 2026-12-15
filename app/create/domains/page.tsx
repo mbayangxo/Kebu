@@ -5,7 +5,7 @@ import { useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { KEBU } from "@/lib/kebu-brand";
 import { MY_SITES_HREF } from "@/lib/navigation/product-nav";
-import { customDomainDnsTarget, normalizeHostname, validateCustomHostname } from "@/lib/create/dns-target";
+import { normalizeHostname, validateCustomHostname } from "@/lib/create/dns-target";
 
 export default function KebuDomainsPage() {
   const [query, setQuery] = useState("");
@@ -18,8 +18,6 @@ export default function KebuDomainsPage() {
     renewalPrice?: number;
     years?: number;
   } | null>(null);
-
-  const canonicalCname = customDomainDnsTarget();
 
   async function checkDomain() {
     const hostname = normalizeHostname(query);
@@ -125,14 +123,6 @@ export default function KebuDomainsPage() {
           <h2 className="text-sm font-bold uppercase tracking-wider">Already own a domain?</h2>
           <p className="text-sm" style={{ color: KEBU.muted }}>
             Open <strong>My sites</strong> and select the website that should use this domain. The connection wizard will show the DNS records to add at your registrar.
-          </p>
-          <div className="rounded-xl p-4 font-mono text-sm" style={{ background: KEBU.black, color: KEBU.white }}>
-            <p>
-              <span style={{ color: KEBU.orange }}>www</span> CNAME → <strong>{canonicalCname}</strong>
-            </p>
-          </div>
-          <p className="text-xs" style={{ color: KEBU.muted }}>
-            Use the exact records shown for your domain. DNS and HTTPS status appear in the connection wizard.
           </p>
           <Link
             href={MY_SITES_HREF}
