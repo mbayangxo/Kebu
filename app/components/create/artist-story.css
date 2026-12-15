@@ -189,3 +189,9 @@ nav.may-note{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr
 
 .ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead p,.ml-editorial-page[data-chapter=may-by-may] .ml-editorial-masthead p{position:relative;z-index:1}
 @media(max-width:500px){.ml-editorial-masthead p{font-size:clamp(36px,11vw,55px)}.ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead p{font-size:11vw}}
+
+.may-front img.may-person{top:4%!important;bottom:auto!important;height:104%!important;object-fit:contain!important;object-position:center top!important}
+.may-front .may-sign img{height:55svh!important;object-fit:contain!important}
+@media(max-width:740px){.may-front img.may-person{top:27%!important;height:82%!important;left:-7%}.may-front .may-sign img{height:min(28svh,180px)!important}}
+body:has(.may-front) footer{display:none!important}
+@media(min-width:1101px){.may-front{height:calc(100svh - 57px)}}
