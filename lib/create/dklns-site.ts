@@ -1,3 +1,4 @@
+import {campaignFrames} from "./house-catalogue";
 import type { WebsiteDefinition } from "./website-schema";
 import { defaultMaylecorShopProducts } from "./maylecor-content-defaults";
 import { MAYLECOR_WIX } from "./maylecor-defaults";
@@ -554,11 +555,7 @@ export function dklnsWebsiteDefinition(): WebsiteDefinition {
             id: "dklns-cre-gallery",
             type: "gallery",
             props: {
-              heading: "Creative directions",
-              items: [
-                { src: "/templates/maylecor/logo-stacked.png", alt: "Artist brand work" },
-                { src: "/templates/maylecor/logo-banner.jpg", alt: "Campaign texture" },
-              ],
+              heading:"Campaign wall",layout:"campaign-wall",columns:3,items:campaignFrames,
             },
           },
         ],

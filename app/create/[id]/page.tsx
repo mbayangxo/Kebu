@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {houseFilms,campaignFrames} from "@/lib/create/house-catalogue";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -3241,10 +3242,19 @@ export default function ProjectEditorPage() {
                       {section.section_type === "gallery" && (
                         <div className="space-y-2">
                           <p className="text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
-                            Upload photos or paste image URLs. Great for Photos and Videos pages.
+                            Add a poster and title for each film. Group films by category. Use a video file URL for playback here or a destination link for an external screening room.
                           </p>
+                          {["ndaoanhouse","dklns"].includes((project?.title||"").toLowerCase().replace(/[^a-z]/g,""))&&
+                          <button type="button" className="rounded border p-2" onClick={()=>{
+                            const film=(project?.title||"").toLowerCase().includes("ndaoan");
+                            const source=film?houseFilms:campaignFrames;
+                            const items=Array.isArray(section.props.items)?section.props.items.filter(row=>row?.src):[];
+                            const additions=source.filter(row=>!items.some(existing=>existing.href===row.href));
+                            if(items.length+additions.length>96){window.alert("Use a separate gallery. This one would exceed 96 items.");return}
+                            updateProps(section.id,{layout:film?"cinema":"campaign-wall",items:[...items,...additions]});
+                          }}>Add missing portfolio titles</button>
                           <label className="block text-[10px] uppercase tracking-wider">
-                            Photo layout
+                            Gallery layout
                             <select
                               className="mt-1 w-full text-sm rounded-lg px-2 py-1.5"
                               style={{ border: "1px solid #DDE0F0" }}
@@ -3257,7 +3267,7 @@ export default function ProjectEditorPage() {
                             >
                               <option value="grid">Grid</option>
                               <option value="reveal">Image reveal</option>
-                              <option value="television">TV channels with static</option>
+                              <option value="cinema">Cinema · searchable catalogue</option><option value="television">TV channels with static</option>
                               <option value="campaign-wall">Draggable campaign wall</option>
                               <option value="scroll-story">Scrolling chapters</option>
                               <option value="single">One photo (full width)</option>
@@ -3280,7 +3290,7 @@ export default function ProjectEditorPage() {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -3295,7 +3305,7 @@ export default function ProjectEditorPage() {
                                 <input
                                   className="w-full text-xs rounded-lg px-2 py-1"
                                   style={{ border: "1px solid #DDE0F0" }}
-                                  placeholder="Caption (optional)"
+                                  placeholder="Title or caption"
                                   value={String(item?.alt ?? "")}
                                   onChange={(e) => {
                                     const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
@@ -3303,10 +3313,10 @@ export default function ProjectEditorPage() {
                                     updateProps(section.id, { items });
                                   }}
                                 />
-                                {(["group","copy","href"] as const).map(field => (
+                                {(["group","copy","href","videoSrc"] as const).map(field => (
                                   <label key={field} className="block text-xs">
-                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)"}[field]}
-                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300}[field]}
+                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL (optional)"}[field]}
+                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300,videoSrc:500}[field]}
                                       value={item?.[field]??""} onChange={e=>{
                                         const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                         items[idx]={...items[idx],[field]:e.target.value};
@@ -3323,7 +3333,7 @@ export default function ProjectEditorPage() {
                                     updateProps(section.id, { items });
                                   }}
                                 >
-                                  Remove photo
+                                  Remove item
                                 </button>
                               </div>
                             ),
@@ -3340,7 +3350,7 @@ export default function ProjectEditorPage() {
                               updateProps(section.id, { items });
                             }}
                           >
-                            + Add photo
+                            + Add item
                           </button>
                         </div>
                       )}

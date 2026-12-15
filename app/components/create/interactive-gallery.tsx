@@ -4,9 +4,18 @@ import {useState,useRef} from "react";
 import type {StoryEntry} from "./artist-story";
 import "./interactive-gallery.css";
 
-type Slide=StoryEntry & {group?:string};
+type Slide=StoryEntry & {group?:string;videoSrc?:string};
 function safe(url?:string){
  return url && /^(https:\/\/|\/(?![\/\\])|#)/i.test(url) ? url : undefined;
+}
+function GalleryMedia({item}:{item:Slide}){
+ const video = safe(item.videoSrc);
+ if(video && !video.startsWith("#")) {
+   return <video controls playsInline preload="none" poster={item.src} src={video} aria-label={item.alt || "Gallery video"}>
+     <a href={video}>Open video</a>
+   </video>;
+ }
+ return <img src={item.src} alt={item.alt||""}/>;
 }
 function Card({item,index}:{item:Slide;index:number}){
  const start=useRef<number[]>([]);
@@ -18,14 +27,14 @@ function Card({item,index}:{item:Slide;index:number}){
    el.style.top=Math.max(0,Math.min(y,area.clientHeight-el.offsetHeight))+"px";
  }
  return <>
- <button type="button" className="ig-card" style={{left:(4+(index%3)*30)+"%",top:(index%2?24:6)+"%"}}
+ <button type="button" className="ig-card" style={{left:(index===2?45:4+index*26)+"%",top:(index===2?51:index===1?24:4)+"%"}}
  onPointerDown={e=>{
    const el=e.currentTarget;
    el.setPointerCapture(e.pointerId);
    el.focus({preventScroll:true});
    start.current=[e.clientX,e.clientY,el.offsetLeft,el.offsetTop];drag.current=false;
  }}
- onPointerMove={e=>{
+ onPointerCancel={()=>{drag.current=false}} onPointerMove={e=>{
    if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
    const [a,b,x,y]=start.current;
    if(Math.hypot(e.clientX-a,e.clientY-b)<5)return;
@@ -40,9 +49,34 @@ function Card({item,index}:{item:Slide;index:number}){
  onClick={e=>{if(!drag.current||!e.detail)detail.current?.showModal()}}>
  <img src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
  </button>
- <dialog ref={detail}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
- <h3>{item.alt}</h3><img src={item.src} alt={item.alt||""}/><p>{item.copy}</p>
+ <dialog ref={detail} onClose={event=>event.currentTarget.querySelector("video")?.pause()}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
+ <h3>{item.alt}</h3><GalleryMedia item={item}/><p>{item.copy}</p>
  {item.href&&<a href={item.href}>View project ↗</a>}</dialog></>;
+}
+function Catalogue({heading,slides}:{heading?:string;slides:Slide[]}){
+ const [query,search]=useState("");
+ const [category,choose]=useState("");
+ const [selected,select]=useState(0);
+ const matches=slides.map((item,id)=>({item,id})).filter(({item})=>
+ (!category||item.group===category)&&[item.alt,item.copy,item.group].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const focus=matches.find(x=>x.id===selected)||matches[0];
+ const stage=useRef<HTMLDivElement>(null);
+ return <div className="film-index">
+ <div className="film-head"><h2>{heading||"Films"}</h2>
+ <input aria-label="Search films" type="search" placeholder="Find a film or artist" value={query} onChange={e=>search(e.target.value)}/></div>
+ <nav aria-label="Film categories">{Array.from(new Set(["",...slides.map(x=>x.group||"")])).map(g=>
+ <button type="button" key={g} aria-pressed={category===g} onClick={()=>choose(g)}>{g||"All films"}</button>)}</nav>
+ {focus?<div ref={stage} tabIndex={-1} className="film-stage" key={focus.id}>
+ <div><GalleryMedia item={focus.item}/></div><article aria-live="polite">
+ <small>{focus.item.group}　/　{String(focus.id+1).padStart(2,"0")}</small>
+ <h3>{focus.item.alt||"Untitled"}</h3><p>{focus.item.copy}</p>
+ {focus.item.href&&<a href={focus.item.href}>{focus.item.videoSrc?"More details ↗":"Watch in screening room ↗"}</a>}
+ </article></div>:<p>No films match. <button type="button" onClick={()=>{search("");choose("")}}>Clear filters</button></p>}
+ <p role="status">{matches.length} {matches.length===1?"film":"films"}</p>
+ <div className="film-shelf">{matches.map(({item,id})=><button key={id} type="button" aria-pressed={id===focus?.id}
+ onClick={()=>{select(id);requestAnimationFrame(()=>{stage.current?.focus({preventScroll:true});stage.current?.scrollIntoView({block:"center"})})}}>
+ <img src={item.src} loading="lazy" alt=""/><small>{String(id+1).padStart(2,"0")}　/　{item.group}</small>
+ <strong>{item.alt||"Untitled"}</strong></button>)}</div></div>
 }
 export function InteractiveGallery({layout,heading,items}:{layout:string;heading?:string;items:Slide[]}){
  const [index,set]=useState(0);
@@ -52,10 +86,11 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  const [reset,refresh]=useState(0);
  const slides=items.filter(i=>safe(i.src)&&!i.src.startsWith("#")).map(i=>({...i,href:safe(i.href)}));
  if(!slides.length)return null;
+ if(layout==="cinema")return <Catalogue heading={heading} slides={slides}/>;
  const n=index%slides.length;
  const slide=slides[n];
  if(layout==="scroll-story")return <div className="ig ig-chapters"><h2>{heading}</h2>
- {slides.map((item,i)=><article key={i}><img src={item.src} alt={item.alt||""}/>
+ {slides.map((item,i)=><article key={i}><div className="ig-chapter-media"><GalleryMedia item={item}/></div>
  <div><h3>{item.alt}</h3><p>{item.copy}</p>{item.href&&<a href={item.href}>Explore ↗</a>}</div></article>)}</div>;
  const buttons=slides.length>1&&<nav>{[-1,1].map(d=><button type="button" key={d} onClick={()=>{set((n+d+slides.length)%slides.length);toggle(false)}}>{d===1?"Next →":"← Previous"}</button>)}</nav>;
  if(layout==="campaign-wall"){
@@ -70,7 +105,7 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  const tv=layout==="television";
  return <div className={"ig ig-"+layout}>
  <h2>{heading}</h2>
- <div className="ig-view" key={n}><img src={slide.src} alt={slide.alt||""}/>
+ <div className="ig-view" key={n}><GalleryMedia item={slide}/>
  {tv&&!paused&&<div className="ig-static"/>}</div>
  <div aria-live="polite"><small>{tv?"CH":"Item"} {String(n+1).padStart(2,"0")}</small><h3>{slide.alt}</h3>
  {(tv||open)&&<><p>{slide.copy}</p>{slide.href&&<a href={slide.href}>Explore ↗</a>}</>}</div>

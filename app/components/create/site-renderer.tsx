@@ -1908,7 +1908,7 @@ export function SiteRenderer({
             };
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src);
-            if (items.length && p.layout && ["reveal","television","campaign-wall","scroll-story"].includes(p.layout)) {
+            if (items.length && p.layout && ["reveal","television","campaign-wall","scroll-story","cinema"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items}/>);
             }
             const editingGallery = Boolean(editor?.inlineEdit);
@@ -2045,7 +2045,8 @@ export function SiteRenderer({
             const populated=projectId===mayProject&&!editor?fromItems.filter(v=>v.src):fromItems;
             const videos = populated.length ? populated : legacy;
             if(!videos.length&&projectId===mayProject&&!editor&&activeSlug==="videos")return wrap(
-              <section className="may-media"><h1>Video archive</h1>
+              <section className="may-media may-projector"><h1>Video archive</h1>
+              <a href="https://alkebulan-platform.vercel.app/ndaoan-house">Browse NDAOAN House films ↗</a>
               <a href="https://youtube.com/user/maylecor">Watch May Lècor on YouTube ↗</a>
               <a href={siteBase+"/music"}>Music →</a></section>);
             if (!videos.length) return null;

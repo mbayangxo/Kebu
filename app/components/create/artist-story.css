@@ -146,3 +146,28 @@
 .may-top header nav [role=menu]>div{background:#fff9ef!important}
 
 .may-film{margin:auto;background:#250618;color:#fff9eb;border:0;padding:12px;max-width:95vw;max-height:94svh;border-radius:14px}.may-film::backdrop{background:#180312e3;backdrop-filter:blur(12px)}.may-film button{padding:6px 14px 12px;cursor:pointer}.may-room .may-film video{width:auto;height:min(76svh,145vw);aspect-ratio:512/910;max-height:none;max-width:84vw;display:block}
+
+.may-front{position:relative;isolation:isolate;height:calc(100svh - 70px);min-height:440px;overflow:hidden;background:radial-gradient(ellipse 22% 7% at 76% 16%,#fff,transparent),radial-gradient(ellipse 27% 8% at 14% 30%,#fff,transparent),linear-gradient(#94cafa,#fff7ef 85%);color:#711035}
+.may-city{position:absolute;inset:auto 0 0;height:22%;display:flex;align-items:end;gap:2px;z-index:-1}
+.may-city i{flex:1;background:repeating-linear-gradient(0deg,#324661 0 8px,#688098 9px 10px);clip-path:polygon(0 10%,30% 10%,30% 0,70% 0,70% 10%,100% 10%,100% 100%,0 100%)}
+.may-city i:nth-child(3n){opacity:.52}
+.may-person{position:absolute;bottom:-8%;left:2%;width:47%;height:104%;object-fit:contain;object-position:bottom;filter:drop-shadow(5px 1px white) drop-shadow(-4px 0 white) drop-shadow(12px 14px 10px #38224640)}
+.may-sign{position:absolute;right:6%;top:10%;width:51%;text-align:center}
+.may-sign h1{margin:0}.may-sign img{width:100%;height:55svh;object-fit:contain;filter:drop-shadow(3px 5px white)}
+.may-sign nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.may-sign a{background:#821344;color:white!important;font:bold 15px/1.2 Arial;padding:13px 20px;border-radius:30px;box-shadow:0 4px #fff;transition:transform .3s}
+.may-sign a:hover,.may-sign a:focus-visible{transform:translateY(-5px);background:#52112e}
+@media(max-width:740px){.may-front{height:calc(100svh - 132px);min-height:510px}.may-person{left:0;width:82%;height:82%;bottom:-9%}.may-sign{inset:3% 4% auto;width:92%}.may-sign img{height:min(28svh,180px)}.may-sign nav{margin:4vh 0 0 auto;flex-direction:column;width:36%;gap:13px;align-items:stretch}.may-sign a{padding:12px 5px;font-size:14px}}
+@media(max-height:530px) and (min-width:741px){.may-sign img{height:230px}}
+@media(prefers-reduced-motion:no-preference){.may-person{animation:may-cut .88s cubic-bezier(.2,.75,.2,1) both}.may-sign{animation:may-script .94s ease-out both}.may-city{animation:may-rise .7s ease-out both}@keyframes may-cut{from{transform:translateX(-20%) rotate(-9deg);opacity:0}}@keyframes may-script{from{transform:scale(.85) rotate(6deg);opacity:0}}@keyframes may-rise{from{transform:translateY(100%)}}}
+.ml-editorial-page[data-chapter=about] .ml-editorial-sheet-content{max-width:850px;margin:auto;border-radius:2px 22px 22px 2px}
+.ml-editorial-page[data-chapter=about] .ml-editorial-sheet-content p{font:clamp(18px,2vw,23px)/1.68 Georgia,serif}
+.ml-editorial-page[data-chapter=about] .ml-editorial-sheet-content h2{font:italic clamp(34px,5vw,65px)/1.1 Georgia;letter-spacing:-.04em}
+.ml-editorial-page[data-chapter=photos]{--chapter-field:#7c133d}
+.ml-editorial-page[data-chapter=photos] .ml-editorial-sheet-content img{border:6px solid ivory;transition:transform .35s}
+.ml-editorial-page[data-chapter=photos] .ml-editorial-sheet-content img:hover{transform:rotate(-2deg) scale(1.025)}
+.ml-editorial-page[data-chapter=videos] .ml-editorial-masthead{display:none}
+.may-projector{background:linear-gradient(0deg,#13070cd9,#13070c66),url('https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.jpg') center 35%/cover!important;color:white!important;padding:16vh 6%;display:grid;gap:24px}
+.may-projector h1{font:italic clamp(45px,8vw,105px)/1 Georgia}.may-projector a{color:white!important;text-decoration:underline}
+
+.may-projector a{background:#35061ecc;border:1px solid #fff9}

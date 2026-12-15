@@ -628,7 +628,7 @@ export function LegallyBlondeHeroLayout({
   // Only the published artist composition. Leave other customers and the layer editor intact.
   const story = projectId === mayProject &&
     sectionId === mayHero && pageSlug === "home" &&
-    !builderPreview && !viewportOnly && motion;
+    !editing;
   const hero = LEGALLY_BLONDE_LAYERS.hero;
   const scroll = LEGALLY_BLONDE_LAYERS.scroll;
   const scrollTrackHeight = viewportOnly || editing ? undefined : motion ? "220vh" : `${scroll.artboardHeight}px`;
@@ -766,7 +766,7 @@ export function LegallyBlondeHeroLayout({
         </div>
       ) : null}
 
-      {editing || viewportOnly || !motion ? (
+      {!story && (editing || viewportOnly || !motion) ? (
         <section className="relative mx-auto w-full overflow-hidden lb-viewport-hero" aria-label={props.title}>
           {heroArtboard}
         </section>
