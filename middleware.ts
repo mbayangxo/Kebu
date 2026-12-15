@@ -136,6 +136,11 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/templates/maylecor/for-the-mayjor-good.html") {
     return withSecurityHeaders(NextResponse.next());
   }
+  // Public template artwork must resolve before custom-domain page rewrites.
+  if ((host === "maylecor.com" || host === "www.maylecor.com") &&
+      /^\/templates\/maylecor\/(?:may-figure|logo-stacked|logo-small|logo-circle-seal|hero-collage|city-skyline|portrait|yaw-laa-taan-cover|press-photoshoot)\.(?:png|jpg)$/.test(request.nextUrl.pathname)) {
+    return withSecurityHeaders(NextResponse.next());
+  }
   const customSlug =
     !MAIN_HOSTS.has(host) &&
     !host.endsWith(".kebu.africa") &&
