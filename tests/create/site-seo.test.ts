@@ -61,6 +61,45 @@ describe("site seo", () => {
     ]);
   });
 
+  it("never throws when canonicalBase is a bare relative path (NEXT_PUBLIC_APP_URL unset)", () => {
+    // Regression: lib/create/site-urls.ts's liveSiteUrl() intentionally falls back to a
+    // relative "/sites/…" path when NEXT_PUBLIC_APP_URL isn't configured for an
+    // environment (e.g. a preview branch) — that relative string flows all the way into
+    // canonicalBase here. `new URL()` throws on a relative string; since this function is
+    // called from generateMetadata(), an uncaught throw used to take down the ENTIRE live
+    // storefront page with a 500 for every visitor on any environment missing that env var.
+    const seo = defaultSiteSeo("Baobab Studio");
+    expect(() =>
+      siteMetadataFromDefinition({
+        title: "Baobab Studio",
+        seo,
+        canonicalBase: "/sites/baobab-studio",
+        definition: sampleDefinition,
+      }),
+    ).not.toThrow();
+
+    const meta = siteMetadataFromDefinition({
+      title: "Baobab Studio",
+      seo,
+      canonicalBase: "/sites/baobab-studio",
+      definition: sampleDefinition,
+    });
+    expect(meta.metadataBase).toBeUndefined();
+    expect(meta.alternates?.canonical).toBe("/sites/baobab-studio");
+    expect(meta.title).toBe("Baobab Studio");
+  });
+
+  it("still sets metadataBase when canonicalBase is a real absolute URL", () => {
+    const meta = siteMetadataFromDefinition({
+      title: "Baobab Studio",
+      seo: defaultSiteSeo("Baobab Studio"),
+      canonicalBase: "https://baobab.example",
+      definition: sampleDefinition,
+    });
+    expect(meta.metadataBase).toBeInstanceOf(URL);
+    expect(meta.metadataBase?.toString()).toBe("https://baobab.example/");
+  });
+
   it("merges partial seo safely", () => {
     const merged = mergeSiteSeo({ metaDescription: "Handmade in Dakar" }, "Atelier");
     expect(merged.metaTitle).toBe("Atelier");

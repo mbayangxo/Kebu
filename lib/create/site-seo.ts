@@ -168,8 +168,23 @@ export function siteMetadataFromDefinition(input: {
 
   const twitter = seo.twitterHandle.replace(/^@/, "").trim();
 
+  // canonicalBase is normally absolute (https://…), but callers (e.g. the public
+  // site loader) intentionally fall back to a bare relative "/sites/…" path when
+  // NEXT_PUBLIC_APP_URL isn't configured for this environment — see
+  // lib/create/site-urls.ts's liveSiteUrl(). `new URL()` throws on a relative
+  // string, and an uncaught throw inside generateMetadata takes down the entire
+  // page (a 500 on every live storefront), so metadataBase must degrade
+  // gracefully instead of crashing — Next.js metadata works fine without it,
+  // just with relative URLs.
+  let metadataBase: URL | undefined;
+  try {
+    metadataBase = new URL(input.canonicalBase.replace(/\/$/, "") + "/");
+  } catch {
+    metadataBase = undefined;
+  }
+
   return {
-    metadataBase: new URL(input.canonicalBase.replace(/\/$/, "") + "/"),
+    ...(metadataBase ? { metadataBase } : {}),
     title: pageTitle,
     description,
     keywords: keywords || undefined,
