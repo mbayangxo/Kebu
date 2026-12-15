@@ -1,3 +1,4 @@
+import "./artist-story.css";
 /* eslint-disable @next/next/no-img-element */
 import type {WebsiteDefinition} from "@/lib/create/website-schema";
 
