@@ -186,3 +186,6 @@ nav.may-note{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr
 .ml-editorial-page[data-chapter=mays-world] .ml-editorial-masthead p{max-width:5ch}
 .ml-editorial-page[data-chapter=mayjor-good] .ml-editorial-masthead p{max-width:6ch}
 .ml-editorial-sheet[data-content=features] .ml-editorial-sheet-content :is(h2,h3,p){color:#59102b!important}
+
+.ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead p,.ml-editorial-page[data-chapter=may-by-may] .ml-editorial-masthead p{position:relative;z-index:1}
+@media(max-width:500px){.ml-editorial-masthead p{font-size:clamp(36px,11vw,55px)}.ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead p{font-size:11vw}}

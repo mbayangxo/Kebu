@@ -823,7 +823,7 @@ export function LegallyBlondeHeroLayout({
         </div>
       ) : null}
 
-      {showExtras && props.heroPhoto ? (
+      {!story && showExtras && props.heroPhoto ? (
         <section id="music" className="relative z-10 px-6 py-16 sm:px-12">
           <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}

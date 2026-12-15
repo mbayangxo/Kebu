@@ -84,6 +84,7 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  const [open,toggle]=useState(false);
  const [group,filter]=useState("");
  const [reset,refresh]=useState(0);
+ const [list,setList]=useState(false);
  const slides=items.filter(i=>safe(i.src)&&!i.src.startsWith("#")).map(i=>({...i,href:safe(i.href)}));
  if(!slides.length)return null;
  if(layout==="cinema")return <Catalogue heading={heading} slides={slides}/>;
@@ -97,10 +98,12 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
   const cards=slides.filter(i=>!group||i.group===group);
   return <div className="ig ig-wall"><h2>{heading}</h2><nav>
   {Array.from(new Set(["",...slides.map(i=>i.group||"")])).map(g=><button type="button" key={g} aria-pressed={group===g} onClick={()=>filter(g)}>{g||"All"}</button>)}
-  <button type="button" onClick={()=>refresh(reset+1)}>Reset</button></nav>
+  <button type="button" aria-pressed={list} onClick={()=>setList(!list)}>{list?"Drag view":"Index view"}</button>
+  {!list&&<button type="button" onClick={()=>refresh(reset+1)}>Reset</button>}</nav>
+  {list?<div className="ig-index">{cards.map((item,i)=><article key={i}><GalleryMedia item={item}/><div><small>{item.group}</small><h3>{item.alt}</h3><p>{item.copy}</p>{item.href&&<a href={item.href}>Open project ↗</a>}</div></article>)}</div>:<>
   <p>Drag or use arrow keys. Select a card for details.</p>
   <div key={group+":"+reset}>{Array.from({length:Math.ceil(cards.length/3)},(_,row)=><div key={row} className="ig-row">
-  {cards.slice(row*3,row*3+3).map((item,i)=><Card key={i} item={item} index={i}/>)}</div>)}</div></div>
+  {cards.slice(row*3,row*3+3).map((item,i)=><Card key={i} item={item} index={i}/>)}</div>)}</div></>}</div>
  }
  const tv=layout==="television";
  return <div className={"ig ig-"+layout}>

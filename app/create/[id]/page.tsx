@@ -3252,7 +3252,7 @@ export default function ProjectEditorPage() {
                             const additions=source.filter(row=>!items.some(existing=>existing.href===row.href));
                             if(items.length+additions.length>96){window.alert("Use a separate gallery. This one would exceed 96 items.");return}
                             updateProps(section.id,{layout:film?"cinema":"campaign-wall",items:[...items,...additions]});
-                          }}>Add missing portfolio titles</button>
+                          }}>Add missing portfolio titles</button>}
                           <label className="block text-[10px] uppercase tracking-wider">
                             Gallery layout
                             <select

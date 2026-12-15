@@ -58,6 +58,7 @@ export function AppChrome() {
   // Public site views — no Kebu app chrome at all.
   if (
     pathname.startsWith("/sites/") ||
+    pathname === "/ndaoan-house" || pathname === "/dklns-studio" ||
     pathname.startsWith("/e/") ||
     (pathname.startsWith("/id/") && !usesAppShellLayout(pathname))
   ) {
