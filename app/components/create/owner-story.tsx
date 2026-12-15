@@ -53,9 +53,9 @@ export function MayListeningRoom({base}:{base:string}){
  const video=clip.current;
  if(!video)return;
  if(open)video.pause();
- else{setFailed(false);video.play().catch(()=>setFailed(true))}
+ else{setFailed(false);video.closest("dialog")?.showModal();video.play().catch(()=>setFailed(true))}
  setOpen(!open)
  }}>{open?"Close film ×":"▶　Play the lyric cut · 40 sec"}</button>
- <div hidden={!open}><video ref={clip} poster="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.jpg" preload="none" playsInline controls aria-label="Yaw Laa Taan lyric cut" src="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.mp4"/>{failed&&<p>Playback didn’t start. Try the player controls or <a href="https://ndaoan-house.genial-wasp-1417.chatgpt.site/#ch27">watch at NDAOAN House ↗</a>.</p>}</div></div>
+ <dialog className="may-film" onClose={()=>{clip.current?.pause();setOpen(false)}}><button aria-label="Close film" onClick={()=>clip.current?.closest("dialog")?.close()}>Close ×</button><video ref={clip} poster="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.jpg" preload="metadata" playsInline controls aria-label="Yaw Laa Taan lyric cut" src="/templates/maylecor/yaw-lyric.mp4"/>{failed&&<p>Playback didn’t start. Try the player controls or <a href="https://ndaoan-house.genial-wasp-1417.chatgpt.site/#ch27">watch at NDAOAN House ↗</a>.</p>}</dialog></div>
  </section>
 }

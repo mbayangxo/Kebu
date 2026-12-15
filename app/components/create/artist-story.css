@@ -144,3 +144,5 @@
 .may-room>div{min-width:0}
 .may-top header nav[aria-label="Site pages"] [role=menu]{max-width:calc(100vw - 36px);background:#fff9ef}
 .may-top header nav [role=menu]>div{background:#fff9ef!important}
+
+.may-film{margin:auto;background:#250618;color:#fff9eb;border:0;padding:12px;max-width:95vw;max-height:94svh;border-radius:14px}.may-film::backdrop{background:#180312e3;backdrop-filter:blur(12px)}.may-film button{padding:6px 14px 12px;cursor:pointer}.may-room .may-film video{width:auto;height:min(76svh,145vw);aspect-ratio:512/910;max-height:none;max-width:84vw;display:block}
