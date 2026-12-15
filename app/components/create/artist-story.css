@@ -101,3 +101,10 @@
 .ml-listening-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .ml-listening-links a{display:inline-block;padding:11px 15px;border:1px solid currentColor;border-radius:2em;color:inherit}
 @media(max-width:700px){.ml-listening{grid-template-columns:1fr}.ml-listening-sleeve{max-width:360px;margin-inline:auto}}
+
+.ml-finale .ml-stage-layer img{bottom:6%;right:3%;width:24%;height:85%;object-position:center bottom;opacity:.22;transform:translateY(calc(30% * (1 - var(--in,1)))) rotate(3deg)}
+.ml-finale .ml-stage-layer:before{inset:11% 2% 10% 44%;transform:rotate(-4deg)}
+.ml-replay{display:block;font:600 14px Arial,sans-serif;color:inherit;border:1px solid currentColor;border-radius:40px;background:transparent;cursor:pointer;margin:1.3rem 0 0;padding:12px 18px}
+.ml-replay:hover,.ml-replay:focus-visible{background:white;color:#960039}
+@media(max-width:700px){.ml-finale .ml-stage-layer img{width:43%;right:4%;bottom:3%;height:52%}.ml-finale .ml-stage-layer:before{inset:42% 2% 3% 3%}.ml-replay{margin:12px auto}}
+@media(prefers-reduced-motion:reduce),(max-height:540px){.ml-stage .ml-stage-layer img,.ml-stage .ml-stage-layer:before{transform:none}}
