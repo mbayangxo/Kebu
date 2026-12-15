@@ -23,11 +23,12 @@ export function ArtistStory({name,photo,logo,figure,subtitle,entries}:{
    const p=Math.min(1,Math.max(0,-el.getBoundingClientRect().top/length))*(scenes.length+.45);
    const ramp=(x:number)=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t)};
    el.style.setProperty("--exit",String(stacked?0:ramp((p-.1)/.68)));
+   const activeScene = Math.min(scenes.length - 1, Math.max(0, Math.floor(p + 0.2)));
    scenes.forEach((scene,i)=>{
     const progress=stacked?1:ramp((p-i+.12)/.74);
     scene.style.setProperty("--in",String(i===0?1:progress));
     scene.style.setProperty("--out",String(stacked?0:ramp((p-i-.9)/.84)));
-    scene.inert=!stacked && i!==Math.max(0,Math.min(scenes.length-1,Math.floor(p-.25)));
+    scene.inert=!stacked && i!==activeScene;
    });
   }
   const queue=()=>{if(!raf)raf=requestAnimationFrame(draw)};
