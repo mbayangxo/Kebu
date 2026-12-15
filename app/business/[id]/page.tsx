@@ -228,6 +228,7 @@ export default function BusinessDashboardPage() {
               <p className="font-mono text-xs mt-2" style={{ color: KEBU.orange }}>{business.public_kebu_id}</p>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
+              <Link href={`/business/${business.id}/product-labs`} className="inline-flex rounded-full border px-5 py-2 text-sm font-semibold">Product Labs</Link>
               <Link
                 href={`/create/new?businessId=${business.id}`}
                 className="rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wider"
