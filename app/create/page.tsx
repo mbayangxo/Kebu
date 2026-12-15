@@ -62,7 +62,7 @@ export default function CreateHubPage() {
     setPortfolioBusy(true);
     setPortfolioNote(null);
     try {
-      const res = await fetch("/api/projects/ensure-portfolio?ensure=1", { credentials: "include" });
+      const res = await fetch("/api/projects/ensure-portfolio", { credentials: "include" });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         router.replace("/login?next=/create");
@@ -70,41 +70,7 @@ export default function CreateHubPage() {
       }
       if (res.ok && data.allowed === true) {
         setPortfolioAllowed(true);
-        let sites: PortfolioSiteRow[] = Array.isArray(data.sites) ? data.sites : [];
-        // Always POST so existing May/K-Direction projects get template upgrades (Wix canvas, ksendr).
-        const postRes = await fetch("/api/projects/ensure-portfolio", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        });
-        const postData = await postRes.json().catch(() => ({}));
-        if (postRes.ok && Array.isArray(postData.sites)) {
-          sites = postData.sites;
-          if (postData.errors?.length) {
-            setPortfolioNote(
-              `Some sites need attention: ${postData.errors.map((e: { key: string; error: string }) => `${e.key}: ${e.error}`).join(" · ")}`,
-            );
-          } else {
-            setPortfolioNote(
-              "May Lecor and K-Direction are ready — edit in the builder (drag photos, upload cutouts), then connect domain from My sites.",
-            );
-          }
-          await load();
-        } else if (typeof postData.error === "string") {
-          setPortfolioNote(
-            postData.detail ? `${postData.error} (${postData.detail})` : postData.error,
-          );
-        } else if (data.autoEnsured) {
-          setPortfolioNote("May Lecor and K-Direction are in My sites.");
-          await load();
-        }
-        setPortfolioSites(sites);
-        if (typeof data.error === "string") {
-          setPortfolioNote(
-            data.detail ? `${data.error} (${data.detail})` : data.error,
-          );
-        }
+        setPortfolioSites(Array.isArray(data.sites) ? data.sites : []);
       } else {
         setPortfolioAllowed(false);
         setPortfolioSites([]);
@@ -114,7 +80,7 @@ export default function CreateHubPage() {
     } finally {
       setPortfolioBusy(false);
     }
-  }, [load, router]);
+  }, [router]);
 
   async function restorePortfolioSites() {
     setPortfolioBusy(true);
@@ -142,7 +108,7 @@ export default function CreateHubPage() {
           data.errors.map((e: { key: string; error: string }) => `${e.key}: ${e.error}`).join(" · "),
         );
       } else {
-        setPortfolioNote("May Lecor and K-Direction are ready.");
+        setPortfolioNote("Brand drafts are ready in My Sites.");
       }
       await load();
     } catch {
@@ -343,7 +309,7 @@ export default function CreateHubPage() {
                 className="rounded-full px-5 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
                 style={{ background: "#0A0A0A", color: "#fff" }}
               >
-                {portfolioBusy ? "Creating…" : "Add brand sites"}
+                {portfolioBusy ? "Creating…" : "Create missing brand drafts"}
               </button>
             ) : null}
             <Link
