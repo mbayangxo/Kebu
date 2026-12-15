@@ -1,25 +1,17 @@
 /* eslint-disable @next/next/no-img-element */
 import type {WebsiteDefinition} from "@/lib/create/website-schema";
-import {ArtistStory} from "./artist-story";
+
 
 export const mayProject="c11f9749-2d33-46d1-9649-8d762db4ce25";
 export const mayHero="62ad77aa-2e58-44ba-9efe-bc407ebf0407";
-export function MayStory({definition,base,photo,logo,name}:{definition?:WebsiteDefinition;base:string;photo:string;logo:string;name:string}){
- const about=definition?.pages.find(p=>p.slug==="about")?.sections.filter(s=>s.type==="text"&&!s.props.hidden)??[];
- const text=(n:number,field:string)=>String(about[n]?.props[field]??"");
- const press="/templates/maylecor/press-photoshoot.png";
- const figure="/templates/maylecor/may-figure.png";
- const intro=text(0,"body").split("\n\n");
- const sentence=(n:number)=>text(n,"body").split(/(?<=\.) /)[0];
- return <ArtistStory name={name} photo={photo} logo={logo} figure={figure}
- subtitle={text(3,"heading")||name}
- entries={[
-  {src:photo,alt:text(0,"heading")||name,copy:intro[0],href:base+"/about"},
-  {src:press,alt:text(1,"heading"),copy:sentence(1),href:base+"/about"},
-  {src:photo,alt:text(3,"heading"),copy:text(3,"body"),href:base+"/about"},
-  {src:press,alt:text(5,"heading"),copy:sentence(5),href:base+"/photos"},
-  {src:"/templates/maylecor/yaw-laa-taan-cover.png",alt:"Yaw Laa Taan",copy:"Cover artwork",href:base+"/music"}
- ]}/>;
+export function MayStory({definition,base,logo,name}:{definition?:WebsiteDefinition;base:string;photo:string;logo:string;name:string}){
+ const links=[["music","Music"],["videos","Films"],["photos","Photos"],["about","About May"]].filter(([slug])=>!definition||definition.pages.some(p=>p.slug===slug));
+ return <section className="may-front" aria-label={name}>
+ <div className="may-city" aria-hidden="true">{Array.from({length:44},(_,i)=><i key={i} style={{height:(24+i*47%75)+"%"}}/>)}</div>
+ <img className="may-person" src="/templates/maylecor/may-figure.png" alt=""/>
+ <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
+ <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug}>{label}</a>)}</nav></div>
+ </section>
 }
 export function ArtistArchive({press,base,definition}:{press:boolean;base:string;definition:WebsiteDefinition}){
  const intro=definition?.pages.find(p=>p.slug==="about")?.sections.find(s=>s.type==="text"&&!s.props.hidden);

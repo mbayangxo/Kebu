@@ -431,12 +431,13 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            videoSrc: z.string().trim().max(500).refine(value => !value || /^(https:\/\/[^\s\\]+|\/(?![\/\\])[^\s\\]+)$/i.test(value), "Use an HTTPS or site-relative video URL.").optional(),
             group: z.string().trim().max(60).optional(),
             copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),
           }),
         )
-        .max(24)
+        .max(96)
         .default([]),
     ),
     /**
@@ -444,7 +445,7 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "campaign-wall", "scroll-story", "directional-world"]).optional().default("grid")),
+    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world"]).optional().default("grid")),
     creativeWorld: creativeWorldSchema.optional(),
     columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().default(3),
     /**

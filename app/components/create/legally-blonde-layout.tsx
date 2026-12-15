@@ -140,7 +140,7 @@ export function LegallyBlondeHeroLayout({
   // Only the published artist composition (live maylecor.com home). Other customers,
   // the builder canvas and viewport/no-motion renders keep the shared collage canvas.
   const story = projectId === mayProject && sectionId === mayHero && pageSlug === "home" &&
-    !editor && props.scrollMode !== "viewport" && props.motionEnabled !== false;
+    !editor;
   if (story) {
     return (
       <div className="relative" style={{ overflowX: "clip" }}>

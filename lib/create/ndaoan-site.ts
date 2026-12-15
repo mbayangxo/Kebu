@@ -1,3 +1,4 @@
+import {houseFilms} from "./house-catalogue";
 import type { WebsiteDefinition } from "./website-schema";
 
 /** Ndaoan House — A24 × Disney-scale ambition × photo × internet content studio. */
@@ -55,8 +56,8 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
               heading: "Ndaoan House",
               subheading:
                 "Films. Commercials. Animation. Photography. Internet content for companies. A production house with A24 taste, Disney-scale craft discipline, and a studio that ships moving pictures every day.",
-              buttonLabel: "See the studio",
-              buttonHref: "/studio",
+              buttonLabel: "Browse films",
+              buttonHref: "/films",
               align: "center",
               background: "#030303",
             },
@@ -132,40 +133,7 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             type: "navigation",
             props: { brand: "Ndaoan House", links: [...NDAOAN_NAV] },
           },
-          {
-            id: "ndaoan-films-hero",
-            type: "hero",
-            props: {
-              minHeight: "auto",
-              heading: "Films",
-              subheading: "Moving pictures with weight — stories that hold up on a cinema screen.",
-              buttonLabel: "Commercials",
-              buttonHref: "/commercials",
-              align: "left",
-              background: "#0A0A0C",
-            },
-          },
-          {
-            id: "ndaoan-films-body",
-            type: "text",
-            props: {
-              heading: "Film division",
-              body:
-                "From short films to long-form narrative and documentary, Ndaoan House produces with an independent-cinema sensibility and a studio pipeline: development, production, post, delivery. Think A24 taste with the operational seriousness of a major house.",
-            },
-          },
-          {
-            id: "ndaoan-films-feats",
-            type: "features",
-            props: {
-              heading: "Film capabilities",
-              items: [
-                { title: "Development", body: "Treatments, lookbooks, and production blueprints." },
-                { title: "Production", body: "Crew, locations, and on-set leadership." },
-                { title: "Post", body: "Edit, sound, color, finishing for festival and platform." },
-              ],
-            },
-          },
+          {id:"ndaoan-film-catalogue",type:"gallery",props:{heading:"NDAOAN House",layout:"cinema",columns:3,items:houseFilms}},
         ],
       },
       {
