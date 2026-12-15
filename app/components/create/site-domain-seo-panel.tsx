@@ -17,12 +17,12 @@ type DomainRow = {
   last_error?: string | null;
 };
 
-export function SiteDomainSeoPanel({ projectId }: { projectId: string }) {
+export function SiteDomainSeoPanel({ projectId, initialDomain = "" }: { projectId: string; initialDomain?: string }) {
   const [title, setTitle] = useState("");
   const [subdomain, setSubdomain] = useState("");
   const [seo, setSeo] = useState<SiteSeo>(defaultSiteSeo());
   const [customDomains, setCustomDomains] = useState<DomainRow[]>([]);
-  const [customDomainInput, setCustomDomainInput] = useState("");
+  const [customDomainInput, setCustomDomainInput] = useState(initialDomain);
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainNote, setDomainNote] = useState<string | null>(null);
   const [settingsState, setSettingsState] = useState<"idle" | "saving" | "saved" | "error">("idle");

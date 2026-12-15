@@ -112,8 +112,8 @@ export default function KebuDomainsPage() {
                 </p>
               )}
               {result.available === true && <p className="mt-3 text-xs">Register the domain with a registrar, then connect it to a site. Prices can change before checkout.</p>}
-              <Link href={MY_SITES_HREF} className="mt-3 inline-block font-bold underline" style={{ color: KEBU.orange }}>
-                Choose a site to connect a domain
+              <Link href={`${MY_SITES_HREF}?connectDomain=${encodeURIComponent(result.hostname)}`} className="mt-3 inline-block font-bold underline" style={{ color: KEBU.orange }}>
+                Choose a site for this domain
               </Link>
             </div>
           ) : null}
