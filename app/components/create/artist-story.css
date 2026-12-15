@@ -69,3 +69,26 @@
  @keyframes ml-cutout-arrive{from{transform:translate(14%,8%) rotate(7deg);opacity:0}}
 }
 @media(max-width:700px){.ml-editorial-masthead img{width:65%;right:-9%}.ml-editorial-masthead p{font-size:clamp(44px,12vw,76px)}.ml-stage-layer img{width:68%;opacity:.2}}
+
+/* The inner chapters use the same cut paper and independent layers as the opener. */
+.ml-editorial-page{--chapter-paper:#fff7e7;--chapter-accent:#b80757;--chapter-field:#ffc1d8;background:var(--chapter-field)}
+.ml-editorial-page[data-chapter="about"]{--chapter-field:#d5e9fc}
+.ml-editorial-page:is([data-chapter="press"],[data-chapter="updates"]){--chapter-field:#f6aaca;--chapter-paper:#fff1d9}
+.ml-editorial-page:is([data-chapter="music"],[data-chapter="videos"]){--chapter-field:#824367;--chapter-paper:#fff3e9}
+.ml-editorial-sheet{position:relative;isolation:isolate;padding:clamp(24px,6vw,88px) clamp(16px,7vw,112px);overflow:clip;background:var(--chapter-field)}
+.ml-editorial-sheet::before,.ml-editorial-sheet::after{content:"";position:absolute;inset:7% -8% 12% 45%;background:#ec5799;clip-path:polygon(6% 11%,100% 0,96% 80%,0 100%);z-index:-1;pointer-events:none}
+.ml-editorial-sheet::after{inset:20% 28% 9% -10%;background:#fff6de;clip-path:polygon(0 0,100% 14%,91% 100%,0 89%);opacity:.62}
+.ml-editorial-sheet-content{position:relative;background:var(--chapter-paper);box-shadow:7px 9px 0 #7b17552b,0 24px 56px #360e2b24;min-width:0}
+.ml-editorial-sheet-content::before{content:"";position:absolute;top:-12px;left:clamp(24px,10%,145px);width:clamp(58px,12%,122px);height:24px;background:#fbd28cbf;transform:rotate(-8deg);z-index:1;pointer-events:none}
+.ml-editorial-sheet[data-content="text"] .ml-editorial-sheet-content{border-left:9px dotted #99034c;background:repeating-linear-gradient(var(--chapter-paper) 0 32px,#dfbbd2 33px)}
+.ml-editorial-sheet[data-content="gallery"] .ml-editorial-sheet-content{border:clamp(6px,1.3vw,18px) solid var(--chapter-paper)}
+.ml-editorial-sheet :focus-visible{outline-offset:4px}
+@supports (animation-timeline:view()){
+ @media(prefers-reduced-motion:no-preference){
+  .ml-editorial-sheet::before{animation:ml-sheet-cut linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
+  .ml-editorial-sheet-content{animation:ml-sheet-enter linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
+  .ml-editorial-sheet:focus-within .ml-editorial-sheet-content{animation:none}
+  @keyframes ml-sheet-cut{from{transform:translateX(19%) rotate(6deg)}to{transform:none}}
+  @keyframes ml-sheet-enter{from{transform:translateY(28px) rotate(-1.7deg)}to{transform:none}}
+ }
+}

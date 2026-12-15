@@ -824,6 +824,7 @@ export function SiteRenderer({
   const emailPopup = findEmailPopup(definition);
   const motionSite = motionHero !== null;
   const activeSlug = pageSlug && pageSlug !== "home" ? pageSlug : "home";
+  const mayEditorial = projectId === mayProject && !editor && activeSlug !== "home";
   const viewportHome =
     motionSite && activeSlug === "home" && motionHero?.scrollMode === "viewport";
 
@@ -987,8 +988,15 @@ export function SiteRenderer({
           STRUCTURAL_SECTION_TYPES.has(section.type) && visibleSections.length === 1;
         const sectionPaddingY = String((section.props as Record<string, unknown>)?.sectionPaddingY ?? "normal");
         const motionPreset = motionExpressive ? ENTRANCE_MOTION[section.type] : undefined;
-        const wrap = (node: ReactNode) =>
-          wrapEditorSection(sectionId, editor, node, section.type, fillViewport, sectionPaddingY, motionPreset);
+        const wrap = (node: ReactNode) => {
+          const editorialTypes = ["text", "free-text", "gallery", "image", "split", "maylecor-music", "video", "video-gallery"];
+          const content = mayEditorial && editorialTypes.includes(section.type) ? (
+            <div className="ml-editorial-sheet" data-content={section.type}>
+              <div className="ml-editorial-sheet-content">{node}</div>
+            </div>
+          ) : node;
+          return wrapEditorSection(sectionId, editor, content, section.type, fillViewport, sectionPaddingY, motionPreset);
+        };
         const sectionEl = (() => {
         switch (section.type) {
           case "maylecor-home":
@@ -2783,8 +2791,8 @@ export function SiteRenderer({
       />
       {theme.customCss ? <style>{theme.customCss}</style> : null}
       {chrome}
-      {projectId === mayProject && !editor && activeSlug !== "home" ? (
-        <div className="min-w-0 flex-1">
+      {mayEditorial ? (
+        <div className="ml-editorial-page min-w-0 flex-1" data-chapter={activeSlug}>
           <div className="ml-editorial-masthead" aria-hidden="true">
             <p>{activeSlug.replace(/[-_]+/g, " ").replace(/^./, letter => letter.toUpperCase())}</p>
             <img src="/templates/maylecor/may-figure.png" alt="" />
