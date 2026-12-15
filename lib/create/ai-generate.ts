@@ -286,7 +286,7 @@ ALLOWED SECTION TYPES (use ALL of these, not just basic ones):
 - marquee: {items:string[], separator, background, color, speed} — scrolling text strip
 - split: {heading, body, buttonLabel, buttonHref, image, imagePosition:"left"|"right", background}
 - text: {heading, body}
-- gallery: {heading, layout:"grid"|"masonry"|"film", items:[{src,alt,href}]}
+- gallery: {heading, layout:"grid"|"masonry"|"reveal"|"television"|"campaign-wall"|"scroll-story", items:[{src,alt,href,group,copy}] (reveal for expandable image details, television for still-image channels, campaign-wall for draggable cases, scroll-story for chapters; use only supplied images)}
 - features: {heading, items:[{title,body,image,href}]}
 - testimonials: {heading, items:[{quote,name,role,avatar}]}
 - faq: {heading, items:[{question,answer}]}

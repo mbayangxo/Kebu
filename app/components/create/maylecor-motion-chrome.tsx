@@ -38,6 +38,7 @@ export function MaylecorMotionChrome({
   accentColor = PINK,
   contained = false,
   overlayOnSite = true,
+  foundationPage,
   navLinks,
   socialLinks,
   navScale = 1,
@@ -61,6 +62,7 @@ export function MaylecorMotionChrome({
   accentColor?: string;
   contained?: boolean;
   overlayOnSite?: boolean;
+  foundationPage?: string;
   navLinks?: Parameters<typeof sanitizeMaylecorNavLinks>[0];
   socialLinks?: MaylecorSocialLink[];
   navScale?: number;
@@ -92,10 +94,7 @@ export function MaylecorMotionChrome({
     setLocale(stored);
   }, []);
 
-  // The dropdown items below open on hover (desktop) as well as tap (touch). Touch devices never fire
-  // `mouseleave`, so relying on it alone left a menu opened by tap with no way to close except finding
-  // and re-tapping the exact same trigger. Add the two standard dismissals — tap/click outside, and
-  // Escape — so it can always be closed regardless of input type.
+  // Close the disclosure on Escape or a pointer press outside it.
   useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -104,7 +103,11 @@ export function MaylecorMotionChrome({
       setOpenMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenu(null);
+      if (e.key !== "Escape") return;
+      const trigger = document.activeElement?.closest("[data-maylecor-nav-item]")
+        ?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+      setOpenMenu(null);
+      trigger?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKey);
@@ -220,6 +223,7 @@ export function MaylecorMotionChrome({
 
   function resolveLink(href: string): string {
     const h = href.trim();
+    if (foundationPage && /^https:\/\/(www\.)?forthemayjorgood\.com\/?$/i.test(h)) return foundationPage;
     if (!h || h === "#" || h === "/") return siteBase.replace(/\/$/, "") || "/";
     if (h.startsWith("http")) {
       try {
@@ -309,15 +313,12 @@ export function MaylecorMotionChrome({
         key={key}
         data-maylecor-nav-item
         className="relative"
-        onMouseEnter={() => setOpenMenu(key)}
-        onMouseLeave={() => setOpenMenu(null)}
       >
         <button
           type="button"
           className="inline-flex items-center gap-1 whitespace-nowrap"
           style={{ color: active ? accentColor : overlay ? "#fff" : "#111" }}
           aria-expanded={show}
-          aria-haspopup="true"
           onClick={() => setOpenMenu((v) => (v === key ? null : key))}
         >
           <NavLabel

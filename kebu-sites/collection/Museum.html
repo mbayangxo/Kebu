@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indigenous African Museum — Ways of Remembering</title>
+<style>
+*{box-sizing:border-box}body{background:#201d15;color:#f8edd6;margin:0;font:16px Arial,sans-serif}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:22px 5%;border-bottom:1px solid #82725d}
+a{color:inherit;text-underline-offset:5px}header b{font:22px Georgia,serif}small,header a,footer{font:12px Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+main{display:grid;grid-template-columns:1.05fr 1fr;align-items:center;padding:4% 5% 6%;gap:6%}
+h1,h2,h3{font:normal clamp(54px,7.6vw,134px)/.94 Georgia,serif;letter-spacing:-.065em;margin:28px 0}i,small{color:#efaf65}
+p{line-height:1.55;max-width:45ch;font-size:18px}button,input{font:inherit;color:inherit;padding:13px 18px;background:none;border:1px solid #9f9076;border-radius:50px;cursor:pointer}
+button:hover,button[aria-pressed=true],.solid{background:#efaf65;color:#201d15}input{min-width:0;max-width:100%;cursor:text}input::placeholder{color:#d3c5ac}
+figure{margin:0}svg{width:100%;display:block}figcaption{padding:14px 0;color:#dcc8ab;font-size:13px}
+section{padding:3% 5%;background:#f4e9d2;color:#261f17;min-height:70vh}section h2{font-size:clamp(42px,5vw,86px)}nav{padding:16px 0;justify-content:start;gap:8px}nav input::placeholder{color:#615444}
+article{display:grid;grid-template-columns:1fr 2fr 44px;align-items:center;padding:22px 0;gap:12px;border-bottom:1px solid #b3a58b}
+article button{border:none;text-align:left;padding:0;font:clamp(24px,3.8vw,72px)/1 Georgia,serif;letter-spacing:-.04em;border-radius:0}
+article button:hover{background:none;text-decoration:underline}article span{font-size:12px;text-transform:uppercase;letter-spacing:.09em}
+dialog{width:min(610px,94vw);border:0;background:#32291e;color:#f8edd6;padding:4%;max-height:92svh}dialog::backdrop{background:#100900d1}dialog h3{font-size:clamp(42px,6vw,76px)}dialog a{display:block;margin:25px 0}dialog button{margin:8px 6px 0 0}
+@media(max-width:760px){main{display:block;padding-top:38px}figure{margin:30px auto 0;max-width:400px}header a{display:none}article{grid-template-columns:1fr 32px}article span{grid-column:1/-1}dialog{padding:25px}button{font-size:14px}}
+</style>
+<header><b>Indigenous African Museum</b><a href="#index">Collection index ↓</a></header>
+<main><div><small>Digital exhibition　 /　 Nº 01</small><h1>Ways of<br><i>remembering.</i></h1>
+<p>Who keeps a history alive? A family making a meal in Saint-Louis, a storyteller in Mandén, a builder fitting stone to stone. Follow five stories through the things people pass on.</p>
+<button class="solid" onclick="openEntry(0)">Enter exhibition　↗</button></div>
+<figure><svg viewBox="0 0 510 520" role="img" aria-label="An imagined earthen city with projecting wooden beams beneath a copper sun">
+<defs><pattern id="grain" width="5" height="6" patternUnits="userSpaceOnUse"><circle r=".8" cx="2" cy="2" fill="#421d0f" opacity=".32"/></pattern>
+<pattern id="beam" width="30" height="29" patternUnits="userSpaceOnUse"><path d="M3 5l13 5v5L3 10" fill="#692b14"/><circle cx="3" cy="6" r="3" fill="#2f1e18"/></pattern>
+<clipPath id="arch"><path d="M0 520V252A255 252 0 0 1 510 252V520Z"/></clipPath></defs>
+<g clip-path="url(#arch)"><path fill="#cc562a" d="M0 0H510V520H0Z"/><circle fill="#ffce77" cx="296" cy="190" r="137"/>
+<path fill="#983617" d="M0 330L100 288L190 322L335 291L515 235V520H0"/>
+<path fill="#f1a34a" d="M63 509L88 263H133L145 170H184L189 134H205L220 260H409L440 510Z"/>
+<path fill="#aa421f" d="M206 134L234 163L251 270L222 261M220 259H409L439 510H246Z"/>
+<path fill="url(#beam)" d="M117 410L145 169H185L207 408Z"/>
+<path fill="#63281c" d="M0 401L92 368L204 418L356 384L510 342V520H0"/>
+<path fill="#281d17" d="M0 488L140 455L281 492L511 439V520H0"/>
+<path fill="url(#grain)" d="M0 0H510V520H0Z"/></g></svg><figcaption>01　 /　 Earthen city · Original illustration, not a reconstruction</figcaption></figure></main>
+<section id="index"><h2>Collection index</h2><nav><input type="search" placeholder="Search places and stories" aria-label="Search collection"><button aria-pressed="true">All</button><button>Places</button><button>Traditions</button><button>Saved</button></nav><p id="status" role="status"></p><div id="rows"></div></section>
+<footer>Indigenous African Museum <a href="#index">Browse exhibits ↑</a></footer>
+<dialog><form method="dialog"><button>Close ×</button></form><h3></h3><small></small><p></p><p></p><a target="_blank" rel="noopener">Read the UNESCO record ↗</a><button id="save"></button><button class="solid" id="next">Next story →</button></dialog>
+<script>
+const records=[
+["Timbuktu","Mali","Places","In the fifteenth and sixteenth centuries, students and teachers made Timbuktu a centre of Islamic scholarship. Sankore was one of several places of learning.","Three mosques anchor this story: Djingareyber, Sankore and Sidi Yahia. What does a city built around learning look like?","https://whc.unesco.org/en/list/119/"],
+["The Mandén Charter","Mali","Traditions","The charter proclaimed at Kurukan Fuga is remembered through speech. In the Mandén region, generations have passed on principles about social peace and the responsibilities people have to one another.","Think about the difference between keeping a document in a room and keeping it in the voices of a community.","https://ich.unesco.org/en/RL/manden-charter-proclaimed-in-kurukan-fuga-00290"],
+["Ceebu jën","Senegal","Traditions","This dish of fish and rice traces its origins to fishing communities on the island of Saint-Louis. The choices of fish, vegetables and seasoning carry local knowledge into a shared meal.","How would you record a family recipe if the cook measures by hand and knows when it is ready by smell?","https://ich.unesco.org/en/RL/ceebu-jen-a-culinary-art-of-senegal-01748"],
+["Xooy","Senegal","Traditions","Among Serer communities, the Xooy ceremony brings people together as the rainy season approaches. Saltigues speak about the coming season through an exchange with the gathering.","Listen for the different roles that spoken knowledge, song and participation play in the UNESCO recording.","https://ich.unesco.org/en/RL/xooy-a-divinationceremony-among-the-serer-of-senegal-00878"],
+["Great Zimbabwe","Zimbabwe","Places","The remains of this great city include the Hill Ruins, the Great Enclosure and the Valley Ruins. Its builders fitted stone into sweeping walls without mortar.","Follow the curve of a wall in the photographs. How does the opening of a passage change what you can see?","https://whc.unesco.org/en/list/364/"]];
+const $=s=>document.querySelector(s), modal=$("dialog"),saved=new Set();let filter="All",current=0;
+try{for(const name of JSON.parse(localStorage.getItem("iam:stories")||"[]")) saved.add(name)}catch{}
+function draw(){
+$("#rows").replaceChildren();let n=0;
+const normalize=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+records.forEach(([title,place,group,story],i)=>{
+if(filter!=="All"&&!(filter==="Saved"?saved.has(title):group===filter))return;
+if(!normalize([title,place,story].join(" ")).includes(normalize($("input").value.trim())))return;
+let row=document.createElement("article");row.innerHTML='<span>0'+(i+1)+' / '+place+'</span><button>'+title+'</button>↗';row.querySelector("button").onclick=()=>openEntry(i);$("#rows").append(row);n++});
+$("#status").textContent=n?n+" of 5 stories":filter==="Saved"?"No saved stories match. Open a story to save it.":"No matches. Try a place or a shorter word."}
+function openEntry(i){current=i;let [title,place,group,story,question,url]=records[i];$("h3").textContent=title;$("dialog small").textContent=place+" / "+group;$("dialog p").textContent=story;$("dialog p+p").textContent=question;$("dialog a").href=url;$("#save").textContent=saved.has(title)?"Remove from saved":"Save story";if(!modal.open)modal.showModal();modal.scrollTop=0}
+$("#next").onclick=()=>openEntry((current+1)%records.length);
+$("#save").onclick=()=>{let t=records[current][0];if(saved.has(t))saved.delete(t);else saved.add(t);try{localStorage.setItem("iam:stories",JSON.stringify([...saved]))}catch{}draw();openEntry(current)};
+$("input").oninput=draw;document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{filter=b.textContent;document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()});draw()
+</script></html>

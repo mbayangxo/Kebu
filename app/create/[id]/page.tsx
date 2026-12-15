@@ -3871,7 +3871,21 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             value={String(section.props.albumArt ?? "")}
                             onChange={(url) => updateSectionPropsForDevice(section.id, { albumArt: url })}
                           />
-                          <SocialLinksEditor
+                          {(() => {
+                           const tracks=Array.isArray(section.props.tracks)?section.props.tracks:[];
+                           const save=(next:unknown[])=>updateProps(section.id,{tracks:next});
+                           return <>
+                             {tracks.map((track,index)=><fieldset key={track.id} className="grid gap-2">
+                               <legend>Track {index+1}</legend>
+                               {(["title","audioUrl"] as const).map(field=><label key={field}>{field==="title"?"Title":"Direct HTTPS audio URL"}
+                               <input className="w-full border rounded p-2" type={field==="title"?"text":"url"} value={track[field]??""}
+                                onChange={e=>save(tracks.map((t,i)=>i===index?{...t,[field]:e.target.value}:t))}/></label>)}
+                               <button type="button" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove track</button>
+                             </fieldset>)}
+                             <button type="button" disabled={tracks.length>=24} onClick={()=>save([...tracks,{id:crypto.randomUUID(),title:"Track "+(tracks.length+1),links:[]}])}>+ Add track</button>
+                           </>;
+                         })()}
+                         <SocialLinksEditor
                             projectId={projectId}
                             links={((section.props.socialLinks as { label?: string; href?: string; iconUrl?: string }[]) ?? []).map(
                               (l) => ({
@@ -4558,6 +4572,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               }
                             >
                               <option value="grid">Grid</option>
+                              <option value="reveal">Image reveal</option>
+                              <option value="television">TV channels with static</option>
+                              <option value="campaign-wall">Draggable campaign wall</option>
+                              <option value="scroll-story">Scrolling chapters</option>
                               <option value="single">One photo (full width)</option>
                               <option value="featured">Featured + grid</option>
                               <option value="campaign-wall">Editorial campaign wall</option>
@@ -4581,7 +4599,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4604,6 +4622,17 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
                                 />
+                                {(["group","copy","href"] as const).map(field => (
+                                  <label key={field} className="block text-xs">
+                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)"}[field]}
+                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300}[field]}
+                                      value={item?.[field]??""} onChange={e=>{
+                                        const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                        items[idx]={...items[idx],[field]:e.target.value};
+                                        updateProps(section.id,{items});
+                                      }}/>
+                                  </label>
+                                ))}
                                 <button
                                   type="button"
                                   className="text-[10px] text-red-600"

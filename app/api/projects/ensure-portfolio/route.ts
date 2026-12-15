@@ -24,105 +24,33 @@ function forbidOthers() {
   );
 }
 
-function mapSites(
-  sites: {
-    key: string;
-    title: string;
-    projectId: string | null;
-    subdomain: string | null;
-    status?: string | null;
-    editorUrl: string | null;
-    previewPath: string | null;
-    kebuAfricaUrl?: string | null;
-  }[],
-) {
-  return sites;
-}
-
 async function listPortfolioSites(
   supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
   userId: string,
-  autoEnsure: boolean,
-  businessId?: string,
 ) {
-  const sites = [];
-  for (const site of PORTFOLIO_SITES) {
+  return Promise.all(PORTFOLIO_SITES.map(async site => {
     const found = await findPortfolioProject(supabase, userId, site.key);
     const subdomain = typeof found?.subdomain === "string" ? found.subdomain : null;
-    sites.push({
-      key: site.key,
-      title: site.title,
-      projectId: found?.id ?? null,
-      subdomain,
+    return {
+      key: site.key, title: site.title, projectId: found?.id ?? null, subdomain,
       status: found?.status ?? null,
       editorUrl: found?.id ? `/create/${found.id}` : null,
       previewPath: kebuSitePreviewPath(subdomain),
       kebuAfricaUrl: kebuAfricaSiteUrl(subdomain),
-    });
-  }
-
-  if (!autoEnsure || !businessId) {
-    return { sites, ensured: false as const, errors: [] as { key: string; error: string }[] };
-  }
-
-  // Always create missing sites AND upgrade existing (Wix/ksendr template sync).
-  const result = await ensurePortfolioSitesForUser({ supabase, user: { id: userId }, businessId });
-  const merged = [];
-  for (const site of PORTFOLIO_SITES) {
-    const row =
-      result.created.find((c) => c.key === site.key) ??
-      result.existing.find((e) => e.key === site.key);
-    merged.push({
-      key: site.key,
-      title: site.title,
-      projectId: row?.projectId ?? null,
-      subdomain: row?.subdomain ?? site.preferredSubdomain,
-      status: "published",
-      editorUrl: row?.projectId ? `/create/${row.projectId}` : null,
-      previewPath: row?.previewPath ?? kebuSitePreviewPath(site.preferredSubdomain),
-      kebuAfricaUrl: row?.kebuAfricaUrl ?? kebuAfricaSiteUrl(site.preferredSubdomain),
-    });
-  }
-
-  return { sites: merged, ensured: true as const, errors: result.errors };
+    };
+  }));
 }
 
-/** List May Lecor / K-Direction for owner; auto-provisions when ?ensure=1. */
-export async function GET(req: Request) {
+/** Listing brand sites never provisions projects or changes publication. */
+export async function GET() {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { supabase, user } = auth;
-
-  const allowed = isPortfolioOwnerEmail(user.email);
-  if (!allowed) {
-    return NextResponse.json({ allowed: false, sites: [] });
-  }
-
-  const autoEnsure = new URL(req.url).searchParams.get("ensure") === "1";
-  let businessId: string | undefined;
-
-  if (autoEnsure) {
-    const biz = await ensurePortfolioOwnerBusiness(supabase, user.id);
-    if ("error" in biz) {
-      return NextResponse.json(
-        { allowed: true, sites: [], error: biz.error, detail: sanitizeApiError(biz.detail) },
-        { status: 500 },
-      );
-    }
-    businessId = biz.businessId;
-  }
-
-  const { sites, ensured, errors } = await listPortfolioSites(supabase, user.id, autoEnsure, businessId);
-
-  return NextResponse.json({
-    allowed: true,
-    sites: mapSites(sites),
-    autoEnsured: ensured,
-    errors: errors ?? [],
-  });
+  if (!isPortfolioOwnerEmail(user.email)) return NextResponse.json({ allowed: false, sites: [] });
+  return NextResponse.json({ allowed: true, sites: await listPortfolioSites(supabase, user.id) });
 }
 
-/** Idempotently create May Lecor + K-Direction for the allowlisted owner only. */
+/** Create missing brand drafts for the allowlisted owner. */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
   if (limited) return limited;
@@ -156,7 +84,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  const result = await ensurePortfolioSitesForUser({ supabase, user, businessId });
+  const result = await ensurePortfolioSitesForUser({ supabase, user, businessId, draftOnly: true });
 
   logCreate("projects.portfolio_ensured", {
     userId: user.id,
@@ -165,20 +93,7 @@ export async function POST(req: Request) {
     existing: result.existing.map((e) => e.key),
   });
 
-  const sites = PORTFOLIO_SITES.map((site) => {
-    const row =
-      result.created.find((c) => c.key === site.key) ??
-      result.existing.find((e) => e.key === site.key);
-    return {
-      key: site.key,
-      title: site.title,
-      projectId: row?.projectId ?? null,
-      subdomain: row?.subdomain ?? null,
-      editorUrl: row?.projectId ? `/create/${row.projectId}` : null,
-      previewPath: row?.previewPath ?? kebuSitePreviewPath(site.preferredSubdomain),
-      kebuAfricaUrl: row?.kebuAfricaUrl ?? kebuAfricaSiteUrl(site.preferredSubdomain),
-    };
-  });
+  const sites = await listPortfolioSites(supabase, user.id);
 
   return NextResponse.json({
     ok: result.errors.length === 0,
@@ -187,7 +102,7 @@ export async function POST(req: Request) {
     errors: result.errors,
     message:
       result.errors.length === 0
-        ? "May Lecor and K-Direction are ready in My sites."
-        : "Some sites could not go live — check errors.",
+        ? "Brand drafts are ready in My Sites."
+        : "Some drafts could not be created. Check the details and retry.",
   });
 }

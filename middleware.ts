@@ -133,6 +133,9 @@ export async function middleware(request: NextRequest) {
     return withDataModeCookie(request, withSecurityHeaders(NextResponse.redirect(secure, 308)));
   }
 
+  if (request.nextUrl.pathname === "/templates/maylecor/for-the-mayjor-good.html") {
+    return withSecurityHeaders(NextResponse.next());
+  }
   const customSlug =
     !MAIN_HOSTS.has(host) &&
     !host.endsWith(".kebu.africa") &&

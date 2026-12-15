@@ -431,6 +431,8 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            group: z.string().trim().max(60).optional(),
+            copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),
           }),
         )
@@ -442,7 +444,7 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.enum(["grid", "single", "featured", "carousel", "masonry", "campaign-wall", "directional-world"]).optional().default("grid"),
+    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "campaign-wall", "scroll-story", "directional-world"]).optional().default("grid")),
     creativeWorld: creativeWorldSchema.optional(),
     columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().default(3),
     /**
@@ -1122,6 +1124,7 @@ export const sectionPropsSchemas = {
             id: z.string().trim().min(1).max(40),
             title: z.string().trim().min(1).max(120),
             coverUrl: imageUrl.optional().default(""),
+            audioUrl: z.string().trim().max(1024).refine(v=>!v||/^https:\/\//i.test(v)).optional(),
             links: z.preprocess(
               (v) => (Array.isArray(v) ? v : []),
               z

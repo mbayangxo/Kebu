@@ -173,6 +173,7 @@ export async function ensurePortfolioSitesForUser(opts: {
   supabase: SupabaseClient;
   user: { id: string };
   businessId: string;
+  draftOnly?: boolean;
 }): Promise<{
   created: { key: PortfolioSiteKey; projectId: string; subdomain: string; kebuAfricaUrl: string; previewPath: string }[];
   existing: { key: PortfolioSiteKey; projectId: string; subdomain: string | null; kebuAfricaUrl: string | null; previewPath: string | null }[];
@@ -198,6 +199,11 @@ export async function ensurePortfolioSitesForUser(opts: {
   for (const site of PORTFOLIO_SITES) {
     const found = await findPortfolioProject(supabase, user.id, site.key);
     if (found?.id) {
+      if (opts.draftOnly) {
+        const subdomain = found.subdomain ?? null;
+        existing.push({ key: site.key, projectId: found.id, subdomain, kebuAfricaUrl: kebuAfricaSiteUrl(subdomain), previewPath: kebuSitePreviewPath(subdomain) });
+        continue;
+      }
       const subdomain =
         typeof found.subdomain === "string" && found.subdomain.length >= 3
           ? found.subdomain
@@ -308,6 +314,14 @@ export async function ensurePortfolioSitesForUser(opts: {
     }
 
     const projectId = String(result.project.id);
+    if (opts.draftOnly) {
+      created.push({
+        key: site.key, projectId, subdomain,
+        previewPath: kebuSitePreviewPath(subdomain) ?? `/sites/${subdomain}`,
+        kebuAfricaUrl: kebuAfricaSiteUrl(subdomain) ?? `https://${subdomain}.kebu.africa`,
+      });
+      continue;
+    }
     const live = await ensureLiveDeployment({
       supabase,
       userId: user.id,

@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDAOAN House — Screening Room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 15%,#452816,#100e0c 67%);color:#ffc077;min-height:100svh;font:16px Arial,sans-serif}
+header,footer{padding:25px 5%;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}header b{letter-spacing:-2px;font-size:26px}small{font:12px Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+main{max-width:1000px;margin:5vh auto;padding:0 4vw}section{border:2px solid #72614f;border-radius:32px;background:linear-gradient(160deg,#614c3b,#1e1a16 55%);padding:22px;display:grid;grid-template-columns:1fr 118px;gap:18px;box-shadow:0 35px 75px #000a,inset 3px 4px 6px #fff3}
+#screen{position:relative;overflow:hidden;border-radius:10%/16%;border:10px solid #0b0b09;aspect-ratio:1.38;background:#291913;display:grid;place-items:center;isolation:isolate}
+#screen:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 36px 14px #0e0909;background:repeating-linear-gradient(#13080535 0 2px,transparent 2px 5px);pointer-events:none}
+#scene{position:absolute;inset:0;z-index:-1;overflow:hidden}
+#scene:before,#scene:after{content:"";position:absolute;width:72%;aspect-ratio:1;left:15%;top:8%;border-radius:50%;background:#f66c24;animation:transit 11s ease-in-out infinite alternate}
+#scene:after{background:#341710;left:38%;mix-blend-mode:multiply;animation-direction:alternate-reverse}
+[data-channel="1"] #scene:before,[data-channel="1"] #scene:after{border-radius:0;background:repeating-linear-gradient(90deg,#ffa242 0 6%,#643016 6% 12%)}
+[data-channel="2"] #scene:before,[data-channel="2"] #scene:after{background:repeating-radial-gradient(#ffac48 0 3%,#442212 3% 7%)}
+@keyframes transit{from{transform:translate(-32%,-20%) rotate(-35deg)}to{transform:translate(22%,20%) rotate(25deg)}}
+#screen h1{font:italic clamp(38px,8vw,103px)/1 Georgia,serif;letter-spacing:-.06em;color:ivory}
+#screen small{position:absolute;top:10%;left:10%;color:white}
+#noise{position:absolute;width:100%;height:100%;pointer-events:none;opacity:.065}.tune #noise{opacity:.53}
+aside{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:10px}
+button{border:1px solid #83796c;color:#ffe0b7;background:linear-gradient(#423b33,#171513);padding:13px 5px;border-radius:9px;cursor:pointer;min-width:88px;box-shadow:0 4px 0 black}
+button:active{transform:translateY(3px)}#dial{width:79px;height:79px;min-width:0;border-radius:50%;border:7px double #786c5b;background:conic-gradient(#b2a894,#352a21,#d1bba7,#352a21,#b2a894);color:#15110e;font-weight:bold}
+aside:after{content:"";background:repeating-linear-gradient(#0f0d0b 0 3px,transparent 3px 7px);height:24%;width:88%}
+.paused #scene:before,.paused #scene:after{animation-play-state:paused}
+p{text-align:center;line-height:1.6;color:#d9bda0}footer{border-top:1px solid #563e2b}a{color:inherit}
+@media(max-width:700px){section{display:block;padding:13px}aside{flex-direction:row;margin-top:18px;gap:6px}aside:after{display:none}#dial{width:54px;height:54px}button{min-width:0;flex:1}#screen{border-width:5px}header b{font-size:22px}}
+details{max-width:570px;margin:16px auto;line-height:1.5}summary{cursor:pointer}.cinema #screen{position:fixed;inset:0;width:100%;height:100dvh;border:0;border-radius:0;z-index:5}.cinema #cinema{position:fixed;bottom:20px;right:20px;z-index:7}
+#screen{box-shadow:0 0 0 2px #ab8a61,inset 0 0 70px 12px #0009}
+#screen::after{background:radial-gradient(ellipse at center,transparent 48%,#14080092),repeating-linear-gradient(#13080542 0 1px,transparent 1px 4px)}
+#num{padding:5px 8px;background:#170e07b0;border-radius:3px;font-variant-numeric:tabular-nums}
+#dial::before{content:"";display:block;width:4px;height:10px;margin:-3px auto 3px;background:#1d1510;border-radius:2px}
+button:focus-visible,summary:focus-visible{outline:2px solid #ffcf83;outline-offset:4px}
+@media(prefers-reduced-motion:no-preference){.tune #screen h1{animation:ndaoan-tune .17s ease-out}@keyframes ndaoan-tune{from{opacity:.4;transform:translateX(5px)}to{opacity:1;transform:none}}}
+</style>
+<header><b>NDAOAN HOUSE</b><small>Film &amp; production　/　01–03</small></header>
+<main><section><div id="screen"><div id="scene"></div><small id="num">CH 01</small><h1 aria-live="polite">Eclipse</h1><canvas id="noise" width="200" height="140" aria-hidden="true"></canvas></div>
+<aside><button id="prev">← CH</button><button id="dial" aria-label="Next channel">01</button><button id="next">CH →</button><button id="play">Pause</button></aside></section>
+<p>Screening room　/　Original motion studies<br>Change channels with the dial or arrow keys.</p><details><summary>Credits &amp; behind the scenes</summary><p id="credit" aria-live="polite">Eclipse · Motion study 01 — a disc moves across a field of light.</p><p>NDAOAN House · Screen studies<br>These images are drawn live in your browser. The static comes from a separate layer of changing pixels.</p></details>
+<button id="cinema">Screen only</button></main>
+<footer><small>Picture · Movement · Rhythm</small><button id="full">Full screen</button></footer>
+<script>
+const $=s=>document.querySelector(s),titles=['Eclipse','Shutters','Echoes'],ctx=$('canvas').getContext('2d');
+let index=0,paused=matchMedia('(prefers-reduced-motion:reduce)').matches,timeout;
+function grain(){const frame=ctx.createImageData(200,140);for(let i=0;i<frame.data.length;i+=4){frame.data[i]=frame.data[i+1]=frame.data[i+2]=Math.random()*255;frame.data[i+3]=255}ctx.putImageData(frame,0,0)}
+grain();setInterval(()=>{if(!paused&&!document.hidden)grain()},150);
+function cinema(on){document.body.classList.toggle("cinema",on);$('#cinema').textContent=on?"Exit screen":"Screen only"}
+$('#cinema').onclick=()=>cinema(!document.body.classList.contains("cinema"));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cinema(false)});
+function tune(delta){index=(index+delta+3)%3;document.body.dataset.channel=index;$('#dial').textContent='0'+(index+1);$('#num').textContent='CH 0'+(index+1);$('h1').textContent=titles[index];$('#credit').textContent=titles[index]+' · Motion study 0'+(index+1)+' — '+['a disc moves across a field of light.','repeating bands divide the frame.','a pattern repeats outward.'][index];if(!paused){grain();clearTimeout(timeout);document.body.classList.add('tune');timeout=setTimeout(()=>document.body.classList.remove('tune'),170)}}
+const preference=matchMedia('(prefers-reduced-motion:reduce)');
+preference.onchange=()=>{paused=preference.matches;sync()};
+function sync(){clearTimeout(timeout);document.body.classList.remove('tune');$('#noise').hidden=paused;$('#play').setAttribute('aria-pressed',String(!paused));document.body.classList.toggle('paused',paused);$('#play').textContent=paused?'Play':'Pause'}
+$('#play').onclick=()=>{paused=!paused;sync()};sync();
+$('#prev').onclick=()=>tune(-1);$('#next').onclick=$('#dial').onclick=()=>tune(1);
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key === 'ArrowLeft') tune(-1);
+  if (event.key === 'ArrowRight') tune(1);
+});
+$('#cinema').setAttribute('aria-pressed','false');
+const updateCinemaState = () => {
+  $('#cinema').setAttribute('aria-pressed', String(document.body.classList.contains('cinema')));
+};
+document.addEventListener('click', updateCinemaState);
+document.addEventListener('keydown', updateCinemaState);
+$('#full').hidden=!document.fullscreenEnabled;
+$('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('#full').hidden=true}};
+document.onfullscreenchange=()=>$('#full').textContent=document.fullscreenElement?'Exit full screen':'Full screen'
+</script></html>

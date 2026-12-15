@@ -4,6 +4,9 @@ import type { CollageText } from "@/lib/create/collage-text";
 
 import { LegallyBlondeEditCanvas } from "./legally-blonde-edit-canvas";
 import { SiteThemeFonts } from "./site-theme-fonts";
+import { ResponsiveSocialRail } from "./responsive-social-rail";
+import { MayStory, mayHero, mayProject } from "./owner-story";
+import type { WebsiteDefinition } from "@/lib/create/website-schema";
 import type { LayerMotion } from "./circular-brand-ring";
 import type { BuilderElementSelection } from "@/lib/create/builder-selection";
 
@@ -119,10 +122,12 @@ type EditorHooks = {
 
 /** The same saved composition renders in the editor, draft preview and live site. */
 export function LegallyBlondeHeroLayout({
-  props, fillCanvas = true, sectionId, editor, projectId, siteBase = "", pageSlug = "home", responsiveSocialProps,
+  props, fillCanvas = true, sectionId, editor, projectId, siteBase = "", pageSlug = "home", responsiveSocialProps, definition,
 }: {
   props: LegallyBlondeHeroProps;
   responsiveSocialProps?: Record<string, unknown>;
+  /** Live render only: May's published home reads her About page for the story. */
+  definition?: WebsiteDefinition;
   siteBase?: string;
   contained?: boolean;
   fillCanvas?: boolean;
@@ -132,6 +137,21 @@ export function LegallyBlondeHeroLayout({
   pageSlug?: string;
 }) {
   const editable = Boolean(sectionId && editor?.onPatchSection);
+  // Only the published artist composition (live maylecor.com home). Other customers,
+  // the builder canvas and viewport/no-motion renders keep the shared collage canvas.
+  const story = projectId === mayProject && sectionId === mayHero && pageSlug === "home" &&
+    !editor && props.scrollMode !== "viewport" && props.motionEnabled !== false;
+  if (story) {
+    return (
+      <div className="relative" style={{ overflowX: "clip" }}>
+        <SiteThemeFonts fontDisplay={props.displayFont && props.displayFont !== "Steelfish" ? props.displayFont : "Oswald"} fontBody="system-ui" />
+        <ResponsiveSocialRail props={responsiveSocialProps ?? (props as unknown as Record<string, unknown>)} />
+        <MayStory definition={definition} base={siteBase} name={props.title === "MAY LECOR" ? "May Lècor" : props.title}
+          photo={props.heroPhoto || "/templates/maylecor/portrait.jpg"}
+          logo={String((props as unknown as Record<string, unknown>).chromeLogo || "/templates/maylecor/logo-stacked.png")} />
+      </div>
+    );
+  }
   return (
     <>
       <SiteThemeFonts fontDisplay={props.displayFont ?? "Oswald"} fontBody="system-ui" />

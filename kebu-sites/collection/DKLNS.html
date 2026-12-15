@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DKLNS — The Wall</title>
+<style>
+*{box-sizing:border-box}body{background:#e9e6de;color:#121212;font:16px Arial,sans-serif;margin:0}
+header,nav,footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}header,footer{padding:18px 4%;border-bottom:2px solid}
+header b{font-size:44px;letter-spacing:-5px}button{background:none;border:0;font:bold 14px Arial,sans-serif;cursor:pointer;color:inherit;text-transform:uppercase;padding:12px 3px}
+button[aria-pressed=true],button:hover{color:#be2305;text-decoration:underline;text-underline-offset:5px}
+main{padding:4%}h1{margin:0;font:bold clamp(37px,9.7vw,175px)/.85 Arial,sans-serif;letter-spacing:-.09em}h1 i{font:italic 1em/.89 Georgia,serif;color:#c12d0d;letter-spacing:-.08em}
+section{position:relative;height:clamp(410px,44vw,680px);margin-top:22px;background:radial-gradient(#a198884d 1px,transparent 1px) 0 0/13px 13px;overflow:hidden}
+.card{position:absolute;top:10%;width:27%;height:74%;background:#151515;color:white;text-align:left;display:flex;flex-direction:column;justify-content:space-between;touch-action:none;cursor:grab;box-shadow:2px 13px 20px #291a122e;padding:2%;transition:rotate .24s;font:16px Arial,sans-serif;text-decoration:none}
+.card:hover,.card:focus{rotate:0deg!important;color:white;outline:4px solid #fabd15;text-decoration:none}.card:active{cursor:grabbing}
+.card b{font:bold clamp(24px,4vw,81px)/.87 Arial,sans-serif;letter-spacing:-.075em;color:white}.card:nth-child(1){left:5%;rotate:-7deg;background:#171717}.card:nth-child(2){left:36%;rotate:4deg;background:#2650dc}.card:nth-child(3){left:66%;rotate:-3deg;background:#cc3100}
+.card em{font:italic 8vw Georgia,serif;align-self:center}.card[hidden]{display:none}.card.single{left:36%;rotate:0deg}
+footer{border-top:2px solid}dialog{background:#fffcef;padding:32px;max-width:min(500px,90%);border:none;font:24px/1.35 Georgia,serif}dialog::backdrop{background:#000a}
+@media(max-width:680px){nav{gap:10px}nav button{font-size:11px}h1{font-size:11vw;margin:30px 0}section{height:555px}.card{height:45%;width:44%;padding:3%;font-size:12px}.card:nth-child(1){left:4%;top:4%}.card:nth-child(2){left:51%;top:7%}.card:nth-child(3){left:23%;top:49%}.card.single{left:28%;top:20%}.card em{font-size:50px}.card b{font-size:clamp(16px,5vw,27px)}}
+.card img{height:48%;width:100%;object-fit:cover;pointer-events:none;user-select:none}dialog{max-height:90svh;overflow:auto}dialog img{width:100%;max-height:44svh;object-fit:contain}dialog a{color:inherit;text-decoration:underline}dialog small{display:block;margin:16px 0}footer{flex-wrap:wrap}footer a{color:inherit}
+main section{background-color:#dcd8cd;border:1px solid #a39a88;box-shadow:inset 0 0 42px #44351f1a}
+.card{border:1px solid #ffffff50}
+.card::before{content:"";position:absolute;top:-8px;left:38%;width:24%;height:16px;background:#f4cf809c;transform:rotate(-7deg);pointer-events:none}
+.card img{box-shadow:0 0 0 1px #fff6}
+dialog{border-top:6px solid #be2305;box-shadow:0 22px 90px #20150b55}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+
+.case-notes{display:grid;gap:1px;background:#c4bda8;border:1px solid #c4bda8;margin:1.5rem 0}
+.case-notes div{padding:.7rem .85rem;background:#fffcf1}
+.case-notes dt{font:700 .72rem Arial,sans-serif;text-transform:uppercase;letter-spacing:.12em}
+.case-notes dd{margin:.3rem 0 0;font:1.03rem/1.4 Georgia,serif}
+</style>
+<header><b>DKLNS</b><nav><button aria-pressed="true">Wall</button><button>Film</button><button>People</button><button>Campaigns</button><button>Chaos ↗</button></nav></header>
+<main><h1>WE MAKE PEOPLE<br>HARD TO <i>IGNORE.</i></h1>
+<p id="wall-help">Drag a card to move it, or use the arrow keys. Select a card to open it.</p>
+<section aria-label="Campaign wall" aria-describedby="wall-help">
+<button class="card"><span>01 / Film</span><img draggable="false" alt="" src="/templates/maylecor/press-photoshoot.png"><b>Visual<br>direction</b></button>
+<button class="card"><span>02 / People</span><img draggable="false" alt="" src="/templates/maylecor/portrait.jpg"><b>Talent<br>strategy</b></button>
+<button class="card"><span>03 / Campaigns</span><img draggable="false" alt="" src="/templates/maylecor/yaw-laa-taan-cover.png"><b>Release<br>planning</b></button></section></main>
+<footer>Management · Creative direction · Marketing <a href="https://www.k-direction.com/contact">May Lècor enquiries ↗</a><button id="reset">Reset wall ↺</button></footer>
+<dialog aria-labelledby="campaign-title"><form method="dialog"><button>Close ×</button></form><h2 id="campaign-title"></h2><img alt=""><small></small><p></p><dl class="case-notes"><div><dt>Brief</dt><dd id="case-brief"></dd></div><div><dt>Creative approach</dt><dd id="case-approach"></dd></div><div><dt>Material shown</dt><dd id="case-material"></dd></div></dl><a href="https://www.maylecor.com/">Visit May Lècor ↗</a></dialog>
+<script>
+const cards=[...document.querySelectorAll('.card')],nav=[...document.querySelectorAll('nav button')],wall=document.querySelector('section'),info=document.querySelector('dialog');
+const studies = [
+ ["Establish a visual direction around the artist’s identity.", "Use color, pose and set dressing to make a single image recognizable at a glance.", "May Lècor press photograph."],
+ ["Create a portrait that can introduce the artist across press and booking.", "Use an uncluttered frame so the image reads clearly beside biography and credits.", "May Lècor artist portrait."],
+ ["Give a release a distinct visual identity.", "Lead with the sleeve, then carry its strongest graphic element into campaign materials.", "Yaw Laa Taan cover artwork."]
+];
+const copy=['Build a visual treatment around a song or story. Define the references, locations and shot list before a camera comes out.','Map an artist’s goals to the right collaborators, press opportunities and partnerships.','Plan the sequence from first teaser to launch day, then decide what needs a second life after release.'];
+let z=2;
+function layout(i){nav.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));cards.forEach((c,j)=>{c.removeAttribute('style');c.hidden=i>0&&i<4&&j!==i-1;c.classList.toggle('single',i>0&&i<4);if(i===4){c.style.rotate=(Math.random()*20-10)+'deg';c.style.left=(j*26+Math.random()*5)+'%';c.style.top=(Math.random()*18+(wall.clientWidth<650?j*15:0))+'%'}})}
+nav.forEach((b,i)=>b.onclick=()=>layout(i));document.querySelector('#reset').onclick=()=>layout(0);const clamp = (value, maximum) => Math.max(0, Math.min(Math.max(0, maximum), value));
+function place(card, x, y) {
+  card.style.left = clamp(x, wall.clientWidth - card.offsetWidth) + 'px';
+  card.style.top = clamp(y, wall.clientHeight - card.offsetHeight) + 'px';
+}
+new ResizeObserver(() => {
+  cards.filter(card => !card.hidden && card.style.left).forEach(card => place(card, card.offsetLeft, card.offsetTop));
+}).observe(wall);
+cards.forEach((c,i)=>{let drag,moved=false;
+c.onkeydown=e=>{
+ const step=e.shiftKey?40:12;
+ const shift={ArrowUp:[0,-step],ArrowDown:[0,step],ArrowLeft:[-step,0],ArrowRight:[step,0]}[e.key];
+ if(!shift)return;e.preventDefault();c.style.zIndex=++z;
+ place(c, c.offsetLeft + shift[0], c.offsetTop + shift[1]);
+};
+c.onpointerdown=e=>{if (!e.isPrimary || e.button !== 0) return;c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,c.offsetLeft,c.offsetTop];moved=false;c.style.zIndex=++z};
+c.onpointermove=e=>{if(!drag || !c.hasPointerCapture(e.pointerId))return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.hypot(dx,dy)<6)return;moved=true;place(c, dx + drag[2], dy + drag[3])};
+c.onlostpointercapture=()=>drag=null;
+c.onclick=e=>{if(moved&&e.detail)return;info.querySelector('h2').textContent=nav[i+1].textContent;info.querySelector('p').textContent=copy[i];info.querySelector('img').src=c.querySelector('img').src;info.querySelector('small').textContent=['May Lècor · Press photography / visual study','May Lècor · Artist portrait / management study','Yaw Laa Taan · Cover artwork / campaign study'][i];['brief','approach','material'].forEach((field,j)=>{info.querySelector('#case-'+field).textContent=studies[i][j]});info.showModal()}});
+</script></html>
