@@ -919,7 +919,7 @@ export function SiteRenderer({
 
   const body = (
     <>
-      {motionSite && activeSlug !== "home" ? (
+      {motionSite && !mayEditorial && activeSlug !== "home" ? (
         <div
           className={`border-b border-white/10 bg-black/90 px-4 py-2 backdrop-blur-md ${
             mode === "preview" ? "relative z-20" : "sticky top-[52px] z-20"
@@ -2788,7 +2788,7 @@ export function SiteRenderer({
         loadRemote={!preferSystemFonts(dataMode)}
       />
       {theme.customCss ? <style>{theme.customCss}</style> : null}
-      {chrome}
+      {projectId===mayProject&&!editor?<div className="may-top">{chrome}</div>:chrome}
       {mayEditorial ? (
         <div className="ml-editorial-page min-w-0 flex-1" data-chapter={activeSlug}>
           <div className="ml-editorial-masthead" aria-hidden="true">

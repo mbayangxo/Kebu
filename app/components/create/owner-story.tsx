@@ -18,38 +18,33 @@ export function MayStory({definition,base,photo,logo,name}:{definition?:WebsiteD
   {src:press,alt:text(1,"heading"),copy:sentence(1),href:base+"/about"},
   {src:photo,alt:text(3,"heading"),copy:text(3,"body"),href:base+"/about"},
   {src:press,alt:text(5,"heading"),copy:sentence(5),href:base+"/photos"},
-  {src:"/templates/maylecor/yaw-laa-taan-cover.png",alt:"Yaw Laa Taan",copy:"Cover artwork",href:base+"/press"}
+  {src:"/templates/maylecor/yaw-laa-taan-cover.png",alt:"Yaw Laa Taan",copy:"Cover artwork",href:base+"/music"}
  ]}/>;
 }
 export function ArtistArchive({press,base,definition}:{press:boolean;base:string;definition:WebsiteDefinition}){
  const intro=definition?.pages.find(p=>p.slug==="about")?.sections.find(s=>s.type==="text"&&!s.props.hidden);
- const bio=definition?.pages.find(p=>p.slug==="about")?.sections.filter(s=>s.type==="text"&&!s.props.hidden).map(s=>[s.props.heading,s.props.body].filter(Boolean).join("\n")).join("\n\n");
- return <section style={{padding:"15vh 8% 10vh",background:"#fff3f6",color:"#721032",minHeight:"100svh"}}>
- <h1 style={{font:"italic clamp(44px,8vw,104px)/1 Georgia"}}>{press?"Press":"Updates"}</h1>
- <p style={{whiteSpace:"pre-line",maxWidth:"50ch",font:"20px/1.5 Georgia",margin:"24px 0"}}>{press?String(intro?.props.body??""):"Yaw Laa Taan · Cover artwork"}</p>
- <a href={base+"/about"} style={{textDecoration:"underline"}}>Full biography ↗</a>
- {press&&<nav style={{display:"flex",flexWrap:"wrap",gap:24,marginTop:24,textDecoration:"underline"}}>
- {bio&&<a download="May-Lecor-Biography.txt" href={"data:text/plain;charset=utf-8,"+encodeURIComponent(bio)}>Download biography ↓</a>}
- <a href="/templates/maylecor/yaw-laa-taan-cover.png" download>Cover artwork ↓</a>
- <a href="mailto:Bookings@k-direction.com">Booking enquiries ↗</a>
- <a href="mailto:mgmt@k-direction.com">Management ↗</a></nav>}
- {!press&&<img src="/templates/maylecor/yaw-laa-taan-cover.png" alt="Yaw Laa Taan cover artwork" style={{width:"min(100%,540px)",marginTop:24}}/>}
- {press&&<a href="/templates/maylecor/press-photoshoot.png" download style={{display:"block",marginTop:28}}>Download press photographs ↓
- <img src="/templates/maylecor/press-photoshoot.png" alt="May Lècor in pink against a wall of roses" style={{width:"min(100%,820px)",marginTop:15}}/></a>}
- </section>
+ const house="https://ndaoan-house.genial-wasp-1417.chatgpt.site/";
+ if(press)return <section className="may-desk">
+ <div><small>MAY LÈCOR　 /　 MEDIA</small><h1>Press desk</h1>
+ <p>{String(intro?.props.body??"")}</p>
+ <a href={base+"/about"}>Read May’s story ↗</a></div>
+ <div className="may-pass"><small>PRESS PASS　 /　 ACCESS REQUIRED</small>
+ <h2>Media kit</h2><p>Biography, cover artwork and photography. Sign in to request access. Once approved, return to download your kit.</p>
+ <a href="https://alkebulan-platform.vercel.app/may-press">Open the press desk →</a>
+ <p><a href="mailto:Bookings@k-direction.com">Bookings ↗</a>　<a href="mailto:mgmt@k-direction.com">Management ↗</a></p></div></section>;
+ return <section className="may-news"><small>THE MAY LÈCOR JOURNAL　 /　 VOL. 01</small><h1>On the reel</h1>
+ <div className="may-reel">{[
+ ["Yaw Laa Taan","The cover","/templates/maylecor/yaw-laa-taan-cover.png",base+"/music"],
+ ["Film notebook","Twenty takes",house+"3.jpg",house+"#ch4"],
+ ["The lyric edits","Eighteen cuts",house+"26.jpg",house+"#ch27"]
+ ].map(([title,label,img,url],i)=><a key={title} href={url}><img src={img} alt="" /><small>0{i+1}　/　{label}</small><h2>{title} ↗</h2></a>)}</div></section>
 }
-
-export function MayListeningRoom({ base }: { base: string }) {
-  return <section className="ml-listening" aria-labelledby="ml-listening-title">
-    <figure className="ml-listening-sleeve">
-      <img src="/templates/maylecor/yaw-laa-taan-cover.png" alt="Yaw Laa Taan cover artwork" />
-      <figcaption>Yaw Laa Taan · Cover artwork</figcaption>
-    </figure>
-    <div className="ml-listening-copy">
-      <p className="ml-listening-credit">May Lècor</p>
-      <h1 id="ml-listening-title">Listening room</h1>
-      <p>Explore May’s recordings and the films that accompany her music.</p>
-      <div className="ml-listening-links"><a href="https://soundcloud.com/maylecor">Listen on SoundCloud ↗</a><a href={base + "/videos"}>Explore the video archive →</a></div>
-    </div>
-  </section>;
+export function MayListeningRoom({base}:{base:string}){
+ return <section className="may-room">
+ <div className="may-deck"><div className="may-disc"><img alt="" src="/templates/maylecor/yaw-laa-taan-cover.png"/></div>
+ <img className="may-art" alt="May Lècor · Yaw Laa Taan" src="/templates/maylecor/yaw-laa-taan-cover.png"/></div>
+ <div><small>MAY LÈCOR　 /　 LISTENING ROOM</small><h1>Yaw Laa<br/><i>Taan</i></h1>
+ <div className="may-actions"><a href="https://soundcloud.com/maylecor">Listen on SoundCloud ↗</a><a href={base+"/videos"}>Video archive →</a></div>
+ <details><summary>▶　Play the lyric cut · 40 sec</summary><video preload="none" playsInline controls aria-label="Yaw Laa Taan lyric cut" src="https://ndaoan-house.genial-wasp-1417.chatgpt.site/26.mp4"/></details></div>
+ </section>
 }
