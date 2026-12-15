@@ -3244,9 +3244,9 @@ export default function ProjectEditorPage() {
                           <p className="text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
                             Add a poster and title for each film. Group films by category. Use a video file URL for playback here or a destination link for an external screening room.
                           </p>
-                          {["ndaoanhouse","dklns"].includes((project?.title||"").toLowerCase().replace(/[^a-z]/g,""))&&
+                          {/^portfolio:(ndaoan|dklns)\b/i.test(project?.description||"")&&
                           <button type="button" className="rounded border p-2" onClick={()=>{
-                            const film=(project?.title||"").toLowerCase().includes("ndaoan");
+                            const film=/^portfolio:ndaoan\b/i.test(project?.description||"");
                             const source=film?houseFilms:campaignFrames;
                             const items=Array.isArray(section.props.items)?section.props.items.filter(row=>row?.src):[];
                             const additions=source.filter(row=>!items.some(existing=>existing.href===row.href));

@@ -171,3 +171,18 @@
 .may-projector h1{font:italic clamp(45px,8vw,105px)/1 Georgia}.may-projector a{color:white!important;text-decoration:underline}
 
 .may-projector a{background:#35061ecc;border:1px solid #fff9}
+
+.may-note{padding:clamp(30px,6vw,88px) 8%;background:#fff3df;color:#56112f;line-height:1.6}
+.may-note h2{font:italic clamp(38px,6vw,88px)/1 Georgia;letter-spacing:-.055em;margin:16px 0}
+.may-note p{font:clamp(18px,2vw,25px)/1.6 Georgia;max-width:51ch}
+.may-note a{display:inline-block;color:inherit;border-bottom:2px solid currentColor;margin:16px 24px 0 0;padding-block:8px}
+nav.may-note{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:24px;font:italic 32px/1.1 Georgia}
+.ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead{background:#fae1ae;min-height:50svh}
+.ml-editorial-page[data-chapter=maygazine] .ml-editorial-masthead p{font-size:clamp(48px,9vw,150px)}
+.ml-editorial-page[data-chapter=audio] .ml-editorial-masthead{background:repeating-radial-gradient(circle at 78% 50%,#241229 0 6px,#542d4c 7px 8px);color:#fff}
+.ml-editorial-page[data-chapter=audio] .ml-editorial-masthead p{text-shadow:none}
+.ml-editorial-page[data-chapter=may-by-may] .ml-editorial-masthead{background:repeating-conic-gradient(#ffe3bc 0 25%,#fff7dd 0 50%) 0/44px 44px}
+.ml-editorial-page[data-chapter=shop] .ml-editorial-masthead{background:linear-gradient(132deg,#ffc4db,#fff1dd)}
+.ml-editorial-page[data-chapter=mays-world] .ml-editorial-masthead p{max-width:5ch}
+.ml-editorial-page[data-chapter=mayjor-good] .ml-editorial-masthead p{max-width:6ch}
+.ml-editorial-sheet[data-content=features] .ml-editorial-sheet-content :is(h2,h3,p){color:#59102b!important}

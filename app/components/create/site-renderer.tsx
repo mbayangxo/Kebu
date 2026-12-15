@@ -998,6 +998,32 @@ export function SiteRenderer({
           return wrapEditorSection(sectionId, editor, content, section.type, fillViewport, sectionPaddingY, motionPreset);
         };
         const sectionEl = (() => {
+        if(mayEditorial){
+          const p=section.props as Record<string,unknown>;
+          const content=String(p.body||p.subheading||"");
+          if(activeSlug==="shop"){
+            if(section.type==="whatsapp"&&p.phone==="+221770000000")return null;
+            if(section.type==="text"&&content.includes("later Kebu slice"))return null;
+            if(section.type==="products"&&Array.isArray(p.items)&&p.items.map(x=>x.name).join("|")==="May Lecor — Digital Album|Tour T-shirt|Signed poster"&&page.sections.some(s=>s.props.phone==="+221770000000"))return <div className="may-note"><h2>Release notices</h2><p>Join May’s list for the next collection.</p><a href={siteBase+"/music"}>Visit the listening room ↗</a></div>;
+          }
+          if(section.type==="text"&&activeSlug==="mays-world"&&content.includes("Kebu site editor"))return <nav className="may-note" aria-label="Explore May’s world">{["music","photos","videos","audio","maygazine","may-by-may"].map(slug=><a key={slug} href={siteBase+"/"+slug}>{definition.pages.find(p=>p.slug===slug)?.title||slug} ↗</a>)}</nav>;
+          if(activeSlug==="audio"){
+            if(section.type==="audio"&&!p.src&&p.title==="Add a podcast or voice note")return null;
+            if(section.type==="text"&&content.includes("paste stream links"))return <div className="may-note"><h2>On SoundCloud</h2><a href="https://soundcloud.com/maylecor">Listen to May ↗</a><a href={siteBase+"/music"}>Explore Yaw Laa Taan →</a></div>;
+          }
+          if(activeSlug==="maygazine"){
+            if(section.type==="text"&&content.includes("Add issues"))return <article className="may-note"><small>ISSUE 01　 /　 ART DIRECTION</small><h2>From still to screen</h2><p>The cover of Yaw Laa Taan frames May in red roses and gold. In the lyric cut, the gold moves from the title into the words of the song. Compare the two frames below.</p><a href={siteBase+"/music"}>The cover ↗</a><a href="https://ndaoan-house.genial-wasp-1417.chatgpt.site/#ch27">The lyric cut ↗</a></article>;
+            if(section.type==="features"&&JSON.stringify(p.items).includes("edit this cover story"))return null;
+          }
+          if(activeSlug==="may-by-may"){
+            if(section.type==="hero"&&content.includes("Add clips"))return null;
+            if(section.type==="text"&&content.includes("cooking lane"))return <div className="may-note"><h2>In the kitchen with May</h2><p>Three ideas for the kitchen notebook, from a slow Sunday sauce to snacks for the road.</p><a href={siteBase+"/mays-world"}>May’s World ↗</a></div>;
+          }
+          if(activeSlug==="mayjor-good"){
+            if(section.type==="text"&&content.includes("Full foundation site"))return <div className="may-note"><h2>For The Mayjor Good</h2><p>School supplies, food and care throughout a child’s day.</p><a href="/templates/maylecor/for-the-mayjor-good.html">Explore the programs ↗</a></div>;
+            if(content.includes("Update donation links")||JSON.stringify(p.items||[]).includes("mayjorgood.kebu.africa"))return null;
+          }
+        }
         switch (section.type) {
           case "maylecor-home":
             return wrap(
@@ -1907,7 +1933,7 @@ export function SiteRenderer({
               columns?: 1 | 2 | 3;
             };
             const rawItems = p.items ?? [];
-            const items = rawItems.filter((item) => item.src);
+            const items = rawItems.filter((item) => item.src && (!mayEditorial || item.src!=="https://forthemayjorgood.com/"));
             if (items.length && p.layout && ["reveal","television","campaign-wall","scroll-story","cinema"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items}/>);
             }
