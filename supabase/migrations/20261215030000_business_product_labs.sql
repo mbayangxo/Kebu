@@ -24,14 +24,14 @@ create table public.business_product_lab_trials (
 );
 create index business_product_lab_trials_recent on public.business_product_lab_trials (business_id, lab_id, created_at desc);
 create unique index business_product_lab_trials_version on public.business_product_lab_trials
-  (lab_id, lower(btrim(product)), lower(btrim(version)));
+  (business_id, lab_id, lower(btrim(product)), lower(btrim(version)));
 
 do $$
 declare relation text;
 begin
   foreach relation in array array['business_product_labs', 'business_product_lab_trials'] loop
     execute format('alter table public.%I enable row level security', relation);
-    execute format('revoke all on public.%I from anon, authenticated', relation);
+    execute format('revoke all on public.%I from public, anon, authenticated', relation);
     execute format('grant select, insert on public.%I to authenticated', relation);
     execute format(
       'create policy founders_read on public.%I for select to authenticated using (exists (
