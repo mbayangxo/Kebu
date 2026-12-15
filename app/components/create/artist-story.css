@@ -47,3 +47,25 @@
 .may-media a{background:#fff4e7;color:#800637;padding:14px 22px;border-radius:99px}
 
 .ml-copy a:focus-visible{outline:3px solid currentColor;outline-offset:6px}
+
+/* May’s editorial world: paper silhouettes, two planes of motion, and original artwork. */
+.ml-stage-layer{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
+.ml-stage-layer::before{content:"";position:absolute;inset:5% -5% 12% 45%;background:#ffb2cf;opacity:.62;clip-path:polygon(2% 13%,88% 0,100% 77%,67% 89%,9% 100%);transform:translateX(calc((1 - var(--in,1))*32%)) rotate(-8deg)}
+.ml-stage-layer img{position:absolute;bottom:-25%;right:-4%;width:45%;height:100%;object-fit:contain;opacity:.3;filter:drop-shadow(4px 0 #fff) drop-shadow(-4px 0 #fff);transform:translateX(calc((1 - var(--in,1))*38%)) rotate(13deg)}
+.ml-stage section:not(.ml-cover){isolation:isolate}
+.ml-stage section:not(.ml-cover) .ml-print{position:relative}
+.ml-stage .ml-print::after{content:"";position:absolute;top:-10px;left:38%;width:30%;height:22px;background:#ffd178c9;clip-path:polygon(1% 0,100% 7%,95% 100%,0 88%);transform:rotate(9deg)}
+.ml-stage .ml-split .ml-print{clip-path:polygon(0 5%,90% 0,100% 16%,96% 96%,7% 100%)}
+.ml-stage .ml-book .ml-stage-layer::before{background:#ffe9be}
+.ml-stage .ml-finale .ml-stage-layer::before{background:#830335}
+.ml-editorial-masthead{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(300px,55svh,580px);display:grid;align-items:center;padding:clamp(32px,8vw,120px);background:radial-gradient(ellipse at 72% 45%,#fff 0%,transparent 50%),linear-gradient(165deg,#8ebfec,#fff5e8 80%);color:#a50848}
+.ml-editorial-masthead::before{content:"";position:absolute;inset:18% -4% -24% 47%;background:#f48ab7;clip-path:polygon(0 16%,93% 0,100% 100%,10% 100%);transform:rotate(-8deg);z-index:-1}
+.ml-editorial-masthead p{font:italic clamp(54px,10vw,148px)/.9 Georgia,serif;letter-spacing:-.065em;max-width:9ch;margin:0;text-wrap:balance;text-shadow:2px 3px #fff}
+.ml-editorial-masthead img{position:absolute;right:0;bottom:-32%;width:52%;height:125%;object-fit:contain;object-position:bottom;z-index:-1;filter:drop-shadow(5px 0 #fff) drop-shadow(-5px 0 #fff)}
+@media(prefers-reduced-motion:no-preference){
+ .ml-editorial-masthead p{animation:ml-title-arrive .75s cubic-bezier(.2,.7,.25,1) both}
+ .ml-editorial-masthead img{animation:ml-cutout-arrive .95s cubic-bezier(.2,.7,.25,1) both}
+ @keyframes ml-title-arrive{from{transform:translateX(-12%);opacity:0}}
+ @keyframes ml-cutout-arrive{from{transform:translate(14%,8%) rotate(7deg);opacity:0}}
+}
+@media(max-width:700px){.ml-editorial-masthead img{width:65%;right:-9%}.ml-editorial-masthead p{font-size:clamp(44px,12vw,76px)}.ml-stage-layer img{width:68%;opacity:.2}}

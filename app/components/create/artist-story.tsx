@@ -52,6 +52,7 @@ export function ArtistStory({name,photo,logo,figure,subtitle,entries}:{
     <strong>{subtitle}</strong><small>01　 /　 SCROLL ↓</small>
    </section>
    {entries.map((entry,i)=><section key={i} className={["ml-bio","ml-split","ml-paper","ml-book","ml-finale"][i%5]}>
+    <div className="ml-stage-layer" aria-hidden="true"><img src={figure||photo} alt="" loading="lazy"/></div>
     <div className="ml-print"><img src={entry.src||photo} alt="" loading={i>0?"lazy":"eager"}/></div>
     <div className="ml-copy">
      <small>0{i+2}　 /　 {name}</small>

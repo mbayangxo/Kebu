@@ -2783,7 +2783,15 @@ export function SiteRenderer({
       />
       {theme.customCss ? <style>{theme.customCss}</style> : null}
       {chrome}
-      {sideNav ? <div className="min-w-0 flex-1">{body}</div> : body}
+      {projectId === mayProject && !editor && activeSlug !== "home" ? (
+        <div className="min-w-0 flex-1">
+          <div className="ml-editorial-masthead" aria-hidden="true">
+            <p>{activeSlug.replace(/[-_]+/g, " ").replace(/^./, letter => letter.toUpperCase())}</p>
+            <img src="/templates/maylecor/may-figure.png" alt="" />
+          </div>
+          {body}
+        </div>
+      ) : sideNav ? <div className="min-w-0 flex-1">{body}</div> : body}
       {emailPopup && emailPopup.props.enabled !== false ? (
         <SiteEmailPopup
           projectId={mode === "live" ? projectId : undefined}
