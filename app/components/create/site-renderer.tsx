@@ -989,7 +989,7 @@ export function SiteRenderer({
         const sectionPaddingY = String((section.props as Record<string, unknown>)?.sectionPaddingY ?? "normal");
         const motionPreset = motionExpressive ? ENTRANCE_MOTION[section.type] : undefined;
         const wrap = (node: ReactNode) => {
-          const editorialTypes = ["text", "free-text", "gallery", "image", "split", "maylecor-music", "video", "video-gallery"];
+          const editorialTypes = ["text", "free-text", "gallery", "image", "split", "maylecor-music", "video", "audio", "blog-list", "events", "contact", "form", "newsletter", "products", "hero", "editorial-hero", "features", "category-tiles"];
           const content = mayEditorial && editorialTypes.includes(section.type) ? (
             <div className="ml-editorial-sheet" data-content={section.type}>
               <div className="ml-editorial-sheet-content">{node}</div>
