@@ -8,4 +8,4 @@ Add a gallery, pick a layout, upload photos, then set captions, category, descri
 
     {"layout":"campaign-wall","heading":"Selected work","items":[{"src":"/work.jpg","alt":"Project name","group":"Film","copy":"Credits","href":"/project"}]}
 
-Also reveal, television (still images), scroll-story. Supply real asset URLs. Validate with sectionPropsSchemas.gallery and the whole site definition before publishing. These are reusable interactions, not automatic imports of hand-designed sites. Editor authentication, hosted save/reopen and Code generation need separate acceptance.
+Also reveal, television (stills or video), scroll-story. Supply a poster image and optionally set an HTTPS or site-relative video file in videoSrc. Visitors start playback themselves. Validate with sectionPropsSchemas.gallery and the whole site definition before publishing. These are reusable interactions, not automatic imports of hand-designed sites. Editor authentication, hosted save/reopen and Code generation need separate acceptance.

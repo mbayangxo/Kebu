@@ -4,9 +4,18 @@ import {useState,useRef} from "react";
 import type {StoryEntry} from "./artist-story";
 import "./interactive-gallery.css";
 
-type Slide=StoryEntry & {group?:string};
+type Slide=StoryEntry & {group?:string;videoSrc?:string};
 function safe(url?:string){
  return url && /^(https:\/\/|\/(?![\/\\])|#)/i.test(url) ? url : undefined;
+}
+function GalleryMedia({item}:{item:Slide}){
+ const video = safe(item.videoSrc);
+ if(video && !video.startsWith("#")) {
+   return <video controls playsInline preload="none" poster={item.src} src={video} aria-label={item.alt || "Gallery video"}>
+     <a href={video}>Open video</a>
+   </video>;
+ }
+ return <img src={item.src} alt={item.alt||""}/>;
 }
 function Card({item,index}:{item:Slide;index:number}){
  const start=useRef<number[]>([]);
@@ -40,8 +49,8 @@ function Card({item,index}:{item:Slide;index:number}){
  onClick={e=>{if(!drag.current||!e.detail)detail.current?.showModal()}}>
  <img src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
  </button>
- <dialog ref={detail}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
- <h3>{item.alt}</h3><img src={item.src} alt={item.alt||""}/><p>{item.copy}</p>
+ <dialog ref={detail} onClose={event=>event.currentTarget.querySelector("video")?.pause()}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
+ <h3>{item.alt}</h3><GalleryMedia item={item}/><p>{item.copy}</p>
  {item.href&&<a href={item.href}>View project ↗</a>}</dialog></>;
 }
 export function InteractiveGallery({layout,heading,items}:{layout:string;heading?:string;items:Slide[]}){
@@ -55,7 +64,7 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  const n=index%slides.length;
  const slide=slides[n];
  if(layout==="scroll-story")return <div className="ig ig-chapters"><h2>{heading}</h2>
- {slides.map((item,i)=><article key={i}><img src={item.src} alt={item.alt||""}/>
+ {slides.map((item,i)=><article key={i}><div className="ig-chapter-media"><GalleryMedia item={item}/></div>
  <div><h3>{item.alt}</h3><p>{item.copy}</p>{item.href&&<a href={item.href}>Explore ↗</a>}</div></article>)}</div>;
  const buttons=slides.length>1&&<nav>{[-1,1].map(d=><button type="button" key={d} onClick={()=>{set((n+d+slides.length)%slides.length);toggle(false)}}>{d===1?"Next →":"← Previous"}</button>)}</nav>;
  if(layout==="campaign-wall"){
@@ -70,7 +79,7 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
  const tv=layout==="television";
  return <div className={"ig ig-"+layout}>
  <h2>{heading}</h2>
- <div className="ig-view" key={n}><img src={slide.src} alt={slide.alt||""}/>
+ <div className="ig-view" key={n}><GalleryMedia item={slide}/>
  {tv&&!paused&&<div className="ig-static"/>}</div>
  <div aria-live="polite"><small>{tv?"CH":"Item"} {String(n+1).padStart(2,"0")}</small><h3>{slide.alt}</h3>
  {(tv||open)&&<><p>{slide.copy}</p>{slide.href&&<a href={slide.href}>Explore ↗</a>}</>}</div>

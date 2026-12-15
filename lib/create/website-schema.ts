@@ -296,6 +296,7 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            videoSrc: z.string().trim().max(500).refine(value => !value || /^(https:\/\/[^\s\\]+|\/(?![\/\\])[^\s\\]+)$/i.test(value), "Use an HTTPS or site-relative video URL.").optional(),
             group: z.string().trim().max(60).optional(),
             copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),

@@ -3280,7 +3280,7 @@ export default function ProjectEditorPage() {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -3303,10 +3303,10 @@ export default function ProjectEditorPage() {
                                     updateProps(section.id, { items });
                                   }}
                                 />
-                                {(["group","copy","href"] as const).map(field => (
+                                {(["group","copy","href","videoSrc"] as const).map(field => (
                                   <label key={field} className="block text-xs">
-                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)"}[field]}
-                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300}[field]}
+                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL (optional)"}[field]}
+                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300,videoSrc:500}[field]}
                                       value={item?.[field]??""} onChange={e=>{
                                         const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                         items[idx]={...items[idx],[field]:e.target.value};

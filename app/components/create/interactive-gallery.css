@@ -25,3 +25,17 @@
 .ig-chapters img{position:sticky;top:10svh;align-self:flex-start;width:48%;height:75svh;object-fit:cover}
 @media(max-width:640px),(prefers-reduced-motion:reduce){.ig-chapters article{display:block;min-height:0;margin:28px 0}.ig-chapters img{width:100%;position:static;height:auto}}
 .ig-reveal .ig-view{border-radius:8px;border:0}
+
+.ig video{width:100%;height:auto;display:block}
+.ig-view video{height:100%;object-fit:contain}
+.ig dialog video{max-height:46svh}
+.ig-chapters .ig-chapter-media{position:sticky;top:10svh;align-self:flex-start;width:48%;flex:none}
+.ig-chapters .ig-chapter-media img,.ig-chapters .ig-chapter-media video{position:static;width:100%;height:auto;max-height:75svh;object-fit:contain}
+@media(max-width:640px),(prefers-reduced-motion:reduce){.ig-chapters .ig-chapter-media{position:static;width:100%}}
+@supports(animation-timeline:view()){
+ @media(prefers-reduced-motion:no-preference){
+  .ig-chapters article>div:last-child{animation:ig-chapter-reveal linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
+  .ig-chapters article:focus-within>div:last-child{animation:none}
+  @keyframes ig-chapter-reveal{from{transform:translateY(2rem);opacity:.45}to{transform:none;opacity:1}}
+ }
+}
