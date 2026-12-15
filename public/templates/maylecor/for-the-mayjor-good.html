@@ -28,8 +28,14 @@ aside strong{display:table;background:#fff8e9;padding:11px 18px;transform:rotate
 #priorities details[open]{border-left:4px solid #bc0b57}
 #priorities summary::marker{color:#a70b4b}
 #notes{background:linear-gradient(125deg,#850436,#c50759 72%);padding-inline:clamp(24px,8vw,120px)}
+
+#story{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,5vw,70px);padding:clamp(40px,8vw,110px) 7%;background:#e4eff8;color:#681037}
+.story-note{padding:clamp(20px,4vw,50px);background:#fff6df;box-shadow:8px 9px #bd5b893c;transform:rotate(-2deg)}
+.story-note h2{font:italic clamp(37px,5.5vw,78px)/.95 Georgia,serif;letter-spacing:-.06em;margin:.25em 0}
+.story-plan{align-self:center}.story-plan li{margin:.8em 0}.story-plan h3{font:italic 2rem Georgia,serif}
+@media(max-width:700px){#story{grid-template-columns:1fr}}
 </style>
-<main><header><b>For The Mayjor Good</b><nav aria-label="Page sections"><a href="#notes">Member notes</a><a href="#priorities">Explore priorities ↓</a></nav></header>
+<main><header><b>For The Mayjor Good</b><nav aria-label="Page sections"><a href="#story">Program story</a><a href="#notes">Member notes</a><a href="#priorities">Explore priorities ↓</a></nav></header>
 <section><div><small>CHILDHOOD　 /　 EDUCATION　 /　 CARE</small><h1>A child’s<br>whole <i>day.</i></h1><p>What does it take to make a day of learning possible? Start with breakfast. Add a notebook, a safe place to study and someone who will listen.</p></div>
 <aside><img src="/templates/maylecor/may-figure.png" alt="May Lècor"><strong>From May Lècor</strong></aside></section>
 <div id="priorities"><h2>Proposed areas of work</h2>
@@ -38,4 +44,8 @@ aside strong{display:table;background:#fff8e9;padding:11px 18px;transform:rotate
 <details><summary>03　Health and care</summary><p>Explore practical support for families getting children to appointments and connecting them with local care.</p></details>
 <details><summary>04　Support for talibés and children without parental care</summary><p>Work with local child protection partners to understand needs without putting children’s names or photographs on display.</p></details>
 <details><summary>05　Young people and work</summary><p>Develop routes into paid first jobs with clear supervision and training.</p></details></div>
+<article id="story" aria-labelledby="story-title">
+<div class="story-note"><small>Program in development</small><h2 id="story-title">Ready for the school day</h2><p>A useful school kit starts with what a child actually needs in class. That can mean a notebook, writing materials, or a bag that holds up over the year.</p></div>
+<div class="story-plan"><h3>How we’d start</h3><ol><li>Ask teachers and families which supplies children are missing.</li><li>Build the kit around that list and test it with a small group.</li><li>Ask families and teachers what they used and what should change.</li></ol><a href="#notes">Read member notes ↓</a></div>
+</article>
 <div id="notes"><h2>Member notes</h2><p>Our first priority is listening to families and teachers. What would make the biggest difference on a school morning? This is where we’ll share the needs we hear about and the work that follows.</p></div><footer><small>FOR THE MAYJOR GOOD</small><a href="https://www.maylecor.com/">May Lècor ↗</a></footer></main></html>

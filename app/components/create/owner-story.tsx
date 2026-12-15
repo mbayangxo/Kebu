@@ -38,3 +38,18 @@ export function ArtistArchive({press,base,definition}:{press:boolean;base:string
  <img src="/templates/maylecor/press-photoshoot.png" alt="May Lècor in pink against a wall of roses" style={{width:"min(100%,820px)",marginTop:15}}/></a>}
  </section>
 }
+
+export function MayListeningRoom({ base }: { base: string }) {
+  return <section className="ml-listening" aria-labelledby="ml-listening-title">
+    <figure className="ml-listening-sleeve">
+      <img src="/templates/maylecor/yaw-laa-taan-cover.png" alt="Yaw Laa Taan cover artwork" />
+      <figcaption>Yaw Laa Taan · Cover artwork</figcaption>
+    </figure>
+    <div className="ml-listening-copy">
+      <p className="ml-listening-credit">May Lècor</p>
+      <h1 id="ml-listening-title">Listening room</h1>
+      <p>Explore May’s recordings and the films that accompany her music.</p>
+      <div className="ml-listening-links"><a href="https://soundcloud.com/maylecor">Listen on SoundCloud ↗</a><a href={base + "/videos"}>Explore the video archive →</a></div>
+    </div>
+  </section>;
+}

@@ -2,7 +2,7 @@
 
 import { LabelFlight } from "./label-flight";
 import { InteractiveGallery } from "./interactive-gallery";
-import { ArtistArchive,mayProject } from "./owner-story";
+import { ArtistArchive, MayListeningRoom, mayProject } from "./owner-story";
 import type { CSSProperties, ReactNode } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion as fx } from "motion/react";
@@ -1011,9 +1011,7 @@ export function SiteRenderer({
             );
           case "maylecor-music":
             if(projectId===mayProject&&!editor&&Array.isArray(section.props.tracks)&&!section.props.tracks.length){
-              return wrap(<section className="may-media"><h1>Music</h1>
-              <a href="https://soundcloud.com/maylecor">May Lècor on SoundCloud ↗</a>
-              <a href={siteBase+"/videos"}>Video archive →</a></section>);
+              return wrap(<MayListeningRoom base={siteBase} />);
             }
             return wrap(
               <MaylecorMusicLayout

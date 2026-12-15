@@ -19,6 +19,11 @@ main section{background-color:#dcd8cd;border:1px solid #a39a88;box-shadow:inset 
 .card img{box-shadow:0 0 0 1px #fff6}
 dialog{border-top:6px solid #be2305;box-shadow:0 22px 90px #20150b55}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
+
+.case-notes{display:grid;gap:1px;background:#c4bda8;border:1px solid #c4bda8;margin:1.5rem 0}
+.case-notes div{padding:.7rem .85rem;background:#fffcf1}
+.case-notes dt{font:700 .72rem Arial,sans-serif;text-transform:uppercase;letter-spacing:.12em}
+.case-notes dd{margin:.3rem 0 0;font:1.03rem/1.4 Georgia,serif}
 </style>
 <header><b>DKLNS</b><nav><button aria-pressed="true">Wall</button><button>Film</button><button>People</button><button>Campaigns</button><button>Chaos ↗</button></nav></header>
 <main><h1>WE MAKE PEOPLE<br>HARD TO <i>IGNORE.</i></h1>
@@ -28,9 +33,14 @@ dialog{border-top:6px solid #be2305;box-shadow:0 22px 90px #20150b55}
 <button class="card"><span>02 / People</span><img draggable="false" alt="" src="/templates/maylecor/portrait.jpg"><b>Talent<br>strategy</b></button>
 <button class="card"><span>03 / Campaigns</span><img draggable="false" alt="" src="/templates/maylecor/yaw-laa-taan-cover.png"><b>Release<br>planning</b></button></section></main>
 <footer>Management · Creative direction · Marketing <a href="https://www.k-direction.com/contact">May Lècor enquiries ↗</a><button id="reset">Reset wall ↺</button></footer>
-<dialog aria-labelledby="campaign-title"><form method="dialog"><button>Close ×</button></form><h2 id="campaign-title"></h2><img alt=""><small></small><p></p><a href="https://www.maylecor.com/">Visit May Lècor ↗</a></dialog>
+<dialog aria-labelledby="campaign-title"><form method="dialog"><button>Close ×</button></form><h2 id="campaign-title"></h2><img alt=""><small></small><p></p><dl class="case-notes"><div><dt>Brief</dt><dd id="case-brief"></dd></div><div><dt>Creative approach</dt><dd id="case-approach"></dd></div><div><dt>Material shown</dt><dd id="case-material"></dd></div></dl><a href="https://www.maylecor.com/">Visit May Lècor ↗</a></dialog>
 <script>
 const cards=[...document.querySelectorAll('.card')],nav=[...document.querySelectorAll('nav button')],wall=document.querySelector('section'),info=document.querySelector('dialog');
+const studies = [
+ ["Establish a visual direction around the artist’s identity.", "Use color, pose and set dressing to make a single image recognizable at a glance.", "May Lècor press photograph."],
+ ["Create a portrait that can introduce the artist across press and booking.", "Use an uncluttered frame so the image reads clearly beside biography and credits.", "May Lècor artist portrait."],
+ ["Give a release a distinct visual identity.", "Lead with the sleeve, then carry its strongest graphic element into campaign materials.", "Yaw Laa Taan cover artwork."]
+];
 const copy=['Build a visual treatment around a song or story. Define the references, locations and shot list before a camera comes out.','Map an artist’s goals to the right collaborators, press opportunities and partnerships.','Plan the sequence from first teaser to launch day, then decide what needs a second life after release.'];
 let z=2;
 function layout(i){nav.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));cards.forEach((c,j)=>{c.removeAttribute('style');c.hidden=i>0&&i<4&&j!==i-1;c.classList.toggle('single',i>0&&i<4);if(i===4){c.style.rotate=(Math.random()*20-10)+'deg';c.style.left=(j*26+Math.random()*5)+'%';c.style.top=(Math.random()*18+(wall.clientWidth<650?j*15:0))+'%'}})}
@@ -52,5 +62,5 @@ c.onkeydown=e=>{
 c.onpointerdown=e=>{if (!e.isPrimary || e.button !== 0) return;c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,c.offsetLeft,c.offsetTop];moved=false;c.style.zIndex=++z};
 c.onpointermove=e=>{if(!drag || !c.hasPointerCapture(e.pointerId))return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.hypot(dx,dy)<6)return;moved=true;place(c, dx + drag[2], dy + drag[3])};
 c.onlostpointercapture=()=>drag=null;
-c.onclick=e=>{if(moved&&e.detail)return;info.querySelector('h2').textContent=nav[i+1].textContent;info.querySelector('p').textContent=copy[i];info.querySelector('img').src=c.querySelector('img').src;info.querySelector('small').textContent=['May Lècor · Press photography / visual study','May Lècor · Artist portrait / management study','Yaw Laa Taan · Cover artwork / campaign study'][i];info.showModal()}});
+c.onclick=e=>{if(moved&&e.detail)return;info.querySelector('h2').textContent=nav[i+1].textContent;info.querySelector('p').textContent=copy[i];info.querySelector('img').src=c.querySelector('img').src;info.querySelector('small').textContent=['May Lècor · Press photography / visual study','May Lècor · Artist portrait / management study','Yaw Laa Taan · Cover artwork / campaign study'][i];['brief','approach','material'].forEach((field,j)=>{info.querySelector('#case-'+field).textContent=studies[i][j]});info.showModal()}});
 </script></html>
