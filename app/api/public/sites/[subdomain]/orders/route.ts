@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { receiptAppBase, sendOrderReceipt } from "@/lib/shop/order-receipt";
 import { checkCheckoutContact } from "@/lib/shop/checkout-contact-policy";
 import { NextResponse } from "next/server";
 import { shopOrderRateLimit } from "@/lib/api-guard";
@@ -521,6 +522,9 @@ export async function POST(req: Request, { params }: Params) {
         }
       }
     }
+
+    // Buyer receipt ("order received"), once per order — never blocks the order.
+    await sendOrderReceipt(svc, { orderId, kind: "order_received", appBase: receiptAppBase() });
 
     const giftPath = giftPublicId ? giftPublicPath(giftPublicId) : null;
     const giftHint = giftPath

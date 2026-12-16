@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { receiptAppBase, sendOrderReceipt } from "@/lib/shop/order-receipt";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { activateSiteSubscriptionPayment } from "@/lib/billing/activate-site-subscription";
 import { parseHostingPlan } from "@/lib/billing/subscriptions";
@@ -284,6 +285,7 @@ export async function POST(req: NextRequest) {
     );
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    await sendOrderReceipt(supabase, { orderId: paid.orderId, kind: "payment_confirmed", appBase: receiptAppBase() });
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 
@@ -319,6 +321,7 @@ export async function POST(req: NextRequest) {
     }
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    await sendOrderReceipt(supabase, { orderId: paid.orderId, kind: "payment_confirmed", appBase: receiptAppBase() });
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 

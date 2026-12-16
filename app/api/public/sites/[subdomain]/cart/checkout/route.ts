@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { receiptAppBase, sendOrderReceipt } from "@/lib/shop/order-receipt";
 import { checkCheckoutContact } from "@/lib/shop/checkout-contact-policy";
 import { JOKO_UNAVAILABLE_MESSAGE, jokoRequestedButUnavailable } from "@/lib/shop/live-payment-rails";
 import { NextResponse } from "next/server";
@@ -300,6 +301,9 @@ export async function POST(req: Request, { params }: Params) {
     orderNumber: created.orderNumber,
     lines: resolved.lines.length,
   });
+
+  // Buyer receipt ("order received"), once per order — never blocks the order.
+  await sendOrderReceipt(admin, { orderId: created.orderId, kind: "order_received", appBase: receiptAppBase() });
 
   const giftPath = created.giftPublicId ? giftPublicPath(created.giftPublicId) : null;
   const payload = {

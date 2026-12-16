@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { receiptAppBase, sendOrderReceipt } from "@/lib/shop/order-receipt";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
 import { verifyPaystackSignature } from "@/lib/payments/paystack-adapter";
@@ -88,5 +89,6 @@ export async function POST(req: NextRequest) {
     }),
   );
   await fulfillPaidDigitalOrderDurable(admin, paid.order_id);
+  await sendOrderReceipt(admin, { orderId: paid.order_id, kind: "payment_confirmed", appBase: receiptAppBase() });
   return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.order_id });
 }

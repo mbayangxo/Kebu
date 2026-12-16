@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { receiptAppBase, sendOrderReceipt } from "@/lib/shop/order-receipt";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { markShopOrderPaidByProviderRef } from "@/lib/shop/adapter-checkout";
 import { markKebuPurchasePaid } from "@/lib/payments/mark-purchase-paid";
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest) {
         });
         if (paid.ok) {
           await fulfillPaidDigitalOrderDurable(admin, paid.orderId);
+          await sendOrderReceipt(admin, { orderId: paid.orderId, kind: "payment_confirmed", appBase: receiptAppBase() });
   return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
         }
       }
