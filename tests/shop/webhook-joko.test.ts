@@ -201,6 +201,56 @@ describe("shop webhooks — JOKO (sandbox-verified rail)", () => {
     expect(fulfillPaidDigitalOrderDurable).not.toHaveBeenCalled();
   });
 
+  it("applies the same amount cross-check on the reference-prefix fallback path (missing metadata.kind)", async () => {
+    // No metadata.kind at all — this is the second call site that reaches
+    // markShopOrderPaid purely by reference prefix. It must get the same
+    // p_expected_amount_xof guard as the kind === "shop_order" branch, not a
+    // second, independently-maintained (and easily forgotten) copy of it.
+    markShopOrderPaid.mockResolvedValueOnce({ ok: false, error: "payment amount metadata mismatch" });
+
+    const payload = JSON.stringify({
+      reference: "shop_order_abc123",
+      payment_id: "pay_test_1",
+      status: "paid",
+      metadata: { order_id: "order-1", project_id: "proj-1", amount_xof: "1" },
+    });
+    const res = await jokoWebhook(
+      mkReq("http://localhost/api/webhooks/joko", {
+        method: "POST",
+        headers: { "x-joko-signature": sign(payload) },
+        body: payload,
+      }),
+    );
+
+    expect(res.status).toBe(404);
+    expect(markShopOrderPaid).toHaveBeenCalledWith(
+      expect.anything(),
+      "shop_order_abc123",
+      "pay_test_1",
+      { orderId: "order-1", projectId: "proj-1", amountXof: 1 },
+    );
+    expect(fulfillPaidDigitalOrderDurable).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed amount metadata on the fallback path too (400, not a blind pass-through)", async () => {
+    const payload = JSON.stringify({
+      reference: "shop_order_abc123",
+      payment_id: "pay_test_1",
+      status: "paid",
+      metadata: { amount_xof: "not-a-number" },
+    });
+    const res = await jokoWebhook(
+      mkReq("http://localhost/api/webhooks/joko", {
+        method: "POST",
+        headers: { "x-joko-signature": sign(payload) },
+        body: payload,
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(markShopOrderPaid).not.toHaveBeenCalled();
+  });
+
   it("ignores a webhook whose status isn't a paid/completed/success variant (e.g. failed/canceled)", async () => {
     const payload = shopOrderPayload({ status: "failed" });
     const res = await jokoWebhook(
