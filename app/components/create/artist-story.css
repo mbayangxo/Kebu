@@ -195,3 +195,18 @@ nav.may-note{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr
 @media(max-width:740px){.may-front img.may-person{top:27%!important;height:82%!important;left:-7%}.may-front .may-sign img{height:min(28svh,180px)!important}}
 body:has(.may-front) footer{display:none!important}
 @media(min-width:1101px){.may-front{height:calc(100svh - 57px)}}
+
+.may-deck button.may-sleeve{background:none;padding:0;cursor:pointer;position:absolute;left:0;top:3%;width:72%;aspect-ratio:1;transform-style:preserve-3d;transition:transform .95s cubic-bezier(.21,.76,.21,1);transform:rotateY(14deg) rotateZ(-6deg)}
+.may-deck[data-flip=true] button.may-sleeve{transform:rotateY(180deg) rotateZ(4deg)}
+.may-deck .may-sleeve .may-art,.may-deck .may-sleeve span{position:absolute;inset:0;backface-visibility:hidden;width:100%;height:100%!important;transform:none;object-fit:cover}
+.may-deck .may-sleeve span{display:grid;place-content:center;color:#fff0d9;background:radial-gradient(#b01642,#5b0825);font:italic clamp(16px,2.5vw,42px)/1.2 Georgia;text-align:center;transform:rotateY(180deg);border:6px double #f4b496}
+.may-actions button{border:1px solid currentColor;padding:12px 18px;border-radius:32px;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){
+.may-front .may-person{translate:calc(var(--look,0) * 23px) 0;transition:translate .45s}
+.may-front .may-city{translate:calc(var(--look,0) * -38px) 0;transition:translate .7s;inset-inline:-24px}
+.may-reel a{transition:transform .6s}.may-reel a:hover{transform:perspective(800px) rotateY(-7deg) translateY(-9px)}
+
+.may-top ~ .may-news,.may-top ~ .may-room{animation:may-open-page .48s both}
+@keyframes may-open-page{from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}
+}
+@media(prefers-reduced-motion:reduce){.may-deck button.may-sleeve{transition:none}}

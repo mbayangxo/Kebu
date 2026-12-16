@@ -141,6 +141,8 @@ export async function middleware(request: NextRequest) {
       /^\/templates\/maylecor\/(?:may-figure|logo-stacked|logo-small|logo-circle-seal|hero-collage|city-skyline|portrait|yaw-laa-taan-cover|press-photoshoot)\.(?:png|jpg)$/.test(request.nextUrl.pathname)) {
     return withSecurityHeaders(NextResponse.next());
   }
+  if ((host==="www.k-direction.com"||host==="k-direction.com"||host==="maylecor.com"||host==="www.maylecor.com") &&
+    ["/templates/kd-cabin.webp","/templates/day.webp","/templates/maylecor/portrait.jpg","/templates/maylecor/press-photoshoot.png"].includes(request.nextUrl.pathname)) return withSecurityHeaders(NextResponse.next());
   const customSlug =
     !MAIN_HOSTS.has(host) &&
     !host.endsWith(".kebu.africa") &&

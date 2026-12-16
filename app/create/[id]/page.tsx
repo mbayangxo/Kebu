@@ -4617,7 +4617,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4641,6 +4641,19 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   }}
                                 />
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
+                                  <details><summary>3D model and direction</summary>
+                                  <p className="text-xs">Link a public HTTPS Wavefront OBJ with cross-origin access. Up to 2 MB and 6,000 triangles. Use a cover photo as the backdrop.</p>
+                                  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
+                                    const setValue=(v:string)=>{
+                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      items[idx]={...items[idx],[field]:field==="light"?Number(v):v};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    };
+                                    return <label className="block text-xs" key={field}>{{modelUrl:"OBJ file URL",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
+                                    {field==="camera"||field==="objectMotion"?<select className="block w-full border rounded p-2" value={item[field]??(field==="camera"?"orbit":"still")} onChange={e=>setValue(e.target.value)}>
+                                    {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
+                                    <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
+                                  })}</details>
                                   {(["foreground","action","pinX","pinY"] as const).map(field=>{
                                     const numeric=field==="pinX"||field==="pinY";
                                     return <label className="block text-xs" key={field}>{{foreground:"Foreground cutout URL",action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}

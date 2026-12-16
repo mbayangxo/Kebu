@@ -23,6 +23,7 @@ function Card({item,index}:{item:Slide;index:number}){
  const detail=useRef<HTMLDialogElement>(null);
  function move(el:HTMLButtonElement,x:number,y:number){
    const area=el.parentElement!;
+   area.querySelectorAll<HTMLButtonElement>(".ig-card").forEach(card=>card.style.zIndex=card===el?"5":"1");
    el.style.left=Math.max(0,Math.min(x,area.clientWidth-el.offsetWidth))+"px";
    el.style.top=Math.max(0,Math.min(y,area.clientHeight-el.offsetHeight))+"px";
  }
@@ -60,14 +61,20 @@ function Catalogue({heading,slides}:{heading?:string;slides:Slide[]}){
  const matches=slides.map((item,id)=>({item,id})).filter(({item})=>
  (!category||item.group===category)&&[item.alt,item.copy,item.group].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  const focus=matches.find(x=>x.id===selected)||matches[0];
+ function tune(delta:number){
+ const at=matches.findIndex(x=>x.id===focus?.id);
+ if(matches.length)select(matches[(at+delta+matches.length)%matches.length].id)
+ }
  const stage=useRef<HTMLDivElement>(null);
  return <div className="film-index">
  <div className="film-head"><h2>{heading||"Films"}</h2>
  <input aria-label="Search films" type="search" placeholder="Find a film or artist" value={query} onChange={e=>search(e.target.value)}/></div>
  <nav aria-label="Film categories">{Array.from(new Set(["",...slides.map(x=>x.group||"")])).map(g=>
  <button type="button" key={g} aria-pressed={category===g} onClick={()=>choose(g)}>{g||"All films"}</button>)}</nav>
- {focus?<div ref={stage} tabIndex={-1} className="film-stage" key={focus.id}>
- <div><GalleryMedia item={focus.item}/></div><article aria-live="polite">
+ {focus?<div ref={stage} tabIndex={-1} className="film-stage">
+ <div className="nh-set"><div className="nh-glass" key={focus.id}><GalleryMedia item={focus.item}/></div>
+ <div className="nh-panel"><span>CH {String(focus.id+1).padStart(2,"0")}</span>
+ <button disabled={matches.length<2} type="button" aria-label="Previous channel" onClick={()=>tune(-1)}>−</button><button disabled={matches.length<2} type="button" aria-label="Next channel" onClick={()=>tune(1)}>+</button><i/></div></div><article key={focus.id} aria-live="polite">
  <small>{focus.item.group}　/　{String(focus.id+1).padStart(2,"0")}</small>
  <h3>{focus.item.alt||"Untitled"}</h3><p>{focus.item.copy}</p>
  {focus.item.href&&<a href={focus.item.href}>{focus.item.videoSrc?"More details ↗":"Watch in screening room ↗"}</a>}

@@ -1,8 +1,9 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState,useRef,useEffect} from "react";
+import {ModelStage} from "./model-stage";
 import "./scene-studio.css";
-type Shot={src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
+type Shot={modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -54,7 +55,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  const link=destination(shot.href,siteBase);
  return <section className="kscene" aria-label={heading||"Scene viewer"} ref={host} style={{height:scroll?(n+1)*100+"svh":undefined}}>
  <div className={"ks-stage"+(shot.videoSrc&&!scroll?" ks-watch":"")} style={{position:scroll?"sticky":"relative",transitionDuration:tempo+"ms"}}
- onPointerDown={e=>{drag.current=(e.target as HTMLElement).closest("a,button,video,input")?null:e.clientX}}
+ onPointerDown={e=>{drag.current=(e.target as HTMLElement).closest("a,button,video,input,canvas")?null:e.clientX}}
  onPointerCancel={()=>drag.current=null}
  onPointerUp={e=>{if(drag.current!==null&&Math.abs(e.clientX-drag.current)>48)go(index+Math.sign(drag.current-e.clientX));drag.current=null}}
  onKeyDown={e=>{if((e.target as HTMLElement).closest("video,input"))return;if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();go(index+(e.key==="ArrowRight"?1:-1))}}}>
@@ -67,6 +68,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  <img alt={s.alt||""} src={s.src} style={{transform:"scale("+(1+(progress||0)*depth*.002)+")"}}/>
  {active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
+ {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={tempo}/>}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}
  </div>

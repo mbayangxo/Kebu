@@ -431,6 +431,10 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
+            camera:z.enum(["orbit","rise","push","sweep"]).optional(),
+            objectMotion:z.enum(["still","turn","lift"]).optional(),
+            light:z.number().min(0).max(100).optional(),
             pinX:z.number().min(20).max(80).optional(),
             pinY:z.number().min(15).max(60).optional(),
             action:z.string().max(32).optional(),

@@ -26,3 +26,5 @@
 .ks-watch .ks-pin{z-index:3}
 @keyframes ks-in{from{opacity:0;transform:translateY(16px)}}
 @media(prefers-reduced-motion:reduce){.kscene *{transition:none!important;animation:none!important}}
+.ks-model{position:absolute;inset:9% 0 auto;margin:auto;width:min(92%,61svh);aspect-ratio:1;height:auto!important;touch-action:pan-y;cursor:grab;z-index:2}
+.ks-model:active{cursor:grabbing}.ks-model-error{position:absolute;top:18%;left:5%;background:#111;color:white;padding:8px}.kscene .ks-pin{z-index:4}
