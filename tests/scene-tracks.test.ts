@@ -1,6 +1,6 @@
 import {test} from "vitest";
 import {strict as assert} from "node:assert";
-import {pose, tracksSchema, type Frame} from "./scene-tracks";
+import {pose, tracksSchema, type Frame} from "../lib/create/scene-tracks";
 const a:Frame={at:0,x:10,y:10,rotation:0,opacity:100,scale:1,ease:"smooth"};
 const b:Frame={...a,at:100,x:90,rotation:180,opacity:50,scale:2};
 const layer={kind:"link",url:"/music",label:"Play",frames:[a,b]};
@@ -29,7 +29,7 @@ test("reject unsafe links, excessive layers and invalid keyframes",()=>{
 test("public scene shows multiple scoped links and cutout layers",async()=>{
  const {createElement}=await import("react");
  const {renderToStaticMarkup}=await import("react-dom/server");
- const {SceneStudio}=await import("../../app/components/create/scene-studio");
+ const {SceneStudio}=await import("../app/components/create/scene-studio");
  const tracks=tracksSchema.parse([layer,{...layer,url:"/about"},{...layer,kind:"image",url:"/art.png"}]);
  const markup=renderToStaticMarkup(createElement(SceneStudio,{siteBase:"/site",items:[{src:"/cover.jpg",tracks}]}));
  for(const part of ['href="/site/music"','href="/site/about"','src="/art.png"'])assert(markup.includes(part));
