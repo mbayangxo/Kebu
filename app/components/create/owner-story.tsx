@@ -12,8 +12,13 @@ export function MayStory({definition,base,logo,name}:{definition?:WebsiteDefinit
  if(e.pointerType!=="mouse"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  const box=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty("--look",String((e.clientX-box.left)/box.width-.5))
  }} onPointerLeave={e=>e.currentTarget.style.setProperty("--look","0")}>
+ <div aria-hidden="true" className="ms-sky"><i/><i/><i/><i/></div>
+ <div aria-hidden="true" className="ms-halo"/>
+ <div aria-hidden="true" className="ms-glints">{Array.from({length:19},(_,i)=><i key={i} style={{left:(i*37%98)+"%",top:(i*17%92)+"%",animationDelay:-i*.36+"s",fontSize:16+i%4*9}}>✦</i>)}</div>
  <div className="may-city" aria-hidden="true">{Array.from({length:44},(_,i)=><i key={i} style={{height:(24+i*47%75)+"%"}}/>)}</div>
  <img className="may-person" src="/templates/maylecor/may-figure.png" alt=""/>
+ <div className="ms-record" aria-hidden="true"><i/></div>
+ <div aria-hidden="true" className="ms-petals">{[0,1,2].map(i=><div key={i}><i/><i/></div>)}</div>
  <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
  <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug}>{label}</a>)}</nav></div>
  </section>

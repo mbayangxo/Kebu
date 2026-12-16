@@ -284,6 +284,26 @@ export function MaylecorMotionChrome({
     })),
   }));
 
+  const world=items.find(i=>i.slug==="mays-world"||/may.*world/i.test(i.label));
+  const bag=items.find(i=>i.slug==="shop");
+  const top=world?[world,...items.filter(i=>i!==world&&i!==bag)]:items;
+  function sticker(slug:string,label:string){
+    const face=slug==="about"||label===world?.label;
+    return <span aria-hidden="true" className={"ms-icon"+(face?" ms-face":"")}>{label===world?.label?"🌎":slug==="updates"?"📸":slug==="press"?"🎙️":slug==="shop"?"🛍️":slug==="music"||slug==="audio"?"🎧":slug==="videos"?"🎬":slug==="photos"?"📷":face?"":"💝"}</span>
+  }
+  function jewel(i:(typeof items)[number]){
+    const expanded=openMenu===i.label;
+    const children=[...i.childItems,...(i===world&&bag?[bag,...bag.childItems]:[])].filter((x,k,a)=>a.findIndex(t=>t.resolvedHref===x.resolvedHref)===k);
+    const title=<>{sticker(i.slug,i.label)}{i.label}</>;
+    return children.length?<div key={i.href} data-maylecor-nav-item="" className="ms-jewel">
+      <button type="button" aria-expanded={expanded} onClick={()=>setOpenMenu(expanded?null:i.label)}>{title} <span aria-hidden="true">{expanded?"−":"+"}</span></button>
+      {expanded&&<div className="ms-orbit">
+        <a className="ms-entry" href={i.resolvedHref}>{i.label} ↗</a>
+        <button type="button" aria-label="Close submenu" onClick={e=>{setOpenMenu(null);e.currentTarget.parentElement?.previousElementSibling?.querySelector("span")?.parentElement?.focus()}}>×</button>
+        {children.map(c=><a key={c.resolvedHref} href={c.resolvedHref}>{sticker(c.slug,c.label)}{c.label}</a>)}
+      </div>}
+    </div>:<a key={i.href} href={i.resolvedHref} aria-current={currentSlug===i.slug?"page":undefined}>{title}</a>
+  }
   function goTo(e: MouseEvent, slug: string) {
     if (onEditNavigation) {
       e.preventDefault();
@@ -577,7 +597,7 @@ export function MaylecorMotionChrome({
   const overlay = overlayOnSite !== false;
 
   return (
-    <header ref={mast} onKeyDown={e=>{if(foundationPage&&e.key==="Escape"){setOpen(false);mast.current?.querySelector<HTMLButtonElement>(".may-toggle")?.focus()}}}
+    <header ref={mast} onKeyDown={e=>{if(foundationPage&&!openMenu&&e.key==="Escape"){setOpen(false);mast.current?.querySelector<HTMLButtonElement>(".may-toggle")?.focus()}}}
       className={`@container ${
         overlay
           ? `pointer-events-none absolute inset-x-0 top-0 ${headerBgColor ? "" : "bg-gradient-to-b from-black/55 via-black/20 to-transparent"}`
@@ -607,13 +627,13 @@ export function MaylecorMotionChrome({
         }}
       >
         {brand}
-        {foundationPage&&<button type="button" aria-expanded={open} className="may-toggle" onClick={()=>setOpen(v=>!v)}>{open?"Close ×":"Menu ☰"}</button>}
+        {foundationPage&&<button type="button" aria-expanded={open} className="may-toggle" onClick={()=>{setOpenMenu(null);setOpen(v=>!v)}}>{open?"Close ×":"Menu ☰"}</button>}
         <nav
           className="hidden min-w-0 flex-1 items-center justify-center gap-x-4 @[768px]:flex @[768px]:gap-x-6 @[1024px]:gap-x-8"
           aria-label="Site"
           style={{ flexWrap: "nowrap" }}
         >
-          {items.map((item) => renderDropdown(item, overlay))}
+          {foundationPage?top.map(jewel):items.map((item) => renderDropdown(item, overlay))}
         </nav>
 
         <div className="flex shrink-0 flex-nowrap items-center gap-2 sm:gap-3">
@@ -621,7 +641,7 @@ export function MaylecorMotionChrome({
           <div className="hidden @[640px]:block">{localeRow}</div>
         </div>
       </div>
-      {foundationPage?(open&&<nav className="may-drawer pointer-events-auto" aria-label="Site pages"><ul>{items.map(item=>renderMobileOrSideItem(item))}</ul></nav>):<>
+      {foundationPage?(open&&<nav className="may-drawer pointer-events-auto" aria-label="Site pages">{top.map(jewel)}</nav>):<>
       {/* Second row only on small screens — one professional bar on desktop */}
       <nav
         className="pointer-events-auto flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-white/10 px-4 py-2 @[768px]:hidden"
