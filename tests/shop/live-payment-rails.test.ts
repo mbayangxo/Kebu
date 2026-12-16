@@ -56,3 +56,16 @@ describe("merchant WhatsApp lookup tolerates partial published commerce", () => 
     expect(() => resolveMerchantWhatsApp(def, { commerce: { verifyCheckoutEmail: true } } as never)).not.toThrow();
   });
 });
+
+describe("JOKO webhook address", () => {
+  it("adds the Vercel bypass only on Preview with bypass enabled", async () => {
+    const { jokoWebhookUrl } = await import("@/lib/joko/payments");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_AUTOMATION_BYPASS_SECRET", "s3cret");
+    expect(jokoWebhookUrl("https://kebu.example/")).toBe("https://kebu.example/api/webhooks/joko");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(jokoWebhookUrl("https://p.vercel.app")).toBe("https://p.vercel.app/api/webhooks/joko?x-vercel-protection-bypass=s3cret");
+    vi.stubEnv("VERCEL_AUTOMATION_BYPASS_SECRET", "");
+    expect(jokoWebhookUrl("https://p.vercel.app")).toBe("https://p.vercel.app/api/webhooks/joko");
+  });
+});

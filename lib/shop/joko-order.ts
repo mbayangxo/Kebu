@@ -1,4 +1,4 @@
-import { createJokoCheckout } from "@/lib/joko/payments";
+import { createJokoCheckout, jokoWebhookUrl } from "@/lib/joko/payments";
 import { jokoCheckoutAvailable } from "@/lib/create/site-commerce";
 import { xofToCauris } from "@/lib/shop/cauris";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -60,7 +60,7 @@ export async function startShopOrderJokoCheckout(opts: {
     customerEmail: opts.customerEmail ?? undefined,
     returnUrl: opts.returnUrl ?? `${base}/sites/order-thanks?order=${opts.orderId}&psp=joko`,
     cancelUrl: opts.cancelUrl ?? `${base}/sites/order-cancel?order=${opts.orderId}&psp=joko`,
-    webhookUrl: `${base}/api/webhooks/joko`,
+    webhookUrl: jokoWebhookUrl(base),
     metadata: {
       kind: "shop_order",
       order_id: opts.orderId,

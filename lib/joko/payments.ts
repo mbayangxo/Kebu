@@ -33,6 +33,22 @@ function jokoConfigured(): boolean {
   return Boolean(process.env.JOKO_API_BASE_URL?.trim() && process.env.JOKO_API_SECRET?.trim());
 }
 
+/**
+ * Webhook address Kebu hands to JOKO. Vercel Preview deployments sit behind
+ * Vercel Authentication, which would bounce JOKO's server-to-server POST, so on
+ * Preview only — and only when the project's "Protection Bypass for Automation"
+ * is enabled (Vercel then provides VERCEL_AUTOMATION_BYPASS_SECRET) — the
+ * documented bypass query parameter is added. Production never gets it.
+ */
+export function jokoWebhookUrl(appBase: string): string {
+  const url = `${appBase.replace(/\/$/, "")}/api/webhooks/joko`;
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
+  if (process.env.VERCEL_ENV === "preview" && bypass) {
+    return `${url}?x-vercel-protection-bypass=${encodeURIComponent(bypass)}`;
+  }
+  return url;
+}
+
 export function jokoApiBase(): string | null {
   const base = process.env.JOKO_API_BASE_URL?.trim().replace(/\/$/, "");
   return base || null;
