@@ -1,0 +1,28 @@
+.kscene{background:#101112;color:#fff;isolation:isolate;container-type:inline-size}
+.kscene .ks-stage{top:0;height:100svh;min-height:450px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#34373c,#090a0c);touch-action:pan-y pinch-zoom;color:white}
+.ks-space,.ks-shot,.ks-shot>img,.ks-shot>video{position:absolute;inset:0;width:100%;height:100%!important}
+.ks-space{overflow:hidden}
+.ks-shot{transform-style:preserve-3d;transition-property:transform,opacity;transition-timing-function:cubic-bezier(.2,.78,.13,1)}
+.ks-shot>img,.ks-shot>video{object-fit:cover}
+.ks-shot>.ks-front{object-fit:contain;pointer-events:none}
+.ks-watch .ks-space{bottom:0;height:100%!important}
+.ks-watch .ks-shot>video{object-fit:contain;background:#090909}
+.kscene .ks-pin{position:absolute;transform:translate(-50%,-50%) translateZ(110px);text-align:center;border-radius:2em;padding:13px 16px;max-width:36%;overflow-wrap:anywhere;background:#fff;color:#141414;font:600 14px system-ui;box-shadow:0 0 0 7px #ffffff40,0 6px 35px #0006;text-decoration:none}
+.kscene .ks-label{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:12px;padding:26px 5% 56px;background:linear-gradient(#000c,transparent);font:600 12px system-ui;text-transform:uppercase;letter-spacing:.13em;color:white;pointer-events:none}
+.ks-label span:last-child{white-space:nowrap}
+.ks-info{position:absolute;bottom:0;width:100%;padding:75px 5% 98px;background:linear-gradient(transparent,#000c 34%,#000e);pointer-events:none;animation:ks-in .6s both}
+.kscene .ks-info h2{font:500 clamp(28px,6cqw,92px)/1.04 Georgia,serif;letter-spacing:-.04em;margin:7px 0;color:#fff}
+.kscene .ks-info p,.kscene .ks-info small{font:400 15px/1.5 system-ui;color:white;margin:0}
+.ks-info>*{overflow-wrap:anywhere;max-width:62ch}
+.ks-info h2,.ks-info p{max-height:16svh;overflow:auto;pointer-events:auto}
+.ks-nav{position:absolute;bottom:24px;left:5%;width:90%;display:flex;gap:6px}
+.kscene .ks-nav :is(button,select){color:white;background:#15171ae6;border:1px solid #ffffff80;border-radius:28px;min-width:44px;min-height:44px;font:500 14px system-ui;padding:0 12px;cursor:pointer}
+.kscene .ks-nav select{max-width:320px;flex:1;width:0;text-overflow:ellipsis}
+.kscene .ks-nav button:hover{background:white;color:black}
+.kscene :focus-visible{outline:3px solid #ffc064;outline-offset:2px}
+.ks-watch .ks-info{display:none}
+.ks-watch .ks-nav{bottom:68px}
+.ks-watch .ks-shot>video{z-index:1}
+.ks-watch .ks-pin{z-index:3}
+@keyframes ks-in{from{opacity:0;transform:translateY(16px)}}
+@media(prefers-reduced-motion:reduce){.kscene *{transition:none!important;animation:none!important}}

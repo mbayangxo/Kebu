@@ -2,6 +2,7 @@
 
 import { CreativeWorld } from "./creative-world";
 import { LabelFlight } from "./label-flight";
+import { SceneStudio } from "./scene-studio";
 import { InteractiveGallery } from "./interactive-gallery";
 import { ArtistArchive, MayListeningRoom, mayProject } from "./owner-story";
 import { MayPageEffects } from "./may-page-effects";
@@ -2141,7 +2142,7 @@ const LegacySectionView = memo(function LegacySectionView({
             const p = _ep as {
               heading?: string;
               items?: { src: string; alt?: string; href?: string }[];
-              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world";
+              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive"; sceneMode?:string;tempo?:number;depth?:number;
               creativeWorld?: unknown;
               columns?: 1 | 2 | 3;
             };
@@ -2150,6 +2151,7 @@ const LegacySectionView = memo(function LegacySectionView({
             }
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src && (!mayEditorial || item.src!=="https://forthemayjorgood.com/"));
+            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
             if (items.length && p.layout && ["reveal", "television", "campaign-wall", "scroll-story","cinema"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items} />);
             }

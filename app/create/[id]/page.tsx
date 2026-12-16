@@ -4585,13 +4585,21 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value="reveal">Image reveal</option>
                               <option value="cinema">Cinema · searchable catalogue</option><option value="television">TV channels with static</option>
                               <option value="campaign-wall">Draggable campaign wall</option>
-                              <option value="scroll-story">Scrolling chapters</option>
+                              <option value="immersive">Immersive scenes · 3D &amp; film</option><option value="scroll-story">Scrolling chapters</option>
                               <option value="single">One photo (full width)</option>
                               <option value="featured">Featured + grid</option>
                               
                               <option value="directional-world">Directional world</option>
                             </select>
                           </label>
+                          {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
+                            <legend>Scene direction</legend>
+                            <label>Navigation<select className="block w-full border rounded p-2" value={String(section.props.sceneMode??"direct")} onChange={e=>updateSectionPropsForDevice(section.id,{sceneMode:e.target.value})}>
+                            <option value="direct">Menu and swipe</option><option value="orbit">3D carousel</option><option value="timeline">Scroll through film</option></select></label>
+                            {(["tempo","depth"] as const).map(field=><label key={field} className="block">{field==="tempo"?"Transition (ms)":"Depth"} · {Number(section.props[field]??(field==="tempo"?850:55))}
+                            <input className="w-full" type="range" min={field==="tempo"?150:0} max={field==="tempo"?2400:100} step={field==="tempo"?50:1} value={Number(section.props[field]??(field==="tempo"?850:55))} onChange={e=>updateSectionPropsForDevice(section.id,{[field]:Number(e.target.value)})}/></label>)}
+                            <p>Use one photo per scene. Add a short MP4 for a camera move or a transparent foreground for depth. Open Preview to test scrolling and links. Motion-sensitive visitors get manual controls.</p>
+                          </fieldset>}
                           {(section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
                           <label className="block text-[10px] uppercase tracking-wider">
                             Columns
@@ -4609,7 +4617,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4632,6 +4640,18 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
                                 />
+                                {section.props.layout==="immersive"&&<div className="space-y-2">
+                                  {(["foreground","action","pinX","pinY"] as const).map(field=>{
+                                    const numeric=field==="pinX"||field==="pinY";
+                                    return <label className="block text-xs" key={field}>{{foreground:"Foreground cutout URL",action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
+                                    <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
+                                    value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
+                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      items[idx]={...items[idx],[field]:numeric?Number(e.target.value):e.target.value};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    }}/></label>
+                                  })}
+                                </div>}
                                 {(["group","copy","href","videoSrc"] as const).map(field => (
                                   <label key={field} className="block text-xs">
                                     {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL"}[field]}
