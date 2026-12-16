@@ -269,8 +269,24 @@ export async function POST(req: NextRequest) {
   }
 
   if (kind === "shop_order" && reference) {
+    // Cross-check the webhook's own metadata.amount_xof (echoed back from the checkout
+    // metadata set in lib/shop/joko-order.ts startShopOrderJokoCheckout) against what Kebu
+    // actually recorded for this order, the same way app/api/webhooks/paystack/route.ts and
+    // app/api/webhooks/stripe/route.ts do. A malformed/missing amount is rejected outright;
+    // a well-formed but mismatched amount is caught by complete_shop_payment's
+    // p_expected_amount_xof guard below rather than being blindly marked paid.
+    const rawAmount = payload.metadata?.amount_xof;
+    const expectedAmountXof = rawAmount != null ? Number(rawAmount) : null;
+    if (expectedAmountXof != null && (!Number.isInteger(expectedAmountXof) || expectedAmountXof <= 0)) {
+      return NextResponse.json({ error: "Invalid payment metadata." }, { status: 400 });
+    }
+
     const { markShopOrderPaid } = await import("@/lib/shop/joko-order");
-    const paid = await markShopOrderPaid(supabase, reference, paymentId ?? null);
+    const paid = await markShopOrderPaid(supabase, reference, paymentId ?? null, {
+      orderId: payload.metadata?.order_id ?? null,
+      projectId: payload.metadata?.project_id ?? null,
+      amountXof: expectedAmountXof,
+    });
     if (!paid.ok) {
       return NextResponse.json({ error: paid.error }, { status: 404 });
     }

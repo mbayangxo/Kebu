@@ -100,16 +100,27 @@ export async function startShopOrderJokoCheckout(opts: {
  * closes a real race condition in the previous check-then-update version, where two
  * concurrent webhook deliveries for the same payment could both pass the "not yet paid"
  * read before either wrote, double-committing stock and double-inserting a ledger row.
+ *
+ * `expected` mirrors the Paystack/Stripe webhooks (app/api/webhooks/{paystack,stripe}/route.ts):
+ * the checkout's own metadata.{order_id,project_id,amount_xof}, echoed back by the PSP on its
+ * webhook, are passed through to complete_shop_payment's p_expected_* guards and checked against
+ * what Kebu actually stored for that order at checkout time — not trusted on their own. Without
+ * this, a webhook (forged, replayed, or a provider bug) claiming any amount for a known
+ * joko_reference would be marked paid with no amount check at all.
  */
 export async function markShopOrderPaid(
   admin: SupabaseClient,
   reference: string,
   paymentId: string | null,
+  expected?: { orderId?: string | null; projectId?: string | null; amountXof?: number | null },
 ): Promise<{ ok: true; orderId: string; projectId: string } | { ok: false; error: string }> {
   const { data, error } = await admin.rpc("complete_shop_payment", {
     p_reference: reference,
     p_provider: "joko",
     p_payment_id: paymentId,
+    p_expected_order_id: expected?.orderId ?? null,
+    p_expected_project_id: expected?.projectId ?? null,
+    p_expected_amount_xof: expected?.amountXof ?? null,
   });
   if (error) return { ok: false, error: error.message };
   const receipt = Array.isArray(data) ? data[0] : data;
