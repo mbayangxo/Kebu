@@ -1,4 +1,4 @@
-import {test} from "node:test";
+import {test} from "vitest";
 import {strict as assert} from "node:assert";
 import {pose, tracksSchema, type Frame} from "./scene-tracks";
 const a:Frame={at:0,x:10,y:10,rotation:0,opacity:100,scale:1,ease:"smooth"};
@@ -24,4 +24,13 @@ test("reject unsafe links, excessive layers and invalid keyframes",()=>{
  for(const url of ["javascript:alert(1)","//bad","/\\bad","https://a b"])assert.equal(tracksSchema.safeParse([{...layer,url}]).success,false);
  for(const frames of [[],[a,a],[b,a],[{...a,x:110}],Array.from({length:21},(_,at)=>({...a,at}))])assert.equal(tracksSchema.safeParse([{...layer,frames}]).success,false);
  assert.equal(tracksSchema.safeParse(Array(9).fill(layer)).success,false);
+});
+
+test("public scene shows multiple scoped links and cutout layers",async()=>{
+ const {createElement}=await import("react");
+ const {renderToStaticMarkup}=await import("react-dom/server");
+ const {SceneStudio}=await import("../../app/components/create/scene-studio");
+ const tracks=tracksSchema.parse([layer,{...layer,url:"/about"},{...layer,kind:"image",url:"/art.png"}]);
+ const markup=renderToStaticMarkup(createElement(SceneStudio,{siteBase:"/site",items:[{src:"/cover.jpg",tracks}]}));
+ for(const part of ['href="/site/music"','href="/site/about"','src="/art.png"'])assert(markup.includes(part));
 });
