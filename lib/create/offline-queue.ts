@@ -40,7 +40,17 @@ export type OfflinePlaceOrderPayload = {
   productId: string;
   productName: string;
   customerName: string;
-  customerPhone: string;
+  /** Optional for digital-only orders (checkout-contact-policy). */
+  customerPhone?: string;
+  deliveryAddress?: {
+    line1: string;
+    line2: string;
+    city: string;
+    region: string;
+    postalCode: string;
+    country: string;
+    instructions: string;
+  };
   customerNote: string;
   quantity: number;
   paymentPreference?: string;

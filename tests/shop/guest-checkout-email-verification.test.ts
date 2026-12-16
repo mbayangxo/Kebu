@@ -120,7 +120,7 @@ function chain(result: { data: unknown; error?: unknown }) {
 type OtpScenario = "valid" | "missing" | "none";
 
 /** codeOn = the shop owner switched on "Verify buyer email with a code" (off by default). */
-function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?: unknown }, codeOn = false) {
+function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?: unknown }, codeOn = false, digital = false) {
   const otpRow =
     otpScenario === "valid"
       ? { id: "otp-1", email: "buyer@example.test", verified_at: new Date().toISOString(), proof_expires_at: new Date(Date.now() + 60_000).toISOString() }
@@ -146,6 +146,7 @@ function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?:
             track_stock: false,
             stock_qty: null,
             is_active: true,
+            is_digital: digital,
           },
         });
       case "projects":
@@ -182,12 +183,15 @@ function cartRequest(body: Record<string, unknown>) {
 }
 const params = { params: Promise.resolve({ subdomain: "store" }) };
 
+// "Book" is a physical product, so checkout-contact-policy needs a phone + address.
+const deliveryAddress = { line1: "12 Rue Carnot", city: "Dakar", country: "SN" };
 const baseOrderBody = {
   attemptId: ATTEMPT_ID,
   productId: PRODUCT_ID,
   customerName: "Awa",
   customerPhone: "221770000000",
   customerNote: "",
+  deliveryAddress,
 };
 const baseCartBody = {
   attemptId: ATTEMPT_ID,
@@ -195,6 +199,7 @@ const baseCartBody = {
   customerName: "Awa",
   customerPhone: "221770000000",
   customerNote: "",
+  deliveryAddress,
 };
 
 beforeEach(() => {
@@ -347,5 +352,55 @@ describe("guest checkout — cart-origin (app/api/public/sites/[subdomain]/cart/
 
     expect(res.status).toBe(200);
     expect(admin.from).not.toHaveBeenCalledWith("shop_checkout_email_otps");
+  });
+});
+
+describe("checkout contact rules at the order route (checkout-contact-policy)", () => {
+  const ok = { data: { id: "order-9", order_number: "ORD-9", replayed: false, gift_public_id: null }, error: null };
+
+  it("physical product without a delivery address is refused before saving", async () => {
+    const admin = makeAdmin("none", ok);
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+    const { deliveryAddress: _omit, ...noAddress } = baseOrderBody;
+    const res = await POST(ordersRequest({ ...noAddress, customerEmail: "buyer@example.test" }), params);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("address_required");
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it("physical product stores the delivery address and kind with the order", async () => {
+    const admin = makeAdmin("none", ok);
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+    const res = await POST(ordersRequest({ ...baseOrderBody, customerEmail: "buyer@example.test" }), params);
+    expect(res.status).toBe(200);
+    const order = (admin.rpc.mock.calls[0] as unknown as [string, { p_order: Record<string, unknown> }])[1].p_order;
+    expect(order.fulfillment_kind).toBe("physical");
+    expect(order.delivery_address).toMatchObject({ line1: "12 Rue Carnot", city: "Dakar", country: "SN" });
+  });
+
+  it("digital product: email only — no phone, no address, nothing stored for them", async () => {
+    const admin = makeAdmin("none", ok, false, true);
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+    const res = await POST(
+      ordersRequest({ attemptId: ATTEMPT_ID, productId: PRODUCT_ID, customerName: "Awa", customerNote: "", customerEmail: "buyer@example.test" }),
+      params,
+    );
+    expect(res.status).toBe(200);
+    const order = (admin.rpc.mock.calls[0] as unknown as [string, { p_order: Record<string, unknown> }])[1].p_order;
+    expect(order.fulfillment_kind).toBe("digital");
+    expect(order.customer_phone).toBe("");
+    expect(order).not.toHaveProperty("delivery_address");
+  });
+
+  it("physical pickup needs a phone but no address", async () => {
+    const admin = makeAdmin("none", ok);
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+    const { deliveryAddress: _omit, ...noAddress } = baseOrderBody;
+    const res = await POST(ordersRequest({ ...noAddress, orderType: "pickup", customerEmail: "buyer@example.test" }), params);
+    expect(res.status).toBe(200);
   });
 });

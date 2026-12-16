@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCustomerPhoneSchema, optionalDeliveryAddressSchema } from "@/lib/shop/checkout-contact-policy";
 import {
   normalizeWhatsAppPhone,
   paymentPreferenceLabel,
@@ -31,7 +32,9 @@ export const shopOrderInputSchema = z
     productId: z.string().uuid(),
     variantId: z.string().uuid().optional().nullable(),
     customerName: z.string().trim().min(1).max(80),
-    customerPhone: z.string().trim().min(8).max(24),
+    /** Required by checkout-contact-policy for physical orders; optional for digital-only. */
+    customerPhone: optionalCustomerPhoneSchema,
+    deliveryAddress: optionalDeliveryAddressSchema,
     customerNote: z.string().trim().max(400).default(""),
     customerEmail: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),

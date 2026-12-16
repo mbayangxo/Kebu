@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCustomerPhoneSchema, optionalDeliveryAddressSchema, type DeliveryAddress, type FulfillmentKind } from "@/lib/shop/checkout-contact-policy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
 import { applyPercentOff, resolveActiveDiscount } from "@/lib/shop/discounts";
@@ -30,7 +31,9 @@ export const shopCartCheckoutSchema = z
   .object({
     items: z.array(cartLineSchema).min(1).max(24),
     customerName: z.string().trim().min(1).max(80),
-    customerPhone: z.string().trim().min(8).max(24),
+    /** Required by checkout-contact-policy for physical orders; optional for digital-only. */
+    customerPhone: optionalCustomerPhoneSchema,
+    deliveryAddress: optionalDeliveryAddressSchema,
     customerNote: z.string().trim().max(400).default(""),
     customerEmail: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
@@ -90,6 +93,8 @@ export type ResolvedCartLine = {
   sku: string | null;
   quantity: number;
   lineAmountXof: number | null;
+  /** project_products.is_digital — decides phone/address rules (checkout-contact-policy). */
+  isDigital?: boolean;
 };
 
 type CartLineInput = { productId: string; variantId?: string | null; quantity: number };
@@ -122,12 +127,12 @@ export async function resolveCartLines(
   const ids = [...new Set(linesIn.map((l) => l.productId))];
   let { data: products, error } = await admin
     .from("project_products")
-    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants")
+    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants, is_digital")
     .eq("project_id", projectId)
     .eq("is_active", true)
     .in("id", ids);
 
-  if (error && /upc|sku|price_xof|has_variants/i.test(error.message ?? "")) {
+  if (error && /upc|sku|price_xof|has_variants|is_digital/i.test(error.message ?? "")) {
     const fallback = await admin
       .from("project_products")
       .select("id, name, price_label, is_active")
@@ -140,6 +145,7 @@ export async function resolveCartLines(
       upc: null,
       sku: null,
       has_variants: false,
+      is_digital: false,
     }));
     error = fallback.error;
   }
@@ -207,6 +213,7 @@ export async function resolveCartLines(
       sku: typeof variant?.sku === "string" ? variant.sku : typeof p.sku === "string" ? p.sku : null,
       quantity: qty,
       lineAmountXof: unitXof != null ? unitXof * qty : null,
+      isDigital: (p as { is_digital?: boolean | null }).is_digital === true,
     });
   }
   return { ok: true, lines };
@@ -260,6 +267,9 @@ export async function createCartOrder(opts: {
   customerNote: string;
   customerEmail: string | null;
   paymentPreference: string;
+  /** From checkout-contact-policy; omitted by callers that predate it (POS, quick-buy). */
+  fulfillmentKind?: FulfillmentKind;
+  deliveryAddress?: DeliveryAddress | null;
   discountCode?: string | null;
   affiliateCode?: string | null;
   giftCardCode?: string | null;
@@ -396,6 +406,8 @@ export async function createCartOrder(opts: {
     ...giftCols,
   };
   if (opts.customerEmail) insertOrder.customer_email = opts.customerEmail;
+  if (opts.fulfillmentKind) insertOrder.fulfillment_kind = opts.fulfillmentKind;
+  if (opts.deliveryAddress) insertOrder.delivery_address = opts.deliveryAddress;
   if (opts.customerUserId) insertOrder.customer_user_id = opts.customerUserId;
   if (primary.upc) insertOrder.product_upc = primary.upc;
   if (primary.sku) insertOrder.product_sku = primary.sku;

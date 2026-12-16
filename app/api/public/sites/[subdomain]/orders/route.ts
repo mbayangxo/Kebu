@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { checkCheckoutContact } from "@/lib/shop/checkout-contact-policy";
 import { NextResponse } from "next/server";
 import { shopOrderRateLimit } from "@/lib/api-guard";
 import { logCreate } from "@/lib/create/auth";
@@ -84,7 +85,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const { data: product, error: productError } = await admin
     .from("project_products")
-    .select("id, project_id, name, price_label, price_xof, upc, sku, track_stock, stock_qty, is_active")
+    .select("id, project_id, name, price_label, price_xof, upc, sku, track_stock, stock_qty, is_active, is_digital")
     .eq("id", parsed.data.productId)
     .eq("project_id", live.project_id)
     .eq("is_active", true)
@@ -159,6 +160,20 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
 
+  // Phone and delivery address depend on what is being bought (checkout-contact-policy):
+  // digital-only needs just the email; physical needs a phone, plus an address unless
+  // it is a pickup/dine-in order.
+  const contact = checkCheckoutContact({
+    items: [{ isDigital: (product as { is_digital?: boolean | null }).is_digital === true }],
+    orderType: input.orderType ?? null,
+    phone: input.customerPhone ?? null,
+    address: input.deliveryAddress ?? null,
+  });
+  if (!contact.ok) {
+    return NextResponse.json({ error: contact.error, code: contact.code }, { status: contact.status });
+  }
+  const buyer = contact; // narrowed: ok === true
+
   const { data: projectRow } = await svc
     .from("projects")
     .select("id, country_code, title, owner_id, business_id")
@@ -220,7 +235,9 @@ export async function POST(req: Request, { params }: Params) {
     price_label: soldPriceLabel,
     quantity: input.quantity,
     customer_name: input.customerName,
-    customer_phone: input.customerPhone,
+    customer_phone: buyer.phone,
+    fulfillment_kind: buyer.kind,
+    ...(buyer.address ? { delivery_address: buyer.address } : {}),
     customer_note: [
       input.customerNote ?? "",
       shippingQuote
@@ -364,7 +381,7 @@ export async function POST(req: Request, { params }: Params) {
       const { upsertShopCustomerAfterOrder } = await import("@/lib/shop/customer-profiles");
       await upsertShopCustomerAfterOrder(svc, {
         projectId: dep.project_id,
-        phone: input.customerPhone,
+        phone: buyer.phone || null,
         email: customerEmail ?? null,
       });
     } catch {
@@ -433,7 +450,7 @@ export async function POST(req: Request, { params }: Params) {
           productName: soldName,
           quantity: input.quantity,
           customerName: input.customerName,
-          customerPhone: input.customerPhone,
+          customerPhone: buyer.phone,
           paymentPreference: input.paymentPreference ?? "whatsapp",
           channel: orderChannel,
           ownerEmail,
@@ -488,7 +505,7 @@ export async function POST(req: Request, { params }: Params) {
           amountXof,
           productName: soldName,
           customerEmail,
-          customerPhone: input.customerPhone,
+          customerPhone: buyer.phone,
           paymentPreference: input.paymentPreference ?? "whatsapp",
           appUrl: base,
         });

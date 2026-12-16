@@ -18,6 +18,13 @@ import type { ShippingQuote } from "@/lib/shop/shipping-corridors";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { dispatchCartChanged } from "@/app/components/create/public-shop-cart";
 import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import {
+  ShopDeliveryAddressFields,
+  deliveryAddressPayload,
+  deliveryAddressProblem,
+  emptyDeliveryAddress,
+  useCheckoutRequirements,
+} from "@/app/components/create/shop-delivery-fields";
 import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
 import type { ShopOrderType } from "@/lib/create/site-commerce";
 import { orderTypeLabel } from "@/lib/create/site-commerce";
@@ -67,6 +74,9 @@ export function PublicShopOrder({
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
   const orderTypesEnabled = merged.orderTypesEnabled;
   const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  // Phone/address depend on the product (digital or physical) and order type.
+  const needs = useCheckoutRequirements(subdomain, [productId], orderType || null);
+  const [address, setAddress] = useState(() => emptyDeliveryAddress("SN"));
   const [tableNumber, setTableNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +172,20 @@ export function PublicShopOrder({
       return;
     }
 
+    if (needs.phoneRequired && phone.trim().length < 8) {
+      setError("Add a phone number so the shop can reach you about delivery.");
+      setBusy(false);
+      return;
+    }
+    if (needs.addressRequired) {
+      const problem = deliveryAddressProblem(address);
+      if (problem) {
+        setError(problem);
+        setBusy(false);
+        return;
+      }
+    }
+
     if (orderType === "dine_in" && !tableNumber.trim()) {
       setError("Enter your table number for a dine-in order.");
       setBusy(false);
@@ -176,7 +200,8 @@ export function PublicShopOrder({
       variantId,
       productName,
       customerName: name,
-      customerPhone: phone,
+      customerPhone: phone.trim() || undefined,
+      deliveryAddress: needs.addressRequired ? deliveryAddressPayload(address) : undefined,
       customerNote: note,
       customerEmail: email.trim() || undefined,
       emailVerificationToken: emailVerificationToken ?? undefined,
@@ -222,7 +247,8 @@ export function PublicShopOrder({
           productId,
           variantId: variantId ?? undefined,
           customerName: name,
-          customerPhone: phone,
+          customerPhone: phone.trim() || undefined,
+          deliveryAddress: needs.addressRequired ? deliveryAddressPayload(address) : undefined,
           customerNote: note,
           customerEmail: email.trim() || undefined,
           emailVerificationToken: emailVerificationToken ?? undefined,
@@ -351,13 +377,18 @@ export function PublicShopOrder({
         className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
       />
       <input
-        required
+        required={needs.phoneRequired}
         maxLength={24}
-        placeholder="WhatsApp / phone (for delivery texts)"
+        type="tel"
+        placeholder={needs.phoneRequired ? "WhatsApp / phone (for delivery texts)" : "Phone (optional)"}
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+        autoComplete="tel"
       />
+      {needs.addressRequired ? (
+        <ShopDeliveryAddressFields value={address} onChange={setAddress} mixed={needs.kind === "mixed"} />
+      ) : null}
       {emailRequired ? (
         <ShopCheckoutEmailVerify
           subdomain={subdomain}

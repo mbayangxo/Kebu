@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { checkCheckoutContact } from "@/lib/shop/checkout-contact-policy";
 import { JOKO_UNAVAILABLE_MESSAGE, jokoRequestedButUnavailable } from "@/lib/shop/live-payment-rails";
 import { NextResponse } from "next/server";
 import { shopOrderRateLimit } from "@/lib/api-guard";
@@ -142,6 +143,19 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
 
+  // Phone/address follow what is in the cart: digital-only needs just the email;
+  // any physical item needs a phone, plus an address unless pickup/dine-in.
+  // Mixed carts follow the physical rules; their digital items still go by email.
+  const contact = checkCheckoutContact({
+    items: resolved.lines,
+    orderType: parsed.data.orderType ?? null,
+    phone: parsed.data.customerPhone ?? null,
+    address: parsed.data.deliveryAddress ?? null,
+  });
+  if (!contact.ok) {
+    return NextResponse.json({ error: contact.error, code: contact.code }, { status: contact.status });
+  }
+
   if (parsed.data.sessionKey) {
     await upsertCartDraft({
       admin,
@@ -164,7 +178,9 @@ export async function POST(req: Request, { params }: Params) {
     fingerprint,
     lines: resolved.lines,
     customerName: parsed.data.customerName,
-    customerPhone: parsed.data.customerPhone,
+    customerPhone: contact.phone,
+    fulfillmentKind: contact.kind,
+    deliveryAddress: contact.address,
     customerNote: parsed.data.customerNote ?? "",
     customerEmail,
     paymentPreference: parsed.data.paymentPreference ?? "whatsapp",

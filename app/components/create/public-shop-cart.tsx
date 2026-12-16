@@ -16,6 +16,13 @@ import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { readPendingCheckout, rememberCheckout, forgetCheckout } from "@/lib/create/shop-checkout-recovery";
 import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
 import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import {
+  ShopDeliveryAddressFields,
+  deliveryAddressPayload,
+  deliveryAddressProblem,
+  emptyDeliveryAddress,
+  useCheckoutRequirements,
+} from "@/app/components/create/shop-delivery-fields";
 import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
 import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
 
@@ -54,6 +61,11 @@ export function PublicShopCart({
   const [shippingOptionId, setShippingOptionId] = useState<string | null>(null);
   const orderTypesEnabled = commerce?.orderTypesEnabled ?? [];
   const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  const [address, setAddress] = useState(() => emptyDeliveryAddress("SN"));
+  // Phone/address follow the cart: digital-only → email only; any physical item →
+  // phone, plus address unless pickup/dine-in; mixed → physical rules.
+  const needs = useCheckoutRequirements(subdomain, lines.map((l) => l.productId), orderType || null);
+
   const [tableNumber, setTableNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +266,17 @@ export function PublicShopCart({
       setError("Enter your table number for a dine-in order.");
       return;
     }
+    if (needs.phoneRequired && phone.trim().length < 8) {
+      setError("Add a phone number so the shop can reach you about delivery.");
+      return;
+    }
+    if (needs.addressRequired) {
+      const problem = deliveryAddressProblem(address);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     if(checkoutInFlight.current)return;
     checkoutInFlight.current=true;
     setBusy(true);
@@ -267,7 +290,8 @@ export function PublicShopCart({
             quantity: l.quantity,
           })),
           customerName: name,
-          customerPhone: phone,
+          customerPhone: phone.trim() || undefined,
+          deliveryAddress: needs.addressRequired ? deliveryAddressPayload(address) : undefined,
           customerNote: note,
           customerEmail: email.trim() || undefined,
           emailVerificationToken: emailVerificationToken ?? undefined,
@@ -411,13 +435,18 @@ export function PublicShopCart({
                   className="w-full rounded-lg border px-2 py-1.5 text-xs"
                 />
                 <input
-                  required
+                  required={needs.phoneRequired}
                   maxLength={24}
-                  placeholder="WhatsApp / phone (for delivery texts)"
+                  type="tel"
+                  placeholder={needs.phoneRequired ? "WhatsApp / phone (for delivery texts)" : "Phone (optional)"}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                  autoComplete="tel"
                 />
+                {needs.addressRequired ? (
+                  <ShopDeliveryAddressFields value={address} onChange={setAddress} mixed={needs.kind === "mixed"} />
+                ) : null}
                 <ShopCheckoutEmailVerify
                   subdomain={subdomain}
                   email={email}
