@@ -67,6 +67,9 @@ export const SECTION_TYPES = [
 export const sectionTypeSchema = z.enum(SECTION_TYPES);
 
 export const themeSchema = z.object({
+  experience:z.enum(["traditional","immersive","hybrid"]).optional(),
+  entrance:z.enum(["none","iris","focus","curtain"]).optional(),
+  entranceMs:z.number().int().min(250).max(1800).optional(),
   primary: z.string().trim().max(40).default("#0F0D33"),
   accent: z.string().trim().max(40).default("#00C851"),
   background: z.string().trim().max(40).default("#FAFAF8"),
@@ -434,6 +437,8 @@ export const sectionPropsSchemas = {
             modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
             camera:z.enum(["orbit","rise","push","sweep"]).optional(),
             objectMotion:z.enum(["still","turn","lift"]).optional(),
+            clipIn:z.number().min(0).max(99).optional(),
+            clipOut:z.number().min(1).max(100).optional(),
             light:z.number().min(0).max(100).optional(),
             pinX:z.number().min(20).max(80).optional(),
             pinY:z.number().min(15).max(60).optional(),

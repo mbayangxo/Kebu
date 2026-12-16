@@ -2151,7 +2151,7 @@ const LegacySectionView = memo(function LegacySectionView({
             }
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src && (!mayEditorial || item.src!=="https://forthemayjorgood.com/"));
-            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
+            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={definition?.theme.experience==="traditional"?"direct":definition?.theme.experience==="immersive"?"timeline":p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
             if (items.length && p.layout && ["reveal", "television", "campaign-wall", "scroll-story","cinema"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items} />);
             }
@@ -3407,10 +3407,13 @@ export function SiteRenderer({
       }`}
       data-kebu-button={theme.buttonStyle ?? "solid"}
       data-kebu-aesthetic={theme.aestheticId}
+      key={editingPreview?"editor":page.slug}
+      data-kebu-entrance={editingPreview?"none":theme.entrance??(projectId===mayProject?"focus":"none")}
       data-kebu-page={page.slug}
       style={{
         ...themeVars,
         ...shellStyle,
+        animationDuration:(theme.entranceMs??850)+"ms",
         width: "100%",
         maxWidth: "100%",
         overflowX: "clip" as const,

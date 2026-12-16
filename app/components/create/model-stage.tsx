@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {stage} from "./webgl-stage";
 type V=[number,number,number];
 export function mesh(data:string){
  const vertices:V[]=[],faces:number[][]=[];
@@ -28,6 +29,7 @@ export function mesh(data:string){
 }
 type Shape=ReturnType<typeof mesh>;
 export function ModelStage({url,progress,light=65,path="orbit",motion="still",tempo=850}:{url:string;progress:number|null;light?:number;path?:string;motion?:string;tempo?:number}){
+ const gpu=useRef<ReturnType<typeof stage>>(undefined);
  const canvas=useRef<HTMLCanvasElement>(null);
  const [model,load]=useState<Shape>(),[error,fail]=useState(false);
  const entered=useRef(false),start=useRef(0),[angle,rotate]=useState(0);
@@ -46,10 +48,18 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  return ()=>abort.abort();
  },[url]);
  useEffect(()=>{
- const el=canvas.current,ctx=el?.getContext("2d");
- if(!el||!ctx||!model)return;
+ // GPU buffers persist across scroll and pointer updates.
+ const el=canvas.current;if(!el||!model)return;
+ function restore(){try{gpu.current=stage(el!,model!)}catch{fail(true)}}
+ function lost(e:Event){e.preventDefault()}
+ restore();el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restore);
+ return ()=>{el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restore);gpu.current?.dispose();gpu.current=undefined};
+ },[model]);
+ useEffect(()=>{
+ const el=canvas.current,ctx=gpu.current?null:el?.getContext("2d");
+ if(!el||(!ctx&&!gpu.current)||!model)return;
  let frame=0;
- const reduced=entered.current||angle!==0||matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const reduced=(progress===null&&(entered.current||angle!==0))||matchMedia("(prefers-reduced-motion: reduce)").matches;
  const begin=performance.now();
  const paint=(time:number)=>{
  const t=reduced?1:progress??Math.min(1,(time-begin)/tempo);
@@ -58,6 +68,8 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const yaw=angle+(path==="orbit"?u*2.3:path==="sweep"?u-.5:0)+(motion==="turn"?u*Math.PI*2:0);
  const tilt=path==="rise"?u*1.35-.7:-.18;
  const zoom=path==="push"?0.62+.38*u:1;
+ if(gpu.current)gpu.current.draw(yaw,tilt,zoom,motion==="lift"?.25*(u-1):0,light);
+ else if(ctx){
  const pts=model.vertices.map(([x,y,z])=>{
  const a=x*Math.cos(yaw)+z*Math.sin(yaw),b=z*Math.cos(yaw)-x*Math.sin(yaw);
  const depth=y*Math.sin(tilt)+b*Math.cos(tilt);
@@ -74,6 +86,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const shade=Math.abs(-.55*nx-.62*ny+.55*nz)/(Math.hypot(nx,ny,nz)||1);
  ctx.fillStyle=ctx.strokeStyle="hsl(38 38% "+(13+light*.25+shade*light*.58)+"%)";
  ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();ctx.fill();ctx.stroke();
+ }
  }
  if(progress===null&&t<1)frame=requestAnimationFrame(paint);
  };

@@ -2255,7 +2255,16 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                       return String((seoSettings as { logoUrl?: string }).logoUrl ?? "");
                     })();
                     return (
-                      <BuilderAestheticsPanel
+                      <><fieldset className="mb-4 space-y-3 rounded-xl bg-slate-950 text-white p-4 text-xs">
+ <legend className="rounded-full bg-indigo-700 px-3 py-1 font-semibold">Motion Studio</legend>
+ {(["traditional","immersive","hybrid"] as const).map((value,i)=><label key={value} className="flex gap-2 items-start cursor-pointer">
+ <input type="radio" name="experience" checked={(previewDefinition?.theme.experience??"hybrid")===value} onChange={()=>queueSiteSettingsSave({theme:{experience:value}})}/>
+ <span><strong>{["Traditional","Immersive","Hybrid"][i]}</strong><br/>{["Navigate pages and scenes manually.","Scroll through scenes within each page.","Choose menu, carousel or scroll per gallery."][i]}</span></label>)}
+ <label className="block">Page entrance<select className="mt-1 w-full bg-white text-black rounded p-2" value={previewDefinition?.theme.entrance??"none"} onChange={e=>queueSiteSettingsSave({theme:{entrance:e.target.value as ThemeTokens["entrance"]}})}>
+ <option value="none">Original</option><option value="iris">Iris reveal</option><option value="focus">Pull focus</option><option value="curtain">Curtain</option></select></label>
+ <label className="block">Duration · {previewDefinition?.theme.entranceMs??850} ms<input className="w-full" type="range" min={250} max={1800} step={50} value={previewDefinition?.theme.entranceMs??850} onChange={e=>queueSiteSettingsSave({theme:{entranceMs:Number(e.target.value)}})}/></label>
+ <p>Add a gallery and select Immersive scenes to direct individual shots. Open Preview to test scrolling.</p>
+ </fieldset><BuilderAestheticsPanel
                         // Resolved like the canvas and publish: a stored theme of '{}' (the column
                         // default) has no accent/primary, and the Colors panel reads them.
                         theme={resolveEditorTheme(project?.theme)}
@@ -2331,7 +2340,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                           metaDescription: seoSettings.metaDescription,
                           onSeoChange: (patch) => queueSiteSettingsSave({ seo: patch }),
                         }}
-                      />
+                      /></>
                     );
                   })()}
                 </div>
@@ -4593,7 +4602,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
-                            <legend>Scene direction</legend>
+                            <legend>Motion Studio · Scene direction</legend>{previewDefinition?.theme.experience && previewDefinition.theme.experience!=="hybrid"&&<p>Site mode overrides scene navigation. Choose Hybrid in Aesthetics for local control.</p>}
                             <label>Navigation<select className="block w-full border rounded p-2" value={String(section.props.sceneMode??"direct")} onChange={e=>updateSectionPropsForDevice(section.id,{sceneMode:e.target.value})}>
                             <option value="direct">Menu and swipe</option><option value="orbit">3D carousel</option><option value="timeline">Scroll through film</option></select></label>
                             {(["tempo","depth"] as const).map(field=><label key={field} className="block">{field==="tempo"?"Transition (ms)":"Depth"} · {Number(section.props[field]??(field==="tempo"?850:55))}
@@ -4617,7 +4626,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4643,7 +4652,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS Wavefront OBJ with cross-origin access. Up to 2 MB and 6,000 triangles. Use a cover photo as the backdrop.</p>
-                                  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
+                                  {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
+ <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
+ {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
                                       const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                       items[idx]={...items[idx],[field]:field==="light"?Number(v):v};

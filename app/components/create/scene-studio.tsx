@@ -3,7 +3,7 @@
 import {useState,useRef,useEffect} from "react";
 import {ModelStage} from "./model-stage";
 import "./scene-studio.css";
-type Shot={modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
+type Shot={clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -16,10 +16,11 @@ function Clip({shot,progress}:{shot:Shot;progress:number|null}){
  useEffect(()=>{
  const v=ref.current;
  if(v&&duration&&progress!==null&&Number.isFinite(duration)){
- const time=progress*Math.max(0,duration-.04);
+ const a=shot.clipIn??0,b=Math.max(a+1,shot.clipOut??100);
+ const time=(a+progress*(b-a))/100*Math.max(0,duration-.04);
  if(Math.abs(v.currentTime-time)>.025)v.currentTime=time;
  }
- },[progress,duration]);
+ },[progress,duration,shot.clipIn,shot.clipOut]);
  if(failed)return <small role="status">Video unavailable</small>;
  return <video ref={ref} playsInline muted={progress!==null} preload="metadata" poster={shot.src} controls={progress===null} src={shot.videoSrc} onLoadedMetadata={e=>setDuration(e.currentTarget.duration)} onError={()=>fail(true)}/>;
 }
@@ -58,7 +59,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  onPointerDown={e=>{drag.current=(e.target as HTMLElement).closest("a,button,video,input,canvas")?null:e.clientX}}
  onPointerCancel={()=>drag.current=null}
  onPointerUp={e=>{if(drag.current!==null&&Math.abs(e.clientX-drag.current)>48)go(index+Math.sign(drag.current-e.clientX));drag.current=null}}
- onKeyDown={e=>{if((e.target as HTMLElement).closest("video,input"))return;if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();go(index+(e.key==="ArrowRight"?1:-1))}}}>
+ onKeyDown={e=>{if((e.target as HTMLElement).closest("video,input,select"))return;if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();go(index+(e.key==="ArrowRight"?1:-1))}}}>
  <div className="ks-space" style={{perspective:1500-depth*9}}>
  {items.map((s,i)=>{
  let d=i-index;if(Math.abs(d)>n/2)d-=Math.sign(d)*n;
