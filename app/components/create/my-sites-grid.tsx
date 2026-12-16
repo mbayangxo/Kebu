@@ -33,13 +33,23 @@ function previewSrc(p: MySiteProject): string | null {
   return `/create/${p.id}/preview?embed=1`;
 }
 
+function portfolioPage(project: MySiteProject) {
+  if(project.id==="c11f9749-2d33-46d1-9649-8d762db4ce25")return "https://www.maylecor.com/";
+  if(project.id==="a2a3d59c-996e-4819-880f-f7afe8816c4b")return "https://www.k-direction.com/";
+  if(project.id==="69621b9f-50fb-439c-aec6-3653e0dec420")return "https://www.maylecor.com/templates/maylecor/for-the-mayjor-good.html";
+  const title=project.title.trim().toLowerCase();
+  if(title==="ndaoan house")return "/ndaoan-house";
+  if(title==="dklns")return "/dklns-studio";
+}
 function SiteHealthCard({
   project,
   size,
   onDeleted,
+  publicPage,
 }: {
   project: MySiteProject;
   size: "live" | "draft";
+  publicPage?: string;
   onDeleted?: (id: string) => void;
 }) {
   const router = useRouter();
@@ -216,6 +226,13 @@ function SiteHealthCard({
         className="mt-auto space-y-2 px-3 py-2.5"
         style={{ borderTop: `1px solid ${KEBU.border}` }}
       >
+        {publicPage&&<div className="space-y-2">
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <a className="rounded-lg border px-3 py-2" href={publicPage} target="_blank" rel="noopener noreferrer">View public site ↗</a>
+            <a className="rounded-lg border px-3 py-2" href={"/create/"+project.id+"/preview"} target="_blank" rel="noopener noreferrer">Preview draft ↗</a>
+          </div>
+          {!published&&<p className="text-xs text-slate-600">The public page is separate. Changes to this draft stay here.</p>}
+        </div>}
         {live ?? project.subdomain ? (
           <p className="truncate text-[9px] font-mono" style={{ color: KEBU.muted }}>
             {live ? live.replace(/^https?:\/\//, "") : `/sites/${project.subdomain}`}
@@ -361,7 +378,7 @@ export function MySitesGrid({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((p, i) => (
           <div key={p.id} className="kebu-slide-in-up" style={{ animationDelay: `${i * 50}ms` }}>
-            <SiteHealthCard project={p} size={size} onDeleted={handleDeleted} />
+            <SiteHealthCard project={p} size={size} publicPage={projects.some(site=>site.id==="c11f9749-2d33-46d1-9649-8d762db4ce25")?portfolioPage(p):undefined} onDeleted={handleDeleted} />
           </div>
         ))}
       </div>
