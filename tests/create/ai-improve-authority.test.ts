@@ -8,6 +8,14 @@ vi.mock("@/lib/api-guard", () => ({ aiRateLimit: () => null }));
 vi.mock("@/lib/billing/ai-metering", () => ({ assertAiGenerationAllowance: h.meter }));
 vi.mock("@/lib/create/ai-improve", () => ({ improveWebsiteWithAi: h.generate }));
 vi.mock("@/lib/create/persist-site", () => ({ buildSnapshotFromDb: h.snapshot, replaceWebsiteDefinition: h.replace }));
+// assertProjectEditorAccess falls back to a real service-role client (project_members /
+// business_members / support-session lookups) once the direct owner match misses. Without this
+// mock, that fallback is only null in environments with no Supabase credentials configured —
+// anywhere real credentials exist (even without network reachability) it attempts live queries
+// against the hosted project, which previously hung until this suite's 5s test timeout instead of
+// exercising the "no service role, so no match" branch the "another owner's project" cases below
+// are meant to cover. Mocking it keeps this unit test hermetic and deterministic everywhere.
+vi.mock("@/lib/opportunity/admin", () => ({ createServiceClient: () => null }));
 import { POST as legacyPreview } from "@/app/api/projects/[id]/ai-improve/route";
 import { POST as preview } from "@/app/api/projects/[id]/ai-improve/preview/route";
 import { POST as apply } from "@/app/api/projects/[id]/ai-improve/apply/route";
