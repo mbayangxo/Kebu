@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Z_LAYERS } from "./kebu-z-layers";
 import {
   MAYLECOR_LOCALES,
@@ -80,6 +80,26 @@ export function MaylecorMotionChrome({
   onNavigate?: (slug: string) => void;
   onEditNavigation?: () => void;
 }) {
+  const mast=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!foundationPage)return;
+    const root=mast.current?.closest<HTMLElement>(".kebu-site");
+    if(!root)return;
+    const mq=matchMedia("(prefers-reduced-motion: reduce)");
+    let frame=0;
+    function draw(){
+      frame=0;
+      const front=root!.querySelector<HTMLElement>(".may-front");
+      const box=front?.parentElement;
+      if(!box||!front)return;
+      const range=box.offsetHeight-front.offsetHeight;
+      const p=mq.matches||range<1?0:Math.max(0,Math.min(1,(60-box.getBoundingClientRect().top)/range));
+      front.style.setProperty("--travel",String(p*p*(3-2*p)));
+    }
+    function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+    queue();document.addEventListener("scroll",queue,true);window.addEventListener("resize",queue);mq.addEventListener("change",queue);
+    return ()=>{cancelAnimationFrame(frame);document.removeEventListener("scroll",queue,true);window.removeEventListener("resize",queue);mq.removeEventListener("change",queue)};
+  },[foundationPage,currentSlug]);
   const [locale, setLocale] = useState<MaylecorLocale>("en");
   const [open, setOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -557,7 +577,7 @@ export function MaylecorMotionChrome({
   const overlay = overlayOnSite !== false;
 
   return (
-    <header
+    <header ref={mast} onKeyDown={e=>{if(foundationPage&&e.key==="Escape"){setOpen(false);mast.current?.querySelector<HTMLButtonElement>(".may-toggle")?.focus()}}}
       className={`@container ${
         overlay
           ? `pointer-events-none absolute inset-x-0 top-0 ${headerBgColor ? "" : "bg-gradient-to-b from-black/55 via-black/20 to-transparent"}`
@@ -587,7 +607,7 @@ export function MaylecorMotionChrome({
         }}
       >
         {brand}
-
+        {foundationPage&&<button type="button" aria-expanded={open} className="may-toggle" onClick={()=>setOpen(v=>!v)}>{open?"Close ×":"Menu ☰"}</button>}
         <nav
           className="hidden min-w-0 flex-1 items-center justify-center gap-x-4 @[768px]:flex @[768px]:gap-x-6 @[1024px]:gap-x-8"
           aria-label="Site"
@@ -601,6 +621,7 @@ export function MaylecorMotionChrome({
           <div className="hidden @[640px]:block">{localeRow}</div>
         </div>
       </div>
+      {foundationPage?(open&&<nav className="may-drawer pointer-events-auto" aria-label="Site pages"><ul>{items.map(item=>renderMobileOrSideItem(item))}</ul></nav>):<>
       {/* Second row only on small screens — one professional bar on desktop */}
       <nav
         className="pointer-events-auto flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-white/10 px-4 py-2 @[768px]:hidden"
@@ -611,7 +632,7 @@ export function MaylecorMotionChrome({
         }}
       >
         {items.map((item) => renderDropdown(item, overlay))}
-      </nav>
+      </nav></>}
     </header>
   );
 }
