@@ -61,6 +61,12 @@ export const siteCommerceSchema = z.object({
    */
   preferJokoCheckout: z.boolean().optional().default(false),
   /**
+   * Owner choice: ask buyers to confirm their email with a 6-digit code before
+   * an order is placed. Off by default — the email is still required and is
+   * where the receipt goes; this only adds the code step for shops that want it.
+   */
+  verifyCheckoutEmail: z.boolean().optional().default(false),
+  /**
    * Merchant explicitly opened Shop for this site (separate from the website).
    * Agencies can have a site with shopOpened false.
    */
@@ -180,7 +186,8 @@ export function resolveMerchantWhatsApp(
   definition: WebsiteDefinition,
   seo?: SiteSeo | null,
 ): string {
-  const fromSeo = seo?.commerce ? normalizeWhatsAppPhone(seo.commerce.merchantWhatsApp) : "";
+  // Published snapshots can carry a partial commerce object (no merchantWhatsApp key).
+  const fromSeo = seo?.commerce ? normalizeWhatsAppPhone(String(seo.commerce.merchantWhatsApp ?? "")) : "";
   if (fromSeo.length >= 8) return fromSeo;
 
   for (const page of definition.pages) {

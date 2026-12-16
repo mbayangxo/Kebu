@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 
-/** Email → send code → enter code. Used on live shop cart / order forms. */
+/**
+ * Buyer email on live shop cart / order forms. Always collected (receipts go there).
+ * The send-code → enter-code step only appears when the shop owner turned on
+ * "Verify buyer email with a code" (`requireCode`).
+ */
 export function ShopCheckoutEmailVerify({
   subdomain,
   email,
@@ -11,6 +15,7 @@ export function ShopCheckoutEmailVerify({
   verifiedToken,
   onVerified,
   required = true,
+  requireCode = false,
 }: {
   subdomain: string;
   email: string;
@@ -19,6 +24,8 @@ export function ShopCheckoutEmailVerify({
   verifiedToken: string | null;
   onVerified: (token: string | null) => void;
   required?: boolean;
+  /** Owner setting commerce.verifyCheckoutEmail — off by default. */
+  requireCode?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,6 +100,21 @@ export function ShopCheckoutEmailVerify({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!requireCode) {
+    return (
+      <input
+        type="email"
+        required={required}
+        maxLength={254}
+        placeholder="Email (for your receipt)"
+        value={email}
+        onChange={(e) => onEmailChange(e.target.value)}
+        className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+        autoComplete="email"
+      />
+    );
   }
 
   return (

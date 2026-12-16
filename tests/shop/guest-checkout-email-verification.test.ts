@@ -119,7 +119,8 @@ function chain(result: { data: unknown; error?: unknown }) {
 
 type OtpScenario = "valid" | "missing" | "none";
 
-function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?: unknown }) {
+/** codeOn = the shop owner switched on "Verify buyer email with a code" (off by default). */
+function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?: unknown }, codeOn = false) {
   const otpRow =
     otpScenario === "valid"
       ? { id: "otp-1", email: "buyer@example.test", verified_at: new Date().toISOString(), proof_expires_at: new Date(Date.now() + 60_000).toISOString() }
@@ -130,7 +131,7 @@ function makeAdmin(otpScenario: OtpScenario, rpcResult: { data: unknown; error?:
     switch (table) {
       case "deployments":
         return chain({
-          data: { id: "dep-1", project_id: "proj-1", snapshot: { pages: [], seo: {} }, status: "live" },
+          data: { id: "dep-1", project_id: "proj-1", snapshot: { pages: [], seo: codeOn ? { commerce: { verifyCheckoutEmail: true } } : {} }, status: "live" },
         });
       case "project_products":
         return chain({
@@ -202,8 +203,8 @@ beforeEach(() => {
 });
 
 describe("guest checkout — single-item buy now (app/api/public/sites/[subdomain]/orders/route.ts)", () => {
-  it("rejects a guest email with no verification token — no order RPC is ever called", async () => {
-    const admin = makeAdmin("missing", { data: { id: "x", order_number: "X", replayed: false }, error: null });
+  it("code-on shop: rejects a guest email with no verification token — no order RPC is ever called", async () => {
+    const admin = makeAdmin("missing", { data: { id: "x", order_number: "X", replayed: false }, error: null }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
 
@@ -215,8 +216,8 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
     expect(admin.rpc).not.toHaveBeenCalled();
   });
 
-  it("rejects a guest email with an unknown/expired token the same way", async () => {
-    const admin = makeAdmin("none", { data: { id: "x", order_number: "X", replayed: false }, error: null });
+  it("code-on shop: rejects a guest email with an unknown/expired token the same way", async () => {
+    const admin = makeAdmin("none", { data: { id: "x", order_number: "X", replayed: false }, error: null }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
 
@@ -229,11 +230,11 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
     expect(admin.rpc).not.toHaveBeenCalled();
   });
 
-  it("accepts a guest email with a valid, verified, unexpired proof token", async () => {
+  it("code-on shop: accepts a guest email with a valid, verified, unexpired proof token", async () => {
     const admin = makeAdmin("valid", {
       data: { id: "order-1", order_number: "ORD-1", replayed: false, gift_public_id: null },
       error: null,
-    });
+    }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
 
@@ -248,7 +249,7 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
     expect(admin.rpc).toHaveBeenCalledWith("create_shop_cart_atomic", expect.anything());
   });
 
-  it("never touches the OTP table for a phone-only guest checkout with no email at all", async () => {
+  it("requires an email on every order (receipt) — no order RPC without one", async () => {
     const admin = makeAdmin("none", {
       data: { id: "order-2", order_number: "ORD-2", replayed: false, gift_public_id: null },
       error: null,
@@ -258,16 +259,33 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
 
     const res = await POST(ordersRequest({ ...baseOrderBody }), params);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("email_required");
+    expect(admin.rpc).not.toHaveBeenCalled();
     expect(admin.from).not.toHaveBeenCalledWith("shop_checkout_email_otps");
   });
 
-  it("does not require a token when the signed-in shopper uses their own account email", async () => {
+  it("default shop (code off): takes the guest email with no code and never touches the OTP table", async () => {
+    const admin = makeAdmin("none", {
+      data: { id: "order-4", order_number: "ORD-4", replayed: false, gift_public_id: null },
+      error: null,
+    });
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+
+    const res = await POST(ordersRequest({ ...baseOrderBody, customerEmail: "buyer@example.test" }), params);
+
+    expect(res.status).toBe(200);
+    expect(admin.rpc).toHaveBeenCalledWith("create_shop_cart_atomic", expect.anything());
+    expect(admin.from).not.toHaveBeenCalledWith("shop_checkout_email_otps");
+  });
+
+  it("code-on shop: does not require a token when the signed-in shopper uses their own account email", async () => {
     hoisted.signedInUser = { id: "user-1", email: "buyer@example.test" };
     const admin = makeAdmin("missing", {
       data: { id: "order-3", order_number: "ORD-3", replayed: false, gift_public_id: null },
       error: null,
-    });
+    }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
 
@@ -279,8 +297,8 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
 });
 
 describe("guest checkout — cart-origin (app/api/public/sites/[subdomain]/cart/checkout/route.ts)", () => {
-  it("rejects a guest email with no verification token — createCartOrder is never called", async () => {
-    const admin = makeAdmin("missing", { data: null });
+  it("code-on shop: rejects a guest email with no verification token — createCartOrder is never called", async () => {
+    const admin = makeAdmin("missing", { data: null }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const cartOrder = await import("@/lib/shop/cart-order");
     const createSpy = vi.spyOn(cartOrder, "createCartOrder");
@@ -293,8 +311,8 @@ describe("guest checkout — cart-origin (app/api/public/sites/[subdomain]/cart/
     expect(admin.from).not.toHaveBeenCalledWith("shop_cart_order_attempts");
   });
 
-  it("accepts a guest email with a valid, verified, unexpired proof token", async () => {
-    const admin = makeAdmin("valid", { data: null });
+  it("code-on shop: accepts a guest email with a valid, verified, unexpired proof token", async () => {
+    const admin = makeAdmin("valid", { data: null }, true);
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/cart/checkout/route");
 
@@ -308,12 +326,24 @@ describe("guest checkout — cart-origin (app/api/public/sites/[subdomain]/cart/
     expect(body.orderId).toBe("order-cart-1");
   });
 
-  it("never touches the OTP table for a phone-only guest checkout with no email at all", async () => {
+  it("requires an email on every cart order (receipt)", async () => {
     const admin = makeAdmin("none", { data: null });
     adminMocks.createServiceClient.mockReturnValue(admin);
     const { POST } = await import("@/app/api/public/sites/[subdomain]/cart/checkout/route");
 
     const res = await POST(cartRequest({ ...baseCartBody }), params);
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("email_required");
+    expect(admin.from).not.toHaveBeenCalledWith("shop_cart_order_attempts");
+  });
+
+  it("default shop (code off): takes the guest email with no code and never touches the OTP table", async () => {
+    const admin = makeAdmin("none", { data: null });
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/cart/checkout/route");
+
+    const res = await POST(cartRequest({ ...baseCartBody, customerEmail: "buyer@example.test" }), params);
 
     expect(res.status).toBe(200);
     expect(admin.from).not.toHaveBeenCalledWith("shop_checkout_email_otps");

@@ -238,11 +238,11 @@ export function PublicShopCart({
       setError("Publish the site to check out a real cart.");
       return;
     }
-    if ((pay === "card" || pay === "paypal") && !email.trim()) {
-      setError("Email is required for card or PayPal checkout.");
+    if (!email.trim()) {
+      setError("Add your email so we can send your receipt.");
       return;
     }
-    if (email.trim() && !emailVerificationToken) {
+    if (commerce?.verifyCheckoutEmail === true && !emailVerificationToken) {
       setError("Confirm your email with the code we sent before placing the order.");
       return;
     }
@@ -425,7 +425,8 @@ export function PublicShopCart({
                   sessionKey={cartSessionKey(subdomain)}
                   verifiedToken={emailVerificationToken}
                   onVerified={setEmailVerificationToken}
-                  required={pay === "card" || pay === "paypal"}
+                  required
+                  requireCode={commerce?.verifyCheckoutEmail === true}
                 />
                 <input
                   maxLength={32}

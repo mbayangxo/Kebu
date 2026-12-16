@@ -412,6 +412,27 @@ export function ShopPaymentsPanel({
         </span>
       </label>
 
+      <label
+        className="flex cursor-pointer gap-3 rounded-2xl p-3"
+        style={{ border: `1px dashed ${KEBU.border}`, background: "#fff" }}
+      >
+        <input
+          type="checkbox"
+          className="mt-1 h-4 w-4 shrink-0"
+          checked={Boolean(draft.verifyCheckoutEmail)}
+          onChange={(e) => patch({ verifyCheckoutEmail: e.target.checked })}
+        />
+        <span>
+          <span className="block text-sm font-semibold" style={{ color: KEBU.black }}>
+            Verify buyer email with a code
+          </span>
+          <span className="mt-0.5 block text-xs leading-relaxed" style={{ color: KEBU.muted }}>
+            Off by default. Buyers always enter an email for their receipt. Turn this on to also ask
+            them for a 6-digit code sent to that inbox before the order is placed.
+          </span>
+        </span>
+      </label>
+
       {error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>
       ) : null}

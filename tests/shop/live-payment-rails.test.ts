@@ -48,3 +48,11 @@ describe("JOKO is only offered when this server can complete it", () => {
     expect(withLivePaymentRails(original)).toBe(original);
   });
 });
+
+describe("merchant WhatsApp lookup tolerates partial published commerce", () => {
+  it("does not throw when commerce has no merchantWhatsApp", async () => {
+    const { resolveMerchantWhatsApp } = await import("@/lib/create/site-commerce");
+    const def = { title: "S", pages: [] } as unknown as WebsiteDefinition;
+    expect(() => resolveMerchantWhatsApp(def, { commerce: { verifyCheckoutEmail: true } } as never)).not.toThrow();
+  });
+});
