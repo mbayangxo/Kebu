@@ -23,7 +23,7 @@ import { startShopOrderProviderCheckout } from "@/lib/shop/adapter-checkout";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
-import { notifyShopOwnerOfOrder, resolveOrderChannel } from "@/lib/shop/notify-owner";
+import { notifyShopOwnerOfOrder, resolveOrderChannel, storedOrderChannel } from "@/lib/shop/notify-owner";
 import {
   railFromPaymentPreference,
   recordPaymentLedgerEvent,
@@ -227,7 +227,7 @@ export async function POST(req: Request, { params }: Params) {
       .slice(0, 400),
     payment_preference: input.paymentPreference ?? "whatsapp",
     status: "pending" as const,
-    channel: orderChannel,
+    channel: storedOrderChannel(orderChannel),
     order_number: orderNumber,
     ...giftColumnsForInsert(input),
   };

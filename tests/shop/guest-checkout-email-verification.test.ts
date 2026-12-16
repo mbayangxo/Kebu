@@ -45,6 +45,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/shop/notify-owner", () => ({
   resolveOrderChannel: () => "web",
+  storedOrderChannel: (channel: string) => (channel === "whatsapp" || channel === "demo" ? channel : "web"),
   notifyShopOwnerOfOrder: async () => {},
 }));
 vi.mock("@/lib/shop/payment-ledger", () => ({
