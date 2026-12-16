@@ -19,6 +19,7 @@ import {
   resolveActiveDiscount,
 } from "@/lib/shop/discounts";
 import { parseXofFromLabel } from "@/lib/shop/joko-order";
+import { JOKO_UNAVAILABLE_MESSAGE, jokoRequestedButUnavailable } from "@/lib/shop/live-payment-rails";
 import { startShopOrderProviderCheckout } from "@/lib/shop/adapter-checkout";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
 import { createServiceClient } from "@/lib/opportunity/admin";
@@ -58,6 +59,10 @@ export async function POST(req: Request, { params }: Params) {
   const parsed = shopOrderInputSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid order.", issues: parsed.error.flatten() }, { status: 400 });
+  }
+
+  if (jokoRequestedButUnavailable(parsed.data.paymentPreference)) {
+    return NextResponse.json({ error: JOKO_UNAVAILABLE_MESSAGE, code: "joko_unavailable" }, { status: 409 });
   }
 
   const admin = createServiceClient();

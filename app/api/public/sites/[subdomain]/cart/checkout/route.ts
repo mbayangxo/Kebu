@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { JOKO_UNAVAILABLE_MESSAGE, jokoRequestedButUnavailable } from "@/lib/shop/live-payment-rails";
 import { NextResponse } from "next/server";
 import { shopOrderRateLimit } from "@/lib/api-guard";
 import { logCreate } from "@/lib/create/auth";
@@ -52,6 +53,10 @@ export async function POST(req: Request, { params }: Params) {
   const parsed = shopCartCheckoutRequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid cart.", issues: parsed.error.flatten() }, { status: 400 });
+  }
+
+  if (jokoRequestedButUnavailable(parsed.data.paymentPreference)) {
+    return NextResponse.json({ error: JOKO_UNAVAILABLE_MESSAGE, code: "joko_unavailable" }, { status: 409 });
   }
 
   const admin = createServiceClient();

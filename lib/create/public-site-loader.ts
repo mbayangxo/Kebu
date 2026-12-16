@@ -6,6 +6,7 @@ import { type WebsiteDefinition } from "@/lib/create/website-schema";
 import { mergeSiteSeo, type SiteSeo } from "@/lib/create/site-seo";
 import { kebuSitePreviewPath, liveSiteUrl, plannedKebuAfricaHost } from "@/lib/create/site-urls";
 import { projectHostingIsPaid } from "@/lib/billing/subscriptions";
+import { withLivePaymentRails } from "@/lib/shop/live-payment-rails";
 
 export type PublicDeployment = {
   projectId: string;
@@ -97,8 +98,10 @@ export async function loadPublicDeployment(subdomain: string): Promise<PublicDep
 
   if (error || !data) return null;
 
-  const parsed = decodePublicSnapshot(data);
-  if (!parsed) return null;
+  const decoded = decodePublicSnapshot(data);
+  if (!decoded) return null;
+  // Visitors only see payment buttons this server can actually complete.
+  const parsed = { ...decoded, definition: withLivePaymentRails(decoded.definition) };
 
   const seo = mergeSiteSeo(parsed.definition.seo, parsed.definition.title);
   const path = kebuSitePreviewPath(data.subdomain) ?? `/sites/${data.subdomain}`;
