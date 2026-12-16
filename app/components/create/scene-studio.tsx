@@ -3,7 +3,18 @@
 import {useState,useRef,useEffect} from "react";
 import {ModelStage} from "./model-stage";
 import "./scene-studio.css";
-type Shot={clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
+import {pose,type Track} from "../../../lib/create/scene-tracks";
+export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:string;editor?:boolean}){
+ return <>{tracks.map((t,i)=>{
+ const f=pose(t.frames,at);
+ if(f.opacity<1)return null;
+ const url=destination(t.url,base);
+ const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")"};
+ if(t.kind==="link")return url&&t.label?<a key={i} className="ks-pin" style={style} href={url} onClick={e=>{if(editor)e.preventDefault()}}>{t.label}</a>:null;
+ return <span key={i} className="ks-layer" style={style}>{t.kind==="text"?t.label:destination(t.url,"")&& !t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null}</span>;
+ })}</>
+}
+type Shot={tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -70,6 +81,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  {active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
  {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={tempo}/>}
+ {active&&s.tracks?.length ? <Layers tracks={s.tracks} at={(progress??1)*100} base={siteBase} editor={editor}/> : null}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}
  </div>

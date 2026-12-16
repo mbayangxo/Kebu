@@ -1,3 +1,4 @@
+import {tracksSchema} from "./scene-tracks";
 import { z } from "zod";
 import { collageVideosSchema } from "./collage-video";
 import { collageTextFields } from "./collage-text";
@@ -434,6 +435,7 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            tracks:tracksSchema.optional(),
             modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
             camera:z.enum(["orbit","rise","push","sweep"]).optional(),
             objectMotion:z.enum(["still","turn","lift"]).optional(),
