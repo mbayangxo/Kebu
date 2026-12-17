@@ -16,6 +16,16 @@ export const LEGALLY_BLONDE_ASSETS = {
   heroPhoto: `${LEGALLY_BLONDE_ASSET_DIR}/hero-photo.png`,
 } as const;
 
+/**
+ * Original Kebu art used by every default and seed from Dec 2026. The files above
+ * were copied from the Behance reference (Tilda CDN). They stay only so existing
+ * saved sites that still point at them keep rendering until owners replace them,
+ * and new defaults never use them. See docs/REFERENCE-ART-REMOVAL.md.
+ */
+export const KEBU_ORIGINAL_COLLAGE_ASSETS = {
+  backgroundLayer: "/templates/maylecor/pink-paper-original.webp",
+} as const;
+
 /** Map historic Tilda CDN URLs → local copies (existing sites keep working). */
 export const LEGALLY_BLONDE_TILDA_TO_LOCAL: Record<string, string> = {
   "https://static.tildacdn.com/tild3639-6261-4261-b361-646339346430/_1.png":
@@ -49,19 +59,21 @@ export function defaultLegallyBlondeHeroProps() {
   return {
     title: "Your Name Here",
     subtitle: "Your tagline — what you do and who you do it for",
-    backgroundLayer: LEGALLY_BLONDE_ASSETS.backgroundLayer,
-    titleLogo: LEGALLY_BLONDE_ASSETS.titleLogo,
-    cutoutLeft: LEGALLY_BLONDE_ASSETS.cutoutLeft,
-    cutoutRight: LEGALLY_BLONDE_ASSETS.cutoutRight,
-    cutoutAccent: LEGALLY_BLONDE_ASSETS.cutoutAccent,
-    cutoutSparkle: LEGALLY_BLONDE_ASSETS.cutoutSparkle,
-    macbook: LEGALLY_BLONDE_ASSETS.macbook,
-    sparkleGif: LEGALLY_BLONDE_ASSETS.sparkleGif,
-    heroPhoto: LEGALLY_BLONDE_ASSETS.heroPhoto,
+    backgroundLayer: KEBU_ORIGINAL_COLLAGE_ASSETS.backgroundLayer,
+    titleLogo: "",
+    cutoutLeft: "",
+    cutoutRight: "",
+    cutoutAccent: "",
+    cutoutSparkle: "",
+    macbook: "",
+    sparkleGif: "",
+    heroPhoto: "",
     accentColor: "#e9006b",
     displayFont: "Steelfish",
     motionEnabled: true,
     showExtras: false,
+    // No reference artwork: the title renders as text until the owner adds their own.
+    titleAsText: true,
     appearance: "light" as const,
   };
 }

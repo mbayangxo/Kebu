@@ -110,6 +110,6 @@ describe("preserveTemplateVisualAssets", () => {
     };
     expect(props.subtitle).toContain("Yande");
     expect(props.cutoutLeft).toContain("templates/maylecor");
-    expect(props.backgroundLayer).toContain("templates/legally-blonde");
+    expect(props.backgroundLayer).toContain("pink-paper-original"); // original Kebu texture, not reference art
   });
 });

@@ -1,4 +1,4 @@
-import { LEGALLY_BLONDE_ASSETS } from "./legally-blonde-defaults";
+import { KEBU_ORIGINAL_COLLAGE_ASSETS } from "./legally-blonde-defaults";
 
 /**
  * Bump when Cursor updates stock May assets / hero composition.
@@ -70,7 +70,7 @@ export function isMaylecorStockTemplateAsset(url: string | null | undefined): bo
 
 /** Default May Lecor gallery/shop media — local assets only (no fragile Wix CDN). */
 export const MAYLECOR_WIX = {
-  backgroundBlur: LEGALLY_BLONDE_ASSETS.backgroundLayer,
+  backgroundBlur: KEBU_ORIGINAL_COLLAGE_ASSETS.backgroundLayer,
   portraitMain: MAYLECOR_LOCAL_ASSETS.mayFigure,
   collageTop: MAYLECOR_LOCAL_ASSETS.portrait,
   collageMiddle: MAYLECOR_LOCAL_ASSETS.mayFigure,

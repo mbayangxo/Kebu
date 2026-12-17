@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAYLECOR_FIGURE_ASSETS, MAYLECOR_LOCAL_ASSETS, MAYLECOR_SOCIAL_DEFAULTS, isElleStockCutout } from "./maylecor-defaults";
 import { MAYLECOR_DEFAULT_LAYER_MOTIONS } from "./maylecor-cutout-motion";
-import { LEGALLY_BLONDE_ASSETS, defaultLegallyBlondeHeroProps } from "./legally-blonde-defaults";
+import { KEBU_ORIGINAL_COLLAGE_ASSETS, defaultLegallyBlondeHeroProps } from "./legally-blonde-defaults";
 import { defaultMaylecorNavLinks } from "./maylecor-nav";
 
 /**
@@ -17,7 +17,7 @@ export function defaultMaylecorKsendrProps(artistName = "MAY LECOR") {
       "English pop artist. Music, visuals, and May’s world.",
     brandLabel: artistName,
     // Pink Russian scene base; May’s NYC skyline is a separate parallax layer in front of it.
-    backgroundLayer: LEGALLY_BLONDE_ASSETS.backgroundLayer,
+    backgroundLayer: KEBU_ORIGINAL_COLLAGE_ASSETS.backgroundLayer,
     /** Circular MAY LÈCOR seal (not Russian wordmark, not “May” rose over the city). */
     titleLogo: MAYLECOR_LOCAL_ASSETS.logoCircleSeal,
     // May Lecor figure — separate from city so city can scroll behind.

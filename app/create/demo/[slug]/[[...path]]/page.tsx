@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { DemoTemplateView } from "@/app/components/create/demo-template-view";
 import { FEATURED_TEMPLATES } from "@/lib/create/featured-templates";
-import { TEMPLATE_SEEDS } from "@/lib/create/templates-seed";
+import { demoTemplateForViewer } from "@/lib/create/demo-template-access";
+import { createClient } from "@/lib/supabase/server";
 
 type Params = { params: Promise<{ slug: string; path?: string[] }> };
 
@@ -11,7 +12,15 @@ type Params = { params: Promise<{ slug: string; path?: string[] }> };
  */
 export default async function CreateDemoTemplateCatchAllPage({ params }: Params) {
   const { slug, path } = await params;
-  const seed = TEMPLATE_SEEDS.find((t) => t.slug === slug);
+  // Owner-portfolio templates are private to the portfolio owner (server-side check).
+  let email: string | null = null;
+  try {
+    const { data } = await (await createClient()).auth.getUser();
+    email = data.user?.email ?? null;
+  } catch {
+    email = null;
+  }
+  const seed = demoTemplateForViewer(slug, email);
   if (!seed) notFound();
 
   const pageHint = path?.[0];
