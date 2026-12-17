@@ -13,7 +13,7 @@ export function mesh(data:string){
  }
  if(kind==="f"){
  const ids=parts.map(p=>Number(p.split("/")[0])).map(n=>n<0?vertices.length+n:n-1);
- if(ids.some(i=>!Number.isInteger(i)||!vertices[i]))throw Error();
+ if(ids.length<3||ids.some(i=>!Number.isInteger(i)||!vertices[i]))throw Error();
  for(let i=2;i<ids.length;i++){
  if(faces.length>=6000)throw Error();
  faces.push([ids[0],ids[i-1],ids[i]]);
@@ -51,7 +51,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  // GPU buffers persist across scroll and pointer updates.
  const el=canvas.current;if(!el||!model)return;
  function restore(){try{gpu.current=stage(el!,model!)}catch{fail(true)}}
- function lost(e:Event){e.preventDefault()}
+ function lost(e:Event){e.preventDefault();gpu.current=undefined}
  restore();el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restore);
  return ()=>{el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restore);gpu.current?.dispose();gpu.current=undefined};
  },[model]);
@@ -62,7 +62,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const reduced=(progress===null&&(entered.current||angle!==0))||matchMedia("(prefers-reduced-motion: reduce)").matches;
  const begin=performance.now();
  const paint=(time:number)=>{
- const t=reduced?1:progress??Math.min(1,(time-begin)/tempo);
+ const t=reduced||tempo<=0?1:progress??Math.min(1,(time-begin)/tempo);
  if(t===1)entered.current=true;
  const u=t*t*(3-2*t);
  const yaw=angle+(path==="orbit"?u*2.3:path==="sweep"?u-.5:0)+(motion==="turn"?u*Math.PI*2:0);
