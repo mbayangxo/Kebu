@@ -21,8 +21,10 @@ const PAGES = [
 
 async function isServerUp() {
   try {
-    const res = await fetch(`${FIXTURE}?page=home`, { signal: AbortSignal.timeout(3000) });
-    return res.status === 200;
+    // Deployed previews gate this dev-only fixture behind sign-in and redirect to
+    // /login, which also answers 200. Only the real fixture carries this marker.
+    const res = await fetch(`${FIXTURE}?page=home`, { signal: AbortSignal.timeout(3000), redirect: "manual" });
+    return res.status === 200 && (await res.text()).includes("data-fixture-page");
   } catch {
     return false;
   }
@@ -30,7 +32,7 @@ async function isServerUp() {
 
 test.describe("May Lècor fixture — real component regression", () => {
   test.beforeAll(async () => {
-    if (!(await isServerUp())) test.skip(true, `No dev server at ${BASE_URL} — start one with npm run dev`);
+    if (!(await isServerUp())) test.skip(true, `No May fixture at ${BASE_URL} (dev-only route; deployed previews redirect it to sign-in) — run npm run dev locally`);
   });
 
   for (const slug of PAGES) {
