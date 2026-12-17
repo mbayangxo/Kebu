@@ -34,9 +34,9 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
-| Timeline, trimming, transitions | YELLOW | `lib/studio/timeline*.ts`, `keyframes.ts addTransition`, collage clip in/out. Not browser-verified this session. |
+| Timeline, trimming, transitions | GREEN (local) / YELLOW (hosted) | Fade (dip through black), dissolve and slide now render differently. The editor preview uses the same `transitionEffect()` as the export (`lib/studio/video-motion.ts`); before, every kind was the same fade-in and the preview showed none. The inspector picks kind and duration. Unit tests in `tests/studio/video-motion.test.ts`; browser checks in `tests/studio/video-motion.local.spec.ts` (3/3, real editor, project API stubbed). The editor preview shows one main-track clip at a time, so overlapping dissolves are exact only in the export. Hosted save/export with a real account is unverified. |
 | Video-to-scroll | YELLOW | `SceneStudio` Clip scrubs by scroll; `videoTime` is unit tested. Needs a browser check. |
-| Camera motion on video | RED | No pan/zoom keyframes on video layers outside scene tracks. |
+| Camera motion on video | GREEN (local) | Six camera moves (push in, pull out, pan left and right, rise, drift) with strength, saved as ordinary keyframes that stay editable. Pans enlarge the frame enough to hide the edges. Covered by unit tests and a browser check (preview zoom grows across the clip; removing the move clears its keyframes). |
 | AI video generation | RED (provider) | No adapter. Needs a provider and credentials. |
 
 ## 3. Motion Studio

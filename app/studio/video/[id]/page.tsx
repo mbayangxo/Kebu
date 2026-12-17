@@ -1,5 +1,6 @@
 "use client";
 
+import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import Link from "next/link";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -33,7 +34,6 @@ import { nestProjectAsClip } from "@/lib/studio/nested-sequence";
 import { cssFilterFromGrade } from "@/lib/studio/clip-color";
 import { analyzeMusicFromUrl } from "@/lib/studio/music-analysis";
 import {
-  addTransition,
   applyAudioReactivePreset,
   clipTransformAtTime,
   upsertKeyframe,
@@ -507,8 +507,10 @@ export default function StudioVideoEditorPage() {
     if (el.src !== resolvedClipUrl) el.src = resolvedClipUrl;
     const local = (playheadMs - clip.startMs) * clip.speed + clip.sourceInMs;
     const xf = clipTransformAtTime(comp, clip, playheadMs);
-    el.style.opacity = String(xf.opacity);
-    el.style.transform = `translate(${xf.x}px, ${xf.y}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
+    // Same transition maths as export (lib/studio/video-motion.ts).
+    const effect = transitionEffect(comp, clip, playheadMs);
+    el.style.opacity = String(xf.opacity * effect.opacity);
+    el.style.transform = `translateX(${effect.offsetX * 100}%) translate(${xf.x}px, ${xf.y}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
     el.volume = Math.min(1, effectiveClipVolume(comp,clip.id) * xf.volume);
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     el.style.filter = cssFilterFromGrade({
@@ -1523,28 +1525,23 @@ export default function StudioVideoEditorPage() {
                   setNote(`Audio Reactive: ${preset.replace(/_/g, " ")}`);
                 }
               }}
-              onFadeTransition={() => {
-                const sameTrack = comp.clips
-                  .filter((c) => c.trackId === selected.trackId)
-                  .sort((a, b) => a.startMs - b.startMs);
-                const idx = sameTrack.findIndex((c) => c.id === selected.id);
-                const nextClip = sameTrack[idx + 1];
-                if (!nextClip) {
-                  setError("Need a following clip on the same track for a transition.");
-                  return;
-                }
-                const row = addTransition(comp, {
-                  fromClipId: selected.id,
-                  toClipId: nextClip.id,
-                  kind: "fade",
-                  durationMs: 400,
-                });
+              onTransition={(kind, durationMs) => {
+                const row = setTransitionToNext(comp, selected.id, kind, durationMs);
                 if ("error" in row) setError(row.error);
                 else {
                   applyComp(row);
-                  setNote("Fade transition to next clip");
+                  setNote(kind === "cut" ? "Cut to next clip" : `${kind[0].toUpperCase()}${kind.slice(1)} into next clip · ${durationMs} ms`);
                 }
               }}
+              onCameraMove={(move, strength) => {
+                const row = applyCameraMove(comp, selected.id, move, strength);
+                if ("error" in row) setError(row.error);
+                else {
+                  applyComp(row);
+                  setNote(move === "none" ? "Camera move removed" : `Camera: ${CAMERA_MOVE_LABELS[move]}`);
+                }
+              }}
+              transitionIn={comp.transitions.find((t) => t.fromClipId === selected.id)}
             />
           )}
         </aside>
@@ -1670,6 +1667,7 @@ function SemanticDesignVideoLayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const layer = clip.designLayer!;
   const xf = clipTransformAtTime(composition, clip, playheadMs);
+  const effect = transitionEffect(composition, clip, playheadMs);
   const width = Math.max(1, clip.designWidth ?? 200) * previewScale;
   const height = Math.max(1, clip.designHeight ?? (layer.fontSize ?? 48) * 1.4) * previewScale;
   const cropW = Math.max(0.05, Math.min(1, layer.cropW ?? 1));
@@ -1693,11 +1691,11 @@ function SemanticDesignVideoLayer({
 
   const outer: React.CSSProperties = {
     position: "absolute",
-    left: xf.x * previewScale,
+    left: (xf.x + effect.offsetX * composition.width) * previewScale,
     top: xf.y * previewScale,
     width,
     height,
-    opacity: xf.opacity,
+    opacity: xf.opacity * effect.opacity,
     transform: `scale(${xf.scale}) rotate(${xf.rotation}deg)`,
     transformOrigin: "top left",
     overflow: "hidden",
@@ -1905,7 +1903,9 @@ function ClipInspector({
   onSplit,
   onKeyframe,
   onReactive,
-  onFadeTransition,
+  onTransition,
+  onCameraMove,
+  transitionIn,
 }: {
   clip: CompositionClip;
   playheadLocalMs: number;
@@ -1916,7 +1916,9 @@ function ClipInspector({
   onSplit: () => void;
   onKeyframe: (property: "opacity" | "scale" | "x" | "y" | "rotation" | "volume", value: number) => void;
   onReactive: (preset: AudioReactivePreset) => void;
-  onFadeTransition: () => void;
+  onTransition: (kind: TransitionKind, durationMs: number) => void;
+  onCameraMove: (move: CameraMove | "none", strength: number) => void;
+  transitionIn?: { kind: TransitionKind; durationMs: number };
 }) {
   return (
     <div className="space-y-2 text-xs">
@@ -2136,9 +2138,8 @@ function ClipInspector({
       >
         Keyframe opacity @ playhead
       </button>
-      <button type="button" onClick={onFadeTransition} className="w-full rounded-lg py-1.5 font-bold bg-white/10">
-        Fade → next clip
-      </button>
+      <TransitionControls key={clip.id} current={transitionIn} onApply={onTransition} />
+      <CameraMoveControls key={`cam-${clip.id}`} onApply={onCameraMove} />
       <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 pt-1">Audio Reactive</p>
       {(
         [
@@ -2168,5 +2169,49 @@ function ClipInspector({
         Delete clip
       </button>
     </div>
+  );
+}
+
+function TransitionControls({ current, onApply }: { current?: { kind: TransitionKind; durationMs: number }; onApply: (kind: TransitionKind, durationMs: number) => void }) {
+  const [kind, setKind] = useState<TransitionKind>(current?.kind ?? "dissolve");
+  const [duration, setDuration] = useState(current?.durationMs ?? 600);
+  return (
+    <fieldset className="rounded-lg border border-white/10 p-2 space-y-1.5" data-transition-controls>
+      <legend className="px-1 text-[10px] font-bold uppercase tracking-wider text-sky-300">Transition → next clip</legend>
+      <div className="grid grid-cols-4 gap-1">
+        {(["cut", "fade", "dissolve", "slide"] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
+            className={`rounded py-1 text-[10px] font-bold capitalize ${kind === k ? "bg-sky-500 text-black" : "bg-white/10"}`}>{k}</button>
+        ))}
+      </div>
+      {kind !== "cut" ? (
+        <label className="block opacity-80">Duration · {duration} ms
+          <input type="range" min={100} max={2000} step={50} value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="w-full" />
+        </label>
+      ) : null}
+      <p className="text-[10px] opacity-50">{kind === "fade" ? "Dips through black." : kind === "dissolve" ? "Blends into the next clip." : kind === "slide" ? "Pushes the next clip in from the right." : "Hard cut, no transition."}</p>
+      <button type="button" onClick={() => onApply(kind, duration)} className="w-full rounded-lg py-1.5 font-bold bg-white/10">
+        {current ? "Update transition" : "Apply transition"}
+      </button>
+    </fieldset>
+  );
+}
+
+function CameraMoveControls({ onApply }: { onApply: (move: CameraMove | "none", strength: number) => void }) {
+  const [strength, setStrength] = useState(0.5);
+  return (
+    <fieldset className="rounded-lg border border-white/10 p-2 space-y-1.5" data-camera-controls>
+      <legend className="px-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">Camera move</legend>
+      <div className="grid grid-cols-3 gap-1">
+        {CAMERA_MOVES.map((m) => (
+          <button key={m} type="button" onClick={() => onApply(m, strength)} className="rounded bg-white/10 py-1 text-[10px] font-bold">{CAMERA_MOVE_LABELS[m]}</button>
+        ))}
+      </div>
+      <label className="block opacity-80">Strength · {Math.round(strength * 100)}%
+        <input type="range" min={0.1} max={1} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full" />
+      </label>
+      <button type="button" onClick={() => onApply("none", strength)} className="text-[10px] underline opacity-70">Remove camera move</button>
+      <p className="text-[10px] opacity-50">Adds start and end keyframes you can still edit.</p>
+    </fieldset>
   );
 }
