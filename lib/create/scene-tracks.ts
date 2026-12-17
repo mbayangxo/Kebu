@@ -21,6 +21,8 @@ export type Track = z.infer<typeof tracksSchema>[number];
 export type Frame = Track["frames"][number];
 
 export function pose(frames: Frame[], at: number): Frame {
+  at = Number.isFinite(at) ? Math.max(0, Math.min(100, at)) : 0;
+  if (!frames.length) return {at,x:50,y:50,rotation:0,scale:1,opacity:100,ease:"linear"};
   const j = frames.findIndex(f=>f.at>=at);
   if(j<0) return frames[frames.length-1];
   const b=frames[j];
