@@ -21,6 +21,7 @@ function Card({item,index}:{item:Slide;index:number}){
  const start=useRef<number[]>([]);
  const drag=useRef(false);
  const detail=useRef<HTMLDialogElement>(null);
+ const trigger=useRef<HTMLButtonElement>(null);
  function move(el:HTMLButtonElement,x:number,y:number){
    const area=el.parentElement!;
    area.querySelectorAll<HTMLButtonElement>(".ig-card").forEach(card=>card.style.zIndex=card===el?"5":"1");
@@ -28,14 +29,15 @@ function Card({item,index}:{item:Slide;index:number}){
    el.style.top=Math.max(0,Math.min(y,area.clientHeight-el.offsetHeight))+"px";
  }
  return <>
- <button type="button" className="ig-card" style={{left:(index===2?45:4+index*26)+"%",top:(index===2?51:index===1?24:4)+"%"}}
+ <button ref={trigger} type="button" aria-haspopup="dialog" className="ig-card" style={{left:(index===2?45:4+index*26)+"%",top:(index===2?51:index===1?24:4)+"%"}}
  onPointerDown={e=>{
    const el=e.currentTarget;
+   if(e.button!==0)return;
    el.setPointerCapture(e.pointerId);
    el.focus({preventScroll:true});
    start.current=[e.clientX,e.clientY,el.offsetLeft,el.offsetTop];drag.current=false;
  }}
- onPointerCancel={()=>{drag.current=false}} onPointerMove={e=>{
+ onPointerCancel={()=>{drag.current=true}} onPointerMove={e=>{
    if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
    const [a,b,x,y]=start.current;
    if(Math.hypot(e.clientX-a,e.clientY-b)<5)return;
@@ -50,7 +52,7 @@ function Card({item,index}:{item:Slide;index:number}){
  onClick={e=>{if(!drag.current||!e.detail)detail.current?.showModal()}}>
  <img src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
  </button>
- <dialog ref={detail} onClose={event=>event.currentTarget.querySelector("video")?.pause()}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
+ <dialog ref={detail} aria-label={item.alt||"Project details"} onClose={event=>{event.currentTarget.querySelector("video")?.pause();trigger.current?.focus({preventScroll:true})}}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
  <h3>{item.alt}</h3><GalleryMedia item={item}/><p>{item.copy}</p>
  {item.href&&<a href={item.href}>View project ↗</a>}</dialog></>;
 }
