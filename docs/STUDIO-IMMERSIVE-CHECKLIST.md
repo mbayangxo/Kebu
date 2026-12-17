@@ -100,3 +100,14 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 2. Authenticated hosted save/reopen/publish and custom-domain acceptance: these need a QA login and DNS access.
 3. Shop smoke test 503 on the preview: payments scope, so the owner has to decide.
 4. Production promotion: held by `docs/WORKSPACE_CONTINUITY.md`.
+
+## Dec 17 integration addendum (ChatGPT)
+
+- CI run [49983391932](https://github.com/mbayangxo/Kebu/actions/runs/49983391932) passed at b8c07e7. This does not verify later commits or browser interactions.
+- May: original illustrated navigation and desktop chapter previews, touch direct links, reduced-motion styles; browser acceptance pending.
+- K-Direction: guided cabin progress and previous/next controls; not true 3D, browser acceptance pending.
+- NDAOAN: CRT power/standby controls; browser acceptance pending.
+- DKLNS: pointer cancellation, dialog focus restoration and result count; browser acceptance pending.
+- Mayjor: actual saved project read-only audit found 8 pages, 45 sections and 19 sections referencing giving links. Exact placeholder matching and regression tests committed; actual saved-definition plan and tests pending. No saved content changed.
+- Connected creative worlds acceptance criteria: docs/STUDIO-CONNECTED-WORLDS-ACCEPTANCE.md. Existing brand kit and marketplace tables must be extended rather than duplicated.
+- All five flagship sites remain YELLOW. No production or JOKO changes. Handoff posted on PR #33, comment 7796247117.
