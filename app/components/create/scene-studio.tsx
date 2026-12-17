@@ -57,7 +57,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  },[scroll,n]);
  const index=Math.max(0,Math.min(n-1,Math.floor(step))),shot=items[index];
  if(!shot)return null;
- const progress=scroll?step-index:null;
+ const progress=scroll?scrollProgress(step-index,0,1):null;
  const ring=mode==="orbit";
  function go(i:number){
  const next=(i+n)%n;
@@ -68,7 +68,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  }
  const link=destination(shot.href,siteBase);
  return <section className="kscene" aria-label={heading||"Scene viewer"} ref={host} style={{height:scroll?(n+1)*100+"svh":undefined}}>
- <div className={"ks-stage"+(shot.videoSrc&&!scroll?" ks-watch":"")} style={{position:scroll?"sticky":"relative",transitionDuration:tempo+"ms"}}
+ <div className={"ks-stage"+(shot.videoSrc&&!scroll?" ks-watch":"")} style={{position:scroll?"sticky":"relative",transitionDuration:(reduced?0:tempo)+"ms"}}
  onPointerDown={e=>{drag.current=(e.target as HTMLElement).closest("a,button,video,input,canvas")?null:e.clientX}}
  onPointerCancel={()=>drag.current=null}
  onPointerUp={e=>{if(drag.current!==null&&Math.abs(e.clientX-drag.current)>48)go(index+Math.sign(drag.current-e.clientX));drag.current=null}}
@@ -78,11 +78,11 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  let d=i-index;if(Math.abs(d)>n/2)d-=Math.sign(d)*n;
  if(Math.abs(d)>2)return null;
  const active=i===index;
- return <div key={i} className="ks-shot" aria-hidden={!active} style={{opacity:active?1:ring&&Math.abs(d)===1 ? .55 : 0,pointerEvents:active?"auto":"none",transform:ring?"translateX("+d*98+"%) translateZ("+(-Math.abs(d)*depth*4)+"px) rotateY("+(-d*36)+"deg)":"translateZ("+(-Math.abs(d)*depth*5)+"px) translateX("+d*15+"%)",width:ring?"60%":"100%",left:ring?"20%":0,transitionDuration:tempo+"ms"}}>
+ return <div key={i} className="ks-shot" aria-hidden={!active} style={{opacity:active?1:ring&&Math.abs(d)===1 ? .55 : 0,pointerEvents:active?"auto":"none",transform:ring?"translateX("+d*98+"%) translateZ("+(-Math.abs(d)*depth*4)+"px) rotateY("+(-d*36)+"deg)":"translateZ("+(-Math.abs(d)*depth*5)+"px) translateX("+d*15+"%)",width:ring?"60%":"100%",left:ring?"20%":0,transitionDuration:(reduced?0:tempo)+"ms"}}>
  <img alt={s.alt||""} src={s.src} style={{transform:"scale("+(1+(progress||0)*depth*.002)+")"}}/>
  {active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
- {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={tempo}/>}
+ {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>}
  {active&&s.tracks?.length ? <Layers tracks={s.tracks} at={(progress??1)*100} base={siteBase} editor={editor}/> : null}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}
