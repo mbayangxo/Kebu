@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
+import { isModelAssetUrl, modelUploadsEnabled } from "@/lib/create/site-asset-upload";
 
 type Asset = { id: string; url: string; kind: string; alt: string | null };
 
@@ -31,7 +32,7 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
       const res = await fetch(`/api/projects/${projectId}/assets`, { credentials: "include" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(typeof data.error === "string" ? data.error : "Could not load your library."); return; }
-      setAssets((Array.isArray(data.assets) ? data.assets : []).filter((a: Asset) => a.kind !== "video" && a.kind !== "audio"));
+      setAssets((Array.isArray(data.assets) ? data.assets : []).filter((a: Asset) => a.kind !== "video" && a.kind !== "audio" && !isModelAssetUrl(a.url)));
     } catch {
       setError("Network error. Your current layer is unchanged.");
     }
@@ -77,6 +78,35 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
           onSaved={(url) => { setCutout(null); onChange(url); setAssets(null); }}
         />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Upload a .glb into the project library and use it as a scene's 3D model.
+ * Hidden until the storage rollout (supabase/rollouts/site-assets-glb-models.sql)
+ * is applied and NEXT_PUBLIC_KEBU_MODEL_UPLOADS=enabled.
+ */
+export function ModelUploadButton({ projectId, onUploaded }: { projectId?: string; onUploaded: (url: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (!projectId || !modelUploadsEnabled()) return null;
+  return (
+    <div className="mt-1">
+      <label className="inline-block cursor-pointer rounded border px-2 py-1">
+        {busy ? "Uploading model…" : "Upload .glb model"}
+        <input type="file" accept=".glb,model/gltf-binary" className="sr-only" disabled={busy} onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          setMessage(null);
+          const result = await uploadProjectAsset(projectId, file, "model", resolveClientDataMode());
+          setBusy(false);
+          if (result.ok) onUploaded(result.url); else setMessage(result.error);
+        }} />
+      </label>
+      {message ? <p role="alert" className="text-red-700">{message}</p> : null}
     </div>
   );
 }

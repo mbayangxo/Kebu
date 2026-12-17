@@ -6,6 +6,7 @@ import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
+import { isModelAssetUrl } from "@/lib/create/site-asset-upload";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 import {
   GalaxyEmptyState,
@@ -86,6 +87,7 @@ export function SiteAssetsPanel({
   }
 
   const visible = assets.filter((a) => {
+    if (isModelAssetUrl(a.url)) return filter === "all";
     const k = assetMediaKind(a.kind);
     return filter === "all" || filter === k;
   });
@@ -182,6 +184,17 @@ export function SiteAssetsPanel({
         <div className="grid grid-cols-2 gap-2">
           {visible.map((a) => {
             const kind = assetMediaKind(a.kind);
+            if (isModelAssetUrl(a.url)) {
+              // GLB models are used from a scene's "3D model" field, not dropped on the page.
+              return (
+                <div key={a.id} className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border p-2 text-center"
+                  style={{ borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink }}>
+                  <span className="text-[18px]" aria-hidden>◆</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider">3D model</span>
+                  <button type="button" className="text-[9px] underline" onClick={() => void navigator.clipboard?.writeText(a.url)}>Copy link</button>
+                </div>
+              );
+            }
             return (
               <div
                 key={a.id}

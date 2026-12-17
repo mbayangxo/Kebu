@@ -54,7 +54,7 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
-| Model import | GREEN (render) / YELLOW (upload) | `718c65d`: GLB/glTF via three.js (25 MB streamed cap), and OBJ is kept. Playwright 2/2. The asset upload route doesn't accept `.glb` yet, so models need a public HTTPS URL. |
+| Model import | GREEN (render) / YELLOW (upload, awaiting rollout) | `718c65d`: GLB/glTF via three.js (25 MB streamed cap), and OBJ is kept. Playwright 2/2. **Upload is prepared but not applied.** The route validates the GLB signature and structure, rejects external references, caps size at 25 MB and keeps editor-only tenant checks (`tests/create/glb-upload.test.ts`, 11). The storage rollout is `supabase/rollouts/site-assets-glb-models.sql` (PostgreSQL 16 test 2/2, idempotent, touches only site-assets). The UI stays hidden until `NEXT_PUBLIC_KEBU_MODEL_UPLOADS=enabled` (`e2e-model-upload` checks both states). Applying it needs owner approval. |
 | Materials and textures | GREEN for glTF | Authored PBR materials and textures render, verified by sampling texels in the browser. |
 | Lighting | GREEN for glTF | Procedural studio environment (PMREM), adjustable key light with exposure, soft ground shadow. |
 | Camera paths | GREEN | `lib/create/model-camera.ts` is shared by OBJ and glTF, and unit tests show it matches the old formulas. Scroll-driven through `SceneStudio`. Custom keyframed paths are still missing. |

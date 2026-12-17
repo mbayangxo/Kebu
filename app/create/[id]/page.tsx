@@ -1,6 +1,6 @@
 "use client";
 
-import { AssetUrlPicker } from "@/app/components/create/asset-url-picker";
+import { AssetUrlPicker, ModelUploadButton } from "@/app/components/create/asset-url-picker";
 import { HotspotEditor } from "@/app/components/create/hotspot-editor";
 import type { Hotspot } from "@/lib/create/model-camera";
 import {TrackEditor} from "@/app/components/create/track-editor";
@@ -4675,6 +4675,11 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
                                   })}
+                                  <ModelUploadButton projectId={projectId} onUploaded={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],modelUrl:url};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>
                                   {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
                                     const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                     items[idx]={...items[idx],hotspots};
