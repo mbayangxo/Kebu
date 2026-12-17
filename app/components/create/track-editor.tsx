@@ -3,6 +3,7 @@
 import {useState} from "react";
 import {pose, type Track, type Frame} from "../../../lib/create/scene-tracks";
 import {Layers} from "./scene-studio";
+import {AssetUrlPicker} from "./asset-url-picker";
 
 const start:Frame={at:0,x:50,y:40,rotation:0,scale:1,opacity:100,ease:"smooth"};
 const controls = [
@@ -11,7 +12,7 @@ const controls = [
  ["opacity","Opacity (%)",0,100,1]
 ] as const;
 
-export function TrackEditor({src,tracks=[],save}:{src?:string;tracks?:Track[];save:(tracks:Track[])=>void}){
+export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:Track[];save:(tracks:Track[])=>void;projectId?:string}){
  const [at,seek]=useState(0);
  const [selected,select]=useState(0);
  const index=Math.min(selected,tracks.length-1);
@@ -42,7 +43,8 @@ export function TrackEditor({src,tracks=[],save}:{src?:string;tracks?:Track[];sa
  <select className="w-full border p-2" aria-label="Active layer" value={index} onChange={e=>select(+e.target.value)}>
  {tracks.map((t,i)=><option key={i} value={i}>{i+1} · {t.kind} {t.label}</option>)}</select>
  <label>{track.kind==="image"?"Alternative text":"Label"}<input className="block w-full border p-2" maxLength={80} value={track.label} onChange={e=>change({label:e.target.value})}/></label>
- {track.kind!=="text"&&<label>{track.kind==="link"?"Destination":"Cutout URL"}<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.url} onChange={e=>change({url:e.target.value})}/></label>}
+ {track.kind==="link"&&<label>Destination<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.url} onChange={e=>change({url:e.target.value})}/></label>}
+ {track.kind==="image"&&<AssetUrlPicker projectId={projectId} label="Cutout" value={track.url} onChange={url=>change({url})}/>}
  <div className="my-2 flex flex-wrap gap-2">{track.frames.map(f=><button type="button" className="rounded border p-1" key={f.at} aria-pressed={at===f.at} onClick={()=>seek(f.at)}>◆ {f.at}%</button>)}</div>
  <button type="button" disabled={exists?track.frames.length===1:track.frames.length>=20} onClick={()=>exists?change({frames:track.frames.filter(f=>f.at!==at)}):key({})}>{exists?"Remove":"Add"} keyframe at {at}%</button>
  <fieldset disabled={!exists&&track.frames.length>=20}>

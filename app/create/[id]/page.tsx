@@ -1,5 +1,6 @@
 "use client";
 
+import { AssetUrlPicker } from "@/app/components/create/asset-url-picker";
 import { HotspotEditor } from "@/app/components/create/hotspot-editor";
 import type { Hotspot } from "@/lib/create/model-camera";
 import {TrackEditor} from "@/app/components/create/track-editor";
@@ -4656,7 +4657,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
-                                  <TrackEditor src={item.src} tracks={item.tracks} save={tracks=>{
+                                  <TrackEditor projectId={projectId} src={item.src} tracks={item.tracks} save={tracks=>{
  const items=[...(section.props.items as typeof item[])];
  items[idx]={...item,tracks};
  updateSectionPropsForDevice(section.id,{items});
@@ -4679,9 +4680,14 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     items[idx]={...items[idx],hotspots};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>:null}</details>
-                                  {(["foreground","action","pinX","pinY"] as const).map(field=>{
+                                  <div className="text-xs"><AssetUrlPicker projectId={projectId} label="Foreground cutout" value={item.foreground??""} onChange={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],foreground:url};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/></div>
+                                  {(["action","pinX","pinY"] as const).map(field=>{
                                     const numeric=field==="pinX"||field==="pinY";
-                                    return <label className="block text-xs" key={field}>{{foreground:"Foreground cutout URL",action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
+                                    return <label className="block text-xs" key={field}>{{action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
                                     <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
                                     value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
                                       const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
