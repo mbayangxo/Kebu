@@ -71,3 +71,7 @@
 .ig-wall .ig-card img{transition:transform .65s}
 .ig-wall .ig-card:hover img{transform:scale(.94)}
 }
+.nh-off{display:grid;place-items:center;aspect-ratio:4/3;background:radial-gradient(ellipse at 35% 25%,#28302c,#080b0a 70%);color:#a9b5ae;font:12px monospace;letter-spacing:.12em;text-transform:uppercase}
+.nh-set[data-powered=false] .nh-glass{animation:none}.film-stage .nh-panel button:disabled{opacity:.45;cursor:not-allowed}.film-stage .nh-panel button:focus-visible{outline:3px solid #fff0bd;outline-offset:3px}
+@media(max-width:600px){.nh-panel{gap:6px;padding:8px 0}.film-stage .nh-panel button{width:36px;height:36px;font-size:20px}}
+@media(prefers-reduced-motion:reduce){.nh-glass{animation:none!important}}
