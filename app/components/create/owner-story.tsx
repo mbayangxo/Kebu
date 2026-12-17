@@ -1,5 +1,6 @@
 import {useState} from "react";
 import "./artist-story.css";
+import "./may-world-layers.css";
 /* eslint-disable @next/next/no-img-element */
 import type {WebsiteDefinition} from "@/lib/create/website-schema";
 
@@ -14,16 +15,35 @@ export function MayStory({definition,base,logo,name,photo}:{definition?:WebsiteD
  if(e.pointerType!=="mouse"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  const box=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty("--look",String((e.clientX-box.left)/box.width-.5))
  }} onPointerLeave={e=>e.currentTarget.style.setProperty("--look","0")}>
+ <div aria-hidden="true" className="ms-far"/>
  <div aria-hidden="true" className="ms-sky"><i/><i/><i/><i/></div>
  <div aria-hidden="true" className="ms-halo"/>
  <div aria-hidden="true" className="ms-glints">{Array.from({length:19},(_,i)=><i key={i} style={{left:(i*37%98)+"%",top:(i*17%92)+"%",animationDelay:-i*.36+"s",fontSize:16+i%4*9}}>✦</i>)}</div>
  <div className="may-city" aria-hidden="true">{Array.from({length:44},(_,i)=><i key={i} style={{height:(24+i*47%75)+"%"}}/>)}</div>
+ <div aria-hidden="true" className="ms-stripes"/>
  <img className="may-person" src={mayStoryFigure(photo)} alt=""/>
+ <div aria-hidden="true" className="ms-sticker"><img src="/templates/maylecor/may-portrait-cutout.png" alt="" loading="lazy" decoding="async"/></div>
+ <div aria-hidden="true" className="ms-flock"><Flamingo/><Flamingo/></div>
  <div className="ms-record" aria-hidden="true"><i/></div>
  <div aria-hidden="true" className="ms-petals">{[0,1,2].map(i=><div key={i}><i/><i/></div>)}</div>
  <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
  <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug}>{label}</a>)}</nav></div>
  </section>
+}
+/** Original vector flamingo for May's World (drawn for Kebu, not reference art). */
+function Flamingo(){
+ return <div className="ms-flamingo"><svg viewBox="0 0 60 100" role="presentation">
+ <g className="leg-a"><path d="M27 58 L25 96 L18 98" fill="none" stroke="#c2185b" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></g>
+ <g className="leg-b"><path d="M33 58 L35 80 L29 84 L36 96 L42 97" fill="none" stroke="#c2185b" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></g>
+ <ellipse cx="30" cy="50" rx="17" ry="11" fill="#ff7eb3"/>
+ <path d="M17 47 Q30 38 45 46 Q36 56 20 54 Z" fill="#ff5c9d"/>
+ <path d="M46 50 L57 46 L52 54 Z" fill="#ff5c9d"/>
+ <g className="neck"><path d="M40 44 C52 30 30 26 36 12" fill="none" stroke="#ff7eb3" strokeWidth="5" strokeLinecap="round"/>
+ <circle cx="37" cy="11" r="5.5" fill="#ff8fbd"/>
+ <path d="M41 10 Q49 12 46 19 Q44 15 41 14 Z" fill="#2b1022"/>
+ <path d="M41 10 Q46 10.5 47 14" fill="none" stroke="#fff4f8" strokeWidth="1.2"/>
+ <circle cx="37.5" cy="9.5" r="1.1" fill="#2b1022"/></g>
+ </svg></div>
 }
 export function ArtistArchive({press,base,definition}:{press:boolean;base:string;definition:WebsiteDefinition}){
  const intro=definition?.pages.find(p=>p.slug==="about")?.sections.find(s=>s.type==="text"&&!s.props.hidden);

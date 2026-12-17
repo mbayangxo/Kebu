@@ -82,7 +82,7 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Site | Status | Gap |
 | --- | --- | --- |
-| May Lècor | YELLOW | Live composition, `may-front` collage, navigation and saved-photo fix. Behance-level techniques (animated animals, illustrated navigation, May's World shop motion) still need owner review. Shop checkout is out of scope. |
+| May Lècor | YELLOW (home layers local-verified) | Live home (`MayStory`) now has independently moving layers driven by scroll and pointer: far light, clouds, stripes, illustrated city, May's figure, a **second photographic cutout** (`may-portrait-cutout.png`, made from `portrait.jpg` by Kebu's own Cutout Studio engine; please confirm this portrait is May) and **original vector flamingos** that walk as May's World opens. It reverses on scroll back and is still under reduced motion. Playwright `e2e-may-world-layers.spec.ts` 3/3 (independent movement, return on reverse, phone tap target, reduced motion, no console errors). ⚠️ Reference-derived art found in `public/templates/legally-blonde/` (the film character image in `macbook.png`, scale cutouts): May's own defaults hide it, but the owner-portfolio `showcase-legally-blonde` seed ships it, and `/create/demo/{slug}` serves any seed to any signed-in user. Owner decision needed. |
 | K-Direction | YELLOW | Cabin and boarding pass interactions exist (`15764f8`). A photorealistic cabin needs real 3D or photographic assets. |
 | NDAOAN House | YELLOW | TV channels and cinema exist (`dfc1dce`, `6a8d0f5`). |
 | DKLNS | YELLOW | Draggable campaign wall and keyboard index exist. |

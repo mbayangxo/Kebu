@@ -90,12 +90,28 @@ export function removePlainBackground(img: Rgba, width: number, height: number, 
   const border: number[] = [];
   for (let x = 0; x < width; x++) { border.push(x); if (height > 1) border.push((height - 1) * width + x); }
   for (let y = 1; y < height - 1; y++) { border.push(y * width); if (width > 1) border.push(y * width + width - 1); }
-  // Quantise border colors into 4-bit bins and keep bins that cover ≥ 8% of the edge.
-  const bins = new Map<number, number>();
+  // The backdrop is the most common border colour. Other border colours seed the
+  // fill only when they are close to it (gradients, vignettes). A subject that
+  // touches the frame, like a dark top along the bottom edge, never seeds removal.
   const binOf = (p: number) => { const i = p * 4; return ((img[i] >> 4) << 8) | ((img[i + 1] >> 4) << 4) | (img[i + 2] >> 4); };
-  for (const p of border) bins.set(binOf(p), (bins.get(binOf(p)) ?? 0) + 1);
-  const dominant = new Set([...bins].filter(([, count]) => count >= border.length * 0.08).map(([bin]) => bin));
-  const seeds = border.filter(p => img[p * 4 + 3] < 8 || dominant.has(binOf(p)));
+  const bins = new Map<number, { count: number; r: number; g: number; b: number }>();
+  for (const p of border) {
+    if (img[p * 4 + 3] < 8) continue;
+    const key = binOf(p), i = p * 4, bin = bins.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
+    bin.count++; bin.r += img[i]; bin.g += img[i + 1]; bin.b += img[i + 2];
+    bins.set(key, bin);
+  }
+  let top: { count: number; r: number; g: number; b: number } | undefined;
+  for (const bin of bins.values()) if (!top || bin.count > top.count) top = bin;
+  const near = toleranceThreshold(tolerance);
+  const backdrop = top ? [top.r / top.count, top.g / top.count, top.b / top.count] : [0, 0, 0];
+  const seeds = border.filter((p) => {
+    const i = p * 4;
+    if (img[i + 3] < 8) return true;
+    if (!top) return false;
+    const dr = img[i] - backdrop[0], dg = img[i + 1] - backdrop[1], db = img[i + 2] - backdrop[2];
+    return dr * dr + dg * dg + db * db <= near;
+  });
   const background = floodRegion(img, width, height, seeds, tolerance);
   const mask = fullMask(width, height);
   for (let p = 0; p < mask.length; p++) if (background[p]) mask[p] = 0;

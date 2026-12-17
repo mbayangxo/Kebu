@@ -141,3 +141,15 @@ describe("edges, compositing and export", () => {
     expect(keptShare(mask)).toBeCloseTo(Math.PI * 400 ** 2 / (w * h), 2);
   });
 });
+
+describe("subjects that touch the frame", () => {
+  test("a dark top running along the bottom edge is kept, not taken for backdrop", () => {
+    // Pink backdrop; dark subject block reaches the bottom edge across most of its width.
+    const img = image(40, 40, (x, y) => (y >= 18 && x >= 4 && x < 36 ? [15, 12, 14] : y >= 8 && y < 18 && x >= 14 && x < 26 ? [150, 90, 70] : PINK));
+    const mask = removePlainBackground(img, 40, 40, 18);
+    expect(mask[0]).toBe(0);                 // backdrop corner removed
+    expect(mask[39 * 40 + 20]).toBe(255);    // bottom-edge dark top kept
+    expect(mask[12 * 40 + 20]).toBe(255);    // face kept
+    expect(mask[39 * 40 + 1]).toBe(0);       // backdrop next to it removed
+  });
+});
