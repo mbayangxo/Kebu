@@ -6,7 +6,9 @@ import type {WebsiteDefinition} from "@/lib/create/website-schema";
 
 export const mayProject="c11f9749-2d33-46d1-9649-8d762db4ce25";
 export const mayHero="62ad77aa-2e58-44ba-9efe-bc407ebf0407";
-export function MayStory({definition,base,logo,name}:{definition?:WebsiteDefinition;base:string;photo:string;logo:string;name:string}){
+/** A photograph the owner saved replaces the bundled cutout; template defaults keep May's figure. */
+export function mayStoryFigure(photo?:string){return photo&&!photo.startsWith("/templates/")?photo:"/templates/maylecor/may-figure.png"}
+export function MayStory({definition,base,logo,name,photo}:{definition?:WebsiteDefinition;base:string;photo:string;logo:string;name:string}){
  const links=[["music","Music"],["videos","Films"],["photos","Photos"],["about","About May"]].filter(([slug])=>!definition||definition.pages.some(p=>p.slug===slug));
  return <section className="may-front" aria-label={name} onPointerMove={e=>{
  if(e.pointerType!=="mouse"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
@@ -16,7 +18,7 @@ export function MayStory({definition,base,logo,name}:{definition?:WebsiteDefinit
  <div aria-hidden="true" className="ms-halo"/>
  <div aria-hidden="true" className="ms-glints">{Array.from({length:19},(_,i)=><i key={i} style={{left:(i*37%98)+"%",top:(i*17%92)+"%",animationDelay:-i*.36+"s",fontSize:16+i%4*9}}>✦</i>)}</div>
  <div className="may-city" aria-hidden="true">{Array.from({length:44},(_,i)=><i key={i} style={{height:(24+i*47%75)+"%"}}/>)}</div>
- <img className="may-person" src="/templates/maylecor/may-figure.png" alt=""/>
+ <img className="may-person" src={mayStoryFigure(photo)} alt=""/>
  <div className="ms-record" aria-hidden="true"><i/></div>
  <div aria-hidden="true" className="ms-petals">{[0,1,2].map(i=><div key={i}><i/><i/></div>)}</div>
  <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
