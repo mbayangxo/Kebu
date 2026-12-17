@@ -111,8 +111,8 @@ export function InteractiveGallery({layout,heading,items}:{layout:string;heading
   <button type="button" aria-pressed={list} onClick={()=>setList(!list)}>{list?"Drag view":"Index view"}</button>
   {!list&&<button type="button" onClick={()=>refresh(reset+1)}>Reset</button>}</nav>
   {list?<div className="ig-index">{cards.map((item,i)=><article key={i}><GalleryMedia item={item}/><div><small>{item.group}</small><h3>{item.alt}</h3><p>{item.copy}</p>{item.href&&<a href={item.href}>Open project ↗</a>}</div></article>)}</div>:<>
-  <p>Drag or use arrow keys. Select a card for details.</p>
-  <div key={group+":"+reset}>{Array.from({length:Math.ceil(cards.length/3)},(_,row)=><div key={row} className="ig-row">
+  <p>Drag or use arrow keys. Select a card for details.</p><p className="ig-wall-count" role="status">{cards.length} {cards.length===1?"project":"projects"}</p>
+  {!cards.length&&<p>No projects in this category.</p>}<div key={group+":"+reset}>{Array.from({length:Math.ceil(cards.length/3)},(_,row)=><div key={row} className="ig-row">
   {cards.slice(row*3,row*3+3).map((item,i)=><Card key={i} item={item} index={i}/>)}</div>)}</div></>}</div>
  }
  const tv=layout==="television";
