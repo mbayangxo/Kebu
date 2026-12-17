@@ -1,6 +1,7 @@
 "use client";
 
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
+import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
 import Link from "next/link";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -493,8 +494,11 @@ export default function StudioVideoEditorPage() {
       comp.tracks.find((t) => t.kind === "video" && t.order === 0) ??
       comp.tracks.find((t) => t.kind === "video");
     if (!v1) return;
+    // The primary <video> carries main-track video (and its sound). Image clips and
+    // everything else are drawn by PreviewMediaLayer from the shared layer model.
     const clip = comp.clips.find(
-      (c) => c.trackId === v1.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs,
+      (c) => c.trackId === v1.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs &&
+        comp.assets.find((a) => a.url === c.sourceUrl)?.kind === "video",
     );
     const el = videoPreviewRef.current;
     if (!el) return;
@@ -507,10 +511,17 @@ export default function StudioVideoEditorPage() {
     if (el.src !== resolvedClipUrl) el.src = resolvedClipUrl;
     const local = (playheadMs - clip.startMs) * clip.speed + clip.sourceInMs;
     const xf = clipTransformAtTime(comp, clip, playheadMs);
-    // Same transition maths as export (lib/studio/video-motion.ts).
-    const effect = transitionEffect(comp, clip, playheadMs);
-    el.style.opacity = String(xf.opacity * effect.opacity);
-    el.style.transform = `translateX(${effect.offsetX * 100}%) translate(${xf.x}px, ${xf.y}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
+    // Same stacking, transforms and transitions as the export (lib/studio/preview-layers.ts).
+    // Offsets are in composition pixels, scaled to the preview like the export canvas.
+    const layers = visualLayersAt(comp, playheadMs);
+    const index = layers.findIndex((l) => l.clip.id === clip.id);
+    const layer = layers[index];
+    const scaleToPreview = Math.min(360, (comp.width / comp.height) * 280) / comp.width;
+    el.style.zIndex = String(Math.max(0, index));
+    el.style.opacity = String(layer ? layer.opacity : xf.opacity);
+    el.style.transform = layer
+      ? `translate(${layer.x * scaleToPreview}px, ${layer.y * scaleToPreview}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`
+      : `translate(${xf.x * scaleToPreview}px, ${xf.y * scaleToPreview}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
     el.volume = Math.min(1, effectiveClipVolume(comp,clip.id) * xf.volume);
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     el.style.filter = cssFilterFromGrade({
@@ -1390,12 +1401,25 @@ export default function StudioVideoEditorPage() {
                 aspectRatio: `${comp.width} / ${comp.height}`,
               }}
             >
-              <video ref={videoPreviewRef} className="absolute inset-0 w-full h-full object-contain transition-opacity" playsInline />
+              <video ref={videoPreviewRef} data-preview-clip-main className="absolute inset-0 w-full h-full object-contain" playsInline />
+              {(() => {
+                // Every other picture clip on screen (overlays, image clips, the other
+                // side of an overlapping dissolve), stacked exactly like the export.
+                const v1 = comp.tracks.find((t) => t.kind === "video" && t.order === 0) ?? comp.tracks.find((t) => t.kind === "video");
+                const mainId = comp.clips.find((c) => c.trackId === v1?.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs &&
+                  comp.assets.find((a) => a.url === c.sourceUrl)?.kind === "video")?.id;
+                return visualLayersAt(comp, playheadMs).map((layer, index) =>
+                  layer.media === "design" || layer.clip.id === mainId ? null : (
+                    <PreviewMediaLayer key={layer.clip.id} layer={layer} zIndex={index} playheadMs={playheadMs} playing={playing}
+                      previewScale={previewScale} src={offlineMediaUrls[layer.clip.sourceUrl ?? ""] ?? layer.clip.sourceUrl ?? ""} />
+                  ));
+              })()}
               {comp.clips
                 .filter((clip) => clip.designLayer && playheadMs >= clip.startMs && playheadMs < clip.startMs + clip.durationMs)
                 .map((clip) => (
                   <SemanticDesignVideoLayer
                     key={clip.id}
+                    zIndex={visualLayersAt(comp, playheadMs).findIndex((l) => l.clip.id === clip.id)}
                     composition={comp}
                     clip={clip}
                     playheadMs={playheadMs}
@@ -1657,12 +1681,14 @@ function SemanticDesignVideoLayer({
   playheadMs,
   previewScale,
   resolveMediaUrl,
+  zIndex = 0,
 }: {
   composition: StudioComposition;
   clip: CompositionClip;
   playheadMs: number;
   previewScale: number;
   resolveMediaUrl: (url: string) => string;
+  zIndex?: number;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const layer = clip.designLayer!;
@@ -1696,6 +1722,7 @@ function SemanticDesignVideoLayer({
     width,
     height,
     opacity: xf.opacity * effect.opacity,
+    zIndex: Math.max(0, zIndex),
     transform: `scale(${xf.scale}) rotate(${xf.rotation}deg)`,
     transformOrigin: "top left",
     overflow: "hidden",
@@ -2214,4 +2241,31 @@ function CameraMoveControls({ onApply }: { onApply: (move: CameraMove | "none", 
       <p className="text-[10px] opacity-50">Adds start and end keyframes you can still edit.</p>
     </fieldset>
   );
+}
+
+/** One non-primary picture clip in the editor preview, styled from the shared layer model. */
+function PreviewMediaLayer({ layer, zIndex, playheadMs, playing, previewScale, src }: {
+  layer: VisualLayer; zIndex: number; playheadMs: number; playing: boolean; previewScale: number; src: string;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const { clip } = layer;
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const target = ((playheadMs - clip.startMs) * clip.speed + clip.sourceInMs) / 1000;
+    if (Math.abs(v.currentTime - target) > (playing ? 0.25 : 0.04)) { try { v.currentTime = target; } catch { /* still loading */ } }
+    v.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
+    if (playing) void v.play().catch(() => undefined); else v.pause();
+  }, [playheadMs, playing, clip.startMs, clip.speed, clip.sourceInMs]);
+  const style: React.CSSProperties = {
+    position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex,
+    opacity: layer.opacity,
+    transform: `translate(${layer.x * previewScale}px, ${layer.y * previewScale}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`,
+    filter: cssFilterFromGrade({ brightness: clip.brightness ?? 0, contrast: clip.contrast ?? 0, saturation: clip.saturation ?? 0 }),
+    pointerEvents: "none",
+  };
+  return layer.media === "image"
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img data-preview-clip={clip.id} src={src} alt="" style={style} />
+    : <video ref={ref} data-preview-clip={clip.id} src={src} muted playsInline preload="auto" style={style} />;
 }

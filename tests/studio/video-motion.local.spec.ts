@@ -48,10 +48,14 @@ test.describe("Video Studio transitions and camera moves", () => {
     await controls.getByRole("button", { name: "Apply transition" }).click();
     await expect.poll(() => saves.at(-1)?.composition.transitions ?? []).toEqual([expect.objectContaining({ kind: "slide", durationMs: 600 })]);
 
+    // Offsets are composition pixels scaled to the preview (same model as the export):
+    // half of a 1280 px frame at a 360 px preview is about 180 px.
+    const shiftX = async () => Number(/^translate\((-?[\d.]+)px/.exec((await previewStyle(page)).transform)?.[1]);
     await scrub(page, 3300); // halfway through the 600 ms slide into clip 2
-    await expect.poll(async () => (await previewStyle(page)).transform).toMatch(/^translateX\((?:[3-6]\d(?:\.\d+)?)%\)/);
+    await expect.poll(shiftX).toBeGreaterThan(120);
+    expect(await shiftX()).toBeLessThan(240);
     await scrub(page, 4500);
-    await expect.poll(async () => (await previewStyle(page)).transform).toMatch(/^translateX\(0%\)/);
+    await expect.poll(shiftX).toBe(0);
     await expect(controls.getByRole("button", { name: "Update transition" })).toBeVisible();
   });
 

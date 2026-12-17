@@ -164,6 +164,16 @@ export async function renderCompositionToVideoFile(
 
   if (!composition.clips.length) return { ok: false, error: "Nothing to render — add clips to the timeline first." };
 
+  // Say so instead of silently dropping motion the owner can see in the editor.
+  const motionTransitions = composition.transitions.filter((t) => t.kind !== "cut" && t.durationMs > 0);
+  if (motionTransitions.length) {
+    warnings.push(`${motionTransitions.length} transition${motionTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
+  }
+  const motionKeyframes = composition.keyframes.filter((k) => k.property !== "volume");
+  if (motionKeyframes.length) {
+    warnings.push("Keyframed motion and camera moves are not in the server MP4 yet; clips use their resting position. Use Export video in the editor to keep them.");
+  }
+
   const solo = composition.tracks.some((t) => t.solo);
   const active = composition.clips.filter((clip) => {
     const track = composition.tracks.find((t) => t.id === clip.trackId);

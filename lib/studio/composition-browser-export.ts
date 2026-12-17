@@ -9,6 +9,7 @@ import {
   clipTransformAtTime,
 } from "@/lib/studio/keyframes";
 import { transitionEffect } from "@/lib/studio/video-motion";
+import { activeClipsInDrawOrder } from "@/lib/studio/preview-layers";
 
 type PreparedVisual =
   | { kind: "image"; element: HTMLImageElement }
@@ -261,17 +262,9 @@ async function drawFrame(
   ctx.fillRect(0, 0, composition.width, composition.height);
   ctx.restore();
 
-  const orderedTracks = [...composition.tracks].sort((a, b) => a.order - b.order);
-  const solo = orderedTracks.some((track) => track.solo);
-  const trackOrder = new Map(orderedTracks.map((track, index) => [track.id, index]));
-
-  const active = composition.clips
-    .filter((clip) => timeMs >= clip.startMs && timeMs < clip.startMs + clip.durationMs)
-    .filter((clip) => {
-      const track = composition.tracks.find((item) => item.id === clip.trackId);
-      return track && !track.muted && (!solo || track.solo);
-    })
-    .sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
+  const solo = composition.tracks.some((track) => track.solo);
+  // Same stacking as the editor preview (lib/studio/preview-layers.ts).
+  const active = activeClipsInDrawOrder(composition, timeMs);
 
   for (const clip of active) {
     if (clip.designLayer) {

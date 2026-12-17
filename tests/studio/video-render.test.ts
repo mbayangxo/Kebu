@@ -354,6 +354,31 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
   }, 30_000);
 });
 
+describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not render yet", () => {
+  test("transitions and keyframed camera moves produce warnings instead of silently disappearing", async () => {
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-motion-"));
+    try {
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
+      const base = { trackId: overlayTrack.id, sourceInMs: 0, speed: 1, volume: 1, opacity: 1, fadeInMs: 0, fadeOutMs: 0, x: 0, y: 0, scale: 1, rotation: 0,
+        chromaEnabled: false, chromaColor: "#00FF00", chromaSimilarity: 0.4, brightness: 0, contrast: 0, saturation: 0,
+        designLayer: { type: "rect" as const, fill: "#FF0000" }, designWidth: 60, designHeight: 40 };
+      const a = { ...base, id: "cl_a", name: "A", startMs: 0, durationMs: 600 } as CompositionClip;
+      const b = { ...base, id: "cl_b", name: "B", startMs: 600, durationMs: 600 } as CompositionClip;
+      composition.clips = [a, b];
+      composition.transitions = [{ id: "tx_1", fromClipId: "cl_a", toClipId: "cl_b", kind: "dissolve", durationMs: 300 }];
+      composition.keyframes = [{ id: "kf_1", clipId: "cl_a", property: "scale", timeMs: 0, value: 1.2, easing: "linear" }];
+      const result = await renderCompositionToVideoFile(composition, { outputDir: outDir, outputName: "motion-warn", resolveSource: async () => ({ error: "unused" }) });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings.some((w) => /transition/.test(w) && /Export video/.test(w))).toBe(true);
+      expect(result.warnings.some((w) => /camera moves/.test(w))).toBe(true);
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe("escapeDrawtext / atempoChain (pure helpers)", () => {
   test("escapes ffmpeg drawtext metacharacters", () => {
     expect(escapeDrawtext("50% off: today's deal")).toBe("50\\% off\\: today’s deal");
