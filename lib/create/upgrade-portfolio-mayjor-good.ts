@@ -22,6 +22,13 @@ export async function upgradeMayjorGoodPortfolioProject(
 ): Promise<{ upgraded: boolean; detail?: string }> {
   const blocker = await legacyProjectWriteBlocker(supabase, projectId);
   if (blocker) return { upgraded: false, detail: blocker };
+  // Since the Dec 2026 standalone redesign, the saved Mayjor Good project is never
+  // changed automatically: this routine used to add pages and delete-and-replace
+  // sections without a version snapshot. Use planMayjorGoodUpgrade() for an
+  // owner-reviewed, versioned change instead.
+  if (!process.env.KEBU_ALLOW_LEGACY_MAYJOR_SYNC) {
+    return { upgraded: false, detail: "Mayjor Good upgrades are review-only. Use planMayjorGoodUpgrade and owner approval." };
+  }
   const { data: project } = await supabase
     .from("projects")
     .select("id, description")
