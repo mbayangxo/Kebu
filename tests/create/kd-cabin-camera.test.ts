@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { cabinCamera } from "@/app/components/create/cabin";
+
+const VIEWPORTS = [{ w: 1440, h: 900 }, { w: 820, h: 1180 }, { w: 390, h: 844 }, { w: 2560, h: 1080 }];
+const FOCI = [{ x: 0, y: 0, zoom: 1 }, { x: 1, y: 1, zoom: 1 }, { x: 0.22, y: 0.6, zoom: 1.85 }, { x: 0.495, y: 0.36, zoom: 2.1 }];
+const LOOKS = [{ x: 0, y: 0 }, { x: -1, y: -1 }, { x: 1, y: 1 }, { x: 40, y: -40 }];
+
+describe("cabinCamera", () => {
+  it("always covers the stage, so no photo edge is ever visible", () => {
+    for (const stage of VIEWPORTS) for (const focus of FOCI) for (const look of LOOKS) {
+      const cam = cabinCamera(stage, focus, look);
+      expect(cam.w).toBeGreaterThanOrEqual(stage.w);
+      expect(cam.h).toBeGreaterThanOrEqual(stage.h);
+      expect(cam.x).toBeLessThanOrEqual(0);
+      expect(cam.y).toBeLessThanOrEqual(0);
+      expect(cam.x + cam.w).toBeGreaterThanOrEqual(stage.w - 1e-6);
+      expect(cam.y + cam.h).toBeGreaterThanOrEqual(stage.h - 1e-6);
+    }
+  });
+
+  it("centres an interior focal point when there is room", () => {
+    const stage = { w: 1440, h: 900 };
+    const cam = cabinCamera(stage, { x: 0.5, y: 0.5, zoom: 2 }, { x: 0, y: 0 });
+    expect(cam.x + 0.5 * cam.w).toBeCloseTo(stage.w / 2);
+    expect(cam.y + 0.5 * cam.h).toBeCloseTo(stage.h / 2);
+  });
+
+  it("looking right moves the view right (world shifts left)", () => {
+    const stage = { w: 1440, h: 900 }, focus = { x: 0.5, y: 0.5, zoom: 1.5 };
+    expect(cabinCamera(stage, focus, { x: 1, y: 0 }).x).toBeLessThan(cabinCamera(stage, focus, { x: 0, y: 0 }).x);
+  });
+});
