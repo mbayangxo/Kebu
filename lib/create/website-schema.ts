@@ -1,3 +1,4 @@
+import { hotspotsSchema } from "./model-camera";
 import {tracksSchema} from "./scene-tracks";
 import { z } from "zod";
 import { collageVideosSchema } from "./collage-video";
@@ -437,6 +438,7 @@ export const sectionPropsSchemas = {
             alt: z.string().trim().max(160).default(""),
             tracks:tracksSchema.optional(),
             modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
+            hotspots:hotspotsSchema.optional(),
             camera:z.enum(["orbit","rise","push","sweep"]).optional(),
             objectMotion:z.enum(["still","turn","lift"]).optional(),
             clipIn:z.number().min(0).max(99).optional(),

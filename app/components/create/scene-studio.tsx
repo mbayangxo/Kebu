@@ -3,6 +3,8 @@
 import {useState,useRef,useEffect} from "react";
 import {scrollProgress, videoTime} from "../../../lib/create/immersive-motion-core";
 import {ModelStage} from "./model-stage";
+import {GltfStage} from "./gltf-stage";
+import {modelFormat,type Hotspot} from "../../../lib/create/model-camera";
 import "./scene-studio.css";
 import {pose,type Track} from "../../../lib/create/scene-tracks";
 export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:string;editor?:boolean}){
@@ -15,7 +17,7 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
  return <span key={i} className="ks-layer" style={style}>{t.kind==="text"?t.label:destination(t.url,"")&& !t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null}</span>;
  })}</>
 }
-type Shot={tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
+type Shot={hotspots?:Hotspot[];tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -82,7 +84,9 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  <img alt={s.alt||""} src={s.src} style={{transform:"scale("+(1+(progress||0)*depth*.002)+")"}}/>
  {active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
- {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>}
+ {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&(modelFormat(s.modelUrl)==="gltf"
+ ?<GltfStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo} hotspots={s.hotspots} editor={editor}/>
+ :<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>)}
  {active&&s.tracks?.length ? <Layers tracks={s.tracks} at={(progress??1)*100} base={siteBase} editor={editor}/> : null}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}

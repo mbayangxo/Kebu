@@ -8,6 +8,7 @@ describe("content security policy", () => {
     expect(csp).not.toContain("vercel.live");
     expect(csp).not.toContain("unsafe-eval");
     expect(csp).not.toContain("frame-src");
+    expect(csp).toContain("connect-src 'self' blob: https:;");
   });
   test("preview deployments allow only Vercel's review toolbar origin", () => {
     const csp = contentSecurityPolicy("production", "preview");

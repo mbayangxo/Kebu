@@ -42,3 +42,17 @@
 .ks-layer{position:absolute;pointer-events:none;z-index:2;width:max-content;max-width:80%;color:white;text-align:center;font:700 6cqw/1.05 system-ui;text-shadow:0 2px 12px #0009;overflow-wrap:anywhere}
 .ks-layer>img{display:block;width:32cqw;height:auto}
 .ks-shot-preview .ks-pin{font-size:4cqw;padding:2cqw}
+/* glTF stage: PBR model, loading state and model-space hotspots */
+.ks-gltf{overflow:visible}
+.ks-gltf canvas{cursor:grab;outline:none;border-radius:12px}
+.ks-gltf canvas:focus-visible{box-shadow:0 0 0 3px #ff6a00}
+.ks-gltf canvas:active{cursor:grabbing}
+.ks-model-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(17,17,17,.78);color:#fff;padding:6px 10px;border-radius:999px;font-size:12px}
+.ks-hotspot{position:absolute;transform:translate(-50%,-50%);z-index:3}
+.ks-hotspot>button{width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:rgba(17,17,17,.82);color:#fff;font:600 12px/1 system-ui;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
+.ks-hotspot>button:focus-visible{outline:3px solid #ff6a00;outline-offset:2px}
+.ks-hotspot>button[aria-expanded=true]{background:#fff;color:#111}
+.ks-hotspot-card{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(240px,70vw);background:#fff;color:#111;border-radius:12px;padding:10px 12px;box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:13px;line-height:1.35}
+.ks-hotspot-card p{margin:4px 0 0;opacity:.75}
+.ks-hotspot-card a{display:inline-block;margin-top:6px;font-weight:600;text-decoration:underline}
+@media (prefers-reduced-motion:reduce){.ks-hotspot>button{transition:none}}

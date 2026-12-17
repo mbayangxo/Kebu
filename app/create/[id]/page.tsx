@@ -1,5 +1,7 @@
 "use client";
 
+import { HotspotEditor } from "@/app/components/create/hotspot-editor";
+import type { Hotspot } from "@/lib/create/model-camera";
 import {TrackEditor} from "@/app/components/create/track-editor";
 import type {Track as SceneTrack} from "@/lib/create/scene-tracks";
 import Link from "next/link";
@@ -4628,7 +4630,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4653,7 +4655,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 />
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
-                                  <p className="text-xs">Link a public HTTPS Wavefront OBJ with cross-origin access. Up to 2 MB and 6,000 triangles. Use a cover photo as the backdrop.</p>
+                                  <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
                                   <TrackEditor src={item.src} tracks={item.tracks} save={tracks=>{
  const items=[...(section.props.items as typeof item[])];
  items[idx]={...item,tracks};
@@ -4667,11 +4669,16 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                       items[idx]={...items[idx],[field]:field==="light"?Number(v):v};
                                       updateSectionPropsForDevice(section.id,{items});
                                     };
-                                    return <label className="block text-xs" key={field}>{{modelUrl:"OBJ file URL",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
+                                    return <label className="block text-xs" key={field}>{{modelUrl:"3D model URL (.glb, .gltf or .obj)",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
                                     {field==="camera"||field==="objectMotion"?<select className="block w-full border rounded p-2" value={item[field]??(field==="camera"?"orbit":"still")} onChange={e=>setValue(e.target.value)}>
                                     {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
-                                  })}</details>
+                                  })}
+                                  {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],hotspots};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>:null}</details>
                                   {(["foreground","action","pinX","pinY"] as const).map(field=>{
                                     const numeric=field==="pinX"||field==="pinY";
                                     return <label className="block text-xs" key={field}>{{foreground:"Foreground cutout URL",action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}

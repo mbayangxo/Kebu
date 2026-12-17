@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {stage} from "./webgl-stage";
+import {cameraPose} from "../../../lib/create/model-camera";
 type V=[number,number,number];
 export function mesh(data:string){
  const vertices:V[]=[],faces:number[][]=[];
@@ -65,17 +66,14 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const paint=(time:number)=>{
  const t=reduced||tempo<=0?1:progress??Math.min(1,(time-begin)/tempo);
  if(t===1)entered.current=true;
- const u=t*t*(3-2*t);
- const yaw=angle+(path==="orbit"?u*2.3:path==="sweep"?u-.5:0)+(motion==="turn"?u*Math.PI*2:0);
- const tilt=path==="rise"?u*1.35-.7:-.18;
- const zoom=path==="push"?0.62+.38*u:1;
- if(gpu.current)gpu.current.draw(yaw,tilt,zoom,motion==="lift"?.25*(u-1):0,light);
+ const {yaw,tilt,zoom,lift}=cameraPose(path,motion,t,angle);
+ if(gpu.current)gpu.current.draw(yaw,tilt,zoom,lift,light);
  else if(ctx){
  const pts=model.vertices.map(([x,y,z])=>{
  const a=x*Math.cos(yaw)+z*Math.sin(yaw),b=z*Math.cos(yaw)-x*Math.sin(yaw);
  const depth=y*Math.sin(tilt)+b*Math.cos(tilt);
  const scale=1140*zoom/(3.3-depth);
- return [400+a*scale,400-(y*Math.cos(tilt)-b*Math.sin(tilt))*scale-(motion==="lift"?100*(u-1):0),depth];
+ return [400+a*scale,400-(y*Math.cos(tilt)-b*Math.sin(tilt))*scale-lift*400,depth];
  });
  ctx.clearRect(0,0,800,800);
  const order=model.faces.map(ids=>({ids,z:ids.reduce((s,i)=>s+pts[i][2],0)})).sort((a,b)=>a.z-b.z);
