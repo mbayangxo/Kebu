@@ -58,6 +58,7 @@ function Catalogue({heading,slides}:{heading?:string;slides:Slide[]}){
  const [query,search]=useState("");
  const [category,choose]=useState("");
  const [selected,select]=useState(0);
+ const [powered,setPowered]=useState(true);
  const matches=slides.map((item,id)=>({item,id})).filter(({item})=>
  (!category||item.group===category)&&[item.alt,item.copy,item.group].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  const focus=matches.find(x=>x.id===selected)||matches[0];
@@ -72,9 +73,9 @@ function Catalogue({heading,slides}:{heading?:string;slides:Slide[]}){
  <nav aria-label="Film categories">{Array.from(new Set(["",...slides.map(x=>x.group||"")])).map(g=>
  <button type="button" key={g} aria-pressed={category===g} onClick={()=>choose(g)}>{g||"All films"}</button>)}</nav>
  {focus?<div ref={stage} tabIndex={-1} className="film-stage">
- <div className="nh-set"><div className="nh-glass" key={focus.id}><GalleryMedia item={focus.item}/></div>
- <div className="nh-panel"><span>CH {String(focus.id+1).padStart(2,"0")}</span>
- <button disabled={matches.length<2} type="button" aria-label="Previous channel" onClick={()=>tune(-1)}>−</button><button disabled={matches.length<2} type="button" aria-label="Next channel" onClick={()=>tune(1)}>+</button><i/></div></div><article key={focus.id} aria-live="polite">
+ <div className="nh-set" data-powered={powered}><div className="nh-glass" key={focus.id}>{powered?<GalleryMedia item={focus.item}/>:<div className="nh-off" role="status">Television off</div>}</div>
+ <div className="nh-panel"><span>{powered?"CH "+String(focus.id+1).padStart(2,"0"):"STANDBY"}</span><button type="button" aria-label="Television power" aria-pressed={powered} onClick={()=>setPowered(p=>!p)}>⏻</button>
+ <button disabled={!powered||matches.length<2} type="button" aria-label="Previous channel" onClick={()=>tune(-1)}>−</button><button disabled={matches.length<2} type="button" aria-label="Next channel" onClick={()=>tune(1)}>+</button><i/></div></div><article key={focus.id} aria-live="polite">
  <small>{focus.item.group}　/　{String(focus.id+1).padStart(2,"0")}</small>
  <h3>{focus.item.alt||"Untitled"}</h3><p>{focus.item.copy}</p>
  {focus.item.href&&<a href={focus.item.href}>{focus.item.videoSrc?"More details ↗":"Watch in screening room ↗"}</a>}
