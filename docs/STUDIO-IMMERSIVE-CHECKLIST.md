@@ -7,16 +7,16 @@ Branch `work/studio-immersive-native` (PR #33). Status key:
 
 Existing code is not enough for GREEN. Hosted and browser acceptance must be named explicitly. JOKO, shop checkout and payments are out of scope and untouched.
 
-Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #31, #32 and #33.
+Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #31, #32 and #33. Updated after batches 1–4 (head after `718c65d`).
 
 ## 0. Integration and CI
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
 | #32's files are in this branch | GREEN | `scene-tracks.ts`, `track-editor.tsx` and `scene-tracks.test.ts` are present. #31 and #32 are superseded by #33. |
-| Typecheck, lint (0 errors), unit tests | GREEN locally | `tsc` OK. Vitest: 7627 passed and 1 failed before the fix (`may-live-render`). That test is fixed in `13c0318`. |
-| Required gates CI | YELLOW | Fixed defect pushed in `c93482a`. Waiting on the CI rerun. |
-| Exact Vercel preview E2E | YELLOW | Preview CSP fixed in `0c37fe2`. The fixture probe now skips on previews (`c93482a`); locally 17/17 pass. The shop smoke test returns **503**. That's payments, so it's **not touched**. Owner needs to check the preview env. |
+| Typecheck, lint (0 errors), unit tests | GREEN locally | `tsc` OK. Lint: 0 errors. Vitest: **7649 passed, 0 failed** (561 files) after batch 4. |
+| Required gates CI | GREEN | Passing on `c93482a` and `86355b4` (it was failing on base `d9cda5b`). |
+| Exact Vercel preview E2E | YELLOW | Down from 20 failures to 3. Preview CSP fixed in `0c37fe2`; the May fixture probe was fixed in `c93482a`. The 3 left are shop smoke tests, where `/sites/<sub>` returns 503. Root cause: preview Supabase points to Kebu-qa, which is paused (env comment, Dec 16), so `loadSiteVisibility` throws. **Owner/env decision; not touched.** |
 | Production `next build` | YELLOW | Can't run in this sandbox because Google Fonts is blocked. It relies on the Vercel preview build. |
 | Four newer `kebu-completion-audit-oct13` commits | BLOCKED by scope | They're JOKO webhook changes, so they aren't merged here. `workspace:check` reports "behind 4" for that reason. |
 
@@ -26,8 +26,8 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 | --- | --- | --- |
 | Layered editing (Studio canvas documents, Builder collage layers) | YELLOW | Code exists (`lib/studio/canvas-document.ts`, `builder-layers-panel.tsx`). Not re-verified in a browser in this session. |
 | Compositing | YELLOW | Studio canvas layers exist. No dedicated blend-mode audit. |
-| Background removal / photographic cutouts | RED → in progress | No implementation found. Building the native Cutout Studio (below). |
-| Masking | YELLOW | KCD has shape masks only (`ellipse/diamond/arch`). No pixel masks. |
+| Background removal / photographic cutouts | GREEN (native) | `86355b4` Cutout Studio: edge-connected backdrop removal, wand, brush, feather, trimmed transparent PNG export into the shared library. 14 unit tests; Playwright 4/4 desktop/tablet/phone. **Non-AI and labelled that way**; complex scenes need the brush or a future segmentation provider. Hosted upload with a real account isn't verified yet. |
+| Masking | YELLOW | Pixel masks exist in the cutout workflow (baked into the PNG). Non-destructive live masks on Builder layers are still missing; KCD has shape masks only. |
 | AI image generation | RED (provider) | Only the structured layout generator exists (`lib/generation/provider.ts`, Anthropic or OpenAI-compatible text). It has no pixel generation adapter. Needs a provider and credentials. |
 
 ## 2. Video Studio
@@ -43,7 +43,7 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
-| Independent layers and keyframes with easing | YELLOW | `scene-tracks.ts` (8 tracks, 20 frames, 5 eases) plus `TrackEditor`; unit tested. There are three overlapping motion models (`scene-tracks`, `immersive-motion-core`, `studio/keyframes`) and they need consolidating. |
+| Independent layers and keyframes with easing | YELLOW | `scene-tracks.ts` (8 tracks, 20 frames, 5 eases) plus `TrackEditor`; image layers now pick from the library or Cutout Studio (`e2e-scene-layer-assets`, 1/1). There are still three overlapping motion models; consolidation is pending ChatGPT's answer on `ImmersiveMotionLayer`. |
 | `ImmersiveMotionLayer` | YELLOW | Added in #33 but **not used anywhere**. |
 | Parallax, pinned scenes | YELLOW | `SceneStudio` timeline mode uses a sticky stage. May collage parallax exists. |
 | Motion typography, animated backgrounds | YELLOW | Text tracks exist; there are no per-character typography presets. |
@@ -54,11 +54,11 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
-| Model import | YELLOW | OBJ only (≤20k vertices, ≤6k faces) via `model-stage.tsx` and `webgl-stage`. No glTF/GLB. |
-| Materials and textures | RED | Flat shading only. |
-| Lighting | YELLOW | One light-intensity value. |
-| Camera paths | YELLOW | Named presets via `camera`. |
-| Interactive hotspots | YELLOW | Gallery hotspots exist; there are none on 3D models. |
+| Model import | GREEN (render) / YELLOW (upload) | `718c65d`: GLB/glTF via three.js (25 MB streamed cap), and OBJ is kept. Playwright 2/2. The asset upload route doesn't accept `.glb` yet, so models need a public HTTPS URL. |
+| Materials and textures | GREEN for glTF | Authored PBR materials and textures render, verified by sampling texels in the browser. |
+| Lighting | GREEN for glTF | Procedural studio environment (PMREM), adjustable key light with exposure, soft ground shadow. |
+| Camera paths | GREEN | `lib/create/model-camera.ts` is shared by OBJ and glTF, and unit tests show it matches the old formulas. Scroll-driven through `SceneStudio`. Custom keyframed paths are still missing. |
+| Interactive hotspots | GREEN (glTF) | Model-space hotspots (≤12, schema-validated links), projected while the model rotates, with a Builder editor. Playwright checks opening the card and the movement on keyboard rotation. |
 | Photorealistic environments / model creation | RED (provider) | Image-to-3D needs an external model. |
 
 ## 5. Shared assets, saving, versions, transfer
@@ -87,6 +87,12 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 | NDAOAN House | YELLOW | TV channels and cinema exist (`dfc1dce`, `6a8d0f5`). |
 | DKLNS | YELLOW | Draggable campaign wall and keyboard index exist. |
 | For The Mayjor Good | RED | `kebu-sites/collection/Mayjor-Good.html` is 167 bytes. Mayjor Good runs as May's site page. |
+
+## Evidence index (local, `next dev` + Chrome 158)
+
+- Unit: `tests/create/cutout-mask.test.ts`, `model-camera.test.ts`, `may-live-render.test.ts`, `tests/security/preview-csp.test.ts`
+- Browser: `e2e-cutout-studio.spec.ts` (4), `e2e-gltf-stage.spec.ts` (2), `e2e-scene-layer-assets.spec.ts` (1), `e2e-maylecor-fixture-live.spec.ts` (17). That's 24/24 passing together.
+- Screenshots: `evidence/studio-cutout-2026-12-16/`
 
 ## Genuine external blockers
 
