@@ -34,3 +34,9 @@ test("public scene shows multiple scoped links and cutout layers",async()=>{
  const markup=renderToStaticMarkup(createElement(SceneStudio,{siteBase:"/site",items:[{src:"/cover.jpg",tracks}]}));
  for(const part of ['href="/site/music"','href="/site/about"','src="/art.png"'])assert(markup.includes(part));
 });
+
+test("empty and invalid progress safely resolve",()=>{
+ assert.equal(pose([],NaN).opacity,100);
+ assert.equal(pose([a,b],NaN).x,10);
+ assert.equal(pose([a,b],200).x,90);
+});
