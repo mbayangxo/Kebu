@@ -33,6 +33,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const canvas=useRef<HTMLCanvasElement>(null);
  const [model,load]=useState<Shape>(),[error,fail]=useState(false);
  const entered=useRef(false),start=useRef(0),[angle,rotate]=useState(0);
+ const [contextVersion,setContextVersion]=useState(0);
  useEffect(()=>{
  const abort=new AbortController();
  async function get(){
@@ -50,7 +51,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  useEffect(()=>{
  // GPU buffers persist across scroll and pointer updates.
  const el=canvas.current;if(!el||!model)return;
- function restore(){try{gpu.current=stage(el!,model!)}catch{fail(true)}}
+ function restore(){try{gpu.current=stage(el!,model!);setContextVersion(v=>v+1)}catch{fail(true)}}
  function lost(e:Event){e.preventDefault();gpu.current=undefined}
  restore();el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restore);
  return ()=>{el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restore);gpu.current?.dispose();gpu.current=undefined};
@@ -91,7 +92,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  if(progress===null&&t<1)frame=requestAnimationFrame(paint);
  };
  paint(begin);return ()=>cancelAnimationFrame(frame);
- },[model,progress,light,path,motion,angle,tempo]);
+ },[model,progress,light,path,motion,angle,tempo,contextVersion]);
  if(error)return <small className="ks-model-error" role="status">Model unavailable · Showing the cover</small>;
  return <canvas width="800" height="800" ref={canvas} aria-label="Rotate model" role="slider" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round((angle*180/Math.PI%360+360)%360)} tabIndex={0}
  onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);start.current=e.clientX-angle*100}}
