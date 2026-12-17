@@ -72,7 +72,27 @@ test.describe("May's World layered home", () => {
     const music = page.locator(".may-sign").getByRole("link", { name: "Music" });
     await expect(music).toBeVisible();
     const box = (await music.boundingBox())!;
-    const topEl = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.textContent, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    const topEl = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.querySelector(":scope > span:not(.may-nav-pop)")?.textContent, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     expect(topEl).toBe("Music");
+  });
+  test("illustrated chapter previews preserve accessible links and keyboard interaction", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    const music = page.locator(".may-sign").getByRole("link", { name: "Music", exact: true });
+    const preview = music.locator(".may-nav-pop");
+    await expect(music).toHaveAttribute("href", /\\/music$/);
+    await expect(preview).toBeHidden();
+    await music.hover();
+    await expect(preview).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(preview).toBeHidden();
+    await page.keyboard.press("Tab");
+    await music.focus();
+    await expect(preview).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await preview.evaluate(el => getComputedStyle(el).animationName)).toBe("none");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(preview).toBeHidden();
+    await expect(music).toBeVisible();
   });
 });
