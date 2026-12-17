@@ -33,15 +33,20 @@ export type UpgradePlan = { proposed: WebsiteDefinition; changes: UpgradeChange[
 type Section = WebsiteDefinition["pages"][number]["sections"][number];
 
 /** Old seed values that were placeholders, matched exactly so owner edits are never touched. */
-const INVENTED_CONTACT = { email: "hello@forthemayjorgood.org", phone: "+221 77 000 00 00" };
-const INVENTED_WHATSAPP = "+221770000000";
-
+const legacyPlaceholders: Record<string, {type: string; props: Record<string, unknown>}> = {
+ "mayjor-contact": {type:"contact",props:{heading:"Reach the foundation",email:"hello@forthemayjorgood.org",phone:"+221 77 000 00 00",address:"Helping youth · Africa & diaspora"}},
+ "mayjor-contact-whatsapp": {type:"whatsapp",props:{label:"Chat on WhatsApp",phone:"+221770000000",message:"Hello For The Mayjor Good —"}},
+ "mayjor-give-whatsapp": {type:"whatsapp",props:{label:"Message about giving",phone:"+221770000000",message:"Hello For The Mayjor Good — I want to give toward school supplies / talibés care / groceries / clinic / youth jobs."}},
+ "mayjor-impact-quotes": {type:"testimonials",props:{heading:"Voices from community",items:[{quote:"Replace with a real story from a student, talibé caregiver, or youth who found work — with permission.",name:"Community member"},{quote:"School supplies and groceries helped me stay in class.",name:"Student (sample — swap for real)"}]}}
+};
+function canonical(value: unknown): string {
+ if(Array.isArray(value)) return "["+value.map(canonical).join(",")+"]";
+ if(value!==null&&typeof value==="object") return "{"+Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>JSON.stringify(k)+":"+canonical(v)).join(",")+"}";
+ return JSON.stringify(value) ?? "undefined";
+}
 function isUntouchedInventedContact(s: Section) {
-  const p = s.props as Record<string, unknown>;
-  if (s.type === "contact") return p.email === INVENTED_CONTACT.email && p.phone === INVENTED_CONTACT.phone;
-  if (s.type === "whatsapp") return p.phone === INVENTED_WHATSAPP;
-  if (s.type === "testimonials") return JSON.stringify(p).includes("swap for real") || JSON.stringify(p).includes("Replace with a real story");
-  return false;
+ const old=legacyPlaceholders[s.id??""];
+ return !!old && s.type===old.type && canonical(s.props)===canonical(old.props);
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
