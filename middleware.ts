@@ -7,6 +7,7 @@ import { ADMIN_SESSION_COOKIE, verifyAdminSessionToken } from "@/lib/admin/admin
 
 import { effectiveSiteVisibility } from "@/lib/create/site-visibility";
 import { hasSiteAccess, loadSiteVisibility } from "@/lib/create/site-visibility-access";
+import { contentSecurityPolicy } from "@/lib/security/content-security-policy";
 
 const CAMERA_MIC_PATHS = [/^\/rooms\/[^/]+\/call\/?$/];
 const GEOLOCATION_PATHS = [/^\/map\/?$/];
@@ -21,15 +22,7 @@ function withSecurityHeaders(response: NextResponse, pathname = ""): NextRespons
     "Permissions-Policy",
     `camera=${cameraMic ? "(self)" : "()"}, microphone=${cameraMic ? "(self)" : "()"}, geolocation=${geolocation ? "(self)" : "()"}`,
   );
-  const scriptPolicy =
-    process.env.NODE_ENV === "production"
-      ? "script-src 'self' 'unsafe-inline'"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
-  response.headers.set(
-    "Content-Security-Policy",
-    // worker-src needs blob: for MapLibre GL's bundler-built tile-parsing worker (Kebu Map, /map).
-    "default-src 'self'; " + scriptPolicy + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; font-src 'self' data: https:; connect-src 'self' https:; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https:;",
-  );
+  response.headers.set("Content-Security-Policy", contentSecurityPolicy(process.env.NODE_ENV, process.env.VERCEL_ENV));
   response.headers.set("Cache-Control", "private, no-cache, no-store, max-age=0, must-revalidate");
   if (process.env.NODE_ENV === "production") {
     response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
