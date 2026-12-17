@@ -86,7 +86,7 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 | K-Direction | YELLOW | Cabin and boarding pass interactions exist (`15764f8`). A photorealistic cabin needs real 3D or photographic assets. |
 | NDAOAN House | YELLOW | TV channels and cinema exist (`dfc1dce`, `6a8d0f5`). |
 | DKLNS | YELLOW | Draggable campaign wall and keyboard index exist. |
-| For The Mayjor Good | RED | `kebu-sites/collection/Mayjor-Good.html` is 167 bytes. Mayjor Good runs as May's site page. |
+| For The Mayjor Good | YELLOW (template local-verified; saved project untouched) | Correction: a standalone 8-page definition already existed (`lib/create/mayjor-good-site.ts`); my earlier RED misread the 167-byte HTML stub. Rebuilt to the owner direction (separate site, May's identity, information and member updates, **no donations**). It opens with a scroll-driven scene using May's cutout, has editorial chapters and a marquee, and replaces Give with Member updates. Invented phone, email and WhatsApp details and sample testimonials are gone; contact is the real form. Tests: `tests/create/mayjor-good-standalone.test.ts` (7) and Playwright `e2e-mayjor-good.spec.ts` (5/5 at 390, 820 and 1440 px, reduced motion, no console errors). The live saved project (`portfolio:mayjorgood`) was **not** changed; moving it to this version needs owner approval. $20k-level art direction (custom illustration, original program photography) still needs real assets. |
 
 ## Evidence index (local, `next dev` + Chrome 158)
 
