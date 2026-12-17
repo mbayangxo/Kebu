@@ -27,7 +27,7 @@ export function MayStory({definition,base,logo,name,photo}:{definition?:WebsiteD
  <div className="ms-record" aria-hidden="true"><i/></div>
  <div aria-hidden="true" className="ms-petals">{[0,1,2].map(i=><div key={i}><i/><i/></div>)}</div>
  <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
- <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug} className="may-illustrated-link"><MayNavArt slug={slug}/><span>{label}</span></a>)}</nav></div>
+ <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug} className="may-illustrated-link"><MayNavArt slug={slug}/><span>{label}</span><span className="may-nav-pop" aria-hidden="true"><MayNavArt slug={slug}/><b>{label}</b><small>{slug==="music"?"Listening room":slug==="videos"?"Film archive":slug==="photos"?"Photo album":"Meet the artist"}</small></span></a>)}</nav></div>
  </section>
 }
 /** Original small editorial illustrations; labels remain visible and accessible. */
