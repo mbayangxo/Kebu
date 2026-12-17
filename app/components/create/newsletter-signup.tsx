@@ -73,7 +73,8 @@ export function NewsletterSignup({
             type="submit"
             disabled={busy}
             className="rounded-full px-6 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-            style={{ background: "#FF5500" }}
+            // Follow the site's own accent; Kebu orange only when a site has none.
+            style={{ background: "var(--kebu-accent, #FF5500)" }}
           >
             {busy ? "Saving…" : buttonLabel}
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import type { SiteFormSectionProps } from "@/lib/create/site-forms";
+import { siteFormSectionSchema, type SiteFormSectionProps } from "@/lib/create/site-forms";
 
 const subscribeToReadiness = () => () => {};
 const clientReady = () => true;
@@ -10,7 +10,7 @@ const serverReady = () => false;
 export function SiteFormSection({
   sectionId,
   subdomain,
-  props: formProps,
+  props: rawProps,
   preview = false,
 }: {
   sectionId: string;
@@ -18,6 +18,13 @@ export function SiteFormSection({
   props: SiteFormSectionProps;
   preview?: boolean;
 }) {
+  // Saved sections may omit defaulted props (fields, labels). Apply the schema
+  // defaults instead of crashing the whole page on `fields.map`.
+  const parsed = siteFormSectionSchema.safeParse(rawProps ?? {});
+  const defaults = siteFormSectionSchema.parse({});
+  const formProps: SiteFormSectionProps = parsed.success
+    ? parsed.data
+    : { ...defaults, ...rawProps, fields: Array.isArray(rawProps?.fields) && rawProps.fields.length ? rawProps.fields : defaults.fields };
   const ready = useSyncExternalStore(subscribeToReadiness, clientReady, serverReady);
   const [values, setValues] = useState<Record<string, string>>({});
   const pendingSubmission = useRef<{ id: string; signature: string } | null>(null);

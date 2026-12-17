@@ -57,7 +57,7 @@ export async function updateSession(request: NextRequest) {
   // Dev-only Playwright fixture (renders a source-controlled template with no DB/auth
   // needed) — the route component itself also 404s outside dev, this is defense in depth
   // so a real deploy never serves it even if this exception were present there by mistake.
-  if (process.env.NODE_ENV !== "production" && pathname === "/create/demo/maylecor-fixture") {
+  if (process.env.NODE_ENV !== "production" && /^\/create\/demo\/(maylecor|mayjor|cutout|model|track|scene)-fixture\/?$/.test(pathname)) {
     return NextResponse.next({ request });
   }
 
