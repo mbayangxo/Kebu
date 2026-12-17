@@ -47,3 +47,15 @@
   .ms-flamingo:nth-child(1){transform:translateX(44vw)}
   .ms-flamingo:nth-child(2){transform:translateX(60vw)}
 }
+
+/* Illustrated navigation: compact sticker cards, accessible without hover. */
+.may-front .may-sign .may-illustrated-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 12px;background:#fff4e9;color:#711035!important;border:1px solid #a92b65;border-radius:16px;box-shadow:0 4px #a92b65;position:relative;z-index:2}
+.may-illustrated-link svg{flex:none;width:28px;height:28px;overflow:visible}
+.may-front .may-sign .may-illustrated-link:focus-visible{outline:3px solid #711035;outline-offset:4px}
+.may-front .may-sign .may-illustrated-link:hover,.may-front .may-sign .may-illustrated-link:focus-visible{background:#ffe1ed;color:#711035!important}
+@media(prefers-reduced-motion:no-preference){
+ .may-illustrated-link svg{transition:transform .25s ease-out}
+ .may-illustrated-link:is(:hover,:focus-visible) svg{transform:translateY(-4px) rotate(-8deg) scale(1.12)}
+}
+@media(prefers-reduced-motion:reduce){.may-front .may-sign .may-illustrated-link{transition:none;transform:none}}
+@media(max-width:740px){.may-front .may-sign .may-illustrated-link{padding:6px;gap:4px;font-size:12px;min-height:44px}.may-illustrated-link svg{width:22px;height:22px}.may-front .may-sign nav{gap:9px}}
