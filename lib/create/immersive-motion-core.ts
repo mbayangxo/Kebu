@@ -14,13 +14,15 @@ function ease(t: number, mode: MotionKeyframe["easing"]) {
 export function sampleMotion(frames: readonly MotionKeyframe[], progress: number, reducedMotion = false): MotionPose {
   const keys = frames.filter(f => Number.isFinite(f.at)).map(f => ({...f, at: clamp(f.at)})).sort((a,b)=>a.at-b.at);
   if (!keys.length) return {...identityPose};
+  let previous = {...identityPose};
   const poses = keys.map(k => {
-    const pose = {...identityPose};
+    const pose = {...previous};
     for (const field of Object.keys(pose) as (keyof MotionPose)[]) {
       const value = k.pose[field];
       if (typeof value === "number" && Number.isFinite(value)) pose[field] = value;
     }
     pose.opacity = clamp(pose.opacity);
+    previous = pose;
     return {...k, pose};
   });
   const p = reducedMotion ? 0 : clamp(progress);
