@@ -12,7 +12,7 @@ import { listOpenFulfillmentOrders, listFulfillmentOrdersForProject } from "@/li
 const rpc = vi.fn();
 const from = vi.fn<(table: string) => { insert: ReturnType<typeof vi.fn> }>(() => ({ insert: vi.fn(async () => ({ error: null })) }));
 const admin = { rpc, from } as unknown as SupabaseClient;
-const opts = { admin, projectId: "project", attemptId:"00000000-0000-4000-8000-000000000001",fingerprint:"a".repeat(64), customerName: "Awa", customerPhone: "221770000000", customerNote: "", customerEmail: null, paymentPreference: "paystack", shippingOptionId: "option", lines: [{ productId: "product", variantId: null, variantName: null, productName: "Book", upc: null, sku: null, priceLabel: "10000 XOF", priceXof: 10000, quantity: 1, lineAmountXof: 10000 }] };
+const opts = { admin, projectId: "project", attemptId:"00000000-0000-4000-8000-000000000001",fingerprint:"a".repeat(64), customerName: "Awa", customerPhone: "221770000000", customerNote: "", customerEmail: null, paymentPreference: "paystack", shippingOptionId: "option", deliveryAddress: { city: "Dakar", addressLine: "123 Rue Test", landmark: "", instructions: "" }, lines: [{ productId: "product", variantId: null, variantName: null, productName: "Book", upc: null, sku: null, priceLabel: "10000 XOF", priceXof: 10000, quantity: 1, lineAmountXof: 10000, isDigital: false }] };
 beforeEach(() => { vi.clearAllMocks(); });
 describe("real cart checkout's fulfillment dependency", () => {
   it("stops checkout on a missing RPC, without a fallback order or item write", async () => {

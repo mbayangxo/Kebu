@@ -186,6 +186,9 @@ const baseOrderBody = {
   customerName: "Awa",
   customerPhone: "221770000000",
   customerNote: "",
+  // "Book" is a physical product in this fixture (no is_digital on its mocked
+  // row) — a real delivery address is required since 20261217120000.
+  deliveryAddress: { city: "Dakar", addressLine: "Sacré-Coeur 3, Villa 12", landmark: "", instructions: "" },
 };
 const baseCartBody = {
   attemptId: ATTEMPT_ID,
