@@ -52,7 +52,12 @@ export function localizeLegallyBlondeAssetUrl(url: string | null | undefined): s
   if (url == null) return null;
   const trimmed = url.trim();
   if (!trimmed) return "";
-  return LEGALLY_BLONDE_TILDA_TO_LOCAL[trimmed] ?? trimmed;
+  const localized = LEGALLY_BLONDE_TILDA_TO_LOCAL[trimmed] ?? trimmed;
+  // Preserve saved layouts and historical snapshots while replacing the legacy texture.
+  if (localized === LEGALLY_BLONDE_ASSETS.backgroundLayer || localized === "/templates/maylecor/paper-texture-bg.png") {
+    return KEBU_ORIGINAL_COLLAGE_ASSETS.backgroundLayer;
+  }
+  return localized;
 }
 
 export function defaultLegallyBlondeHeroProps() {
