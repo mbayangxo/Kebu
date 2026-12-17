@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState,useRef,useEffect} from "react";
+import {scrollProgress, videoTime} from "../../../lib/create/immersive-motion-core";
 import {ModelStage} from "./model-stage";
 import "./scene-studio.css";
 type Shot={clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
@@ -16,8 +17,9 @@ function Clip({shot,progress}:{shot:Shot;progress:number|null}){
  useEffect(()=>{
  const v=ref.current;
  if(v&&duration&&progress!==null&&Number.isFinite(duration)){
- const a=shot.clipIn??0,b=Math.max(a+1,shot.clipOut??100);
- const time=(a+progress*(b-a))/100*Math.max(0,duration-.04);
+ const a=scrollProgress(shot.clipIn??0,0,100),b=Math.max(a,scrollProgress(shot.clipOut??100,0,100));
+ v.pause();
+ const time=videoTime(a+scrollProgress(progress,0,1)*(b-a),Math.max(0,duration-.04));
  if(Math.abs(v.currentTime-time)>.025)v.currentTime=time;
  }
  },[progress,duration,shot.clipIn,shot.clipOut]);
@@ -37,7 +39,7 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  useEffect(()=>{
  const el=host.current;if(!scroll||!el)return;
  let frame=0;
- function read(){frame=0;const box=el!.getBoundingClientRect();setStep(Math.min(1,Math.max(0,-box.top/Math.max(1,box.height-window.innerHeight)))*n)}
+ function read(){frame=0;const box=el!.getBoundingClientRect();setStep(scrollProgress(-box.top,0,Math.max(1,box.height-window.innerHeight))*n)}
  function queue(){if(!frame)frame=requestAnimationFrame(read)}
  read();window.addEventListener("scroll",queue,{passive:true});window.addEventListener("resize",queue);
  return ()=>{cancelAnimationFrame(frame);window.removeEventListener("scroll",queue);window.removeEventListener("resize",queue)};
