@@ -10,6 +10,7 @@ import { getJokoWalletBalance } from "@/lib/joko/wallet";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
 import { kebuSitePreviewPath } from "@/lib/create/site-urls";
 import { isPublicMarketplaceShop } from "@/lib/shop/marketplace-visibility";
+import { shopDeliveryAddressSchema } from "@/lib/shop/delivery-address";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ const bodySchema = z.object({
   customerPhone: z.string().trim().min(8).max(24),
   customerEmail: z.string().trim().email().max(160).optional(),
   buyerCountry: z.string().trim().toUpperCase().length(2).optional(),
+  deliveryAddress: shopDeliveryAddressSchema.optional(),
 });
 
 /**
@@ -136,12 +138,16 @@ export async function POST(req: Request) {
     customerUserId: user.id,
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
+    deliveryAddress: parsed.data.deliveryAddress ?? null,
   });
   if (!created.ok) {
     if (created.insufficient) return NextResponse.json({
       ok:false, fallback:true, reason:"insufficient_balance", requiredCauris,
       balanceCauris:await getJokoWalletBalance(admin,user.id), sitePath, message:created.error,
     });
+    if (created.validation) {
+      return NextResponse.json({ error: created.error, fallback: true, sitePath }, { status: 400 });
+    }
     return NextResponse.json({ error: created.error }, { status: created.conflict ? 409 : 503 });
   }
   if (!created.wallet) return NextResponse.json({error:"Missing receipt. Retry the same purchase."},{status:503});

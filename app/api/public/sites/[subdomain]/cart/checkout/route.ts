@@ -173,10 +173,14 @@ export async function POST(req: Request, { params }: Params) {
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
     shippingOptionId: parsed.data.shippingOptionId ?? null,
+    deliveryAddress: parsed.data.deliveryAddress ?? null,
   });
 
   if (!created.ok) {
-    return NextResponse.json({error:created.error},{status:created.conflict?409:503});
+    return NextResponse.json(
+      { error: created.error },
+      { status: created.validation ? 400 : created.conflict ? 409 : 503 },
+    );
   }
   if(created.replayed)return replayResponse(created.orderNumber);
 

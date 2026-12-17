@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
 import { stripeConfigured, verifyStripeEvent } from "@/lib/payments/stripe-adapter";
+import { sendShopOrderReceiptEmail } from "@/lib/shop/receipt";
 import { markKebuPurchasePaid } from "@/lib/payments/mark-purchase-paid";
 
 export const dynamic = "force-dynamic";
@@ -92,5 +93,6 @@ export async function POST(req: NextRequest) {
     }),
   );
   await fulfillPaidDigitalOrderDurable(admin, paid.order_id);
+  void sendShopOrderReceiptEmail(admin, paid.order_id);
   return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.order_id });
 }

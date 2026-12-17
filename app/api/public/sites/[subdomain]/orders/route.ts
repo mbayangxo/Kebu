@@ -13,6 +13,7 @@ import {
   shopOrderWhatsAppMessage,
 } from "@/lib/shop/create-order";
 import { giftColumnsForInsert, giftPublicPath } from "@/lib/shop/gift-order";
+import { deliveryAddressColumnsForInsert, deliveryAddressRequiredError } from "@/lib/shop/delivery-address";
 import { upsertOrderSubscriber } from "@/lib/shop/customers";
 import {
   applyPercentOff,
@@ -76,13 +77,27 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Site is not live." }, { status: 404 });
   }
 
-  const { data: product, error: productError } = await admin
+  let { data: product, error: productError } = await admin
     .from("project_products")
-    .select("id, project_id, name, price_label, price_xof, upc, sku, track_stock, stock_qty, is_active")
+    .select("id, project_id, name, price_label, price_xof, upc, sku, track_stock, stock_qty, is_active, is_digital")
     .eq("id", parsed.data.productId)
     .eq("project_id", live.project_id)
     .eq("is_active", true)
     .maybeSingle();
+  if (productError && /is_digital/i.test(productError.message ?? "")) {
+    const fallback = await admin
+      .from("project_products")
+      .select("id, project_id, name, price_label, price_xof, upc, sku, track_stock, stock_qty, is_active")
+      .eq("id", parsed.data.productId)
+      .eq("project_id", live.project_id)
+      .eq("is_active", true)
+      .maybeSingle();
+    // Column may be missing on an unmigrated DB — default to "physical" (the
+    // safe default: never silently skip a real delivery-address requirement
+    // because a column could not be read).
+    product = fallback.data ? { ...fallback.data, is_digital: false } : null;
+    productError = fallback.error;
+  }
   if (productError || !product) {
     return NextResponse.json({ error: "That product is not for sale on this site." }, { status: 404 });
   }
@@ -249,6 +264,25 @@ export async function POST(req: Request, { params }: Params) {
     insertBase.shipping_quote_version = shippingQuote.quoteVersion;
   }
   Object.assign(insertBase, orderTypeColumnsForInsert(input));
+
+  // A delivery address is required once the ordered product is physical
+  // (non-digital) — gated the same way the cart checkout gates it. A
+  // digital-ordering order_type of "pickup" or "dine_in" is collected or
+  // eaten in person, so it needs no address even for a physical item.
+  const noAddressNeeded = input.orderType === "pickup" || input.orderType === "dine_in";
+  const needsPhysicalDelivery = !noAddressNeeded && !(sold as { is_digital?: boolean }).is_digital;
+  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, input.deliveryAddress);
+  if (addressError) {
+    return NextResponse.json({ error: addressError }, { status: 400 });
+  }
+  Object.assign(
+    insertBase,
+    deliveryAddressColumnsForInsert(input.deliveryAddress, {
+      countryCode: input.buyerCountry,
+      recipientName: input.isGift && input.recipientName ? input.recipientName : input.customerName,
+      recipientPhone: input.isGift && input.recipientPhone ? input.recipientPhone : input.customerPhone,
+    }),
+  );
 
   // Single atomic write — the SAME SECURITY-critical RPC the cart checkout
   // uses (reserves stock, inserts the order + its one item row, and records

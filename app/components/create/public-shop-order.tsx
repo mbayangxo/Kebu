@@ -68,6 +68,10 @@ export function PublicShopOrder({
   const orderTypesEnabled = merged.orderTypesEnabled;
   const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
   const [tableNumber, setTableNumber] = useState("");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
+  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -167,6 +171,12 @@ export function PublicShopOrder({
     }
 
     const clientChannel = resolveClientChannel();
+    const deliveryAddress = {
+      city: deliveryCity,
+      addressLine: deliveryAddressLine,
+      landmark: deliveryLandmark,
+      instructions: deliveryInstructions,
+    };
     const payload = {
       subdomain,
       attemptId,
@@ -185,6 +195,7 @@ export function PublicShopOrder({
       discountCode: discountCode.trim() || undefined,
       orderType: orderType || undefined,
       tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+      deliveryAddress,
       isGift,
       recipientName: isGift ? recipientName : undefined,
       recipientPhone: isGift ? recipientPhone : undefined,
@@ -231,6 +242,7 @@ export function PublicShopOrder({
           discountCode: discountCode.trim() || undefined,
           orderType: orderType || undefined,
           tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+          deliveryAddress,
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -438,6 +450,44 @@ export function PublicShopOrder({
       ) : null}
       {shippingQuote ? (
         <p className="text-[10px] opacity-70">Quoted shipping will be saved with your order.</p>
+      ) : null}
+      {orderStyle !== "minimal" && orderType !== "pickup" && orderType !== "dine_in" ? (
+        <fieldset className="space-y-1.5 rounded-lg border border-black/10 p-2">
+          <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-1">
+            Delivery address (for physical items)
+          </legend>
+          <input
+            maxLength={80}
+            placeholder="City / town"
+            value={deliveryCity}
+            onChange={(e) => setDeliveryCity(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={240}
+            placeholder="Street / neighborhood / landmark description"
+            value={deliveryAddressLine}
+            onChange={(e) => setDeliveryAddressLine(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={160}
+            placeholder="Nearby landmark (optional)"
+            value={deliveryLandmark}
+            onChange={(e) => setDeliveryLandmark(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={400}
+            placeholder="Delivery instructions (optional)"
+            value={deliveryInstructions}
+            onChange={(e) => setDeliveryInstructions(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <p className="text-[9px] opacity-50">
+            Required for a physical product — a digital-only order can skip this.
+          </p>
+        </fieldset>
       ) : null}
       {methods.length > 1 ? (
         <fieldset className="space-y-1.5">

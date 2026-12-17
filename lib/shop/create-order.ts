@@ -8,6 +8,7 @@ import {
 } from "@/lib/create/site-commerce";
 import { giftWhatsAppSuffix, shopGiftFieldsSchema } from "@/lib/shop/gift-order";
 import { orderTypeFieldsSchema } from "@/lib/shop/order-type";
+import { shopDeliveryAddressSchema } from "@/lib/shop/delivery-address";
 
 export const SHOP_ORDER_STATUSES = [
   "pending",
@@ -62,6 +63,8 @@ export const shopOrderInputSchema = z
         z.string().trim().max(32).optional(),
       )
       .optional(),
+    /** Required server-side only once the ordered product is physical (non-digital). */
+    deliveryAddress: shopDeliveryAddressSchema.optional(),
   })
   .and(shopGiftFieldsSchema)
   .and(orderTypeFieldsSchema);

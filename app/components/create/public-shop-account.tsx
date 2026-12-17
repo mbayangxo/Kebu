@@ -518,6 +518,14 @@ export function PublicShopAccount({
                           ) : null}
                         </div>
                       ) : null}
+                      {o.payment_status === "paid" ? (
+                        <Link
+                          href={`/sites/${subdomain}/account/orders/${o.id}/receipt`}
+                          className="inline-block text-[11px] font-semibold underline"
+                        >
+                          View receipt
+                        </Link>
+                      ) : null}
                       {mboloReviewHref ? (
                         <a
                           href={mboloReviewHref}

@@ -41,6 +41,13 @@ type ShopOrder = {
   table_number?: string | null;
   prep_status?: PrepStatus | null;
   prep_updated_at?: string | null;
+  delivery_recipient_name?: string | null;
+  delivery_phone?: string | null;
+  delivery_country_code?: string | null;
+  delivery_city?: string | null;
+  delivery_address_line?: string | null;
+  delivery_landmark?: string | null;
+  delivery_instructions?: string | null;
   fulfilled_at?: string | null;
   archived_at?: string | null;
   customer_notified_at?: string | null;
@@ -435,6 +442,28 @@ export function ShopOrdersPanel({
                 ) : null}
                 {order.customer_note ? (
                   <p className="mt-1 text-xs opacity-80">{order.customer_note}</p>
+                ) : null}
+                {order.delivery_address_line || order.delivery_city ? (
+                  <section className="mt-2 rounded-lg border border-black/10 bg-white p-2 text-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-wider opacity-50">
+                      Deliver to
+                    </p>
+                    <p className="mt-0.5 font-semibold">
+                      {order.delivery_recipient_name || order.customer_name}
+                      {order.delivery_phone ? ` · ${order.delivery_phone}` : ""}
+                    </p>
+                    <p className="opacity-80">
+                      {[order.delivery_address_line, order.delivery_city, order.delivery_country_code]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                    {order.delivery_landmark ? (
+                      <p className="opacity-70">Landmark: {order.delivery_landmark}</p>
+                    ) : null}
+                    {order.delivery_instructions ? (
+                      <p className="opacity-70">Note: {order.delivery_instructions}</p>
+                    ) : null}
+                  </section>
                 ) : null}
                 {order.tracking_number || order.tracking_url ? (
                   <p className="mt-1 text-[11px]">

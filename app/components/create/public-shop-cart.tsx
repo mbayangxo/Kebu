@@ -50,6 +50,10 @@ export function PublicShopCart({
   const [giftMessage, setGiftMessage] = useState("");
   const [pay, setPay] = useState<ShopPaymentPreference>(() => defaultPaymentPreference(commerce));
   const [buyerCountry, setBuyerCountry] = useState("SN");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
+  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [shippingOptions, setShippingOptions] = useState<ShippingOptionRow[]>([]);
   const [shippingOptionId, setShippingOptionId] = useState<string | null>(null);
   const orderTypesEnabled = commerce?.orderTypesEnabled ?? [];
@@ -279,6 +283,12 @@ export function PublicShopCart({
           shippingOptionId: shippingOptionId ?? undefined,
           orderType: orderType || undefined,
           tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+          deliveryAddress: {
+            city: deliveryCity,
+            addressLine: deliveryAddressLine,
+            landmark: deliveryLandmark,
+            instructions: deliveryInstructions,
+          },
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -550,6 +560,44 @@ export function PublicShopCart({
                     onChange={({ buyerCountry: c }) => setBuyerCountry(c)}
                   />
                 )}
+                {orderType !== "pickup" && orderType !== "dine_in" ? (
+                  <fieldset className="space-y-1.5 rounded-lg border border-black/10 p-2">
+                    <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-1">
+                      Delivery address (for physical items)
+                    </legend>
+                    <input
+                      maxLength={80}
+                      placeholder="City / town"
+                      value={deliveryCity}
+                      onChange={(e) => setDeliveryCity(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={240}
+                      placeholder="Street / neighborhood / landmark description"
+                      value={deliveryAddressLine}
+                      onChange={(e) => setDeliveryAddressLine(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={160}
+                      placeholder="Nearby landmark (optional)"
+                      value={deliveryLandmark}
+                      onChange={(e) => setDeliveryLandmark(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={400}
+                      placeholder="Delivery instructions (optional)"
+                      value={deliveryInstructions}
+                      onChange={(e) => setDeliveryInstructions(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <p className="text-[9px] opacity-50">
+                      Required for physical products in this order — digital-only orders can skip this.
+                    </p>
+                  </fieldset>
+                ) : null}
                 {displayTotalXof != null ? (
                   <p className="text-xs font-bold">
                     Total: {displayTotalXof.toLocaleString("fr-FR")} XOF

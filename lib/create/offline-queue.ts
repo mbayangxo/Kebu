@@ -21,6 +21,7 @@
 
 import type { Transaction } from "@/lib/creative-core";
 import { parseKcdAcknowledgement } from "@/lib/create/kcd-transaction-schema";
+import type { ShopDeliveryAddress } from "@/lib/shop/delivery-address";
 
 export const OFFLINE_QUEUE_KEY = "kebu_offline_queue_v1";
 
@@ -48,6 +49,7 @@ export type OfflinePlaceOrderPayload = {
   customerEmail?: string;
   emailVerificationToken?: string;
   discountCode?: string;
+  deliveryAddress?: ShopDeliveryAddress;
 };
 
 export type OfflineSaveSectionPayload = {

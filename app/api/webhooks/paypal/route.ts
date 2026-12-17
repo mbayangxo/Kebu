@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/opportunity/admin";
 import { markShopOrderPaidByProviderRef } from "@/lib/shop/adapter-checkout";
 import { markKebuPurchasePaid } from "@/lib/payments/mark-purchase-paid";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
+import { sendShopOrderReceiptEmail } from "@/lib/shop/receipt";
 import { paypalCaptureOrder, paypalConfigured } from "@/lib/payments/paypal-adapter";
 
 export const dynamic = "force-dynamic";
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest) {
         });
         if (paid.ok) {
           await fulfillPaidDigitalOrderDurable(admin, paid.orderId);
+          void sendShopOrderReceiptEmail(admin, paid.orderId);
   return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
         }
       }
@@ -163,6 +165,7 @@ export async function POST(req: NextRequest) {
 
   if (result.kind === "shop_order") {
     await fulfillPaidDigitalOrderDurable(admin, result.orderId);
+    void sendShopOrderReceiptEmail(admin, result.orderId);
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: result.orderId });
   }
   return NextResponse.json({ ok: true, kind: result.kind });

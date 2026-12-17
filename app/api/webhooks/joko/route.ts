@@ -7,6 +7,7 @@ import { verifyJokoWebhookSignature, sendJokoPartnerMessage } from "@/lib/joko/p
 import { normalizeWhatsAppPhone } from "@/lib/create/site-commerce";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
 import { sanitizeApiError } from "@/lib/sanitize-error";
+import { sendShopOrderReceiptEmail } from "@/lib/shop/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -319,6 +320,7 @@ export async function POST(req: NextRequest) {
     );
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    void sendShopOrderReceiptEmail(supabase, paid.orderId);
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 
@@ -367,6 +369,7 @@ export async function POST(req: NextRequest) {
     }
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    void sendShopOrderReceiptEmail(supabase, paid.orderId);
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 

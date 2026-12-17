@@ -37,26 +37,34 @@ export async function GET(_req: Request, { params }: Params) {
   }
   const db = access.db;
 
-  const selectOrders = (delivery: boolean, digitalOrdering: boolean) => db
+  const selectOrders = (delivery: boolean, digitalOrdering: boolean, address: boolean) => db
     .from("shop_orders")
     .select(
       "id, order_number, product_id, product_name, product_upc, product_sku, price_label, quantity, customer_name, customer_phone, customer_email, customer_note, payment_preference, payment_status, amount_xof, status, channel, sales_segment, tracking_number, carrier, tracking_url, fulfilled_at, archived_at, customer_notified_at, customer_notify_via, is_gift, recipient_name, recipient_phone, recipient_email, gift_message, gift_public_id, created_at, updated_at"
         + (delivery ? ", delivery_status, delivery_updated_at" : "")
-        + (digitalOrdering ? ", order_type, table_number, prep_status, prep_updated_at" : ""),
+        + (digitalOrdering ? ", order_type, table_number, prep_status, prep_updated_at" : "")
+        + (address
+          ? ", delivery_recipient_name, delivery_phone, delivery_country_code, delivery_city, delivery_address_line, delivery_landmark, delivery_instructions"
+          : ""),
     )
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
     .limit(150);
 
-  let withFulfill = await selectOrders(true, true);
+  let withAddress = await selectOrders(true, true, true);
+  const deliveryAddressAvailable = !withAddress.error;
+  if (withAddress.error && /delivery_recipient_name|delivery_phone|delivery_country_code|delivery_city|delivery_address_line|delivery_landmark|delivery_instructions/i.test(withAddress.error.message)) {
+    withAddress = await selectOrders(true, true, false);
+  }
+  let withFulfill = withAddress;
   let digitalOrderingAvailable = !withFulfill.error;
   if (withFulfill.error && /order_type|table_number|prep_status|prep_updated_at/i.test(withFulfill.error.message)) {
     digitalOrderingAvailable = false;
-    withFulfill = await selectOrders(true, false);
+    withFulfill = await selectOrders(true, false, false);
   }
   const deliveryTrackingAvailable = !withFulfill.error;
   if (withFulfill.error && /delivery_status|delivery_updated_at/i.test(withFulfill.error.message)) {
-    withFulfill = await selectOrders(false, false);
+    withFulfill = await selectOrders(false, false, false);
   }
   let rows: Record<string, unknown>[] | null = withFulfill.data as Record<string, unknown>[] | null;
   let loadError = withFulfill.error;
@@ -232,6 +240,7 @@ export async function GET(_req: Request, { params }: Params) {
     carriers: SHOP_CARRIERS,
     deliveryTrackingAvailable,
     digitalOrderingAvailable,
+    deliveryAddressAvailable,
   });
 }
 

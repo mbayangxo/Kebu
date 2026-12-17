@@ -19,6 +19,12 @@ import {
   type ShopGiftFields,
 } from "@/lib/shop/gift-order";
 import { orderTypeColumnsForInsert, orderTypeFieldsSchema, type OrderTypeFields } from "@/lib/shop/order-type";
+import {
+  deliveryAddressColumnsForInsert,
+  deliveryAddressRequiredError,
+  shopDeliveryAddressSchema,
+  type ShopDeliveryAddress,
+} from "@/lib/shop/delivery-address";
 
 export const cartLineSchema = z.object({
   productId: z.string().uuid(),
@@ -71,6 +77,8 @@ export const shopCartCheckoutSchema = z
       .optional(),
     /** Id only — the real price is always looked up server-side, never trusted from the client. */
     shippingOptionId: z.string().trim().uuid().optional(),
+    /** Required server-side only once resolved cart lines contain a physical item. */
+    deliveryAddress: shopDeliveryAddressSchema.optional(),
   })
   .and(shopGiftFieldsSchema)
   .and(orderTypeFieldsSchema);
@@ -90,6 +98,8 @@ export type ResolvedCartLine = {
   sku: string | null;
   quantity: number;
   lineAmountXof: number | null;
+  /** False/unknown defaults to "needs physical delivery" — the safe default. */
+  isDigital: boolean;
 };
 
 type CartLineInput = { productId: string; variantId?: string | null; quantity: number };
@@ -122,12 +132,12 @@ export async function resolveCartLines(
   const ids = [...new Set(linesIn.map((l) => l.productId))];
   let { data: products, error } = await admin
     .from("project_products")
-    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants")
+    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants, is_digital")
     .eq("project_id", projectId)
     .eq("is_active", true)
     .in("id", ids);
 
-  if (error && /upc|sku|price_xof|has_variants/i.test(error.message ?? "")) {
+  if (error && /upc|sku|price_xof|has_variants|is_digital/i.test(error.message ?? "")) {
     const fallback = await admin
       .from("project_products")
       .select("id, name, price_label, is_active")
@@ -140,6 +150,10 @@ export async function resolveCartLines(
       upc: null,
       sku: null,
       has_variants: false,
+      // Column may be missing on an unmigrated DB — default to "physical"
+      // (the safe default: never silently skip a real delivery-address
+      // requirement because a column could not be read).
+      is_digital: false,
     }));
     error = fallback.error;
   }
@@ -207,6 +221,7 @@ export async function resolveCartLines(
       sku: typeof variant?.sku === "string" ? variant.sku : typeof p.sku === "string" ? p.sku : null,
       quantity: qty,
       lineAmountXof: unitXof != null ? unitXof * qty : null,
+      isDigital: (p as { is_digital?: boolean | null }).is_digital === true,
     });
   }
   return { ok: true, lines };
@@ -278,6 +293,7 @@ export async function createCartOrder(opts: {
   buyerCountry?: string | null;
   sellerCountry?: string | null;
   shippingOptionId?: string | null;
+  deliveryAddress?: ShopDeliveryAddress | null;
   /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
   channel?: string;
 }): Promise<
@@ -296,8 +312,23 @@ export async function createCartOrder(opts: {
       shippingAmountXof: number | null;
       shippingLabel: string | null;
     }
-  | { ok: false; error: string; insufficient?: boolean; conflict?: boolean }
+  | { ok: false; error: string; insufficient?: boolean; conflict?: boolean; validation?: boolean }
 > {
+  // A delivery address is required once ANY line in the cart is a physical
+  // (non-digital) product — a mixed cart still needs somewhere to ship the
+  // physical items. Validated before any lookup below has a side effect.
+  // Exceptions: a Kebu POS sale (channel "pos") is an in-person register
+  // transaction — the buyer is standing at the counter — and a digital-
+  // ordering order_type of "pickup" or "dine_in" (lib/shop/order-type.ts)
+  // is, by definition, collected or eaten in person. Only an explicit
+  // "delivery" order_type, or no order_type at all (ordinary web/WhatsApp
+  // checkout), needs an address.
+  const noAddressNeeded =
+    opts.channel === "pos" || opts.orderType?.orderType === "pickup" || opts.orderType?.orderType === "dine_in";
+  const needsPhysicalDelivery = !noAddressNeeded && opts.lines.some((l) => !l.isDigital);
+  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, opts.deliveryAddress);
+  if (addressError) return { ok: false, error: addressError, validation: true };
+
   const discountResult = await resolveActiveDiscount(
     opts.admin,
     opts.projectId,
@@ -429,6 +460,16 @@ export async function createCartOrder(opts: {
     insertOrder.shipping_trust_label = shippingQuote.trustLabel;
     insertOrder.shipping_quote_version = shippingQuote.quoteVersion;
   }
+  // Delivery recipient defaults to whoever actually receives the parcel —
+  // the gift recipient for a gift order, the buyer otherwise.
+  Object.assign(
+    insertOrder,
+    deliveryAddressColumnsForInsert(opts.deliveryAddress, {
+      countryCode: opts.buyerCountry,
+      recipientName: gift.isGift && gift.recipientName ? gift.recipientName : opts.customerName,
+      recipientPhone: gift.isGift && gift.recipientPhone ? gift.recipientPhone : opts.customerPhone,
+    }),
+  );
 
   const itemRows = opts.lines.map((l, i) => ({
     product_id: l.productId,

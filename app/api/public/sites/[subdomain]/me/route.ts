@@ -59,8 +59,15 @@ export async function GET(_req: Request, { params }: Params) {
     .select(`${fields}, delivery_status, delivery_updated_at, order_type, table_number, prep_status, prep_updated_at` as const)
     .eq("project_id", projectId).eq("customer_user_id", user.id)
     .order("created_at", { ascending: false }).limit(50);
+  const selectWithAddress = () => supabase.from("shop_orders")
+    .select(`${fields}, delivery_status, delivery_updated_at, order_type, table_number, prep_status, prep_updated_at, delivery_recipient_name, delivery_phone, delivery_country_code, delivery_city, delivery_address_line, delivery_landmark, delivery_instructions` as const)
+    .eq("project_id", projectId).eq("customer_user_id", user.id)
+    .order("created_at", { ascending: false }).limit(50);
 
-  let ordersQuery: Awaited<ReturnType<typeof selectBase>> = await selectWithDigitalOrdering();
+  let ordersQuery: Awaited<ReturnType<typeof selectBase>> = await selectWithAddress();
+  if (ordersQuery.error && /delivery_recipient_name|delivery_phone|delivery_country_code|delivery_city|delivery_address_line|delivery_landmark|delivery_instructions/i.test(ordersQuery.error.message ?? "")) {
+    ordersQuery = await selectWithDigitalOrdering();
+  }
   if (ordersQuery.error && /order_type|table_number|prep_status|prep_updated_at/i.test(ordersQuery.error.message ?? "")) {
     ordersQuery = await selectWithDelivery();
   }
