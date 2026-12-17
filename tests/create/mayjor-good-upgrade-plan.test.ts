@@ -72,3 +72,18 @@ test("body links to Give are flagged for the owner instead of being rewritten", 
   const art = plan.proposed.pages.find((p) => p.slug === "art")!.sections.find((s) => s.id === "mayjor-art-hero")!;
   expect((art.props as { buttonHref?: string }).buttonHref).toBe("/give");
 });
+
+ test("preserves edited placeholder sections even when old contact values remain", () => {
+  const saved = mayjorGoodWebsiteDefinitionV1();
+  const contact = saved.pages.find(p=>p.slug==="contact")!.sections.find(s=>s.id==="mayjor-contact")!;
+  (contact.props as Record<string,unknown>).heading="Our community office";
+  const whatsapp = saved.pages.find(p=>p.slug==="contact")!.sections.find(s=>s.id==="mayjor-contact-whatsapp")!;
+  (whatsapp.props as Record<string,unknown>).message="A new owner-written message";
+  const quotes = saved.pages.find(p=>p.slug==="impact")!.sections.find(s=>s.id==="mayjor-impact-quotes")!;
+  (quotes.props as Record<string,unknown>).heading="Our verified stories";
+  const plan=planMayjorGoodUpgrade(saved);
+  for(const original of [contact,whatsapp,quotes]){
+   const after=plan.proposed.pages.flatMap(p=>p.sections).find(s=>s.id===original.id);
+   expect(after).toEqual(original);
+  }
+ });
