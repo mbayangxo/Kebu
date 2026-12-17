@@ -27,8 +27,14 @@ export function MayStory({definition,base,logo,name,photo}:{definition?:WebsiteD
  <div className="ms-record" aria-hidden="true"><i/></div>
  <div aria-hidden="true" className="ms-petals">{[0,1,2].map(i=><div key={i}><i/><i/></div>)}</div>
  <div className="may-sign"><h1>{logo?<img src={logo} alt={name}/>:name}</h1>
- <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug}>{label}</a>)}</nav></div>
+ <nav aria-label="Artist pages">{links.map(([slug,label])=><a key={slug} href={base+"/"+slug} className="may-illustrated-link"><MayNavArt slug={slug}/><span>{label}</span></a>)}</nav></div>
  </section>
+}
+/** Original small editorial illustrations; labels remain visible and accessible. */
+function MayNavArt({slug}:{slug:string}){
+ return <svg aria-hidden="true" viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+ {slug==="music"?<><circle cx="24" cy="24" r="19" fill="#f9a6c8"/><circle cx="24" cy="24" r="13"/><circle cx="24" cy="24" r="5" fill="#fff4e9"/><path d="M12 19a13 13 0 0 1 7-7M29 36a13 13 0 0 0 7-7"/></>:slug==="videos"?<><rect x="6" y="16" width="36" height="25" rx="3" fill="#f9a6c8"/><path d="m6 16 35-8-2-7-35 8z" fill="#fff4e9"/><path d="m12 7 6 6m6-9 6 6m6-9 5 5"/><path d="m20 22 11 7-11 7z" fill="#fff4e9"/></>:slug==="photos"?<><rect x="5" y="9" width="38" height="30" rx="5" fill="#f9a6c8"/><path d="m15 9 3-5h12l3 5" fill="#fff4e9"/><circle cx="24" cy="24" r="10" fill="#fff4e9"/><circle cx="24" cy="24" r="5"/><path d="M34 15h4"/></>:<><path d="M8 7h32v34H8z" fill="#fff4e9"/><path d="M24 30C4 17 18 9 24 19c6-10 20-2 0 11Z" fill="#f9a6c8"/><path d="M15 35h18"/></>}
+ </svg>
 }
 /** Original vector flamingo for May's World (drawn for Kebu, not reference art). */
 function Flamingo(){
