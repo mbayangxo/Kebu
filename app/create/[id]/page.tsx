@@ -1,5 +1,7 @@
 "use client";
 
+import {TrackEditor} from "@/app/components/create/track-editor";
+import type {Track as SceneTrack} from "@/lib/create/scene-tracks";
 import Link from "next/link";
 import {houseFilms,campaignFrames} from "@/lib/create/house-catalogue";
 import dynamic from "next/dynamic";
@@ -4626,7 +4628,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4652,7 +4654,12 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS Wavefront OBJ with cross-origin access. Up to 2 MB and 6,000 triangles. Use a cover photo as the backdrop.</p>
-                                  {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
+                                  <TrackEditor src={item.src} tracks={item.tracks} save={tracks=>{
+ const items=[...(section.props.items as typeof item[])];
+ items[idx]={...item,tracks};
+ updateSectionPropsForDevice(section.id,{items});
+ }}/>
+ {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
  <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
