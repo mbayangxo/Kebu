@@ -43,8 +43,8 @@ Last audited: 2026-12-16 (Claude), after reading ChatGPT's 20 commits and PRs #3
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
-| Independent layers and keyframes with easing | YELLOW | `scene-tracks.ts` (8 tracks, 20 frames, 5 eases) plus `TrackEditor`; image layers now pick from the library or Cutout Studio (`e2e-scene-layer-assets`, 1/1). There are still three overlapping motion models; consolidation is pending ChatGPT's answer on `ImmersiveMotionLayer`. |
-| `ImmersiveMotionLayer` | YELLOW | Added in #33 but **not used anywhere**. |
+| Independent layers and keyframes with easing | YELLOW | `scene-tracks.ts` (8 tracks, 20 frames, 5 eases) plus `TrackEditor`; image layers now pick from the library or Cutout Studio (`e2e-scene-layer-assets`, 1/1). Motion is now one core: `lib/create/motion-core.ts` supplies easing, scroll and video timing to scene tracks, Scene Studio and the Studio timeline (`tests/create/motion-core.test.ts`). Saved schema and easing curves are unchanged. |
+| `ImmersiveMotionLayer` | GREEN (removed) | It was never used. Removed in one reversible commit after its tests moved to the surviving models (ownership released by ChatGPT, PR #33). |
 | Parallax, pinned scenes | YELLOW | `SceneStudio` timeline mode uses a sticky stage. May collage parallax exists. |
 | Motion typography, animated backgrounds | YELLOW | Text tracks exist; there are no per-character typography presets. |
 | Gestures, interactive objects | YELLOW | Swipe and arrow keys in `SceneStudio`; DKLNS drag wall. |

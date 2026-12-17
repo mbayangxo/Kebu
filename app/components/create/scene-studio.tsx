@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState,useRef,useEffect} from "react";
-import {scrollProgress, videoTime} from "../../../lib/create/immersive-motion-core";
+import {scrollProgress, videoTime} from "../../../lib/create/motion-core";
 import {ModelStage} from "./model-stage";
 import {GltfStage} from "./gltf-stage";
 import {modelFormat,type Hotspot} from "../../../lib/create/model-camera";
