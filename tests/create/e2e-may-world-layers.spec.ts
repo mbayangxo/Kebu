@@ -80,7 +80,7 @@ test.describe("May's World layered home", () => {
     await page.goto(FIXTURE, { waitUntil: "networkidle" });
     const music = page.locator(".may-sign").getByRole("link", { name: "Music", exact: true });
     const preview = music.locator(".may-nav-pop");
-    await expect(music).toHaveAttribute("href", /\\/music$/);
+    expect((await music.getAttribute("href"))?.endsWith("/music")).toBe(true);
     await expect(preview).toBeHidden();
     await music.hover();
     await expect(preview).toBeVisible();
