@@ -13,6 +13,7 @@ Source: `lib/create/immersive-space.ts` (spec, presets, camera math) · `lib/cre
 - Chapters: camera per chapter, eased camera flights with a lift, look-around (drag, tilt, arrow keys), 3D-pinned hotspots, click-to-fly, menu and Previous/Next.
 - "Use this view" saves the current camera to a chapter from the Builder preview.
 - Export GLB (opens in Blender) and JSON; import JSON.
+- Original stills: `ImmersiveSpaceStage.captureStill()` renders a chapter to WebP with marker positions; `scripts/render-space-stills.mjs` batch-renders every chapter in landscape and portrait (K-Direction's Lite view uses these).
 - Accessibility: every chapter reachable without the canvas; text view; reduced motion jumps instead of flying; markers duplicate menu buttons and stay out of the tab order.
 - Performance: render-on-demand, static shadow map, slow GPUs automatically drop ambient animation and resolution; no WebGL or Data Saver → text view (or K-Direction's Lite view).
 
@@ -24,5 +25,5 @@ Source: `lib/create/immersive-space.ts` (spec, presets, camera math) · `lib/cre
 
 - Importing GLB/OBJ meshes into a space as objects (the model viewer exists separately).
 - Mesh editing, rigging / skeletal animation, morph targets, keyframed object animation, physics/collisions.
-- Free camera-path editor (beyond one camera per chapter), still/video render export, shared Studio asset library for spaces, Brand Kit colours applied to materials.
+- Free camera-path editor (beyond one camera per chapter), video render export and a still-render button inside Studio (stills currently come from the script), shared Studio asset library for spaces, Brand Kit colours applied to materials.
 - Hosted verification on a saved project and real-device performance numbers.

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import dynamic from "next/dynamic";
 import { kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
+import STILLS from "@/lib/create/kdirection-cabin-stills.json";
 import "./cabin.css";
 
 const ImmersiveSpaceStage = dynamic(
@@ -20,9 +21,11 @@ const ImmersiveSpaceStage = dynamic(
  * camera flies between five stops; visitors look around by dragging, moving
  * the pointer, tilting a phone or using the arrow keys. Day / sunset / night.
  *
- * Lite view: the earlier look-around photograph, kept as the fallback for
- * browsers without WebGL and for data-saver visitors. It is a panning photo,
- * not 3D. (Photo provenance is still awaiting owner confirmation.)
+ * Lite view: original stills rendered from this same 3D aircraft
+ * (scripts/render-space-stills.mjs → public/templates/kdirection/cabin-stills,
+ * 40–90 KB each, landscape and portrait), one per stop, with the markers
+ * where the 3D scene puts them. For browsers without WebGL, Data Saver, or
+ * visitors who prefer it. Only the current stop's still is downloaded.
  *
  * Reduced motion: no fly-through, drift or pulse; every stop still reachable.
  */
@@ -33,49 +36,46 @@ type Stop = {
   heading: string;
   body: string;
   link?: { label: string; href: string };
-  /** Focal point in photo coordinates (0–1) and zoom when this stop is active. */
-  focus: { x: number; y: number; zoom: number };
-  /** Hotspot position in photo coordinates. */
-  spot?: { x: number; y: number; label: string };
 };
 
 const STOPS: Stop[] = [
-  { id: "cabin", title: "Cabin", heading: "Welcome aboard", body: "Flight KD001. Look around, then pick a seat, a window or the cabin door.", focus: { x: 0.5, y: 0.47, zoom: 1 } },
+  { id: "cabin", title: "Cabin", heading: "Welcome aboard", body: "Flight KD001. Look around, then pick a seat, a window or the cabin door." },
   {
     id: "artists", title: "Artists", heading: "May Lècor", body: "Seat 1A · New York → Dakar · KD001. Your boarding pass is printing.",
     link: { label: "Enter May’s world", href: "https://www.maylecor.com/" },
-    focus: { x: 0.22, y: 0.6, zoom: 1.85 }, spot: { x: 0.2, y: 0.45, label: "Seat 1A: May Lècor" },
   },
   {
     id: "destinations", title: "Destinations", heading: "New York → Dakar", body: "Independent music between two cities. The label’s route, in both directions.",
     link: { label: "About the label", href: "https://www.k-direction.com/about" },
-    focus: { x: 0.9, y: 0.32, zoom: 1.9 }, spot: { x: 0.92, y: 0.33, label: "Window: destinations" },
   },
   {
     id: "label", title: "The label", heading: "K Direction", body: "Independent music from New York to Dakar. Meet the label behind the artists.",
     link: { label: "About the label", href: "https://www.k-direction.com/about" },
-    focus: { x: 0.495, y: 0.36, zoom: 2.1 }, spot: { x: 0.495, y: 0.37, label: "Cabin door: the label" },
   },
   {
     id: "contact", title: "Contact", heading: "Get in touch", body: "Bookings, press and partnerships.",
     link: { label: "Contact the team", href: "https://www.k-direction.com/contact" },
-    focus: { x: 0.1, y: 0.62, zoom: 2.1 }, spot: { x: 0.035, y: 0.61, label: "Side console: contact" },
   },
 ];
 
-/** Photo size and the windows (photo coordinates) that get drifting clouds. */
-const PHOTO = { w: 1672, h: 941 };
-const WINDOWS = [
-  { x: 0.005, y: 0.09, w: 0.13, h: 0.44 }, { x: 0.19, y: 0.2, w: 0.055, h: 0.22 },
-  { x: 0.86, y: 0.09, w: 0.135, h: 0.44 }, { x: 0.755, y: 0.2, w: 0.055, h: 0.22 },
-  { x: 0.48, y: 0.29, w: 0.04, h: 0.11 },
-];
+type Still = (typeof STILLS.stills.landscape)[number];
 
-/** Camera state → transform for a photo sized to cover the stage with look-around room. */
-export function cabinCamera(stage: { w: number; h: number }, focus: Stop["focus"], look: { x: number; y: number }) {
-  const cover = Math.max(stage.w / PHOTO.w, stage.h / PHOTO.h) * 1.14; // 14% extra so there is room to look around
+/** The Lite still for a stop: portrait on tall screens, landscape otherwise. */
+export function cabinStill(stage: { w: number; h: number }, stop: number): Still {
+  const set = stage.h > stage.w ? STILLS.stills.portrait : STILLS.stills.landscape;
+  return set[Math.max(0, Math.min(set.length - 1, stop))]!;
+}
+
+/** Camera state → transform for an image sized to cover the stage with look-around room. */
+export function cabinCamera(
+  stage: { w: number; h: number },
+  focus: { x: number; y: number; zoom: number },
+  look: { x: number; y: number },
+  image: { w: number; h: number } = { w: 1600, h: 900 },
+) {
+  const cover = Math.max(stage.w / image.w, stage.h / image.h) * 1.1; // 10% extra so there is room to look around
   const scale = cover * focus.zoom;
-  const w = PHOTO.w * scale, h = PHOTO.h * scale;
+  const w = image.w * scale, h = image.h * scale;
   // Centre the focal point, nudge by the look offset, then clamp so no edge shows.
   let x = stage.w / 2 - focus.x * w - look.x * stage.w * 0.06;
   let y = stage.h / 2 - focus.y * h - look.y * stage.h * 0.05;
@@ -114,7 +114,8 @@ export function Cabin() {
   const [passOpen, setPassOpen] = useState(false);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const current = STOPS[stop]!;
-  const cam = cabinCamera(stage, current.focus, look);
+  const still = cabinStill(stage, stop);
+  const cam = cabinCamera(stage, { x: 0.5, y: 0.5, zoom: 1 }, look, { w: still.width, h: still.height });
 
   const measure = useCallback(() => {
     const el = stageRef.current;
@@ -147,7 +148,7 @@ export function Cabin() {
   // The world keeps a fixed layout size (cover scale) and zooms with a transform, so
   // the fly-through animates on the compositor instead of re-laying out each frame.
   const worldStyle = {
-    width: PHOTO.w * cam.cover, height: PHOTO.h * cam.cover,
+    width: still.width * cam.cover, height: still.height * cam.cover,
     transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.zoom})`,
     "--zoom": cam.zoom,
   } as CSSProperties;
@@ -208,20 +209,22 @@ export function Cabin() {
             />
           ) : (
           <div className="kd-world" style={worldStyle} data-testid="kd-world">
-            <img className="kd-photo" src="/templates/kd-cabin.webp" alt="Inside the K Direction cabin: blue leather seats, wood panelling and cloud-filled windows" draggable={false} />
-            {WINDOWS.map((w, i) => (
-              <div key={i} aria-hidden="true" className="kd-sky" style={{ left: `${w.x * 100}%`, top: `${w.y * 100}%`, width: `${w.w * 100}%`, height: `${w.h * 100}%` }}><i /><i /></div>
-            ))}
-            {STOPS.map((s, i) => s.spot ? (
-              // Pointer and touch shortcuts on the photo. The destination buttons below do
+            <img key={still.src} className="kd-photo" src={still.src} width={still.width} height={still.height} decoding="async" draggable={false}
+              alt={`K Direction cabin, ${current.title.toLowerCase()} view: an original render of the label's 3D aircraft`} />
+            {still.hotspots.map((h) => {
+              const i = STOPS.findIndex((s) => s.id === h.stopId);
+              if (i < 0) return null;
+              // Pointer and touch shortcuts on the still. The destination buttons below do
               // the same thing for keyboard and screen-reader users, so these stay out of
               // the tab order and the accessibility tree instead of being announced twice.
-              <button key={s.id} type="button" className="kd-spot" aria-pressed={i === stop} aria-label={s.spot.label} title={s.spot.label}
-                tabIndex={-1} aria-hidden="true"
-                style={{ left: `${s.spot.x * 100}%`, top: `${s.spot.y * 100}%` }} onClick={() => go(i)}>
-                <span aria-hidden="true" />
-              </button>
-            ) : null)}
+              return (
+                <button key={h.stopId} type="button" className="kd-spot" aria-pressed={i === stop} aria-label={h.label} title={h.label}
+                  tabIndex={-1} aria-hidden="true"
+                  style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%` }} onClick={() => go(i)}>
+                  <span aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
           )}
         </div>
@@ -253,7 +256,7 @@ export function Cabin() {
             <button type="button" disabled={stop === STOPS.length - 1} onClick={() => go(Math.min(STOPS.length - 1, stop + 1))}>Next →</button>
           </div>
           <nav aria-label="Cabin destinations">{STOPS.map((s, i) => <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => go(i)}>{s.title}</button>)}</nav>
-          <p className="kd-hint">{view === "3d" ? "Drag, tilt or use the arrow keys to look around. Tap a glowing marker to fly there." : "Lite view: a photo you can pan. Drag, tilt or use the arrow keys."}</p>
+          <p className="kd-hint">{view === "3d" ? "Drag, tilt or use the arrow keys to look around. Tap a glowing marker to fly there." : "Lite view: stills rendered from our 3D aircraft. Drag, tilt or use the arrow keys."}</p>
         </div>
         {passOpen ? (
           <aside className="kd-pass" aria-label="Boarding pass: May Lècor, KD001">

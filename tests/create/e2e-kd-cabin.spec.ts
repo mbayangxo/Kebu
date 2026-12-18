@@ -1,6 +1,6 @@
 /**
  * K-Direction cabin in Chrome via the dev-only fixture (kd-fixture): the
- * original 3D aircraft (default) and the photographic Lite view fallback.
+ * original 3D aircraft (default) and the Lite view of stills rendered from it.
  * Skips where the fixture isn't served; this is not a hosted pass.
  */
 import { test, expect, type Page } from "playwright/test";
@@ -75,10 +75,13 @@ test.describe("K-Direction cabin", () => {
       await page.setViewportSize({ width: v.w, height: v.h });
       await board(page);
       const nav = page.getByRole("navigation", { name: "Cabin destinations" });
-      const start = await worldTransform(page);
+      const still = page.getByTestId("kd-world").locator("img.kd-photo");
+      const orientation = v.h > v.w ? "portrait" : "landscape";
+      await expect(still).toHaveAttribute("src", `/templates/kdirection/cabin-stills/${orientation}-1.webp`);
       await nav.getByRole("button", { name: "Artists" }).click();
-      await expect.poll(() => worldTransform(page)).not.toBe(start);
-      expect(await worldTransform(page)).toContain("scale(1.85)");
+      await expect(still).toHaveAttribute("src", `/templates/kdirection/cabin-stills/${orientation}-2.webp`);
+      await expect(still).toHaveAttribute("alt", /original render of the label's 3D aircraft/);
+      expect(await still.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       const pass = page.getByRole("complementary", { name: /Boarding pass: May Lècor/ });
       await expect(pass).toContainText("KD001");
       await expect(page.getByRole("link", { name: /Enter May’s world/ })).toHaveAttribute("href", "https://www.maylecor.com/");
@@ -96,7 +99,7 @@ test.describe("K-Direction cabin", () => {
     });
   }
 
-  test("look around with drag and arrow keys, hotspots on the photo, Escape returns focus", async ({ page }) => {
+  test("Lite view: look around with drag and arrow keys, markers on the still, Escape returns focus", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await board(page);
     const before = await worldTransform(page);
@@ -110,7 +113,7 @@ test.describe("K-Direction cabin", () => {
     const keyStart = await worldTransform(page);
     await page.keyboard.press("ArrowLeft");
     expect(await worldTransform(page)).not.toBe(keyStart);
-    // Hotspot on the photo selects the same stop as the destination button.
+    // A marker on the still selects the same stop as the destination button.
     await page.locator(".kd-spot[title='Cabin door: the label']").click();
     await expect(page.locator(".kd-console h2")).toHaveText("K Direction");
     await page.keyboard.press("Escape");

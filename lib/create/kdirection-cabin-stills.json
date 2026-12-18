@@ -1,0 +1,224 @@
+{
+  "generator": "scripts/render-space-stills.mjs",
+  "source": "SPACE_PRESETS.aircraft() rendered by lib/create/immersive-space-three.ts",
+  "rights": "Original KEBU render; no third-party assets.",
+  "stills": {
+    "landscape": [
+      {
+        "stop": 0,
+        "src": "/templates/kdirection/cabin-stills/landscape-1.webp",
+        "width": 1600,
+        "height": 900,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.46,
+            "y": 0.505,
+            "visible": true
+          },
+          {
+            "stopId": "destinations",
+            "label": "Window: destinations",
+            "x": 0.35,
+            "y": 0.527,
+            "visible": true
+          },
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.5,
+            "y": 0.495,
+            "visible": true
+          },
+          {
+            "stopId": "contact",
+            "label": "Side console: contact",
+            "x": 0.649,
+            "y": 0.64,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 1,
+        "src": "/templates/kdirection/cabin-stills/landscape-2.webp",
+        "width": 1600,
+        "height": 900,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.507,
+            "y": 0.27,
+            "visible": true
+          },
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.811,
+            "y": 0.202,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 2,
+        "src": "/templates/kdirection/cabin-stills/landscape-3.webp",
+        "width": 1600,
+        "height": 900,
+        "hotspots": [
+          {
+            "stopId": "destinations",
+            "label": "Window: destinations",
+            "x": 0.481,
+            "y": 0.497,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 3,
+        "src": "/templates/kdirection/cabin-stills/landscape-4.webp",
+        "width": 1600,
+        "height": 900,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.213,
+            "y": 0.6,
+            "visible": true
+          },
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.5,
+            "y": 0.483,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 4,
+        "src": "/templates/kdirection/cabin-stills/landscape-5.webp",
+        "width": 1600,
+        "height": 900,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.093,
+            "y": 0.233,
+            "visible": true
+          },
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.176,
+            "y": 0.215,
+            "visible": true
+          },
+          {
+            "stopId": "contact",
+            "label": "Side console: contact",
+            "x": 0.545,
+            "y": 0.478,
+            "visible": true
+          }
+        ]
+      }
+    ],
+    "portrait": [
+      {
+        "stop": 0,
+        "src": "/templates/kdirection/cabin-stills/portrait-1.webp",
+        "width": 810,
+        "height": 1440,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.373,
+            "y": 0.505,
+            "visible": true
+          },
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.5,
+            "y": 0.495,
+            "visible": true
+          },
+          {
+            "stopId": "contact",
+            "label": "Side console: contact",
+            "x": 0.97,
+            "y": 0.64,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 1,
+        "src": "/templates/kdirection/cabin-stills/portrait-2.webp",
+        "width": 810,
+        "height": 1440,
+        "hotspots": [
+          {
+            "stopId": "artists",
+            "label": "Seat 1A: May Lècor",
+            "x": 0.522,
+            "y": 0.27,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 2,
+        "src": "/templates/kdirection/cabin-stills/portrait-3.webp",
+        "width": 810,
+        "height": 1440,
+        "hotspots": [
+          {
+            "stopId": "destinations",
+            "label": "Window: destinations",
+            "x": 0.439,
+            "y": 0.497,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 3,
+        "src": "/templates/kdirection/cabin-stills/portrait-4.webp",
+        "width": 810,
+        "height": 1440,
+        "hotspots": [
+          {
+            "stopId": "label",
+            "label": "Cabin door: the label",
+            "x": 0.5,
+            "y": 0.483,
+            "visible": true
+          }
+        ]
+      },
+      {
+        "stop": 4,
+        "src": "/templates/kdirection/cabin-stills/portrait-5.webp",
+        "width": 810,
+        "height": 1440,
+        "hotspots": [
+          {
+            "stopId": "contact",
+            "label": "Side console: contact",
+            "x": 0.643,
+            "y": 0.478,
+            "visible": true
+          }
+        ]
+      }
+    ]
+  }
+}

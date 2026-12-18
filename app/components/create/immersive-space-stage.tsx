@@ -17,6 +17,17 @@ export type SpaceStageHandle = {
   exportGlb: () => Promise<Blob | null>;
   /** The camera as the visitor sees it now (for "use this view" in the editor). */
   currentPose: () => CameraPose | null;
+  /**
+   * Render the current view to an image, with each chapter's marker position
+   * (0–1 of the frame). Used to make original stills of a space, e.g. a
+   * lightweight fallback for visitors without 3D.
+   */
+  captureStill: (type?: "image/webp" | "image/jpeg" | "image/png", quality?: number) => {
+    dataUrl: string;
+    width: number;
+    height: number;
+    hotspots: { stopId: string; label: string; x: number; y: number; visible: boolean }[];
+  } | null;
 };
 
 type Runtime = {
@@ -256,7 +267,29 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       const s = state.current;
       return s.pose ? lookAround(s.pose, s.look) : null;
     },
-  }), []);
+    captureStill(type = "image/webp", quality = 0.82) {
+      const rt = runtime.current, s = state.current;
+      if (!rt || !s.pose) return null;
+      const pose = lookAround(s.pose, s.look);
+      rt.camera.position.set(...pose.position);
+      rt.camera.fov = pose.fov;
+      rt.camera.updateProjectionMatrix();
+      rt.camera.lookAt(...pose.target);
+      // Render and read back in the same task, so the drawing buffer is still intact.
+      rt.renderer.render(rt.scene, rt.camera);
+      const canvasEl = rt.renderer.domElement;
+      const dataUrl = canvasEl.toDataURL(type, quality);
+      const hotspots = space.stops.flatMap((st) => {
+        if (!st.hotspot) return [];
+        const origin = rt.built.anchors.get(`${st.hotspot.objectId}@origin`);
+        if (!origin) return [];
+        const p = new rt.THREE.Vector3(origin.x + st.hotspot.offset[0], origin.y + st.hotspot.offset[1], origin.z + st.hotspot.offset[2]).project(rt.camera);
+        const visible = p.z < 1 && p.x > -0.95 && p.x < 0.95 && p.y > -0.95 && p.y < 0.95;
+        return [{ stopId: st.id, label: st.hotspot.label, x: Math.round(((p.x + 1) / 2) * 1000) / 1000, y: Math.round(((1 - p.y) / 2) * 1000) / 1000, visible }];
+      });
+      return { dataUrl, width: canvasEl.width, height: canvasEl.height, hotspots };
+    },
+  }), [space.stops]);
 
   // Click on the 3D scene: if it hits an object that a stop points at, go there.
   const down = useRef<{ x: number; y: number } | null>(null);

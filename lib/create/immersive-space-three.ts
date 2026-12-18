@@ -276,11 +276,12 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     // Floor + gold aisle inlays.
     const floor = mesh(keep(new THREE.PlaneGeometry(s.floorHalfWidth * 2, L)), material("floor", [s.floorHalfWidth * 2, L]), "floor", false);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0.002;
+    // Above the shell's under-floor fill (its top sits at y = 0.01).
+    floor.position.y = 0.016;
     root.add(floor);
     for (const x of [-0.34, 0.34]) {
       const inlay = mesh(box(0.025, 0.006, L - 0.4, 0.002), material("metal"), "aisle-inlay", false);
-      inlay.position.set(x, 0.006, 0);
+      inlay.position.set(x, 0.02, 0);
       root.add(inlay);
     }
     // Ceiling light strips + downlights.
