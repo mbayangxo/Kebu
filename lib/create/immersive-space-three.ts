@@ -24,6 +24,8 @@ export type BuiltSpace = {
   root: Three.Group;
   /** World-space anchor per object id (centre of its bounds). */
   anchors: Map<string, Three.Vector3>;
+  /** Screen corners (world space, TL TR BR BL) of every television, for overlaying live content. */
+  screens: Map<string, Three.Vector3[]>;
   /** Animate the sky outside windows; returns true if something changed. */
   tick: (seconds: number) => boolean;
   dispose: () => void;
@@ -200,6 +202,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   const root = new THREE.Group();
   root.name = space.name;
   const anchors = new Map<string, Three.Vector3>();
+  const screens = new Map<string, Three.Vector3[]>();
   const { length: L, width: W, height: H } = space.shell;
 
   const mats = new Map<MaterialKey, Three.MeshStandardMaterial>();
@@ -438,6 +441,80 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(box(2.5, 0.05, 0.7, 0.015), material("accent"), [0, 1.07, 0]);
         break;
       }
+      case "television": {
+        // An original 1960s-style console set: walnut cabinet on tapered legs,
+        // rounded glass screen in a dark bezel, speaker grille, chrome knobs, rabbit ears.
+        const cw = 1.02, ch = 0.74, cd = 0.56, cy = 0.36 + ch / 2;
+        part(box(cw, ch, cd, 0.07), material("wood", [1, 1]), [0, cy, 0]);
+        for (const [x, z] of [[-0.42, -0.2], [0.42, -0.2], [-0.42, 0.2], [0.42, 0.2]] as const) {
+          const leg = part(keep(new THREE.CylinderGeometry(0.02, 0.012, 0.38, 12)), material("metal"), [x, 0.19, z]);
+          leg.rotation.z = x < 0 ? 0.12 : -0.12;
+        }
+        const sw = 0.6, sh = 0.46, sx = -0.13, sy = cy + 0.02, front = cd / 2;
+        const rounded = (w: number, h: number, r: number) => {
+          const sh2 = new THREE.Shape();
+          sh2.moveTo(-w / 2 + r, -h / 2);
+          sh2.lineTo(w / 2 - r, -h / 2); sh2.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+          sh2.lineTo(w / 2, h / 2 - r); sh2.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+          sh2.lineTo(-w / 2 + r, h / 2); sh2.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+          sh2.lineTo(-w / 2, -h / 2 + r); sh2.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+          return sh2;
+        };
+        const bezelShape = rounded(sw + 0.1, sh + 0.1, 0.07);
+        bezelShape.holes.push(rounded(sw, sh, 0.06) as unknown as Three.Path);
+        part(keep(new THREE.ExtrudeGeometry(bezelShape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 3 })), material("trim"), [sx, sy, front - 0.005], false);
+        const glassMat = keep(new THREE.MeshPhysicalMaterial({ color: "#0d1110", roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 }));
+        const glass = part(keep(new THREE.ShapeGeometry(rounded(sw, sh, 0.06), 12)), glassMat, [sx, sy, front + 0.004], false);
+        glass.userData.screen = true;
+        // Grille and controls on the right.
+        part(box(0.26, 0.36, 0.01, 0.01), material("trim"), [0.33, cy + 0.12, front + 0.002], false);
+        for (let i = 0; i < 9; i++) part(box(0.22, 0.008, 0.012, 0.002), material("metal"), [0.33, cy + 0.27 - i * 0.034, front + 0.008], false);
+        for (const [y, r] of [[cy - 0.12, 0.045], [cy - 0.25, 0.035]] as const) {
+          const knob = part(keep(new THREE.CylinderGeometry(r, r * 1.08, 0.04, 28)), material("metal"), [0.33, y, front + 0.02]);
+          knob.rotation.x = Math.PI / 2;
+          part(box(0.006, r * 1.4, 0.01, 0.002), material("trim"), [0.33, y, front + 0.042], false);
+        }
+        part(keep(new THREE.SphereGeometry(0.008, 10, 8)), material("light"), [0.42, cy - 0.32, front + 0.006], false);
+        // Rabbit ears.
+        for (const side of [-1, 1]) {
+          const rod = part(keep(new THREE.CylinderGeometry(0.005, 0.005, 0.62, 8)), material("metal"), [side * 0.12, cy + ch / 2 + 0.28, -0.05], false);
+          rod.rotation.z = side * -0.42;
+          part(keep(new THREE.SphereGeometry(0.014, 10, 8)), material("metal"), [side * 0.25, cy + ch / 2 + 0.56, -0.05], false);
+        }
+        part(keep(new THREE.SphereGeometry(0.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), material("trim"), [0, cy + ch / 2, -0.05], false);
+        g.updateMatrixWorld(true);
+        screens.set(o.id, [[-sw / 2, sh / 2], [sw / 2, sh / 2], [sw / 2, -sh / 2], [-sw / 2, -sh / 2]].map(([x, y]) =>
+          new THREE.Vector3(sx + x!, sy + y!, front + 0.006).applyMatrix4(g.matrixWorld)));
+        break;
+      }
+      case "sofa": {
+        part(box(2.1, 0.42, 0.9, 0.08), up, [0, 0.25, 0]);
+        part(box(2.1, 0.5, 0.22, 0.08), up, [0, 0.62, -0.36]);
+        for (const side of [-1, 1]) part(box(0.2, 0.62, 0.9, 0.08), up, [side * 1.0, 0.31, 0]);
+        for (const x of [-0.5, 0.5]) part(box(0.92, 0.14, 0.66, 0.06), up, [x, 0.52, 0.08]);
+        break;
+      }
+      case "rug": {
+        const [w, , d] = o.size ?? [2.4, 0.01, 1.8];
+        const rug = part(keep(new THREE.PlaneGeometry(w, d)), material(o.material ?? "accent", [w, d]), [0, 0.012, 0], false);
+        rug.rotation.x = -Math.PI / 2;
+        break;
+      }
+      case "floor-lamp": {
+        part(keep(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 24)), material("metal"), [0, 0.015, 0]);
+        part(keep(new THREE.CylinderGeometry(0.012, 0.012, 1.5, 10)), material("metal"), [0, 0.76, 0]);
+        part(keep(new THREE.CylinderGeometry(0.16, 0.24, 0.3, 28, 1, true)), material("accent"), [0, 1.58, 0], false);
+        part(keep(new THREE.SphereGeometry(0.05, 12, 10)), material("light"), [0, 1.52, 0], false);
+        const glow = new THREE.PointLight(space.materials.light!.color, 1.4 * space.lighting.interior, 4.5, 1.8);
+        glow.position.set(0, 1.5, 0);
+        g.add(glow);
+        break;
+      }
+      case "shelf": {
+        const [w, h, d] = o.size ?? [2, 0.5, 0.4];
+        part(box(w, h, d, 0.03), material(o.material ?? "wood", [w, 1]), [0, h / 2, 0]);
+        break;
+      }
       default: {
         const [w, h, d] = o.size ?? [0.5, 0.5, 0.5];
         const mat = material(o.material ?? "accent");
@@ -490,6 +567,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   return {
     root,
     anchors,
+    screens,
     tick(seconds: number) {
       if (!opts.motion) return false;
       // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.

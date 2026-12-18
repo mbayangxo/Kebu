@@ -4,6 +4,7 @@ import { CreativeWorld } from "./creative-world";
 import { LabelFlight } from "./label-flight";
 import { SceneStudio } from "./scene-studio";
 import { SpaceSection } from "./space-section";
+import { TelevisionRoom } from "./television-room";
 import { InteractiveGallery } from "./interactive-gallery";
 import { ArtistArchive, MayListeningRoom, mayProject } from "./owner-story";
 import { MayPageEffects } from "./may-page-effects";
@@ -2143,10 +2144,14 @@ const LegacySectionView = memo(function LegacySectionView({
             const p = _ep as {
               heading?: string;
               items?: { src: string; alt?: string; href?: string }[];
-              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive" | "space"; sceneMode?:string;tempo?:number;depth?:number;
+              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive" | "space" | "television-3d"; sceneMode?:string;tempo?:number;depth?:number;
               creativeWorld?: unknown;
               columns?: 1 | 2 | 3;
             };
+            if (p.layout === "television-3d") {
+              const tvItems = (p.items ?? []).filter((item) => item.src);
+              if (tvItems.length) return wrap(<div key={key} id={anchor}><TelevisionRoom channels={tvItems} heading={p.heading} space={(_ep as { space?: unknown }).space} /></div>);
+            }
             if (p.layout === "space") {
               const sp = _ep as { space?: unknown; spacePreset?: string };
               return wrap(<div key={key} id={anchor}><SpaceSection value={sp.space} preset={sp.spacePreset} heading={p.heading}

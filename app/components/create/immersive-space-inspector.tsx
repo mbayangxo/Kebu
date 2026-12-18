@@ -16,7 +16,7 @@ const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
-const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room" };
+const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV" };
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);

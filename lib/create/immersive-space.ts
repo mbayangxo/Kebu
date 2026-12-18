@@ -59,7 +59,7 @@ export const PRIMITIVE_TYPES = ["box", "cylinder", "sphere", "plane", "arch"] as
 
 export const spaceObjectSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
-  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", ...PRIMITIVE_TYPES]),
+  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", ...PRIMITIVE_TYPES]),
   position: vec3,
   /** Rotation around the vertical axis, in degrees. */
   rotationY: z.number().finite().default(0),
@@ -79,6 +79,8 @@ export const spaceStopSchema = z.object({
   body: z.string().max(400),
   link: z.object({ label: z.string().min(1).max(60), href: z.string().url().refine((u) => u.startsWith("https://"), "Links must be https") }).optional(),
   camera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }),
+  /** Optional framing for tall screens (phones in portrait); falls back to `camera`. */
+  portraitCamera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }).optional(),
   /** Clickable marker pinned to an object (by id) with an optional offset. */
   hotspot: z.object({ objectId: z.string(), offset: vec3.default([0, 0, 0]), label: z.string().min(1).max(80) }).optional(),
 });
@@ -336,4 +338,72 @@ export function restaurantRoom(): ImmersiveSpace {
   };
 }
 
-export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom } as const;
+/**
+ * A screening room around an original vintage television (walnut cabinet,
+ * curved glass, chrome knobs, rabbit-ear antenna). The TV's screen can show
+ * channels from the section's gallery (see TelevisionRoom).
+ */
+export function screeningRoom(): ImmersiveSpace {
+  return {
+    version: 1,
+    name: "Screening room",
+    shell: { kind: "box", length: 7, width: 6, height: 3 },
+    materials: {
+      shell: { color: "#3a2a22", roughness: 0.9, metalness: 0, pattern: "panel" },
+      trim: { color: "#17120f", roughness: 0.35, metalness: 0.2, pattern: "none" },
+      floor: { color: "#5b3d29", roughness: 0.55, metalness: 0, pattern: "grain" },
+      upholstery: { color: "#7a2f22", roughness: 0.7, metalness: 0, pattern: "none" },
+      accent: { color: "#c9a46a", roughness: 0.8, metalness: 0, pattern: "carpet" },
+      wood: { color: "#5a3119", roughness: 0.32, metalness: 0, pattern: "grain" },
+      metal: { color: "#d9d4c8", roughness: 0.18, metalness: 1, pattern: "none" },
+      light: { color: "#ffc98a", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "night",
+    lighting: { interior: 1.1, daylight: 0.4, exposure: 1.2 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "rug", type: "rug", position: [0, 0, -0.6], rotationY: 0, size: [3.2, 0.01, 2.4], material: "accent" },
+      { id: "shelf", type: "shelf", position: [0, 0, -3.2], rotationY: 0, size: [2.4, 0.5, 0.45], material: "wood" },
+      { id: "tv", type: "television", position: [0, 0.5, -3.05], rotationY: 0, label: "Television" },
+      { id: "lamp", type: "floor-lamp", position: [-1.9, 0, -2.6], rotationY: 0, label: "Lamp" },
+      { id: "sofa", type: "sofa", position: [0, 0, 1.4], rotationY: 180, label: "Sofa" },
+    ],
+    stops: [
+      {
+        id: "room", title: "Room", heading: "Now showing",
+        body: "Pick a channel with the knob, or open the guide.",
+        camera: { position: [0.2, 1.35, 1.2], target: [0, 1.05, -3.1], fov: 46 },
+        portraitCamera: { position: [0.05, 1.2, 0.6], target: [0, 0.82, -3.1], fov: 52 },
+        hotspot: { objectId: "tv", offset: [0.33, 0.61, 0.3], label: "Channel knob" },
+      },
+      {
+        id: "screen", title: "Up close", heading: "Up close",
+        body: "The screen fills the room.",
+        camera: { position: [-0.3, 1.14, -1.3], target: [-0.5, 1.02, -3.1], fov: 42 },
+        portraitCamera: { position: [-0.1, 1.05, -1.55], target: [-0.13, 0.86, -3.1], fov: 46 },
+      },
+    ],
+  };
+}
+
+export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom } as const;
+
+/**
+ * CSS matrix3d that maps a w×h element onto a projected quad (TL, TR, BR, BL
+ * in pixels) — how live HTML (a channel picture, a video) sits exactly on a
+ * 3D screen with correct perspective. Use with transform-origin 0 0.
+ */
+export function quadMatrix3d(w: number, h: number, q: [number, number][]): string | null {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q as [[number, number], [number, number], [number, number], [number, number]];
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  if (!Number.isFinite(den) || Math.abs(den) < 1e-9) return null;
+  const g = (dx3 * dy2 - dx2 * dy3) / den;
+  const hh = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + hh * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + hh * y3, f = y0;
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, hh / h, 0, 0, 1, 0, c, f, 0, 1];
+  if (m.some((v) => !Number.isFinite(v))) return null;
+  return `matrix3d(${m.map((v) => +v.toFixed(8)).join(",")})`;
+}

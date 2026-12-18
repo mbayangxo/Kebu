@@ -11,7 +11,9 @@ Source: `lib/create/immersive-space.ts` (spec, presets, camera math) · `lib/cre
 - PBR materials (colour, roughness, metalness), studio environment reflections, interior lights, daylight with static shadows, exposure; day / sunset / night skies.
 - Layout generators (aircraft seats/windows/consoles/door; room tables/chairs/pendants/windows/counter) plus author primitives (box, cylinder, sphere, plane, arch).
 - Chapters: camera per chapter, eased camera flights with a lift, look-around (drag, tilt, arrow keys), 3D-pinned hotspots, click-to-fly, menu and Previous/Next.
-- "Use this view" saves the current camera to a chapter from the Builder preview.
+- "Use this view" saves the current camera to a chapter from the Builder preview. Chapters may carry a separate portrait camera for phones.
+- Live screens: any \`television\` object exposes its glass corners; the stage pins live HTML (pictures, links) onto it with a perspective-correct matrix3d. Used by the 3D television room block (NDAOAN House).
+- Furniture library: seats, consoles, doors, windows, tables, chairs, pendants, counter, television, sofa, rug, floor lamp, shelf.
 - Export GLB (opens in Blender) and JSON; import JSON.
 - Original stills: `ImmersiveSpaceStage.captureStill()` renders a chapter to WebP with marker positions; `scripts/render-space-stills.mjs` batch-renders every chapter in landscape and portrait (K-Direction's Lite view uses these).
 - Accessibility: every chapter reachable without the canvas; text view; reduced motion jumps instead of flying; markers duplicate menu buttons and stay out of the tab order.

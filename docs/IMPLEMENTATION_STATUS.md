@@ -1,5 +1,9 @@
 # Kebu — Implementation Status
 
+## December 18 — NDAOAN House 3D screening room (IMPLEMENTED, locally TESTED)
+
+Original vintage-TV screening room on the 3D space engine; the gallery plays as channels on the 3D glass (live HTML, perspective-mapped) with remote-style controls, power, guide, static and a flat fallback. Reusable as Builder layout "3D television room" and via Build It For Me. `/ndaoan-house` and NDAOAN's template home use it. Evidence: unit (`immersive-space.test.ts` 13), Chrome e2e `e2e-television-room.spec.ts` 5 at 1440/820/390 (original test-card channels; real stills not reachable here), screenshots `evidence/ndaoan-tv-2026-12-18/`. Not verified: hosted page with real film stills; NDAOAN's saved project unchanged.
+
 ## December 18 — native 3D spaces; K-Direction's original 3D aircraft (IMPLEMENTED, locally TESTED)
 
 Branch `work/studio-immersive-native` (PR #33). Owner direction: replace the cabin photo (provenance unconfirmed) with an original, editable 3D aircraft and make the technology reusable. Built a native "3D space" engine — editable JSON spec, original procedural geometry/materials, chapters with camera flights and 3D hotspots, day/sunset/night, GLB export for Blender — used by K-Direction's cabin and offered to every business as a Builder block (gallery layout "space", inspector with layout/material/light/chapter/primitive controls and "Use this view" camera capture) and to Build It For Me (`spacePreset`). Lite view now shows original stills rendered from the same 3D aircraft (owner review: no uncertain art as fallback); the unconfirmed photo is unreferenced. Details and the native / provider / not-yet split: `docs/KEBU-3D-SPACES.md`.

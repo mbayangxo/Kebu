@@ -1,11 +1,12 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import type * as Three from "three";
 import "./immersive-space.css";
 import {
   cameraBetween,
   lookAround,
+  quadMatrix3d,
   type CameraPose,
   type ImmersiveSpace,
   type Vec3,
@@ -69,7 +70,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   label: string;
   /** Hotspot buttons duplicate other controls: keep them out of the tab order. */
   hotspotsInTabOrder?: boolean;
-}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false }, ref) {
+  /** Live HTML pinned onto a television screen in the scene, with true perspective. */
+  screen?: { objectId: string; width: number; height: number; children: ReactNode };
+}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen }, ref) {
+  const screenEl = useRef<HTMLDivElement>(null);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spots = useRef<(HTMLButtonElement | null)[]>([]);
@@ -165,7 +171,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   // Fly to the chosen stop.
   useEffect(() => {
     const s = state.current;
-    const target = space.stops[Math.max(0, Math.min(space.stops.length - 1, stop))]!.camera;
+    const chosen = space.stops[Math.max(0, Math.min(space.stops.length - 1, stop))]!;
+    const el = host.current;
+    const portrait = el ? el.clientHeight > el.clientWidth * 1.15 : false;
+    const target = (portrait && chosen.portraitCamera) || chosen.camera;
     const to: CameraPose = { position: [...target.position] as Vec3, target: [...target.target] as Vec3, fov: target.fov };
     s.from = s.pose ?? to;
     s.to = to;
@@ -234,6 +243,15 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         s.lite = true;
         rt.renderer.setPixelRatio(1);
         resize();
+      }
+      // Pin live screen content onto the TV glass.
+      const sc = screenRef.current, el = screenEl.current;
+      const corners = sc ? rt.built.screens.get(sc.objectId) : undefined;
+      if (sc && el && corners) {
+        const pts = corners.map((c) => c.clone().project(rt.camera));
+        const inFront = pts.every((p) => p.z < 1);
+        const m = inFront ? quadMatrix3d(sc.width, sc.height, pts.map((p) => [((p.x + 1) / 2) * box.w, ((1 - p.y) / 2) * box.h])) : null;
+        el.style.transform = m ?? "scale(0)";
       }
       // Pin hotspot buttons to their 3D anchors.
       space.stops.forEach((st, i) => {
@@ -321,6 +339,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       style={{ position: "absolute", inset: 0, overflow: "hidden" }}
     >
       <canvas ref={canvas} role="img" aria-label={label} style={{ display: "block", width: "100%", height: "100%" }} />
+      {screen ? (
+        <div ref={screenEl} className="kebu-space-screen" data-testid="space-screen"
+          style={{ position: "absolute", left: 0, top: 0, width: screen.width, height: screen.height, transformOrigin: "0 0", transform: "scale(0)", pointerEvents: "none" }}>
+          {screen.children}
+        </div>
+      ) : null}
       {space.stops.map((st, i) => st.hotspot ? (
         <button
           key={st.id}

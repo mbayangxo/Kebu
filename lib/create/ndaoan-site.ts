@@ -63,6 +63,11 @@ export function ndaoanWebsiteDefinition(): WebsiteDefinition {
             },
           },
           {
+            id: "ndaoan-home-screening-room",
+            type: "gallery",
+            props: { heading: "Now showing", layout: "television-3d", columns: 3, items: houseFilms.slice(0, 23) },
+          },
+          {
             id: "ndaoan-home-about",
             type: "text",
             props: {

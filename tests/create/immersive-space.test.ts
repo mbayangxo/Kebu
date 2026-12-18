@@ -108,3 +108,29 @@ describe("3D space as a Builder section", () => {
     expect(resolveSectionSpace(undefined)).toMatchObject({ ok: true, space: { layout: { kind: "room" } } });
   });
 });
+
+import { quadMatrix3d, screeningRoom, expandSpace as expand2 } from "@/lib/create/immersive-space";
+
+describe("screening room and screen mapping", () => {
+  it("the screening room preset is valid and has one television", () => {
+    expect(parseImmersiveSpace(screeningRoom()).ok).toBe(true);
+    expect(expand2(screeningRoom()).filter((o) => o.type === "television")).toHaveLength(1);
+    expect(sectionPropsSchemas.gallery.parse({ layout: "television-3d", items: [{ src: "https://x.test/a.jpg" }] }).layout).toBe("television-3d");
+  });
+
+  it("quadMatrix3d maps the element's corners exactly onto the projected quad", () => {
+    const quad: [number, number][] = [[100, 80], [520, 100], [500, 400], [90, 380]];
+    const m = quadMatrix3d(640, 490, quad)!;
+    const v = m.slice(9, -1).split(",").map(Number);
+    const apply = (x: number, y: number) => {
+      const X = v[0]! * x + v[4]! * y + v[12]!, Y = v[1]! * x + v[5]! * y + v[13]!, W = v[3]! * x + v[7]! * y + v[15]!;
+      return [X / W, Y / W];
+    };
+    [[0, 0], [640, 0], [640, 490], [0, 490]].forEach(([x, y], i) => {
+      const [px, py] = apply(x!, y!);
+      expect(px).toBeCloseTo(quad[i]![0], 2);
+      expect(py).toBeCloseTo(quad[i]![1], 2);
+    });
+    expect(quadMatrix3d(640, 490, [[0, 0], [0, 0], [0, 0], [0, 0]])).toBeNull();
+  });
+});

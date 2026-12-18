@@ -4608,6 +4608,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               
                               <option value="directional-world">Directional world</option>
                               <option value="space">3D space · cabin, dining room, lobby</option>
+                              <option value="television-3d">3D television room · photos as channels</option>
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
