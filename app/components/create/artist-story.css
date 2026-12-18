@@ -290,3 +290,17 @@ body:has(.may-front) footer{display:none!important}
 .ms-glints i{animation:ms-twinkle 2.6s ease-in-out infinite alternate}
 .ms-petals i{animation:ms-wing 1.8s ease-in-out infinite alternate}
 @keyframes ms-wing{to{transform:rotateY(54deg)}}@keyframes ms-twinkle{to{opacity:.3;transform:scale(.5) rotate(45deg)}}@keyframes ms-drift{to{transform:translateX(8%)}}}
+/* Original sticker illustrations in May's pop-up navigation. */
+.ms-sticker-icon{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #84204a40)}
+.may-top header nav .ms-orbit a:not(.ms-entry) .ms-icon{width:40px;height:40px}
+/* Page transition: pink paper wipe with the spinning seal. */
+.may-wipe{position:fixed;inset:0;z-index:2147483000;pointer-events:none;display:grid;place-items:center;
+  background:#e9006b url(/templates/maylecor/pink-paper-original.webp) center/cover}
+.may-wipe img{width:min(38vmin,260px);height:auto}
+.may-wipe[data-phase=cover]{animation:may-wipe-in .52s cubic-bezier(.7,0,.3,1) both}
+.may-wipe[data-phase=reveal]{animation:may-wipe-out .8s cubic-bezier(.7,0,.3,1) both}
+.may-wipe img{animation:may-seal-spin 1.2s linear infinite}
+@keyframes may-wipe-in{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes may-wipe-out{from{clip-path:inset(0 0 0 0)}to{clip-path:inset(0 0 100% 0)}}
+@keyframes may-seal-spin{to{rotate:360deg}}
+@media(prefers-reduced-motion:reduce){.may-wipe{display:none}}

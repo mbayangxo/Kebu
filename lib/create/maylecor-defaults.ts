@@ -14,7 +14,7 @@ export const MAYLECOR_SEED_REVISION = "2026-09-10b";
 // Replaced with a freshly-cropped, alpha-verified-clean skyline region sourced from the already-
 // clean hero-collage.png composite. cutoutLeft also now points at may-figure.png instead of the
 // JPEG may-cutout-full.jpg, which cannot carry alpha at all and rendered fully broken on Home.
-const MAY_ASSET_V = "20261103b";
+const MAY_ASSET_V = "20261218a";
 
 function mayAsset(path: string): string {
   return `${path}?v=${MAY_ASSET_V}`;
