@@ -134,3 +134,24 @@ describe("screening room and screen mapping", () => {
     expect(quadMatrix3d(640, 490, [[0, 0], [0, 0], [0, 0], [0, 0]])).toBeNull();
   });
 });
+
+import { boardLayout } from "@/app/components/create/campaign-board";
+
+describe("campaign board layout", () => {
+  it("is deterministic, keeps cards inside the board, and never stacks cards in a column", () => {
+    const a = boardLayout(12), b = boardLayout(12);
+    expect(a).toEqual(b);
+    for (const c of a.cards) {
+      expect(c.x).toBeGreaterThanOrEqual(0);
+      expect(c.x + c.w).toBeLessThanOrEqual(a.width);
+      expect(c.y + c.h).toBeLessThanOrEqual(a.height);
+      expect(Math.abs(c.r)).toBeLessThanOrEqual(3);
+    }
+    for (const c of a.cards) for (const d of a.cards) {
+      if (c === d) continue;
+      const overlapX = c.x < d.x + d.w && d.x < c.x + c.w, overlapY = c.y < d.y + d.h && d.y < c.y + c.h;
+      expect(overlapX && overlapY, `${c.i} and ${d.i}`).toBe(false);
+    }
+    expect(boardLayout(9, { columns: 2 }).width).toBeLessThan(boardLayout(9).width);
+  });
+});
