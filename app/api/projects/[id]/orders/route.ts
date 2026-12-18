@@ -224,10 +224,19 @@ export async function GET(_req: Request, { params }: Params) {
     }
   }
 
+  // Delivery address snapshots (20261218010000_shop_delivery_addresses.sql).
+  // Separate read so a database without the column still lists orders.
+  const addressByOrder: Record<string, unknown> = {};
+  if (orderIds.length) {
+    const addr = await db.from("shop_orders").select("id, delivery_address").in("id", orderIds).not("delivery_address", "is", null);
+    if (!addr.error) for (const row of addr.data ?? []) addressByOrder[row.id as string] = row.delivery_address;
+  }
+
   return NextResponse.json({
     orders: orders.map((o) => ({
       ...o,
       items: itemsByOrder[o.id as string] ?? [],
+      delivery_address: addressByOrder[o.id as string] ?? null,
     })),
     carriers: SHOP_CARRIERS,
     deliveryTrackingAvailable,

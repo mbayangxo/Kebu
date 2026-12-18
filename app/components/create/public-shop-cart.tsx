@@ -18,6 +18,14 @@ import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
 import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
 import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
 import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
+import {
+  DeliveryAddressFields,
+  emptyDeliveryDraft,
+  parseDeliveryDraft,
+  useDigitalProducts,
+  type DeliveryDraft,
+} from "@/app/components/create/delivery-address-fields";
+import type { DeliveryAddress } from "@/lib/shop/delivery-address";
 
 /** Floating cart + checkout for live multi-item orders. */
 export function PublicShopCart({
@@ -59,6 +67,17 @@ export function PublicShopCart({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+  const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDraft>(() => emptyDeliveryDraft("SN"));
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [invalidAddressField, setInvalidAddressField] = useState<string | null>(null);
+  const [forceAddress, setForceAddress] = useState(false);
+  const digital = useDigitalProducts(subdomain, lines.map((l) => l.productId), open && !preview);
+  // Mixed carts need an address for their physical part; digital-only, pickup and dine-in never do.
+  const needsAddress =
+    !preview &&
+    orderType !== "pickup" &&
+    orderType !== "dine_in" &&
+    (forceAddress || (digital !== null && lines.some((l) => !digital.has(l.productId))));
 
   const amountXof = useMemo(() => {
     let total = 0;
@@ -254,6 +273,17 @@ export function PublicShopCart({
       setError("Enter your table number for a dine-in order.");
       return;
     }
+    let deliveryAddress: DeliveryAddress | undefined;
+    if (needsAddress) {
+      const parsedAddress = parseDeliveryDraft(shippingOptions.length === 0 ? { ...deliveryDraft, countryCode: buyerCountry } : deliveryDraft, phone);
+      if (!parsedAddress.ok) {
+        setError(parsedAddress.error);
+        setInvalidAddressField(parsedAddress.field ?? null);
+        return;
+      }
+      deliveryAddress = parsedAddress.address;
+    }
+    setInvalidAddressField(null);
     if(checkoutInFlight.current)return;
     checkoutInFlight.current=true;
     setBusy(true);
@@ -284,6 +314,8 @@ export function PublicShopCart({
           recipientPhone: isGift ? recipientPhone : undefined,
           recipientEmail: isGift ? recipientEmail.trim() || undefined : undefined,
           giftMessage: isGift ? giftMessage : undefined,
+          deliveryAddress,
+          saveDeliveryAddress: deliveryAddress ? saveAddress : undefined,
       };
       // Persist before sending. A lost response, refresh, or edited form must
       // never silently replace an uncertain attempt with a new order.
@@ -299,6 +331,7 @@ export function PublicShopCart({
       reportKb("place_order", bytes);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data.code === "delivery_address_required") setForceAddress(true);
         setError(typeof data.error === "string" ? data.error : "Could not check out.");
         return;
       }
@@ -547,9 +580,26 @@ export function PublicShopCart({
                   <PublicShippingQuote
                     subdomain={subdomain}
                     sellerCountry="SN"
-                    onChange={({ buyerCountry: c }) => setBuyerCountry(c)}
+                    onChange={({ buyerCountry: c }) => {
+                      setBuyerCountry(c);
+                      setDeliveryDraft((d) => (d.city || d.area ? d : { ...d, countryCode: c }));
+                    }}
                   />
                 )}
+                {needsAddress ? (
+                  <DeliveryAddressFields
+                    value={deliveryDraft}
+                    onChange={(next) => {
+                      setDeliveryDraft(next);
+                      setInvalidAddressField(null);
+                    }}
+                    lockedCountryCode={shippingOptions.length === 0 ? buyerCountry : undefined}
+                    saveToBook={saveAddress}
+                    onSaveToBookChange={setSaveAddress}
+                    buyerPhone={phone}
+                    invalidField={invalidAddressField}
+                  />
+                ) : null}
                 {displayTotalXof != null ? (
                   <p className="text-xs font-bold">
                     Total: {displayTotalXof.toLocaleString("fr-FR")} XOF
