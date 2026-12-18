@@ -54,6 +54,8 @@ import { CollageVideoInspector } from "@/app/components/create/collage-video-ins
 import { CollageTextInspector } from "@/app/components/create/collage-text-inspector";
 import { CollageScrollInspector } from "@/app/components/create/collage-scroll-inspector";
 import { CreativeWorldInspector } from "@/app/components/create/creative-world-inspector";
+import { ImmersiveSpaceInspector } from "@/app/components/create/immersive-space-inspector";
+import { SPACE_PRESETS } from "@/lib/create/immersive-space";
 import { defaultCreativeWorld } from "@/lib/create/creative-world";
 import { SectionPhotoField } from "@/app/components/create/section-photo-field";
 import { BuilderBusinessNudge } from "@/app/components/create/builder-business-nudge";
@@ -4592,6 +4594,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 updateSectionPropsForDevice(section.id, {
                                   layout: e.target.value,
                                   ...(e.target.value === "directional-world" ? { creativeWorld: section.props.creativeWorld ?? defaultCreativeWorld() } : {}),
+                                  ...(e.target.value === "space" && !section.props.space ? { space: SPACE_PRESETS.restaurant() } : {}),
                                 })
                               }
                             >
@@ -4604,6 +4607,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value="featured">Featured + grid</option>
                               
                               <option value="directional-world">Directional world</option>
+                              <option value="space">3D space · cabin, dining room, lobby</option>
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
@@ -4614,7 +4618,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             <input className="w-full" type="range" min={field==="tempo"?150:0} max={field==="tempo"?2400:100} step={field==="tempo"?50:1} value={Number(section.props[field]??(field==="tempo"?850:55))} onChange={e=>updateSectionPropsForDevice(section.id,{[field]:Number(e.target.value)})}/></label>)}
                             <p>Use one photo per scene. Add a short MP4 for a camera move or a transparent foreground for depth. Open Preview to test scrolling and links. Motion-sensitive visitors get manual controls.</p>
                           </fieldset>}
-                          {(section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
+                          {section.props.layout==="space" ? <ImmersiveSpaceInspector value={section.props.space ?? (typeof section.props.spacePreset === "string" && section.props.spacePreset in SPACE_PRESETS ? SPACE_PRESETS[section.props.spacePreset as keyof typeof SPACE_PRESETS]() : undefined)} onChange={space => updateSectionPropsForDevice(section.id, { space })} /> : (section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
                           <label className="block text-[10px] uppercase tracking-wider">
                             Columns
                             <select

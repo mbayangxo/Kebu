@@ -462,7 +462,11 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world", "immersive"]).optional().default("grid")),
+    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world", "immersive", "space"]).optional().default("grid")),
+    /** layout "space": an editable 3D space (lib/create/immersive-space.ts). Validated where it is rendered and edited, so a bad value never blocks the whole site from loading. */
+    space: z.unknown().optional(),
+    /** Build It For Me may name a preset instead of writing a whole space. */
+    spacePreset: z.enum(["aircraft", "restaurant"]).optional(),
     sceneMode: z.enum(["direct","orbit","timeline"]).optional(),
     tempo: z.number().min(150).max(2400).optional(),
     depth: z.number().min(0).max(100).optional(),

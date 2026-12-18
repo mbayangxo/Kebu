@@ -1,0 +1,13 @@
+/* Hotspot markers pinned to 3D anchors by ImmersiveSpaceStage (position set per frame). */
+.kebu-space-spot{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border-radius:50%;border:2px solid #fff;
+  background:#0b1d46cc;box-shadow:0 0 0 6px #ffffff33,0 8px 24px #000a;cursor:pointer;transition:opacity .25s}
+.kebu-space-spot span{position:absolute;inset:13px;border-radius:50%;background:var(--kebu-spot-accent,#ffdc65)}
+.kebu-space-spot[aria-pressed=true]{background:var(--kebu-spot-accent,#ffdc65)}
+.kebu-space-spot[aria-pressed=true] span{background:#0b1d46}
+.kebu-space-spot[data-visible=false]{opacity:0;pointer-events:none}
+.kebu-space-spot:focus-visible{outline:3px solid var(--kebu-spot-accent,#ffdc65);outline-offset:4px}
+.kebu-space-stage{background:#0b1430}
+.kebu-space-stage[data-ready=false]::after{content:"Preparing the space…";position:absolute;inset:0;display:grid;place-items:center;color:#ffffffb0;font:600 13px system-ui;letter-spacing:.08em;
+  background:radial-gradient(ellipse at 50% 40%,#1d2f6b,#0b1430 70%)}
+@media(prefers-reduced-motion:no-preference){.kebu-space-spot{animation:kebu-space-pulse 2.4s ease-out infinite}
+  @keyframes kebu-space-pulse{0%{box-shadow:0 0 0 0 #ffdc65aa,0 8px 24px #000a}70%,100%{box-shadow:0 0 0 14px #ffdc6500,0 8px 24px #000a}}}

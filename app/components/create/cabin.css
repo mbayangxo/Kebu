@@ -41,3 +41,10 @@
   @keyframes kd-print{from{transform:translateY(30px) rotate(-4deg);clip-path:inset(0 0 100% 0)}to{transform:none;clip-path:inset(0)}}
 }
 @media(prefers-reduced-motion:reduce){.kd-flight .kd-cabin-3d .kd-world{transition:none}}
+/* 3D view shares the stage; header tools for time of day and Lite view. */
+.kd-flight .kd-cabin-3d .kebu-space-stage{position:absolute;inset:0}
+.kd-flight .kd-cabin-3d .kd-row-tools{display:flex;gap:8px;align-items:center}
+.kd-flight .kd-cabin-3d .kd-row-tools .kd-time,.kd-flight .kd-cabin-3d .kd-row-tools .kd-viewmode{font-size:12px;opacity:.92}
+@media(max-width:620px){.kd-flight .kd-cabin-3d .kd-row-tools{gap:4px}.kd-flight .kd-cabin-3d .kd-row-tools .kd-time,.kd-flight .kd-cabin-3d .kd-row-tools .kd-viewmode{font-size:11px;padding-inline:10px}}
+@media(max-width:620px){.kd-flight .kd-cabin-3d .kd-row{gap:8px}.kd-flight .kd-cabin-3d .kd-row strong{font-size:10px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .kd-flight .kd-cabin-3d .kd-row-tools .kd-tool-text{display:none}.kd-flight .kd-cabin-3d .kd-row-tools button{padding:10px 11px}}

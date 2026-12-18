@@ -1,18 +1,30 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
+import { kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
+import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
 import "./cabin.css";
 
+const ImmersiveSpaceStage = dynamic(
+  () => import("@/app/components/create/immersive-space-stage").then((m) => m.ImmersiveSpaceStage),
+  { ssr: false },
+);
+
 /**
- * K-Direction cabin: a look-around, photographic aircraft cabin.
+ * K-Direction cabin.
  *
- * The cabin photo is treated as a world wider than the screen. Visitors look
- * around by dragging, moving the pointer, tilting a phone or using the arrow keys.
- * Hotspots sit on real objects in the photo (seat, window, cabin door, side
- * console) and stay pinned to them at any screen size. Choosing a stop flies the
- * camera to that object. Clouds drift past the windows, and the Artists stop
- * prints May's boarding pass. Reduced motion: no drift or fly-through, and every
- * stop is still reachable.
+ * 3D view (default): K-Direction's own aircraft interior, built from original
+ * procedural geometry and materials (lib/create/immersive-space*.ts) — the
+ * same editable engine Studio and Builder use for any business space. The
+ * camera flies between five stops; visitors look around by dragging, moving
+ * the pointer, tilting a phone or using the arrow keys. Day / sunset / night.
+ *
+ * Lite view: the earlier look-around photograph, kept as the fallback for
+ * browsers without WebGL and for data-saver visitors. It is a panning photo,
+ * not 3D. (Photo provenance is still awaiting owner confirmation.)
+ *
+ * Reduced motion: no fly-through, drift or pulse; every stop still reachable.
  */
 
 type Stop = {
@@ -72,8 +84,28 @@ export function cabinCamera(stage: { w: number; h: number }, focus: Stop["focus"
   return { x, y, scale, w, h, cover, zoom: focus.zoom };
 }
 
+type View = "3d" | "photo";
+
+function prefersLite(): boolean {
+  const c = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return Boolean(c?.saveData) || !canUseWebGL();
+}
+
 export function Cabin() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const stageApi = useRef<SpaceStageHandle>(null);
+  const [view, setView] = useState<View>("3d");
+  const [time, setTime] = useState<TimeOfDay>("day");
+  const [baseSpace] = useState<ImmersiveSpace>(() => kdirectionAircraft());
+  const space = useMemo<ImmersiveSpace>(() => ({ ...baseSpace, time }), [baseSpace, time]);
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduced(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState(0);
@@ -122,8 +154,13 @@ export function Cabin() {
 
   return (
     <>
-      <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => { go(0); dialog.current?.showModal(); requestAnimationFrame(measure); }}>Enter the cabin　↗</button>
-      <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id}
+      <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => {
+        go(0);
+        if (prefersLite()) setView("photo");
+        dialog.current?.showModal();
+        requestAnimationFrame(measure);
+      }}>Enter the cabin　↗</button>
+      <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id} data-view={view}
         onClose={() => { setPassOpen(false); trigger.current?.focus(); }}
         onKeyDown={(e) => {
           const step = 0.25;
@@ -149,13 +186,27 @@ export function Cabin() {
                 x: Math.max(-1, Math.min(1, d.look.x - (e.clientX - d.x) / (stage.w * 0.35))),
                 y: Math.max(-1, Math.min(1, d.look.y - (e.clientY - d.y) / (stage.h * 0.35))),
               });
-            } else if (e.pointerType === "mouse") {
+            } else if (e.pointerType === "mouse" && view === "photo") {
+              // Passive mouse-look only in the photo view: in 3D it would make the
+              // pinned markers drift away from the cursor as it approaches them.
               const box = e.currentTarget.getBoundingClientRect();
               setLook({ x: ((e.clientX - box.left) / box.width - 0.5) * 0.8, y: ((e.clientY - box.top) / box.height - 0.5) * 0.6 });
             }
           }}
           onPointerUp={() => { drag.current = null; dialog.current?.removeAttribute("data-dragging"); }}
           onPointerCancel={() => { drag.current = null; dialog.current?.removeAttribute("data-dragging"); }}>
+          {view === "3d" ? (
+            <ImmersiveSpaceStage
+              ref={stageApi}
+              space={space}
+              stop={stop}
+              look={look}
+              reducedMotion={reduced}
+              onSelectStop={go}
+              onFail={() => setView("photo")}
+              label={`K Direction aircraft cabin in 3D, ${current.title.toLowerCase()} view, ${time}`}
+            />
+          ) : (
           <div className="kd-world" style={worldStyle} data-testid="kd-world">
             <img className="kd-photo" src="/templates/kd-cabin.webp" alt="Inside the K Direction cabin: blue leather seats, wood panelling and cloud-filled windows" draggable={false} />
             {WINDOWS.map((w, i) => (
@@ -172,9 +223,25 @@ export function Cabin() {
               </button>
             ) : null)}
           </div>
+          )}
         </div>
         <div className="kd-cabin-progress" aria-hidden="true">{STOPS.map((s, i) => <span key={s.id} data-active={i === stop} />)}</div>
-        <div className="kd-row"><strong>K ↗　 DIRECTION　 /　 KD001</strong><button type="button" onClick={() => dialog.current?.close()}>Exit ✕</button></div>
+        <div className="kd-row">
+          <strong>K ↗　 DIRECTION　 /　 KD001</strong>
+          <div className="kd-row-tools">
+            {view === "3d" ? (
+              <button type="button" className="kd-time" aria-label={`Time of day: ${time}. Change`}
+                onClick={() => setTime((t) => (t === "day" ? "sunset" : t === "sunset" ? "night" : "day"))}>
+                {time === "day" ? "Day" : time === "sunset" ? "Sunset" : "Night"}
+              </button>
+            ) : null}
+            <button type="button" className="kd-viewmode" aria-pressed={view === "photo"}
+              onClick={() => { setView((v) => (v === "3d" ? "photo" : "3d")); requestAnimationFrame(measure); }}>
+              {view === "3d" ? "Lite view" : "3D view"}
+            </button>
+            <button type="button" onClick={() => dialog.current?.close()}>Exit ✕</button>
+          </div>
+        </div>
         <div className="kd-console">
           <div key={current.id} aria-live="polite">
             <h2>{current.heading}</h2><p>{current.body}</p>
@@ -186,7 +253,7 @@ export function Cabin() {
             <button type="button" disabled={stop === STOPS.length - 1} onClick={() => go(Math.min(STOPS.length - 1, stop + 1))}>Next →</button>
           </div>
           <nav aria-label="Cabin destinations">{STOPS.map((s, i) => <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => go(i)}>{s.title}</button>)}</nav>
-          <p className="kd-hint">Drag, tilt or use the arrow keys to look around.</p>
+          <p className="kd-hint">{view === "3d" ? "Drag, tilt or use the arrow keys to look around. Tap a glowing marker to fly there." : "Lite view: a photo you can pan. Drag, tilt or use the arrow keys."}</p>
         </div>
         {passOpen ? (
           <aside className="kd-pass" aria-label="Boarding pass: May Lècor, KD001">

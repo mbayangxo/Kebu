@@ -1,5 +1,6 @@
 /**
- * K-Direction look-around cabin in Chrome via the dev-only fixture (kd-fixture).
+ * K-Direction cabin in Chrome via the dev-only fixture (kd-fixture): the
+ * original 3D aircraft (default) and the photographic Lite view fallback.
  * Skips where the fixture isn't served; this is not a hosted pass.
  */
 import { test, expect, type Page } from "playwright/test";
@@ -14,17 +15,60 @@ async function served() {
   } catch { return false; }
 }
 const worldTransform = (page: Page) => page.getByTestId("kd-world").evaluate((el) => (el as HTMLElement).style.transform);
-async function board(page: Page) {
+async function board(page: Page, view: "3d" | "lite" = "lite") {
   await page.goto(FIXTURE, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Enter the cabin/ }).click();
   await expect(page.getByRole("dialog", { name: "Explore the K Direction cabin" })).toBeVisible();
+  if (view === "lite") {
+    await page.getByRole("button", { name: "Lite view" }).click();
+    await expect(page.getByTestId("kd-world")).toBeVisible();
+  } else {
+    await expect(page.getByTestId("space-stage")).toHaveAttribute("data-ready", "true", { timeout: 90_000 });
+  }
 }
+const canvasShot = async (page: Page) => page.getByTestId("space-stage").locator("canvas").screenshot();
 
 test.describe("K-Direction cabin", () => {
   test.beforeAll(async () => { if (!(await served())) test.skip(true, `K-Direction fixture not served at ${BASE_URL}`); });
 
   for (const v of [{ w: 1440, h: 900 }, { w: 820, h: 1180 }, { w: 390, h: 844 }]) {
-    test(`destinations fly the camera, print the pass and keep controls clear at ${v.w}px`, async ({ page }) => {
+    test(`3D aircraft: stops fly the camera and hotspots follow at ${v.w}px`, async ({ page }) => {
+      // Software WebGL (no GPU in CI) renders a full-screen canvas at a few frames a second.
+      test.slow();
+      const errors: string[] = [];
+      page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.setViewportSize({ width: v.w, height: v.h });
+      await board(page, "3d");
+      const dialog = page.getByRole("dialog", { name: "Explore the K Direction cabin" });
+      await expect(dialog).toHaveAttribute("data-view", "3d");
+      await expect(page.getByRole("img", { name: /K Direction aircraft cabin in 3D, cabin view, day/ })).toBeVisible();
+      await page.waitForTimeout(800);
+      const first = await canvasShot(page);
+      const nav = page.getByRole("navigation", { name: "Cabin destinations" });
+      await nav.getByRole("button", { name: "Artists" }).click();
+      await page.waitForTimeout(1900); // 1.4 s flight
+      const second = await canvasShot(page);
+      expect(Buffer.compare(first, second)).not.toBe(0);
+      await expect(page.getByRole("complementary", { name: /Boarding pass: May Lècor/ })).toContainText("1A");
+      const seat = page.locator(".kebu-space-spot[title='Seat 1A: May Lècor']");
+      await expect(seat).toHaveAttribute("data-visible", "true");
+      // Clicking a 3D hotspot flies to its stop (from the cabin view, where every marker is in frame).
+      await nav.getByRole("button", { name: "Cabin" }).click();
+      const door = page.locator(".kebu-space-spot[title='Cabin door: the label']");
+      await expect(door).toHaveAttribute("data-visible", "true");
+      await page.waitForTimeout(1600);
+      await door.click();
+      await expect(page.locator(".kd-console h2")).toHaveText("K Direction", { timeout: 20_000 });
+      for (const name of ["Cabin", "Artists", "Destinations", "The label", "Contact"]) {
+        const box = (await nav.getByRole("button", { name }).boundingBox())!;
+        const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        expect(hit, name).toBe(name);
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test(`Lite view: destinations fly the camera, print the pass and keep controls clear at ${v.w}px`, async ({ page }) => {
       const errors: string[] = [];
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
       page.on("pageerror", (e) => errors.push(e.message));
@@ -72,6 +116,31 @@ test.describe("K-Direction cabin", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByRole("button", { name: /Enter the cabin/ })).toBeFocused();
+  });
+
+  test("3D: day, sunset and night rebuild the scene; keyboard look-around moves the camera", async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await board(page, "3d");
+    await page.waitForTimeout(600);
+    const day = await canvasShot(page);
+    await page.getByRole("button", { name: /Time of day: day/ }).click();
+    await expect(page.getByRole("button", { name: /Time of day: sunset/ })).toBeVisible();
+    await page.getByRole("button", { name: /Time of day: sunset/ }).click();
+    await expect(page.getByRole("img", { name: /night/ })).toBeVisible();
+    await expect(page.getByTestId("space-stage")).toHaveAttribute("data-ready", "true", { timeout: 90_000 });
+    await page.waitForTimeout(900);
+    const night = await canvasShot(page);
+    expect(Buffer.compare(day, night)).not.toBe(0);
+    await page.getByRole("button", { name: "Next →" }).focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(700);
+    expect(Buffer.compare(night, await canvasShot(page))).not.toBe(0);
+    await page.getByRole("button", { name: "Lite view" }).click();
+    await expect(page.getByTestId("kd-world")).toBeVisible();
+    await page.getByRole("button", { name: "3D view" }).click();
+    await expect(page.getByTestId("space-stage")).toBeVisible();
   });
 
   test("reduced motion: no fly-through animation, every stop still reachable", async ({ page }) => {

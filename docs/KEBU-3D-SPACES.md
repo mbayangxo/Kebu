@@ -1,0 +1,28 @@
+# KEBU 3D spaces — what is native, what needs a provider, what is next
+
+A **space** is an editable 3D environment any business can author in Builder (gallery layout "3D space") or generate with Build It For Me (`spacePreset`). K-Direction's cabin is the first flagship built on it; the restaurant preset shows the same engine serving a different business (hotels, shops, galleries next).
+
+Source: `lib/create/immersive-space.ts` (spec, presets, camera math) · `lib/create/immersive-space-three.ts` (procedural builder, GLB export) · `app/components/create/immersive-space-stage.tsx` (renderer) · `space-section.tsx` (Builder block) · `immersive-space-inspector.tsx` (editor) · `cabin.tsx` (K-Direction).
+
+## Native and owned (implemented, locally verified)
+
+- Versioned JSON spec, validated with plain-language errors; a damaged saved space never blocks a site from loading.
+- Original procedural geometry and canvas-drawn materials (quilted leather, walnut grain, carpet, panels, terrazzo). No downloaded models, photos or textures.
+- PBR materials (colour, roughness, metalness), studio environment reflections, interior lights, daylight with static shadows, exposure; day / sunset / night skies.
+- Layout generators (aircraft seats/windows/consoles/door; room tables/chairs/pendants/windows/counter) plus author primitives (box, cylinder, sphere, plane, arch).
+- Chapters: camera per chapter, eased camera flights with a lift, look-around (drag, tilt, arrow keys), 3D-pinned hotspots, click-to-fly, menu and Previous/Next.
+- "Use this view" saves the current camera to a chapter from the Builder preview.
+- Export GLB (opens in Blender) and JSON; import JSON.
+- Accessibility: every chapter reachable without the canvas; text view; reduced motion jumps instead of flying; markers duplicate menu buttons and stay out of the tab order.
+- Performance: render-on-demand, static shadow map, slow GPUs automatically drop ambient animation and resolution; no WebGL or Data Saver → text view (or K-Direction's Lite view).
+
+## Needs a provider (not faked)
+
+- Photoreal image-to-3D / text-to-3D and generated textures: adapter slot in the creative generation engine; needs owner choice of provider, credentials and budget approval.
+
+## Not built yet (next batches)
+
+- Importing GLB/OBJ meshes into a space as objects (the model viewer exists separately).
+- Mesh editing, rigging / skeletal animation, morph targets, keyframed object animation, physics/collisions.
+- Free camera-path editor (beyond one camera per chapter), still/video render export, shared Studio asset library for spaces, Brand Kit colours applied to materials.
+- Hosted verification on a saved project and real-device performance numbers.
