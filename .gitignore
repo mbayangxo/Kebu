@@ -57,3 +57,7 @@ scripts/fonts/**/__pycache__/
 # Disposable local acceptance output and CLI cache
 .test-output/
 supabase/.temp/
+
+# Playwright's own ephemeral run output (traces/screenshots on failure) —
+# not the evidence/ screenshots we commit deliberately.
+/test-results/
