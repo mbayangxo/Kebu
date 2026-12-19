@@ -135,3 +135,10 @@ Status uses Functional / Integrated / Professional alongside GREEN/YELLOW/RED, p
 - Marketplace Ready now has a Builder surface in Domain & SEO. It queries the saved project on demand and offers issue details and fixes. No edits or publish actions. The API and panel still require a live owner-account integration test.
 - Seven focused Vitest tests passed. Standalone Chromium component checks at 320, 390, 768, 1024 and 1440 px used a stub for the unrelated asset picker and mocked readiness responses. The dev fixture spec is provided for the full app. Device and professional visual acceptance remain open.
 - Emoji presets are editable text tracks. A dedicated asset marketplace, sticker export/licensing and custom sticker creation remain separate work. No Brand Kit permission or production changes.
+
+## Experience selection, typography and scroll playback follow-up
+
+- Photo and AI creation now accept an explicit experience. AI mode includes uploaded URLs only when selected. The creation route applies a plan before final schema validation. Generated scene tracks, words/letters, custom badge styles and retiming share the scene editor schema.
+- 18 focused tests passed locally (three new suites). Generator tests used simulated provider replies, including correction of an unapproved URL. No paid generation or live saving was tested.
+- Chromium component checks at 320, 390, 768, 1024, 1440 px exercised badge creation, text splitting, layer duplication/reordering/removal and retiming. Unrelated picker and GLB imports were stubbed. A four-second WebM scrubbed forward and back over its 20–80% trim at the three larger widths; the two smaller widths used reduced motion. Non-seekable responses exposed manual controls at all five widths.
+- Hosted preview, real-device acceptance, full CI and owner-project parity remain unverified. These changes do not migrate existing projects or publish content.

@@ -67,3 +67,7 @@
 .ks-badge-pill{border-radius:2em}
 .ks-badge-ticket{border-radius:.16em;border-style:dashed}
 .ks-badge-seal{border-radius:50%;padding:.82em;outline:1px solid white;outline-offset:.09em}
+
+.ks-stage:has(.ks-shot>video[controls]) .ks-nav{bottom:68px}
+.ks-stage:has(.ks-shot>video[controls]) .ks-info{display:none}
+.ks-shot>video[controls]{object-fit:contain;background:#090909;z-index:1}

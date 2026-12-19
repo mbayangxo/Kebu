@@ -54,3 +54,13 @@ export function scrollProgress(scroll: number, start: number, end: number): numb
 export function videoTime(progress: number, duration: number): number {
   return Number.isFinite(duration) && duration > 0 ? clamp01(progress) * duration : 0;
 }
+
+/** A scrubbed scene needs random access across the complete trim window. */
+export function canScrub(duration:number,ranges:TimeRanges,start=0,end=100){
+  if(!Number.isFinite(duration)||duration<=0||end<=start)return false;
+  const first=duration*clamp01(start/100),last=duration*clamp01(end/100);
+  for(let i=0;i<ranges.length;i++){
+    if(ranges.start(i)<=first+.025 && ranges.end(i)>=last-.025)return true;
+  }
+  return false;
+}

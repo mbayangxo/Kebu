@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState,useRef,useEffect} from "react";
-import {scrollProgress, videoTime} from "../../../lib/create/motion-core";
+import {scrollProgress, videoTime, canScrub} from "../../../lib/create/motion-core";
 import {ModelStage} from "./model-stage";
 import {GltfStage} from "./gltf-stage";
 import {modelFormat,type Hotspot} from "../../../lib/create/model-camera";
@@ -13,18 +13,27 @@ type Shot={hotspots?:Hotspot[];tracks?:Track[];clipIn?:number;clipOut?:number;mo
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function Clip({shot,progress}:{shot:Shot;progress:number|null}){
  const ref=useRef<HTMLVideoElement>(null);
+ const [manualOnly,setManualOnly]=useState(false);
+ const scrub=progress!==null&&!manualOnly;
  const [duration,setDuration]=useState(0),[failed,fail]=useState(false);
  useEffect(()=>{
  const v=ref.current;
- if(v&&duration&&progress!==null&&Number.isFinite(duration)){
+ if(v&&duration&&progress!==null&&scrub&&Number.isFinite(duration)){
  const a=scrollProgress(shot.clipIn??0,0,100),b=Math.max(a,scrollProgress(shot.clipOut??100,0,100));
  v.pause();
  const time=videoTime(a+scrollProgress(progress,0,1)*(b-a),Math.max(0,duration-.04));
- if(Math.abs(v.currentTime-time)>.025)v.currentTime=time;
+ if(Math.abs(v.currentTime-time)>.025){
+   try{v.currentTime=time}catch{setManualOnly(true)}
  }
- },[progress,duration,shot.clipIn,shot.clipOut]);
+ }
+ },[progress,duration,scrub,shot.clipIn,shot.clipOut]);
  if(failed)return <small role="status">Video unavailable</small>;
- return <video ref={ref} playsInline muted={progress!==null} preload="metadata" poster={shot.src} controls={progress===null} src={shot.videoSrc} onLoadedMetadata={e=>setDuration(e.currentTarget.duration)} onError={()=>fail(true)}/>;
+ return <video ref={ref} playsInline muted={scrub} preload="metadata" poster={shot.src} controls={!scrub} src={shot.videoSrc} onLoadedMetadata={e=>{
+   const v=e.currentTarget;
+   if(!canScrub(v.duration,v.seekable,shot.clipIn,shot.clipOut)){
+     setManualOnly(true);
+   }else setDuration(v.duration);
+ }} onError={()=>fail(true)}/>;
 }
 export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,depth=55,editor}:Props){
  const host=useRef<HTMLElement>(null),drag=useRef<number|null>(null);
