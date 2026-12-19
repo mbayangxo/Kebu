@@ -21,6 +21,14 @@ import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-e
 import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
 import type { ShopOrderType } from "@/lib/create/site-commerce";
 import { orderTypeLabel } from "@/lib/create/site-commerce";
+import {
+  DeliveryAddressFields,
+  emptyDeliveryDraft,
+  parseDeliveryDraft,
+  useDigitalProducts,
+  type DeliveryDraft,
+} from "@/app/components/create/delivery-address-fields";
+import type { DeliveryAddress } from "@/lib/shop/delivery-address";
 
 /** Live-site order form. Saves to shop_orders then opens WhatsApp. Never marks paid. */
 export type ShopOrderFormStyle = "inline" | "sheet" | "card" | "minimal";
@@ -81,6 +89,16 @@ export function PublicShopOrder({
   // cross-reload recovery banner, which this single-item quick-buy form
   // does not have.
   const [attemptId] = useState(() => crypto.randomUUID());
+  const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDraft>(() => emptyDeliveryDraft("SN"));
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [invalidAddressField, setInvalidAddressField] = useState<string | null>(null);
+  // Set when the server says this order needs an address the client didn't ask for.
+  const [forceAddress, setForceAddress] = useState(false);
+  const digital = useDigitalProducts(subdomain, [productId], open);
+  const needsAddress =
+    orderType !== "pickup" &&
+    orderType !== "dine_in" &&
+    (forceAddress || (digital !== null && !digital.has(productId)));
 
   const amountXof = useMemo(() => {
     const unit = parseXofFromLabel(productPrice);
@@ -166,6 +184,19 @@ export function PublicShopOrder({
       return;
     }
 
+    let deliveryAddress: DeliveryAddress | undefined;
+    if (needsAddress) {
+      const parsedAddress = parseDeliveryDraft(orderStyle !== "minimal" ? { ...deliveryDraft, countryCode: buyerCountry } : deliveryDraft, phone);
+      if (!parsedAddress.ok) {
+        setError(parsedAddress.error);
+        setInvalidAddressField(parsedAddress.field ?? null);
+        setBusy(false);
+        return;
+      }
+      deliveryAddress = parsedAddress.address;
+    }
+    setInvalidAddressField(null);
+
     const clientChannel = resolveClientChannel();
     const payload = {
       subdomain,
@@ -190,6 +221,8 @@ export function PublicShopOrder({
       recipientPhone: isGift ? recipientPhone : undefined,
       recipientEmail: isGift ? recipientEmail.trim() || undefined : undefined,
       giftMessage: isGift ? giftMessage : undefined,
+      deliveryAddress,
+      saveDeliveryAddress: deliveryAddress ? saveAddress : undefined,
     };
 
     if (isGift && (!recipientName.trim() || recipientPhone.trim().length < 8)) {
@@ -236,12 +269,15 @@ export function PublicShopOrder({
           recipientPhone: isGift ? recipientPhone : undefined,
           recipientEmail: isGift ? recipientEmail.trim() || undefined : undefined,
           giftMessage: isGift ? giftMessage : undefined,
+          deliveryAddress,
+          saveDeliveryAddress: deliveryAddress ? saveAddress : undefined,
         }),
       });
       const bytes = await measureResponseBytes(res);
       reportKb("place_order", bytes);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data.code === "delivery_address_required") setForceAddress(true);
         setError(typeof data.error === "string" ? data.error : "Could not place order.");
         return;
       }
@@ -433,11 +469,26 @@ export function PublicShopOrder({
           onChange={({ buyerCountry: c, quote }) => {
             setBuyerCountry(c);
             setShippingQuote(quote);
+            setDeliveryDraft((d) => (d.city || d.area ? d : { ...d, countryCode: c }));
           }}
         />
       ) : null}
       {shippingQuote ? (
         <p className="text-[10px] opacity-70">Quoted shipping will be saved with your order.</p>
+      ) : null}
+      {needsAddress ? (
+        <DeliveryAddressFields
+          value={deliveryDraft}
+          onChange={(next) => {
+            setDeliveryDraft(next);
+            setInvalidAddressField(null);
+          }}
+          lockedCountryCode={orderStyle !== "minimal" ? buyerCountry : undefined}
+          saveToBook={saveAddress}
+          onSaveToBookChange={setSaveAddress}
+          buyerPhone={phone}
+          invalidField={invalidAddressField}
+        />
       ) : null}
       {methods.length > 1 ? (
         <fieldset className="space-y-1.5">

@@ -1,0 +1,409 @@
+import { z } from "zod";
+
+/**
+ * KEBU immersive space — an editable, JSON-serialisable description of a 3D
+ * environment (an aircraft cabin, a restaurant, a hotel lobby, a gallery).
+ *
+ * The spec is the source of truth: Studio edits it, Builder stores it in a
+ * site section, and lib/create/immersive-space-three.ts turns it into a
+ * three.js scene with original procedural geometry and materials — no
+ * downloaded models or reference art. Layout generators (seat rows, window
+ * runs, table grids) expand into plain objects, and authors can add their
+ * own primitives, so the same engine serves any business, not one site.
+ *
+ * Units are metres. Axes: x across (left negative), y up, z along the space
+ * (front/bulkhead at negative z, entrance/rear at positive z).
+ */
+
+const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const MATERIAL_KEYS = ["shell", "trim", "floor", "upholstery", "accent", "wood", "metal", "light"] as const;
+export type MaterialKey = (typeof MATERIAL_KEYS)[number];
+
+export const materialSchema = z.object({
+  color: hex,
+  roughness: z.number().min(0).max(1),
+  metalness: z.number().min(0).max(1),
+  /** Procedural surface pattern drawn at build time (no image files). */
+  pattern: z.enum(["none", "quilted", "grain", "carpet", "panel", "terrazzo"]).default("none"),
+});
+export type SpaceMaterial = z.infer<typeof materialSchema>;
+
+export const TIMES_OF_DAY = ["day", "sunset", "night"] as const;
+export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
+
+const aircraftLayout = z.object({
+  kind: z.literal("aircraft"),
+  rows: z.number().int().min(1).max(8),
+  /** Distance between seat rows. */
+  rowPitch: z.number().min(1).max(2.6),
+  /** Seats face the rear (club style, toward the entrance camera) or the front. */
+  facing: z.enum(["aft", "forward"]),
+  windowsPerSide: z.number().int().min(0).max(12),
+  consoles: z.boolean(),
+  door: z.boolean(),
+});
+
+const roomLayout = z.object({
+  kind: z.literal("room"),
+  tableRows: z.number().int().min(0).max(6),
+  tableCols: z.number().int().min(0).max(6),
+  chairsPerTable: z.number().int().min(0).max(4),
+  pendants: z.boolean(),
+  windowsOnBackWall: z.number().int().min(0).max(8),
+  counter: z.boolean(),
+});
+
+export const PRIMITIVE_TYPES = ["box", "cylinder", "sphere", "plane", "arch"] as const;
+
+export const spaceObjectSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
+  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", ...PRIMITIVE_TYPES]),
+  position: vec3,
+  /** Rotation around the vertical axis, in degrees. */
+  rotationY: z.number().finite().default(0),
+  /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
+  size: vec3.optional(),
+  material: z.enum(MATERIAL_KEYS).optional(),
+  /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
+  normal: vec3.optional(),
+  label: z.string().max(80).optional(),
+});
+export type SpaceObject = z.infer<typeof spaceObjectSchema>;
+
+export const spaceStopSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
+  title: z.string().min(1).max(40),
+  heading: z.string().min(1).max(80),
+  body: z.string().max(400),
+  link: z.object({ label: z.string().min(1).max(60), href: z.string().url().refine((u) => u.startsWith("https://"), "Links must be https") }).optional(),
+  camera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }),
+  /** Optional framing for tall screens (phones in portrait); falls back to `camera`. */
+  portraitCamera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }).optional(),
+  /** Clickable marker pinned to an object (by id) with an optional offset. */
+  hotspot: z.object({ objectId: z.string(), offset: vec3.default([0, 0, 0]), label: z.string().min(1).max(80) }).optional(),
+});
+export type SpaceStop = z.infer<typeof spaceStopSchema>;
+
+export const immersiveSpaceSchema = z.object({
+  version: z.literal(1),
+  name: z.string().min(1).max(80),
+  shell: z.object({
+    kind: z.enum(["fuselage", "box"]),
+    length: z.number().min(3).max(40),
+    width: z.number().min(2).max(30),
+    height: z.number().min(1.8).max(8),
+  }),
+  materials: z.record(z.enum(MATERIAL_KEYS), materialSchema),
+  time: z.enum(TIMES_OF_DAY),
+  lighting: z.object({
+    /** Warm interior fixtures (strips, downlights, pendants). */
+    interior: z.number().min(0).max(3),
+    /** Daylight coming through the windows. */
+    daylight: z.number().min(0).max(3),
+    exposure: z.number().min(0.3).max(2.5),
+  }),
+  layout: z.discriminatedUnion("kind", [aircraftLayout, roomLayout]),
+  /** Author-placed objects, added on top of the generated layout. */
+  objects: z.array(spaceObjectSchema).max(120),
+  stops: z.array(spaceStopSchema).min(1).max(12),
+});
+export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchema>;
+
+export type Vec3 = [number, number, number];
+
+/** Fuselage cross-section: an ellipse whose lower part is cut by a flat floor at y = 0. */
+export function fuselageSection(width: number, height: number) {
+  const a = width / 2 + 0.1;
+  const b = height * 0.6;
+  const cy = height - b;
+  /** Half-width of the wall at height y (inner surface). */
+  const halfWidthAt = (y: number) => {
+    const s = Math.max(-1, Math.min(1, (y - cy) / b));
+    return a * Math.sqrt(1 - s * s);
+  };
+  /** Inward-facing unit normal of the left (-x) wall at height y. */
+  const leftNormalAt = (y: number): Vec3 => {
+    const s = Math.max(-0.999, Math.min(0.999, (y - cy) / b));
+    const c = Math.sqrt(1 - s * s);
+    const nx = c / a, ny = s / b;
+    const len = Math.hypot(nx, ny);
+    return [nx / len, -ny / len, 0];
+  };
+  return { a, b, cy, halfWidthAt, leftNormalAt, floorHalfWidth: halfWidthAt(0) };
+}
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Generated layout + author objects → the concrete list the builder draws. */
+export function expandSpace(space: ImmersiveSpace): SpaceObject[] {
+  const out: SpaceObject[] = [];
+  const { length, width, height } = space.shell;
+  const front = -length / 2;
+  const L = space.layout;
+
+  if (L.kind === "aircraft") {
+    const section = fuselageSection(width, height);
+    const seatX = Math.min(section.floorHalfWidth - 0.38, width * 0.26);
+    for (let r = 0; r < L.rows; r++) {
+      const zRow = round(front + 1.6 + r * L.rowPitch);
+      const rot = L.facing === "aft" ? 0 : 180;
+      out.push({ id: `seat-${r + 1}a`, type: "seat", position: [round(-seatX), 0, zRow], rotationY: rot, label: `Seat ${r + 1}A` });
+      out.push({ id: `seat-${r + 1}d`, type: "seat", position: [round(seatX), 0, zRow], rotationY: rot, label: `Seat ${r + 1}D` });
+      if (L.consoles) {
+        const cx = round(section.halfWidthAt(0.55) - 0.2);
+        out.push({ id: `console-${r + 1}a`, type: "console", position: [-cx, 0, round(zRow + 0.05)], rotationY: 0 });
+        out.push({ id: `console-${r + 1}d`, type: "console", position: [cx, 0, round(zRow + 0.05)], rotationY: 0 });
+      }
+    }
+    const wy = round(height * 0.53);
+    const wx = section.halfWidthAt(wy) - 0.012;
+    const n = section.leftNormalAt(wy);
+    const span = length - 2.4;
+    for (let i = 0; i < L.windowsPerSide; i++) {
+      const wz = round(front + 1.2 + (L.windowsPerSide === 1 ? span / 2 : (i * span) / (L.windowsPerSide - 1)));
+      out.push({ id: `window-${i + 1}l`, type: "window", rotationY: 0, position: [round(-wx), wy, wz], normal: [round(n[0]), round(n[1]), 0] });
+      out.push({ id: `window-${i + 1}r`, type: "window", rotationY: 0, position: [round(wx), wy, wz], normal: [round(-n[0]), round(n[1]), 0] });
+    }
+    if (L.door) out.push({ id: "door", type: "door", position: [0, 0, round(front + 0.02)], rotationY: 0, label: "Cabin door" });
+  } else {
+    const usableW = width - 2;
+    const usableL = length - 3;
+    for (let r = 0; r < L.tableRows; r++) {
+      for (let c = 0; c < L.tableCols; c++) {
+        const x = round(-usableW / 2 + (L.tableCols === 1 ? usableW / 2 : (c * usableW) / (L.tableCols - 1)));
+        const zt = round(front + 1.5 + (L.tableRows === 1 ? usableL / 2 : (r * usableL) / (L.tableRows - 1)));
+        const id = `table-${r + 1}-${c + 1}`;
+        out.push({ id, type: "table", position: [x, 0, zt], rotationY: 0, label: `Table ${r * L.tableCols + c + 1}` });
+        const offsets: [number, number, number][] = [[0, 0, 0.62], [0, 0, -0.62], [0.62, 0, 0], [-0.62, 0, 0]];
+        for (let k = 0; k < L.chairsPerTable; k++) {
+          const [dx, , dz] = offsets[k]!;
+          out.push({ id: `${id}-chair-${k + 1}`, type: "chair", position: [round(x + dx), 0, round(zt + dz)], rotationY: [180, 0, 270, 90][k]! });
+        }
+        if (L.pendants) out.push({ id: `${id}-pendant`, type: "pendant", position: [x, round(height - 0.05), zt], rotationY: 0 });
+      }
+    }
+    for (let i = 0; i < L.windowsOnBackWall; i++) {
+      const x = round(-width / 2 + ((i + 1) * width) / (L.windowsOnBackWall + 1));
+      out.push({ id: `window-${i + 1}`, type: "window", rotationY: 0, position: [x, round(height * 0.5), round(front + 0.015)], normal: [0, 0, 1] });
+    }
+    if (L.counter) out.push({ id: "counter", type: "counter", position: [round(width / 2 - 0.6), 0, round(length / 2 - 1.8)], rotationY: 90, label: "Counter" });
+  }
+
+  const taken = new Set(out.map((o) => o.id));
+  for (const o of space.objects) if (!taken.has(o.id)) out.push(o);
+  return out;
+}
+
+/** Validate and report the first problem in plain words (Studio shows it next to the field). */
+export function parseImmersiveSpace(input: unknown): { ok: true; space: ImmersiveSpace } | { ok: false; error: string } {
+  const parsed = immersiveSpaceSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { ok: false, error: `${issue?.path.join(".") || "space"}: ${issue?.message ?? "invalid"}` };
+  }
+  const space = parsed.data;
+  for (const key of MATERIAL_KEYS) if (!space.materials[key]) return { ok: false, error: `materials.${key}: missing` };
+  const ids = new Set(expandSpace(space).map((o) => o.id));
+  for (const s of space.stops) {
+    if (s.hotspot && !ids.has(s.hotspot.objectId)) return { ok: false, error: `stops.${s.id}: hotspot points at "${s.hotspot.objectId}", which is not in the space` };
+  }
+  if (new Set(space.stops.map((s) => s.id)).size !== space.stops.length) return { ok: false, error: "stops: ids must be unique" };
+  return { ok: true, space };
+}
+
+export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+export type CameraPose = { position: Vec3; target: Vec3; fov: number };
+
+/**
+ * Camera between two stops. The path lifts slightly mid-flight so the camera
+ * glides over seats instead of through them.
+ */
+export function cameraBetween(from: CameraPose, to: CameraPose, t: number): CameraPose {
+  const e = easeInOutCubic(Math.max(0, Math.min(1, t)));
+  const position = lerp3(from.position, to.position, e);
+  position[1] += Math.sin(Math.PI * e) * Math.min(0.35, Math.hypot(to.position[2] - from.position[2], to.position[0] - from.position[0]) * 0.06);
+  return { position, target: lerp3(from.target, to.target, e), fov: lerp(from.fov, to.fov, e) };
+}
+
+/** Look-around: rotate the target around the camera by a normalised offset (-1..1). */
+export function lookAround(pose: CameraPose, look: { x: number; y: number }, range = { yaw: 0.42, pitch: 0.22 }): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
+  const dist = Math.hypot(dx, dy, dz) || 1;
+  const yaw = Math.atan2(dx, dz) - look.x * range.yaw;
+  const pitch = Math.asin(Math.max(-1, Math.min(1, dy / dist))) - look.y * range.pitch;
+  const flat = Math.cos(pitch) * dist;
+  return { ...pose, target: [px + Math.sin(yaw) * flat, py + Math.sin(pitch) * dist, pz + Math.cos(yaw) * flat] };
+}
+
+const wood: SpaceMaterial = { color: "#6b3a1f", roughness: 0.38, metalness: 0, pattern: "grain" };
+
+/** K-Direction's own aircraft: original geometry and palette (navy leather, walnut, brass). */
+export function kdirectionAircraft(): ImmersiveSpace {
+  const space: ImmersiveSpace = {
+    version: 1,
+    name: "K-Direction KD001 cabin",
+    shell: { kind: "fuselage", length: 10, width: 2.5, height: 2 },
+    materials: {
+      shell: { color: "#f3e9d8", roughness: 0.55, metalness: 0, pattern: "panel" },
+      trim: { color: "#c9a25a", roughness: 0.28, metalness: 1, pattern: "none" },
+      floor: { color: "#14214a", roughness: 0.95, metalness: 0, pattern: "carpet" },
+      upholstery: { color: "#15224f", roughness: 0.5, metalness: 0, pattern: "quilted" },
+      accent: { color: "#d8c9ae", roughness: 0.5, metalness: 0, pattern: "none" },
+      wood,
+      metal: { color: "#d6b26a", roughness: 0.22, metalness: 1, pattern: "none" },
+      light: { color: "#ffe3b0", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 1.2, daylight: 1.1, exposure: 1.05 },
+    layout: { kind: "aircraft", rows: 3, rowPitch: 1.9, facing: "aft", windowsPerSide: 5, consoles: true, door: true },
+    objects: [],
+    stops: [
+      {
+        id: "cabin", title: "Cabin", heading: "Welcome aboard",
+        body: "Flight KD001. Look around, then pick a seat, a window or the cabin door.",
+        camera: { position: [0, 1.32, 4.4], target: [0, 1.05, -5], fov: 58 },
+      },
+      {
+        id: "artists", title: "Artists", heading: "May Lècor",
+        body: "Seat 1A · New York → Dakar · KD001. Your boarding pass is printing.",
+        link: { label: "Enter May’s world", href: "https://www.maylecor.com/" },
+        camera: { position: [0.12, 1.22, -2.05], target: [-0.62, 0.72, -3.45], fov: 48 },
+        hotspot: { objectId: "seat-1a", offset: [0, 1.05, -0.1], label: "Seat 1A: May Lècor" },
+      },
+      {
+        id: "destinations", title: "Destinations", heading: "New York → Dakar",
+        body: "Independent music between two cities. The label’s route, in both directions.",
+        link: { label: "About the label", href: "https://www.k-direction.com/about" },
+        camera: { position: [0.5, 1.2, 1.15], target: [-1.2, 1.06, 0], fov: 44 },
+        hotspot: { objectId: "window-3l", offset: [0, 0, 0], label: "Window: destinations" },
+      },
+      {
+        id: "label", title: "The label", heading: "K Direction",
+        body: "Independent music from New York to Dakar. Meet the label behind the artists.",
+        link: { label: "About the label", href: "https://www.k-direction.com/about" },
+        camera: { position: [0, 1.28, -2.2], target: [0, 1.05, -5], fov: 50 },
+        hotspot: { objectId: "door", offset: [0, 1.1, 0.05], label: "Cabin door: the label" },
+      },
+      {
+        id: "contact", title: "Contact", heading: "Get in touch",
+        body: "Bookings, press and partnerships.",
+        link: { label: "Contact the team", href: "https://www.k-direction.com/contact" },
+        camera: { position: [-0.15, 1.22, 2.75], target: [1.0, 0.55, 0.45], fov: 46 },
+        hotspot: { objectId: "console-3d", offset: [0, 0.62, 0.15], label: "Side console: contact" },
+      },
+    ],
+  };
+  return space;
+}
+
+/** Same engine, different business: a restaurant dining room (proves the space is not aircraft-only). */
+export function restaurantRoom(): ImmersiveSpace {
+  return {
+    version: 1,
+    name: "Dining room",
+    shell: { kind: "box", length: 12, width: 9, height: 3.4 },
+    materials: {
+      shell: { color: "#e9ddc8", roughness: 0.85, metalness: 0, pattern: "none" },
+      trim: { color: "#2f4a3a", roughness: 0.6, metalness: 0, pattern: "none" },
+      floor: { color: "#b9a58a", roughness: 0.7, metalness: 0, pattern: "terrazzo" },
+      upholstery: { color: "#a6452b", roughness: 0.55, metalness: 0, pattern: "none" },
+      accent: { color: "#f6f0e4", roughness: 0.4, metalness: 0, pattern: "none" },
+      wood: { ...wood, color: "#8a5a35" },
+      metal: { color: "#c49a52", roughness: 0.3, metalness: 1, pattern: "none" },
+      light: { color: "#ffd9a0", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "sunset",
+    lighting: { interior: 1.3, daylight: 0.8, exposure: 1 },
+    layout: { kind: "room", tableRows: 2, tableCols: 3, chairsPerTable: 4, pendants: true, windowsOnBackWall: 3, counter: true },
+    objects: [],
+    stops: [
+      { id: "room", title: "Room", heading: "Welcome", body: "Pick a table.", camera: { position: [0, 1.6, 5.4], target: [0, 1.1, -5], fov: 60 } },
+      {
+        id: "table", title: "Table 1", heading: "Table for four", body: "By the window.",
+        camera: { position: [-1.2, 1.5, -1.2], target: [-3.5, 0.75, -4.5], fov: 50 },
+        hotspot: { objectId: "table-1-1", offset: [0, 0.9, 0], label: "Table 1" },
+      },
+      {
+        id: "counter", title: "Counter", heading: "Order at the counter", body: "Pickup and takeaway.",
+        camera: { position: [1, 1.5, 2], target: [3.9, 1, 4.2], fov: 50 },
+        hotspot: { objectId: "counter", offset: [0, 1.2, 0], label: "Counter" },
+      },
+    ],
+  };
+}
+
+/**
+ * A screening room around an original vintage television (walnut cabinet,
+ * curved glass, chrome knobs, rabbit-ear antenna). The TV's screen can show
+ * channels from the section's gallery (see TelevisionRoom).
+ */
+export function screeningRoom(): ImmersiveSpace {
+  return {
+    version: 1,
+    name: "Screening room",
+    shell: { kind: "box", length: 7, width: 6, height: 3 },
+    materials: {
+      shell: { color: "#3a2a22", roughness: 0.9, metalness: 0, pattern: "panel" },
+      trim: { color: "#17120f", roughness: 0.35, metalness: 0.2, pattern: "none" },
+      floor: { color: "#5b3d29", roughness: 0.55, metalness: 0, pattern: "grain" },
+      upholstery: { color: "#7a2f22", roughness: 0.7, metalness: 0, pattern: "none" },
+      accent: { color: "#c9a46a", roughness: 0.8, metalness: 0, pattern: "carpet" },
+      wood: { color: "#5a3119", roughness: 0.32, metalness: 0, pattern: "grain" },
+      metal: { color: "#d9d4c8", roughness: 0.18, metalness: 1, pattern: "none" },
+      light: { color: "#ffc98a", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "night",
+    lighting: { interior: 1.1, daylight: 0.4, exposure: 1.2 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "rug", type: "rug", position: [0, 0, -0.6], rotationY: 0, size: [3.2, 0.01, 2.4], material: "accent" },
+      { id: "shelf", type: "shelf", position: [0, 0, -3.2], rotationY: 0, size: [2.4, 0.5, 0.45], material: "wood" },
+      { id: "tv", type: "television", position: [0, 0.5, -3.05], rotationY: 0, label: "Television" },
+      { id: "lamp", type: "floor-lamp", position: [-1.9, 0, -2.6], rotationY: 0, label: "Lamp" },
+      { id: "sofa", type: "sofa", position: [0, 0, 1.4], rotationY: 180, label: "Sofa" },
+    ],
+    stops: [
+      {
+        id: "room", title: "Room", heading: "Now showing",
+        body: "Pick a channel with the knob, or open the guide.",
+        camera: { position: [0.2, 1.35, 1.2], target: [0, 1.05, -3.1], fov: 46 },
+        portraitCamera: { position: [0.05, 1.2, 0.6], target: [0, 0.82, -3.1], fov: 52 },
+        hotspot: { objectId: "tv", offset: [0.33, 0.61, 0.3], label: "Channel knob" },
+      },
+      {
+        id: "screen", title: "Up close", heading: "Up close",
+        body: "The screen fills the room.",
+        camera: { position: [-0.3, 1.14, -1.3], target: [-0.5, 1.02, -3.1], fov: 42 },
+        portraitCamera: { position: [-0.1, 1.05, -1.55], target: [-0.13, 0.86, -3.1], fov: 46 },
+      },
+    ],
+  };
+}
+
+export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom } as const;
+
+/**
+ * CSS matrix3d that maps a w×h element onto a projected quad (TL, TR, BR, BL
+ * in pixels) — how live HTML (a channel picture, a video) sits exactly on a
+ * 3D screen with correct perspective. Use with transform-origin 0 0.
+ */
+export function quadMatrix3d(w: number, h: number, q: [number, number][]): string | null {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q as [[number, number], [number, number], [number, number], [number, number]];
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  if (!Number.isFinite(den) || Math.abs(den) < 1e-9) return null;
+  const g = (dx3 * dy2 - dx2 * dy3) / den;
+  const hh = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + hh * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + hh * y3, f = y0;
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, hh / h, 0, 0, 1, 0, c, f, 0, 1];
+  if (m.some((v) => !Number.isFinite(v))) return null;
+  return `matrix3d(${m.map((v) => +v.toFixed(8)).join(",")})`;
+}

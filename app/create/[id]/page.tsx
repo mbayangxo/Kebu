@@ -1,5 +1,11 @@
 "use client";
 
+import { AssetUrlPicker, ModelUploadButton } from "@/app/components/create/asset-url-picker";
+import { HotspotEditor } from "@/app/components/create/hotspot-editor";
+import { CameraEditor } from "@/app/components/create/camera-editor";
+import type { CameraKey, Hotspot } from "@/lib/create/model-camera";
+import {TrackEditor} from "@/app/components/create/track-editor";
+import type {Track as SceneTrack} from "@/lib/create/scene-tracks";
 import Link from "next/link";
 import {houseFilms,campaignFrames} from "@/lib/create/house-catalogue";
 import dynamic from "next/dynamic";
@@ -49,6 +55,8 @@ import { CollageVideoInspector } from "@/app/components/create/collage-video-ins
 import { CollageTextInspector } from "@/app/components/create/collage-text-inspector";
 import { CollageScrollInspector } from "@/app/components/create/collage-scroll-inspector";
 import { CreativeWorldInspector } from "@/app/components/create/creative-world-inspector";
+import { ImmersiveSpaceInspector } from "@/app/components/create/immersive-space-inspector";
+import { SPACE_PRESETS } from "@/lib/create/immersive-space";
 import { defaultCreativeWorld } from "@/lib/create/creative-world";
 import { SectionPhotoField } from "@/app/components/create/section-photo-field";
 import { BuilderBusinessNudge } from "@/app/components/create/builder-business-nudge";
@@ -4587,6 +4595,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 updateSectionPropsForDevice(section.id, {
                                   layout: e.target.value,
                                   ...(e.target.value === "directional-world" ? { creativeWorld: section.props.creativeWorld ?? defaultCreativeWorld() } : {}),
+                                  ...(e.target.value === "space" && !section.props.space ? { space: SPACE_PRESETS.restaurant() } : {}),
                                 })
                               }
                             >
@@ -4599,6 +4608,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value="featured">Featured + grid</option>
                               
                               <option value="directional-world">Directional world</option>
+                              <option value="space">3D space · cabin, dining room, lobby</option>
+                              <option value="television-3d">3D television room · photos as channels</option>
+                              <option value="board">Draggable campaign board · pan, zoom, cases</option>
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
@@ -4609,7 +4621,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             <input className="w-full" type="range" min={field==="tempo"?150:0} max={field==="tempo"?2400:100} step={field==="tempo"?50:1} value={Number(section.props[field]??(field==="tempo"?850:55))} onChange={e=>updateSectionPropsForDevice(section.id,{[field]:Number(e.target.value)})}/></label>)}
                             <p>Use one photo per scene. Add a short MP4 for a camera move or a transparent foreground for depth. Open Preview to test scrolling and links. Motion-sensitive visitors get manual controls.</p>
                           </fieldset>}
-                          {(section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
+                          {section.props.layout==="space" ? <ImmersiveSpaceInspector value={section.props.space ?? (typeof section.props.spacePreset === "string" && section.props.spacePreset in SPACE_PRESETS ? SPACE_PRESETS[section.props.spacePreset as keyof typeof SPACE_PRESETS]() : undefined)} onChange={space => updateSectionPropsForDevice(section.id, { space })} /> : (section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
                           <label className="block text-[10px] uppercase tracking-wider">
                             Columns
                             <select
@@ -4626,7 +4638,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4651,23 +4663,49 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 />
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
-                                  <p className="text-xs">Link a public HTTPS Wavefront OBJ with cross-origin access. Up to 2 MB and 6,000 triangles. Use a cover photo as the backdrop.</p>
-                                  {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
+                                  <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
+                                  <TrackEditor projectId={projectId} src={item.src} tracks={item.tracks} save={tracks=>{
+ const items=[...(section.props.items as typeof item[])];
+ items[idx]={...item,tracks};
+ updateSectionPropsForDevice(section.id,{items});
+ }}/>
+ {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
  <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
                                       const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
-                                      items[idx]={...items[idx],[field]:field==="light"?Number(v):v};
+                                      items[idx]={...items[idx],...(field==="modelUrl"?{animationClip:undefined}:{}),[field]:field==="light"?Number(v):v};
                                       updateSectionPropsForDevice(section.id,{items});
                                     };
-                                    return <label className="block text-xs" key={field}>{{modelUrl:"OBJ file URL",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
+                                    return <label className="block text-xs" key={field}>{{modelUrl:"3D model URL (.glb, .gltf or .obj)",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
                                     {field==="camera"||field==="objectMotion"?<select className="block w-full border rounded p-2" value={item[field]??(field==="camera"?"orbit":"still")} onChange={e=>setValue(e.target.value)}>
                                     {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
-                                  })}</details>
-                                  {(["foreground","action","pinX","pinY"] as const).map(field=>{
+                                  })}
+                                  <ModelUploadButton projectId={projectId} onUploaded={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>
+                                  {item.modelUrl&&/^https:\/\//i.test(item.modelUrl)&&<CameraEditor url={item.modelUrl} cameraKeys={item.cameraKeys} animationClip={item.animationClip}
+                                    path={item.camera} motion={item.objectMotion} light={item.light} save={patch=>{
+                                      const items=[...(section.props.items as typeof item[])];
+                                      items[idx]={...items[idx],...patch};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    }}/>}
+                                  {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],hotspots};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>:null}</details>
+                                  <div className="text-xs"><AssetUrlPicker projectId={projectId} label="Foreground cutout" value={item.foreground??""} onChange={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],foreground:url};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/></div>
+                                  {(["action","pinX","pinY"] as const).map(field=>{
                                     const numeric=field==="pinX"||field==="pinY";
-                                    return <label className="block text-xs" key={field}>{{foreground:"Foreground cutout URL",action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
+                                    return <label className="block text-xs" key={field}>{{action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
                                     <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
                                     value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
                                       const items=[...(Array.isArray(section.props.items)?section.props.items:[])];

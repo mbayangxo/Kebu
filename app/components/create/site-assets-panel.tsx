@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
+import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
+import { resolveClientDataMode } from "@/lib/create/data-mode";
+import { isModelAssetUrl } from "@/lib/create/site-asset-upload";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 import {
   GalaxyEmptyState,
@@ -45,6 +49,8 @@ export function SiteAssetsPanel({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "image" | "video" | "audio">("all");
   const [uploadExpanded, setUploadExpanded] = useState(false);
+  /** null = closed; "" = open with no photo yet (choose from device). */
+  const [cutoutSource, setCutoutSource] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,6 +87,7 @@ export function SiteAssetsPanel({
   }
 
   const visible = assets.filter((a) => {
+    if (isModelAssetUrl(a.url)) return filter === "all";
     const k = assetMediaKind(a.kind);
     return filter === "all" || filter === k;
   });
@@ -116,6 +123,14 @@ export function SiteAssetsPanel({
               onChange={(url) => onUploaded(url, "image")}
               label="Photo / cutout / logo"
             />
+            <button
+              type="button"
+              className="w-full rounded-lg border px-3 py-2 text-left text-[10px] font-semibold"
+              style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+              onClick={() => setCutoutSource("")}
+            >
+              ✂ Cut out a photo from your device
+            </button>
             <SiteMediaUpload
               projectId={projectId}
               kind="video"
@@ -169,6 +184,17 @@ export function SiteAssetsPanel({
         <div className="grid grid-cols-2 gap-2">
           {visible.map((a) => {
             const kind = assetMediaKind(a.kind);
+            if (isModelAssetUrl(a.url)) {
+              // GLB models are used from a scene's "3D model" field, not dropped on the page.
+              return (
+                <div key={a.id} className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border p-2 text-center"
+                  style={{ borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink }}>
+                  <span className="text-[18px]" aria-hidden>◆</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider">3D model</span>
+                  <button type="button" className="text-[9px] underline" onClick={() => void navigator.clipboard?.writeText(a.url)}>Copy link</button>
+                </div>
+              );
+            }
             return (
               <div
                 key={a.id}
@@ -200,15 +226,26 @@ export function SiteAssetsPanel({
                     {kind}
                   </span>
                 </div>
-                <div className="p-1.5">
+                <div className="flex gap-1 p-1.5">
                   <button
                     type="button"
-                    className="w-full rounded-full py-1 text-[9px] font-bold uppercase tracking-wider text-white"
+                    className="flex-1 rounded-full py-1 text-[9px] font-bold uppercase tracking-wider text-white"
                     style={{ background: BUILDER.action, color: BUILDER.onAction }}
                     onClick={() => applyAsset(a.url, kind)}
                   >
                     Add
                   </button>
+                  {kind === "image" ? (
+                    <button
+                      type="button"
+                      aria-label={`Cut out ${a.alt || "this photo"}`}
+                      className="rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wider"
+                      style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+                      onClick={() => setCutoutSource(a.url)}
+                    >
+                      Cut out
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );
@@ -221,6 +258,17 @@ export function SiteAssetsPanel({
         />
       ) : null}
       </div>
+      {cutoutSource !== null ? (
+        <CutoutStudio
+          src={cutoutSource || undefined}
+          upload={(file) => uploadProjectAsset(projectId, file, "section", resolveClientDataMode())}
+          onClose={() => setCutoutSource(null)}
+          onSaved={(url) => {
+            setCutoutSource(null);
+            onUploaded(url, "image");
+          }}
+        />
+      ) : null}
     </div>
   );
 }

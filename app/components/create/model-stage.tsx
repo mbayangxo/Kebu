@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {stage} from "./webgl-stage";
+import {directedPose,type CameraKey} from "../../../lib/create/model-camera";
 type V=[number,number,number];
 export function mesh(data:string){
  const vertices:V[]=[],faces:number[][]=[];
@@ -13,7 +14,7 @@ export function mesh(data:string){
  }
  if(kind==="f"){
  const ids=parts.map(p=>Number(p.split("/")[0])).map(n=>n<0?vertices.length+n:n-1);
- if(ids.some(i=>!Number.isInteger(i)||!vertices[i]))throw Error();
+ if(ids.length<3||ids.some(i=>!Number.isInteger(i)||!vertices[i]))throw Error();
  for(let i=2;i<ids.length;i++){
  if(faces.length>=6000)throw Error();
  faces.push([ids[0],ids[i-1],ids[i]]);
@@ -28,11 +29,12 @@ export function mesh(data:string){
  return {vertices:vertices.map(v=>v.map(n=>n/radius) as V),faces};
 }
 type Shape=ReturnType<typeof mesh>;
-export function ModelStage({url,progress,light=65,path="orbit",motion="still",tempo=850}:{url:string;progress:number|null;light?:number;path?:string;motion?:string;tempo?:number}){
+export function ModelStage({url,progress,cameraKeys,light=65,path="orbit",motion="still",tempo=850}:{url:string;cameraKeys?:CameraKey[];progress:number|null;light?:number;path?:string;motion?:string;tempo?:number}){
  const gpu=useRef<ReturnType<typeof stage>>(undefined);
  const canvas=useRef<HTMLCanvasElement>(null);
  const [model,load]=useState<Shape>(),[error,fail]=useState(false);
  const entered=useRef(false),start=useRef(0),[angle,rotate]=useState(0);
+ const [contextVersion,setContextVersion]=useState(0);
  useEffect(()=>{
  const abort=new AbortController();
  async function get(){
@@ -50,8 +52,8 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  useEffect(()=>{
  // GPU buffers persist across scroll and pointer updates.
  const el=canvas.current;if(!el||!model)return;
- function restore(){try{gpu.current=stage(el!,model!)}catch{fail(true)}}
- function lost(e:Event){e.preventDefault()}
+ function restore(){try{gpu.current=stage(el!,model!);setContextVersion(v=>v+1)}catch{fail(true)}}
+ function lost(e:Event){e.preventDefault();gpu.current=undefined}
  restore();el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restore);
  return ()=>{el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restore);gpu.current?.dispose();gpu.current=undefined};
  },[model]);
@@ -62,19 +64,16 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const reduced=(progress===null&&(entered.current||angle!==0))||matchMedia("(prefers-reduced-motion: reduce)").matches;
  const begin=performance.now();
  const paint=(time:number)=>{
- const t=reduced?1:progress??Math.min(1,(time-begin)/tempo);
+ const t=reduced||tempo<=0?1:progress??Math.min(1,(time-begin)/tempo);
  if(t===1)entered.current=true;
- const u=t*t*(3-2*t);
- const yaw=angle+(path==="orbit"?u*2.3:path==="sweep"?u-.5:0)+(motion==="turn"?u*Math.PI*2:0);
- const tilt=path==="rise"?u*1.35-.7:-.18;
- const zoom=path==="push"?0.62+.38*u:1;
- if(gpu.current)gpu.current.draw(yaw,tilt,zoom,motion==="lift"?.25*(u-1):0,light);
+ const {yaw,tilt,zoom,lift}=directedPose(cameraKeys,path,motion,t,angle);
+ if(gpu.current)gpu.current.draw(yaw,tilt,zoom,lift,light);
  else if(ctx){
  const pts=model.vertices.map(([x,y,z])=>{
  const a=x*Math.cos(yaw)+z*Math.sin(yaw),b=z*Math.cos(yaw)-x*Math.sin(yaw);
  const depth=y*Math.sin(tilt)+b*Math.cos(tilt);
  const scale=1140*zoom/(3.3-depth);
- return [400+a*scale,400-(y*Math.cos(tilt)-b*Math.sin(tilt))*scale-(motion==="lift"?100*(u-1):0),depth];
+ return [400+a*scale,400-(y*Math.cos(tilt)-b*Math.sin(tilt))*scale-lift*400,depth];
  });
  ctx.clearRect(0,0,800,800);
  const order=model.faces.map(ids=>({ids,z:ids.reduce((s,i)=>s+pts[i][2],0)})).sort((a,b)=>a.z-b.z);
@@ -91,7 +90,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  if(progress===null&&t<1)frame=requestAnimationFrame(paint);
  };
  paint(begin);return ()=>cancelAnimationFrame(frame);
- },[model,progress,light,path,motion,angle,tempo]);
+ },[model,progress,light,cameraKeys,path,motion,angle,tempo,contextVersion]);
  if(error)return <small className="ks-model-error" role="status">Model unavailable · Showing the cover</small>;
  return <canvas width="800" height="800" ref={canvas} aria-label="Rotate model" role="slider" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round((angle*180/Math.PI%360+360)%360)} tabIndex={0}
  onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);start.current=e.clientX-angle*100}}

@@ -1,4 +1,6 @@
 "use client";
+import { MayNavIllustration } from "./may-nav-illustrations";
+import { MayPageTransition } from "./may-page-transition";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Z_LAYERS } from "./kebu-z-layers";
@@ -289,7 +291,8 @@ export function MaylecorMotionChrome({
   const top=world?[world,...items.filter(i=>i!==world&&i!==bag)]:items;
   function sticker(slug:string,label:string){
     const face=slug==="about"||label===world?.label;
-    return <span aria-hidden="true" className={"ms-icon"+(face?" ms-face":"")}>{label===world?.label?"🌎":slug==="updates"?"📸":slug==="press"?"🎙️":slug==="shop"?"🛍️":slug==="music"||slug==="audio"?"🎧":slug==="videos"?"🎬":slug==="photos"?"📷":face?"":"💝"}</span>
+    // About keeps May's own face (CSS); every other page gets an original sticker illustration.
+    return <span aria-hidden="true" className={"ms-icon"+(face&&label!==world?.label?" ms-face":"")}>{face&&label!==world?.label?null:<MayNavIllustration slug={slug} label={label} isWorld={label===world?.label}/>}</span>
   }
   function jewel(i:(typeof items)[number]){
     const expanded=openMenu===i.label;
@@ -641,6 +644,7 @@ export function MaylecorMotionChrome({
           <div className="hidden @[640px]:block">{localeRow}</div>
         </div>
       </div>
+      {foundationPage&&!onEditNavigation&&!onNavigate?<MayPageTransition/>:null}
       {foundationPage?(open&&<nav className="may-drawer pointer-events-auto" aria-label="Site pages">{top.map(jewel)}</nav>):<>
       {/* Second row only on small screens — one professional bar on desktop */}
       <nav

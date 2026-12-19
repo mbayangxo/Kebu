@@ -1,4 +1,4 @@
-import { LEGALLY_BLONDE_ASSETS } from "./legally-blonde-defaults";
+import { KEBU_ORIGINAL_COLLAGE_ASSETS } from "./legally-blonde-defaults";
 
 /**
  * Bump when Cursor updates stock May assets / hero composition.
@@ -14,7 +14,7 @@ export const MAYLECOR_SEED_REVISION = "2026-09-10b";
 // Replaced with a freshly-cropped, alpha-verified-clean skyline region sourced from the already-
 // clean hero-collage.png composite. cutoutLeft also now points at may-figure.png instead of the
 // JPEG may-cutout-full.jpg, which cannot carry alpha at all and rendered fully broken on Home.
-const MAY_ASSET_V = "20261103b";
+const MAY_ASSET_V = "20261218a";
 
 function mayAsset(path: string): string {
   return `${path}?v=${MAY_ASSET_V}`;
@@ -70,7 +70,7 @@ export function isMaylecorStockTemplateAsset(url: string | null | undefined): bo
 
 /** Default May Lecor gallery/shop media — local assets only (no fragile Wix CDN). */
 export const MAYLECOR_WIX = {
-  backgroundBlur: LEGALLY_BLONDE_ASSETS.backgroundLayer,
+  backgroundBlur: KEBU_ORIGINAL_COLLAGE_ASSETS.backgroundLayer,
   portraitMain: MAYLECOR_LOCAL_ASSETS.mayFigure,
   collageTop: MAYLECOR_LOCAL_ASSETS.portrait,
   collageMiddle: MAYLECOR_LOCAL_ASSETS.mayFigure,

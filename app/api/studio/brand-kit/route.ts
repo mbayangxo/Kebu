@@ -154,3 +154,43 @@ export async function PATCH(req: Request) {
 
   return NextResponse.json({ kit });
 }
+
+const deleteKitSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * RLS (business_brand_kits) still restricts delete to owner_id = auth.uid() even for a
+ * business-scoped kit (see supabase/rollouts/business-brand-kits-team-sharing.sql — only
+ * read is shared with the team today), so this never deletes another member's kit even if
+ * the active workspace matches. A kit referenced by a studio_campaign_projects row has that
+ * reference set to NULL on delete (schema default), not blocked.
+ */
+export async function DELETE(req: Request) {
+  const originBlocked = assertSameOriginMutation(req);
+  if (originBlocked) return originBlocked;
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
+
+  const url = new URL(req.url);
+  const parsed = deleteKitSchema.safeParse({ id: url.searchParams.get("id") });
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Brand kit id required." }, { status: 400 });
+  }
+
+  const { data: deleted, error } = await supabase
+    .from("business_brand_kits")
+    .delete()
+    .eq("id", parsed.data.id)
+    .eq("owner_id", user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: "Could not delete brand kit." }, { status: 500 });
+  }
+  if (!deleted) {
+    return NextResponse.json({ error: "Brand kit not found." }, { status: 404 });
+  }
+
+  return NextResponse.json({ deleted: true, id: deleted.id });
+}

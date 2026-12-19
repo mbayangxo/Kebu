@@ -106,6 +106,26 @@ export function StudioBrandKitPanel({ businessId }: { businessId?: string | null
     }
   }
 
+  async function deleteKit() {
+    if (!selectedId) return;
+    if (!window.confirm("Delete this brand kit? This can't be undone.")) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/studio/brand-kit?id=${selectedId}`, { method: "DELETE", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNote(data.error ?? "Could not delete brand kit.");
+        return;
+      }
+      setSelectedId(null);
+      setNote("Brand kit deleted.");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function applyToBuilder() {
     if (!selectedId || !projectId) {
       setNote("Save a brand kit and choose a website project.");
@@ -204,6 +224,16 @@ export function StudioBrandKitPanel({ businessId }: { businessId?: string | null
       >
         {busy ? "Saving…" : selectedId ? "Update brand kit" : "Create brand kit"}
       </button>
+      {selectedId ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void deleteKit()}
+          className="rounded-full border border-red-300 px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
+        >
+          Delete this brand kit
+        </button>
+      ) : null}
       <div className="border-t pt-3 space-y-2">
         <p className="text-xs font-bold">Send brand → Builder</p>
         <select

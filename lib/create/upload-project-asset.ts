@@ -2,7 +2,7 @@
 export async function uploadProjectAsset(
   projectId: string,
   file: File,
-  kind: "section" | "logo" | "product" = "section",
+  kind: "section" | "logo" | "product" | "model" = "section",
   dataMode?: string,
 ): Promise<{ ok: true; url: string; transferKb?: string } | { ok: false; error: string }> {
   try {

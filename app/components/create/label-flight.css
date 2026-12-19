@@ -38,11 +38,7 @@ h2{font:italic 6vw/1 Georgia,serif;letter-spacing:-.07em;margin:32px 0}p{line-he
 
 .kd-flight dialog.kd-cabin{position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;overflow:auto;background:#08132b;color:#fff;padding:0;border:none;isolation:isolate;font:15px/1.45 Arial}
 .kd-cabin[open]{display:flex;flex-direction:column;justify-content:space-between}
-.kd-view,.kd-cabin:before{position:fixed;inset:0;content:"";pointer-events:none;z-index:-1;background:linear-gradient(#030d27aa,transparent 20%,transparent 44%,#020919f5 96%)}
-.kd-view{background:url(/templates/kd-cabin.webp) center/cover;z-index:-2;transition:transform 1.6s cubic-bezier(.22,.68,.17,1),background-position 1.5s}
-.kd-view[data-stop="1"]{transform:scale(1.5);background-position:15% center;transform-origin:10% 40%}
-.kd-view[data-stop="2"]{transform:scale(2.65);transform-origin:50% 34%}
-.kd-view[data-stop="3"]{transform:scale(1.6);background-position:85% center;transform-origin:90% 36%}
+.kd-cabin:before{position:fixed;inset:0;content:"";pointer-events:none;z-index:-1;background:linear-gradient(#030d27aa,transparent 20%,transparent 44%,#020919f5 96%)}
 .kd-row,.kd-console{padding:24px 5vw}.kd-row{display:flex;justify-content:space-between;align-items:center}
 .kd-flight .kd-console h2{color:white;font:italic clamp(38px,6vw,96px)/1 Georgia;margin:0;letter-spacing:-.045em}
 .kd-console p{margin:12px 0;max-width:42ch;text-shadow:0 1px 6px #000}
@@ -51,5 +47,8 @@ h2{font:italic 6vw/1 Georgia,serif;letter-spacing:-.07em;margin:32px 0}p{line-he
 .kd-flight .kd-cabin nav{display:flex;justify-content:start;gap:6px;margin-top:22px}
 @media(max-width:570px){.kd-flight .kd-cabin button{padding:13px 9px;font-size:12px}.kd-row strong{font-size:11px}}
 @media(prefers-reduced-motion:no-preference){.kd-cabin[open] .kd-console>div{animation:kd-in .7s both}@keyframes kd-in{from{opacity:0;transform:translateY(15px)}}}
-@media(prefers-reduced-motion:reduce){.kd-view{transition:none!important;transform:none!important}}
+
 body:has(.kd-cabin[open]){overflow:hidden}
+.kd-cabin-progress{position:absolute;top:76px;left:5vw;right:5vw;display:flex;gap:6px;pointer-events:none}.kd-cabin-progress span{height:3px;flex:1;background:#ffffff55;border-radius:4px}.kd-cabin-progress span[data-active=true]{background:#fff0cf}
+.kd-cabin-controls{display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap}.kd-cabin-controls span{font:600 12px Arial;letter-spacing:.14em}.kd-flight .kd-cabin button:disabled{opacity:.45;cursor:not-allowed}.kd-flight .kd-cabin :is(a,button):focus-visible{outline:3px solid #fff0cf;outline-offset:4px}
+@media(max-width:570px){.kd-cabin-progress{top:68px}.kd-cabin-controls{gap:8px}}

@@ -41,6 +41,14 @@ export const SITE_ASSET_SPECS = {
     maxBytes: 25_000_000,
     storageKind: "audio" as const,
   },
+  model: {
+    label: "3D model (GLB)",
+    hint: "glTF Binary (.glb) with textures embedded — up to 25 MB.",
+    accept: ".glb,model/gltf-binary",
+    maxBytes: 25 * 1024 * 1024,
+    // website_assets.kind keeps its existing vocabulary; the .glb URL identifies models.
+    storageKind: "file" as const,
+  },
   video: {
     label: "Video file",
     hint: "MP4 or WebM from your computer — up to 50 MB. Compress for slow networks.",
@@ -67,6 +75,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ogg: "audio/ogg",
   aac: "audio/aac",
   mp4: "video/mp4",
+  glb: "model/gltf-binary",
   webm: "video/webm",
   mov: "video/quicktime",
 };
@@ -118,4 +127,13 @@ export function isDirectVideoUrl(src: string): boolean {
   // Image files are never video, even when hosted on site-assets
   if (/\.(png|jpg|jpeg|webp|gif|svg|heic|heif|avif)(\?|$)/i.test(src)) return false;
   return /\.(mp4|webm|mov)(\?|$)/i.test(src) || (isHostedMediaUrl(src) && !isDirectAudioUrl(src));
+}
+
+/** Builder-side switch: Model uploads stay hidden until the storage rollout is applied. */
+export function modelUploadsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_KEBU_MODEL_UPLOADS === "enabled";
+}
+
+export function isModelAssetUrl(src: string): boolean {
+  return /\.glb(?:[?#]|$)/i.test(src.trim());
 }

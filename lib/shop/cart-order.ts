@@ -1,3 +1,4 @@
+import { deliveryFieldsSchema, type StoredDeliveryAddress } from "@/lib/shop/delivery-address";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
@@ -73,7 +74,8 @@ export const shopCartCheckoutSchema = z
     shippingOptionId: z.string().trim().uuid().optional(),
   })
   .and(shopGiftFieldsSchema)
-  .and(orderTypeFieldsSchema);
+  .and(orderTypeFieldsSchema)
+  .and(deliveryFieldsSchema);
 
 export const shopCartCheckoutRequestSchema = shopCartCheckoutSchema.and(z.object({attemptId:z.string().uuid()}));
 
@@ -280,6 +282,8 @@ export async function createCartOrder(opts: {
   shippingOptionId?: string | null;
   /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
   channel?: string;
+  /** Snapshot from resolveCheckoutDelivery (lib/shop/checkout-fulfilment.ts); null for digital/pickup/POS. */
+  deliveryAddress?: StoredDeliveryAddress | null;
 }): Promise<
   | {
       ok: true;
@@ -409,6 +413,11 @@ export async function createCartOrder(opts: {
   if (opts.orderType && shippingOption?.fulfillmentType !== "joko_fulfillment") {
     Object.assign(insertOrder, orderTypeColumnsForInsert(opts.orderType));
   }
+  // Same rule as orderType above: the Joko Fulfillment branch inserts through
+  // create_shop_order_with_fulfillment, whose allowlist is on owner hold (JOKO
+  // task #43), so its snapshot is written by a follow-up update further down.
+  const jokoFulfillment = shippingOption?.fulfillmentType === "joko_fulfillment";
+  if (opts.deliveryAddress && !jokoFulfillment) insertOrder.delivery_address = opts.deliveryAddress;
   if (affiliateCode) insertOrder.affiliate_code = affiliateCode;
   if (giftCard && giftCardAmount > 0) {
     insertOrder.gift_card_code = giftCard.code;
@@ -464,6 +473,15 @@ export async function createCartOrder(opts: {
       : response.error?.code === "P4003" ? "This checkout attempt was closed during recovery. Review your cart and start a new attempt."
       : conflict ? "Stock, a discount, or gift-card credit changed. Review your cart."
       : "Checkout is unavailable or could not be confirmed. Retry the same cart before placing another order."};
+  }
+
+  if (!order.replayed && opts.deliveryAddress && jokoFulfillment) {
+    // Not atomic with the insert (see above). Only writes a row that has no
+    // address yet, so a retry can never overwrite what the buyer gave.
+    const { error: addrError } = await opts.admin.from("shop_orders")
+      .update({ delivery_address: opts.deliveryAddress })
+      .eq("id", order.id).eq("project_id", opts.projectId).is("delivery_address", null);
+    if (addrError) console.error("[shop] delivery address follow-up write failed", { orderId: order.id });
   }
 
   if (!order.replayed && affiliateCode) {
