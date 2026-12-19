@@ -14,7 +14,7 @@ const ImmersiveSpaceStage = dynamic(
   { ssr: false, loading: () => <div className="kebu-space-stage" data-ready="false" style={{ position: "absolute", inset: 0 }} /> },
 );
 
-export type Channel = { src: string; alt?: string; copy?: string; href?: string; group?: string };
+export type Channel = { src: string; videoSrc?: string; alt?: string; copy?: string; href?: string; group?: string };
 
 const SCREEN = { width: 640, height: 490 };
 
@@ -34,6 +34,9 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
   const [stop, setStop] = useState(0);
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [channel, setChannel] = useState(0);
+  const film = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [on, setOn] = useState(true);
   const [tuning, setTuning] = useState(false);
   const [group, setGroup] = useState("");
@@ -57,7 +60,14 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
   const tv = space.objects.find((o) => o.type === "television")?.id;
   const n = ((channel % list.length) + list.length) % list.length;
   const current = list[n]!;
+  const source = current.videoSrc && /^(https:\/\/|\/(?![\/\\]))/i.test(current.videoSrc) ? current.videoSrc : undefined;
+  const stopFilm = () => {
+    film.current?.pause();
+    setPlaying(false);
+    setFailed(false);
+  };
   const tune = (next: number) => {
+    stopFilm();
     setOn(true);
     setChannel(((next % list.length) + list.length) % list.length);
     if (reduced) return;
@@ -130,8 +140,12 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
               ...SCREEN,
               children: (
                 <div className="kebu-tv-picture" data-tuning={tuning ? "true" : "false"}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img key={current.src} src={current.src} alt="" draggable={false} />
+                  {source && on && !failed ?
+                    <video key={n+":"+source} ref={film} src={source} poster={current.src} playsInline preload="none"
+                      onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
+                      onError={() => { setPlaying(false); setFailed(true); }} /> :
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img key={current.src} src={current.src} alt="" draggable={false} />}
                   <i className="kebu-tv-scan" />
                   <i className="kebu-tv-static" />
                   <b className="kebu-tv-osd">CH {String(n + 1).padStart(2, "0")}</b>
@@ -144,8 +158,8 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
       </div>
       {heading ? <h2 className="kebu-space-title">{heading}</h2> : null}
       <div className="kebu-space-tools">
-        <button type="button" aria-pressed={on} onClick={() => setOn((v) => !v)}>{on ? "Power off" : "Power on"}</button>
-        <button type="button" onClick={() => setMode("flat")}>Flat view</button>
+        <button type="button" aria-pressed={on} onClick={() => { stopFilm(); setOn((v) => !v); }}>{on ? "Power off" : "Power on"}</button>
+        <button type="button" onClick={() => { stopFilm(); setMode("flat"); }}>Flat view</button>
       </div>
       <div className="kebu-space-console">
         <div key={on ? current.src : "off"} aria-live="polite">
@@ -153,10 +167,19 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
             <small className="kebu-tv-channel">Channel {String(n + 1).padStart(2, "0")}{current.group ? ` · ${current.group}` : ""}</small>
             <h3>{current.alt || `Channel ${n + 1}`}</h3>
             {current.copy ? <p>{current.copy}</p> : null}
+            {failed && source ? <p role="status">Playback unavailable. <a href={source}>Open film directly ↗</a></p> : null}
             {current.href ? <a href={current.href}>Watch ↗</a> : null}
           </> : <><h3>Off air</h3><p>Turn the set on to keep watching.</p></>}
         </div>
         <div className="kebu-space-controls">
+          {source && on && !failed && mode === "3d" && tv ? <button type="button" onClick={() => {
+            const el = film.current;
+            if (!el) return;
+            if (!el.paused) el.pause();
+            else void el.play().catch(error => {
+              if (film.current === el && error.name !== "AbortError") setFailed(true);
+            });
+          }}>{playing ? "Pause film" : "Play film"}</button> : null}
           <button type="button" aria-label="Previous channel" onClick={() => advance(-1)}>CH −</button>
           <span>{String(n + 1).padStart(2, "0")} / {String(list.length).padStart(2, "0")}</span>
           <button type="button" aria-label="Next channel" onClick={() => advance(1)}>CH +</button>

@@ -1,5 +1,6 @@
+import {motionKeys,type Move} from "./product-motion"
 export const defaults={width:54,neck:42,shoulder:69,cap:12,paint:"#642018",lid:"#e4b66c",ink:"#ffecc9",back:"#f7dabe",name:"Soleil",detail:"EAU DE PARFUM",seconds:5}
-export type Product=typeof defaults
+export type Product=typeof defaults & {move?:Move;finish?:"Satin"|"Matte"|"Metal"}
 // Profile from foot to lid, in units of total height. Texture runs top to bottom.
 export function profile(p:Product){
  const r=p.width/200,n=r*p.neck/100,h=1-p.cap/100,s=Math.min(h-.07,p.shoulder/100)
@@ -33,6 +34,13 @@ export function makeMesh(p:Product,steps=96){
 export function productGlb(p:Product,png:Uint8Array){
  const m=makeMesh(p)
  const parts=[new Float32Array(m.positions),new Float32Array(m.normals),new Float32Array(m.uv),new Uint16Array(m.indices),png]
+ const move=p.move??"Still"
+ const animated=move!=="Still", travel=move==="Bounce"||move==="Float"
+ if(animated){
+  const [time,rotation,offset]=motionKeys(move,p.seconds)
+  parts.push(time,rotation)
+  if(travel)parts.push(offset)
+ }
  const align=(v:number)=>Math.ceil(v/4)*4
  let length=0
  const bufferViews=parts.map(part=>{
@@ -41,13 +49,20 @@ export function productGlb(p:Product,png:Uint8Array){
   return {buffer:0,byteOffset,byteLength:part.byteLength}
  })
  const xyz=[0,1,2].map(i=>parts[0].filter((_,j)=>j%3===i))
- const json={asset:{version:"2.0",generator:"Kebu Studio"},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+ const [metallicFactor,roughnessFactor]=p.finish==="Metal"?[.86,.21]:p.finish==="Matte"?[0,.83]:[.12,.32]
+ // Image is view 4, with no accessor. Keyframes start at view 5.
+ const channels=travel?["rotation","translation"]:["rotation"]
+ const json={...(animated?{animations:[{name:move,
+  samplers:channels.map((_,i)=>({input:4,output:5+i,interpolation:"LINEAR"})),
+  channels:channels.map((path,sampler)=>({sampler,target:{node:0,path}}))
+ }]}:{}),asset:{version:"2.0",generator:"Kebu Studio"},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
  meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
- materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:.12,roughnessFactor:.32}}],
+ materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor,roughnessFactor}}],
  textures:[{source:0,sampler:0}],samplers:[{wrapS:10497,wrapT:33071}],images:[{bufferView:4,mimeType:"image/png"}],
  buffers:[{byteLength:length}],bufferViews,
- accessors:parts.slice(0,4).map((part,i)=>({bufferView:i,componentType:i===3?5123:5126,
- count:part.length/[3,3,2,1][i],type:["VEC3","VEC3","VEC2","SCALAR"][i],
+ accessors:parts.filter((_,i)=>i!==4).map((part,i)=>({bufferView:i<4?i:i+1,componentType:i===3?5123:5126,
+ count:part.length/[3,3,2,1,1,4,3][i],type:["VEC3","VEC3","VEC2","SCALAR","SCALAR","VEC4","VEC3"][i],
+ ...(i===4?{min:[0],max:[p.seconds]}:{}),
  ...(i===0?{min:xyz.map(a=>Math.min(...a)),max:xyz.map(a=>Math.max(...a))}:{})}))}
  const text=new TextEncoder().encode(JSON.stringify(json)),size=align(text.length)
  const out=new Uint8Array(28+size+length),view=new DataView(out.buffer)

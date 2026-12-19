@@ -112,8 +112,7 @@ export function MaylecorMotionChrome({
   const resolvedPadY = Math.round(m.padY * Math.min(4, Math.max(0.5, Number(headerHeightScale) || 1)));
 
   useEffect(() => {
-    const stored = parseMaylecorLocale(localStorage.getItem(MAYLECOR_LOCALE_STORAGE_KEY));
-    setLocale(stored);
+    try { setLocale(parseMaylecorLocale(localStorage.getItem(MAYLECOR_LOCALE_STORAGE_KEY))); } catch { /* Storage disabled. Keep the page default. */ }
   }, []);
 
   // Close the disclosure on Escape or a pointer press outside it.
@@ -141,7 +140,7 @@ export function MaylecorMotionChrome({
 
   const pickLocale = (code: MaylecorLocale) => {
     setLocale(code);
-    localStorage.setItem(MAYLECOR_LOCALE_STORAGE_KEY, code);
+    try { localStorage.setItem(MAYLECOR_LOCALE_STORAGE_KEY, code); } catch { /* Keep this selection for this visit. */ }
   };
 
   const customNav = sanitizeMaylecorNavLinks(navLinks);
@@ -523,6 +522,7 @@ export function MaylecorMotionChrome({
           {i > 0 ? <span className="opacity-40">|</span> : null}
           <button
             type="button"
+            aria-pressed={locale === loc.code}
             onClick={() => pickLocale(loc.code)}
             className={locale === loc.code ? "opacity-100" : "opacity-50 hover:opacity-80"}
           >

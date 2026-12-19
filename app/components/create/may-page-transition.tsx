@@ -14,30 +14,41 @@ export function MayPageTransition() {
   const [phase, setPhase] = useState<"idle" | "cover" | "reveal">("idle");
 
   useEffect(() => {
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let arriving = false;
     try { arriving = sessionStorage.getItem(KEY) === "1"; sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
-    let t = 0;
-    if (arriving && !reduce) {
+    let t = 0, reset = 0, departure = 0;
+    const clear = () => {
+      window.clearTimeout(t);
+      window.clearTimeout(reset);
+      window.clearTimeout(departure);
+      departure = 0;
+    };
+    if (arriving && !reduce.matches) {
       t = window.setTimeout(() => setPhase("reveal"), 0);
-      window.setTimeout(() => setPhase("idle"), 900);
+      reset = window.setTimeout(() => setPhase("idle"), 900);
     }
     const onClick = (e: MouseEvent) => {
-      if (reduce || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as HTMLElement).closest("a");
-      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      if (reduce.matches || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
       const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+      if (!/^https?:$/.test(url.protocol) || url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
       e.preventDefault();
-      try { sessionStorage.setItem(KEY, "1"); } catch { /* fine */ }
+      if (departure) return;
+      clear();
       setPhase("cover");
-      window.setTimeout(() => location.assign(url.href), 520);
+      departure = window.setTimeout(() => {
+        try { sessionStorage.setItem(KEY, "1"); } catch { /* storage blocked */ }
+        location.assign(url.href);
+        reset = window.setTimeout(() => { clear(); setPhase("idle"); }, 4000);
+      }, 520);
     };
     document.addEventListener("click", onClick);
     // Coming back with the back button restores a covered page from cache: uncover it.
-    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setPhase("idle"); };
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) { clear(); setPhase("idle"); } };
     window.addEventListener("pageshow", onShow);
-    return () => { window.clearTimeout(t); document.removeEventListener("click", onClick); window.removeEventListener("pageshow", onShow); };
+    return () => { clear(); document.removeEventListener("click", onClick); window.removeEventListener("pageshow", onShow); };
   }, []);
 
   if (phase === "idle") return null;

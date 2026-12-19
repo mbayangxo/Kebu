@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import "./campaign-board.css";
 import { VisibleVideo } from "./visible-video";
 
-export type BoardItem = { src: string; alt?: string; copy?: string; href?: string; group?: string };
+export type BoardItem = { src: string; videoSrc?: string; alt?: string; copy?: string; href?: string; group?: string };
 
 const isVideo = (src: string) => /\.(mp4|webm|mov)(\?|#|$)/i.test(src);
 
@@ -183,6 +183,7 @@ export function CampaignBoard({ items, heading, accent = "#e0ff21" }: { items: B
     if (open == null || visible.length < 2) return;
     const pos = visible.indexOf(open);
     const next = visible[(pos + d + visible.length) % visible.length]!;
+    if (dialog.current) dialog.current.scrollTop = 0;
     setOpen(next);
   };
 
@@ -389,6 +390,9 @@ export function CampaignBoard({ items, heading, accent = "#e0ff21" }: { items: B
 }
 
 function Media({ item, controls }: { item: BoardItem; controls?: boolean }) {
+  if (controls && item.videoSrc && /^(https:\/\/|\/(?![\/\\]))/i.test(item.videoSrc)) {
+    return <video controls playsInline preload="none" poster={item.src} src={item.videoSrc} aria-label={item.alt || "Campaign film"} />;
+  }
   if (isVideo(item.src)) {
     if(!controls)return <VisibleVideo src={item.src} label={item.alt}/>;
     return <video src={item.src} muted loop playsInline controls preload="metadata" aria-label={item.alt} />;

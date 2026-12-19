@@ -3,6 +3,8 @@ import {useEffect,useRef,useState} from "react"
 import {defaults,productGlb,type Product} from "../../../lib/studio/product-mesh"
 import {texture,drawShot} from "../../../lib/studio/product-shot"
 
+import {moves,type Move} from "../../../lib/studio/product-motion"
+const finishes=["Satin","Matte","Metal"] as const
 const ranges=[["width","Body width",28,90],["neck","Neck width",20,100],["shoulder","Shoulder height",40,76],["cap","Cap height",5,16],["seconds","Seconds per turn",3,12]] as const
 const shades=[["paint","Body"],["lid","Cap"],["ink","Text"],["back","Set"]] as const
 function download(data:Blob,name:string){
@@ -36,7 +38,7 @@ export function ProductStudio({insert}:Insert={}){
 }
 
 function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
- const [p,set]=useState<Product>(defaults),[art,setArt]=useState<HTMLImageElement>()
+ const [p,set]=useState<Product>({...defaults,move:"Turntable"}),[art,setArt]=useState<HTMLImageElement>()
  const [angle,turn]=useState(0),[play,start]=useState(false),[message,say]=useState("")
  const canvas=useRef<HTMLCanvasElement>(null),drag=useRef(0),rec=useRef<MediaRecorder|null>(null)
  const map=useRef<HTMLCanvasElement|null>(null)
@@ -65,7 +67,11 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
    if(file.size>8100000)throw Error()
    const data=JSON.parse(await file.text())
    if(data.version!==1)throw Error()
-   const next={...defaults}
+   const next:Product={...defaults}
+   if(data.p.move!==undefined&&!moves.includes(data.p.move))throw Error()
+   if(data.p.finish!==undefined&&!finishes.includes(data.p.finish))throw Error()
+   next.move=data.p.move??"Still"
+   next.finish=data.p.finish??"Satin"
    for(const [key,,min,max] of ranges){
     const value=data.p[key]
     if(!Number.isInteger(value)||value<min||value>max)throw Error()
@@ -141,6 +147,16 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
   </div>
   <fieldset disabled={busy} style={{minWidth:0,display:"grid",gap:10}}>
    <h2 style={{font:"italic 32px Georgia"}}>Shape the bottle</h2>
+   <label>Surface finish
+    <select style={{display:"block",width:"100%",padding:8}} value={p.finish??"Satin"} onChange={e=>set({...p,finish:e.target.value as typeof finishes[number]})}>
+     {finishes.map(f=><option key={f}>{f}</option>)}
+    </select>
+   </label>
+   <label>3D animation
+    <select style={{display:"block",width:"100%",padding:8}} value={p.move??"Still"} onChange={e=>{start(false);turn(0);set({...p,move:e.target.value as Move})}}>
+     {moves.map(m=><option key={m}>{m}</option>)}
+    </select>
+   </label>
    {ranges.map(([key,label,min,max])=><label key={key}>{label} · {p[key]}{key==="seconds"?"s":"%"}
     <input style={{width:"100%",display:"block",accentColor:"#8a3827"}} type="range" min={min} max={max} value={p[key]} onChange={e=>set({...p,[key]:+e.target.value})}/></label>)}
    <div style={{display:"flex",gap:14,flexWrap:"wrap"}}>{shades.map(([key,label])=><label key={key}>{label}<input style={{display:"block",width:48,height:34}} type="color" value={p[key]} onChange={e=>set({...p,[key]:e.target.value})}/></label>)}</div>
@@ -150,12 +166,12 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
     <input type="file" style={{display:"block",width:"100%"}} accept={i?".json":"image/png,image/jpeg,image/webp"} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void load(file,!!i)}}/></label>)}
   </fieldset>
  </div>
- <fieldset disabled={busy} style={{display:"flex",gap:8,flexWrap:"wrap",margin:"16px 0"}}>
+ <fieldset disabled={busy} style={{display:"flex",minWidth:0,gap:8,flexWrap:"wrap",margin:"16px 0"}}>
   {["Project","Photo","3D model"].map(k=><button type="button" style={button} key={k} onClick={()=>void output(k)}>Save {k.toLowerCase()}</button>)}
   {insert&&<button type="button" style={button} onClick={()=>void output("Insert")}>Upload to scene</button>}
   <button type="button" style={{...button,color:"white",background:"#451b16"}} onClick={record}>Record video</button>
  </fieldset>
  <p role="status">{message}</p>
- <p>Save a project file to edit again. {insert?"Upload to scene sends your model and label to the current project.":"Artwork stays on this device."} The GLB includes the label and shape. Set lighting and background appear in photos and videos.</p>
+ <p>Save a project file to edit again. {insert?"Upload to scene sends your model and label to the current project.":"Artwork stays on this device."} The GLB includes the shape, label and surface finish. {p.move==="Still"?"Spin and video still let you inspect every side.":"Choose the embedded "+p.move+" clip in the scene editor to play the motion."} Set lighting and background appear in photos and videos.</p>
  </div>
 }

@@ -94,6 +94,7 @@ function prefersLite(): boolean {
 export function Cabin() {
   const dialog = useRef<HTMLDialogElement>(null);
   const stageApi = useRef<SpaceStageHandle>(null);
+  const [aboard, setAboard] = useState(false);
   const [view, setView] = useState<View>("3d");
   const [time, setTime] = useState<TimeOfDay>("day");
   const [baseSpace] = useState<ImmersiveSpace>(() => kdirectionAircraft());
@@ -132,12 +133,12 @@ export function Cabin() {
   // Phone tilt (only where the browser gives orientation without a permission prompt).
   useEffect(() => {
     const onTilt = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null || !dialog.current?.open) return;
+      if (reduced || e.gamma == null || e.beta == null || !dialog.current?.open) return;
       setLook({ x: Math.max(-1, Math.min(1, e.gamma / 30)), y: Math.max(-1, Math.min(1, (e.beta - 45) / 40)) });
     };
     window.addEventListener("deviceorientation", onTilt);
     return () => window.removeEventListener("deviceorientation", onTilt);
-  }, []);
+  }, [reduced]);
 
   function go(i: number) {
     setStop(i);
@@ -159,18 +160,20 @@ export function Cabin() {
         go(0);
         if (prefersLite()) setView("photo");
         dialog.current?.showModal();
+        setAboard(true);
         requestAnimationFrame(measure);
       }}>Enter the cabin　↗</button>
       <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id} data-view={view}
-        onClose={() => { setPassOpen(false); trigger.current?.focus(); }}
+        onClose={() => { setAboard(false); setPassOpen(false); trigger.current?.focus(); }}
         onKeyDown={(e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
           const step = 0.25;
           if (e.key === "ArrowLeft") setLook((l) => ({ ...l, x: Math.max(-1, l.x - step) }));
           else if (e.key === "ArrowRight") setLook((l) => ({ ...l, x: Math.min(1, l.x + step) }));
           else if (e.key === "ArrowUp") setLook((l) => ({ ...l, y: Math.max(-1, l.y - step) }));
           else if (e.key === "ArrowDown") setLook((l) => ({ ...l, y: Math.min(1, l.y + step) }));
           else return;
-          if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+
           e.preventDefault();
         }}>
         <div className="kd-stage" ref={stageRef}
@@ -196,7 +199,7 @@ export function Cabin() {
           }}
           onPointerUp={() => { drag.current = null; dialog.current?.removeAttribute("data-dragging"); }}
           onPointerCancel={() => { drag.current = null; dialog.current?.removeAttribute("data-dragging"); }}>
-          {view === "3d" ? (
+          {!aboard ? null : view === "3d" ? (
             <ImmersiveSpaceStage
               ref={stageApi}
               space={space}

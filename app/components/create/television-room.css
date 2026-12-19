@@ -30,3 +30,5 @@
   .kebu-tv-room[data-power=off] .kebu-tv-picture{animation:kebu-tv-collapse .45s ease both}
   @keyframes kebu-tv-collapse{0%{transform:scaleY(1)}60%{transform:scaleY(.02) scaleX(1);filter:brightness(4)}100%{transform:scaleY(.02) scaleX(0)}}
 }
+
+.kebu-tv-picture video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#050605}

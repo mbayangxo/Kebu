@@ -147,3 +147,10 @@ Status uses Functional / Integrated / Professional alongside GREEN/YELLOW/RED, p
 
 - Scene models now accept 2–16 camera keys with orbit, tilt, zoom, height and easing. Presets remain the fallback. The inspector exposes the model preview and a selector for animations embedded in glTF/GLB. The stable empty-hotspot default avoids a repeated render effect.
 - Focused local checks passed (23 tests total including five new camera/schema tests). Chromium tested camera key editing on a small OBJ fixture at 320/390/768/1024/1440 px. Three.js was unavailable locally, so the glTF component was stubbed for the isolated editor checks. Full glTF clip playback, type checking with actual Three.js dependencies, saved project integration and visual acceptance remain pending. No new rig or mesh creation.
+
+## December 19 — local regression checks on the PR 33 source
+
+- GREEN locally for the Product Studio GLB writer. Five Vitest cases cover the static export, turntable, float and dissipating bounce, time bounds, buffer alignment and the existing GLB upload validator. Projects without motion still export static geometry. Material choices are PBR values in GLB and approximations in the 2D preview.
+- Isolated Chromium at 320, 390, 820 and 1440 px: select Bounce and Metal, save and reopen JSON, export PNG and GLB, check embedded clip. Recorded VP8 at 390 px (1080 square, 4.93 seconds). SceneStudio with a seekable WebM remux of that recording, 10–90% trim, reached expected times at 15%, 85%, then 30% scroll and offered manual controls for reduced motion at each width.
+- Same widths: May rapid-link navigation and Mayjor Good history restoration passed. TV play/channel/power, campaign viewer video/next, cabin open/exit mount lifecycle passed with real video and a **stand-in for the WebGL stage**. These video controls use the gallery videoSrc when supplied. No film rights, remote catalogue, or saved project changes inferred.
+- Open: real Three.js playback, GPU/device performance, full CI, hosted editing, owner-account save/reopen/publish and press approvals. Local targeted checks do not establish production readiness. No payment or production changes.
