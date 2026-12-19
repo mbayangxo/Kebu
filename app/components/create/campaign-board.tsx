@@ -180,7 +180,7 @@ export function CampaignBoard({ items, heading, accent = "#e0ff21" }: { items: B
   }
   const close = () => dialog.current?.close();
   const step = (d: number) => {
-    if (open == null) return;
+    if (open == null || visible.length < 2) return;
     const pos = visible.indexOf(open);
     const next = visible[(pos + d + visible.length) % visible.length]!;
     setOpen(next);
@@ -363,18 +363,21 @@ export function CampaignBoard({ items, heading, accent = "#e0ff21" }: { items: B
       <dialog ref={dialog} className="cb-case" aria-label={current ? `${current.alt ?? "Project"} case` : "Project case"}
         onClose={() => { setOpen(null); opener.current?.focus({ preventScroll: true }); }}
         onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-        onKeyDown={(e) => { if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); }}>
+        onKeyDown={(e) => { if ((e.target as HTMLElement).closest("video,input") || e.altKey || e.metaKey || e.ctrlKey) return;
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1);
+          } }}>
         {current ? (
-          <div className="cb-case-body" key={open}>
-            <div className="cb-case-media"><Media item={current} controls /></div>
+          <div className="cb-case-body">
+            <div className="cb-case-media" key={open}><Media item={current} controls /></div>
             <div className="cb-case-copy">
-              <small>{String((open ?? 0) + 1).padStart(2, "0")} / {String(list.length).padStart(2, "0")}{current.group ? ` · ${current.group}` : ""}</small>
-              <h3>{current.alt || "Project"}</h3>
+              <small>{String(visible.indexOf(open!) + 1).padStart(2, "0")} / {String(visible.length).padStart(2, "0")}{current.group ? ` · ${current.group}` : ""}</small>
+              <h3 aria-live="polite"><span key={open}>{current.alt || "Project"}</span></h3>
               {current.copy ? <p>{current.copy}</p> : null}
               {current.href ? <a href={current.href}>Open project ↗</a> : null}
               <nav aria-label="Projects">
-                <button type="button" onClick={() => step(-1)}>← Previous</button>
-                <button type="button" onClick={() => step(1)}>Next →</button>
+                <button type="button" disabled={visible.length<2} onClick={() => step(-1)}>← Previous</button>
+                <button type="button" disabled={visible.length<2} onClick={() => step(1)}>Next →</button>
                 <button type="button" onClick={close}>Close ✕</button>
               </nav>
             </div>

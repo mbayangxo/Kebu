@@ -65,6 +65,12 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
     window.clearTimeout(tuneTimer.current);
     tuneTimer.current = window.setTimeout(() => setTuning(false), 380);
   };
+  const selected = list.flatMap((item,i)=>!group || item.group===group ? [i] : []);
+  const advance = (delta:number) => {
+    if (!selected.length) { setGroup(""); tune(n+delta); return; }
+    const pos=selected.indexOf(n);
+    tune(selected[pos<0 ? 0 : (pos+delta+selected.length)%selected.length]!);
+  };
   const groups = Array.from(new Set(list.map((c) => c.group).filter(Boolean))) as string[];
 
   return (
@@ -75,19 +81,19 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
       aria-roledescription="3D screening room"
       aria-label={heading || "Screening room"}
       onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("video, input, select, textarea")) return;
         if (/^[0-9]$/.test(e.key)) {
           // Type a channel number like a remote: digits within a second combine.
           const d = digits.current;
           window.clearTimeout(d.timer);
           d.value = (d.value + e.key).slice(-2);
           const target = Number(d.value) - 1;
-          if (target >= 0 && target < list.length) tune(target);
+          if (target >= 0 && target < list.length) { if (!selected.includes(target)) setGroup(""); tune(target); }
           d.timer = window.setTimeout(() => { d.value = ""; }, 1000);
           return;
         }
-        if (e.key === "PageUp" || e.key === "+") tune(n + 1);
-        else if (e.key === "PageDown" || e.key === "-") tune(n - 1);
+        if (e.key === "PageUp" || e.key === "+") advance(1);
+        else if (e.key === "PageDown" || e.key === "-") advance(-1);
         else if (e.key === "ArrowLeft") setLook((l) => ({ ...l, x: Math.max(-1, l.x - 0.25) }));
         else if (e.key === "ArrowRight") setLook((l) => ({ ...l, x: Math.min(1, l.x + 0.25) }));
         else return;
@@ -116,7 +122,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
             stop={stop}
             look={look}
             reducedMotion={reduced}
-            onSelectStop={(i) => (i === stop ? tune(n + 1) : (setStop(i), setLook({ x: 0, y: 0 })))}
+            onSelectStop={(i) => (i === stop ? advance(1) : (setStop(i), setLook({ x: 0, y: 0 })))}
             onFail={() => setMode("flat")}
             label={`Screening room in 3D. The television shows channel ${n + 1}: ${current.alt ?? ""}`}
             screen={tv ? {
@@ -151,9 +157,9 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
           </> : <><h3>Off air</h3><p>Turn the set on to keep watching.</p></>}
         </div>
         <div className="kebu-space-controls">
-          <button type="button" aria-label="Previous channel" onClick={() => tune(n - 1)}>CH −</button>
+          <button type="button" aria-label="Previous channel" onClick={() => advance(-1)}>CH −</button>
           <span>{String(n + 1).padStart(2, "0")} / {String(list.length).padStart(2, "0")}</span>
-          <button type="button" aria-label="Next channel" onClick={() => tune(n + 1)}>CH +</button>
+          <button type="button" aria-label="Next channel" onClick={() => advance(1)}>CH +</button>
         </div>
         <nav aria-label="Camera">
           {space.stops.map((s, i) => (
@@ -161,10 +167,13 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
           ))}
         </nav>
         <details className="kebu-tv-guide">
-          <summary>Channel guide ({list.length})</summary>
+          <summary>Channel guide ({selected.length})</summary>
           {groups.length > 1 ? (
             <div role="group" aria-label="Filter channels" className="kebu-tv-groups">
-              {["", ...groups].map((g) => <button key={g || "all"} type="button" aria-pressed={group === g} onClick={() => setGroup(g)}>{g || "All"}</button>)}
+              {["", ...groups].map((g) => <button key={g || "all"} type="button" aria-pressed={group === g} onClick={() => {
+                setGroup(g);
+                if(g && current.group!==g) tune(list.findIndex(item=>item.group===g));
+              }}>{g || "All"}</button>)}
             </div>
           ) : null}
           <ol>

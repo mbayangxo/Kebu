@@ -99,14 +99,14 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                   src: "/templates/maylecor/city-skyline.png",
                   alt: "Art, opportunity, service",
                   group: "May Lècor’s foundation",
-                  copy: "For youth: school, care and work.",
+                  copy: "School supplies, everyday care and a first step into work.",
                   tracks: [
                     {
                       kind: "image",
                       label: "May Lècor",
                       url: "/templates/maylecor/may-figure.png",
                       frames: [
-                        { at: 0, x: 22, y: 62, rotation: -4, scale: 0.85, opacity: 100, ease: "smooth" },
+                        { at: 0, x: 74, y: 64, rotation: -4, scale: 0.85, opacity: 100, ease: "smooth" },
                         { at: 100, x: 70, y: 56, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
                       ],
                     },
@@ -115,7 +115,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                       label: "For The Mayjor Good",
                       url: "",
                       frames: [
-                        { at: 0, x: 50, y: 30, rotation: 0, scale: 0.8, opacity: 30, ease: "out" },
+                        { at: 0, x: 35, y: 27, rotation: -2, scale: 0.94, opacity: 100, ease: "out" },
                         { at: 60, x: 38, y: 24, rotation: 0, scale: 1.15, opacity: 100, ease: "linear" },
                       ],
                     },
@@ -124,7 +124,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                       label: "Our mission",
                       url: "/mission",
                       frames: [
-                        { at: 0, x: 22, y: 40, rotation: 0, scale: 1, opacity: 0, ease: "smooth" },
+                        { at: 0, x: 26, y: 42, rotation: 0, scale: 1, opacity: 100, ease: "smooth" },
                         { at: 70, x: 22, y: 36, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
                       ],
                     },
@@ -140,7 +140,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               minHeight: "auto",
               heading: "Love you can see",
               subheading:
-                "We help youth with school supplies, care for SST & talibés, food and showers, medical and clinic visits, monthly groceries, support for orphans, and real job opportunities.",
+                "A school bag for the first day. Groceries for the month. A visit to the clinic. Our work starts with what a young person needs today.",
               buttonLabel: "Our mission",
               buttonHref: "/mission",
               align: "center",
@@ -154,7 +154,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               items: ["School supplies", "SST & talibés", "Food & showers", "Clinic visits", "Monthly groceries", "Orphans", "Youth jobs"],
               speed: 28,
               separator: "✦",
-              background: MAYJOR_ROSE,
+              background: "#A50848",
               color: MAYJOR_CREAM,
             },
           },
