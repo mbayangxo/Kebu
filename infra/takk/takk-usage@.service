@@ -1,0 +1,19 @@
+[Unit]
+Description=TAKK media usage and pending notifications for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=takk-meter-%i
+WorkingDirectory=/opt/kebu
+EnvironmentFile=/etc/takk/%i/meter.env
+StateDirectory=takk-meter-%i
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TimeoutStartSec=120
+ExecStart=/usr/bin/env node infra/takk/deliver.mjs %i /var/lib/takk-meter-%i/ledger.sqlite

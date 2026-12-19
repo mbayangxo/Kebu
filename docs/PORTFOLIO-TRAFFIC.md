@@ -38,3 +38,19 @@ Use Node 24 and FFmpeg with libx264. Run the service on a separate host behind a
 3. Run `TAKK_STAGE=qa node infra/takk/media.mjs /etc/takk/qa.json`. Test /house/trailer.mp4 or /house/premiere-v1.m3u8 on loopback port 8311. Production requires TAKK_STAGE=production and matching production config on port 8310. Run one process per state volume. Stop and roll back the release manifest if playback fails.
 4. Collect stdout media-budget events in the alert destination and monitor stderr separately. Run `node infra/takk/report.mjs /srv/qa/private/media.sqlite 2026-12` for monthly totals. Each segment, error and HEAD counts. Bytes exclude incomplete responses and headers. Cached edge hits never reach the origin. Use provider totals separately for billing. Thresholds fire on crossing, with no automatic delivery retries.
 5. Run `node --test infra/takk/media.test.mjs` before release. Validate real playback on mobile and desktop and test alert delivery before traffic cutover.
+
+## Persistent usage notifications
+
+Run one worker per private ledger on Node 24. Use a separate host and webhook destination for each stage. Install the two takk-usage@ units under /etc/systemd/system and place the checkout in /opt/kebu. Give takk-meter-qa read-only access to the QA origin database. Keep the root-owned /etc/takk/qa/meter.env private. Set TAKK_STAGE=qa, MEDIA_DATABASE to the absolute origin database path, MEDIA_LIMIT to the same positive monthly request budget as the origin and TAKK_ALERT_URL to the approved HTTPS receiver. The production instance uses its own account, database and /etc/takk/production/meter.env.
+
+After receiver approval, run `systemctl daemon-reload` and `systemctl enable --now takk-usage@qa.timer`. Inspect `journalctl -u takk-usage@qa.service` and verify receipt in QA before enabling production. Disable the timer to stop retries. Preserve its ledger. Empty snapshots are reported as missing. The worker polls the current UTC month. Reconcile the previous month's final snapshot with sync at rollover using its original allowance.
+
+For edge data, feed a complete cumulative fixed-period NDJSON snapshot with a period field on every row matching the command. Example for a private QA ledger and illustrative budget only
+
+```sh
+node infra/takk/usage.mjs /srv/qa/private/edge.sqlite qa edge 2026-12 10000 sync < snapshot.ndjson
+node infra/takk/usage.mjs /srv/qa/private/edge.sqlite qa edge 2026-12 10000 report
+node infra/takk/usage.mjs /srv/qa/private/edge.sqlite qa edge 2026-12 10000 flush
+```
+
+Supply TAKK_ALERT_URL through a secret manager. Sync queues thresholds and attempts delivery when configured. Flush retries unsent events across periods. The receiver must deduplicate Idempotency-Key and return 2xx only after durable acceptance. Run one sender per ledger. Never combine rolling Vercel windows with these fixed-period counts. Do not treat a missing snapshot as zero or sum media and edge totals.
