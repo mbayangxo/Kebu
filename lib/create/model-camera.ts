@@ -1,3 +1,4 @@
+import { physicalMotion } from "./physical-motion";
 import { z } from "zod";
 
 /**
@@ -51,7 +52,7 @@ export const cameraKeysSchema=z.array(z.object({
   tilt:z.number().min(-85).max(85),
   zoom:z.number().min(.3).max(2),
   lift:z.number().min(-.75).max(.75),
-  ease:z.enum(["linear","smooth","hold"]),
+  ease:z.enum(["linear","smooth","hold","settle"]),
 })).min(2).max(16).refine(keys=>keys.every((key,i)=>!i||keys[i-1].at<key.at),"Order camera keys by time");
 export type CameraKey=z.infer<typeof cameraKeysSchema>[number];
 
@@ -62,7 +63,7 @@ export function directedPose(keys:CameraKey[]|undefined,path:string|undefined,mo
   const b=keys[end<0?keys.length-1:end];
   const a=end>0?keys[end-1]:b;
   const fraction=a===b?1:unit((at-a.at)/(b.at-a.at));
-  const t=a.ease==="smooth"?smoothstep(fraction):a.ease==="hold"&&fraction<1?0:fraction;
+  const t=a.ease==="settle"?physicalMotion("settle",fraction):a.ease==="smooth"?smoothstep(fraction):a.ease==="hold"&&fraction<1?0:fraction;
   const interpolate=(field:keyof CameraPose)=>a[field]+(b[field]-a[field])*t;
   const object=cameraPose("custom",motion,progress,spin);
   return {yaw:interpolate("yaw")*Math.PI/180+object.yaw,tilt:interpolate("tilt")*Math.PI/180,

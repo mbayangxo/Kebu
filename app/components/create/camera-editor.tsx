@@ -54,7 +54,7 @@ function Controls({url,path,motion,light,cameraKeys:keys,animationClip,save}:Pro
          <input type="range" className="block w-full" min={min} max={max} step={step} value={current[axis]} onChange={e=>edit({[axis]:+e.target.value})}/>
        </label>)}
        <label>To next key<select className="block w-full rounded border p-2" value={current.ease} onChange={e=>edit({ease:e.target.value as CameraKey["ease"]})}>
-         {["linear","smooth","hold"].map(v=><option key={v}>{v}</option>)}
+         {["linear","smooth","hold","settle"].map(v=><option key={v}>{v}</option>)}
        </select></label>
      </fieldset>
      <button type="button" className="my-2 block underline" disabled={!frame||keys.length<=2} onClick={()=>save({cameraKeys:keys.filter(k=>k.at!==at)})}>Remove camera key</button>

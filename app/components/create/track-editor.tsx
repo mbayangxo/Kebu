@@ -119,7 +119,7 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  <fieldset disabled={!exists&&track.frames.length>=20}>
  {controls.map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
  <input className="block w-full" type="range" min={min} max={max} step={step} value={frame[prop]} onChange={e=>key({[prop]:+e.target.value})}/></label>)}
- <label>Motion to next frame<select className="block w-full border p-2" value={frame.ease} onChange={e=>key({ease:e.target.value as Frame["ease"]})}>{["linear","smooth","in","out","hold"].map(v=><option key={v}>{v}</option>)}</select></label>
+ <label>Motion to next frame<select className="block w-full border p-2" value={frame.ease} onChange={e=>key({ease:e.target.value as Frame["ease"]})}>{["linear","smooth","in","out","hold","settle","bounce"].map(v=><option key={v}>{v}</option>)}</select></label>
  </fieldset>
  <button type="button" className="mt-3 underline" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove layer</button>
  </>}

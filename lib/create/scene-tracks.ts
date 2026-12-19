@@ -1,3 +1,4 @@
+import { physicalMotion } from "./physical-motion";
 import { easeProgress } from "./motion-core";
 import { z } from "zod";
 
@@ -9,7 +10,7 @@ const frameSchema = z.object({
   rotation: z.number().min(-720).max(720),
   scale: z.number().min(.1).max(4),
   opacity: percent,
-  ease: z.enum(["linear", "smooth", "in", "out", "hold"]),
+  ease: z.enum(["linear", "smooth", "in", "out", "hold","settle","bounce"]),
 });
 export const tracksSchema = z.array(z.object({
   kind: z.enum(["image","text","link"]),
@@ -51,7 +52,9 @@ export function pose(frames: Frame[], at: number, reducedMotion = false): Frame 
   const b = full[j];
   if (!j || b.at === at) return b;
   const a = full[j - 1];
-  const u = easeProgress((at - a.at) / (b.at - a.at), a.ease);
+  const fraction = (at - a.at) / (b.at - a.at);
+  const u = a.ease==="settle" || a.ease==="bounce"
+    ? physicalMotion(a.ease,fraction) : easeProgress(fraction,a.ease);
   const mix = (key: (typeof FIELDS)[number]) => a[key] + (b[key] - a[key]) * u;
   return { at, x: mix("x"), y: mix("y"), scale: mix("scale"), rotation: mix("rotation"), opacity: mix("opacity"), ease: a.ease };
 }
