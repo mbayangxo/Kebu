@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useState } from "react";
+import { ProductStudio } from "../studio/product-studio";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
@@ -90,7 +91,19 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
 export function ModelUploadButton({ projectId, onUploaded }: { projectId?: string; onUploaded: (url: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  if (!projectId || !modelUploadsEnabled()) return null;
+  if (!projectId || !modelUploadsEnabled()) return <ProductStudio key={projectId}/>;
+  async function upload(id:string,file:File){
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result=await uploadProjectAsset(id,file,"model",resolveClientDataMode());
+      if(!result.ok){ setMessage(result.error); throw new Error("Upload rejected"); }
+      onUploaded(result.url);
+    } catch(error){
+      setMessage(previous=>previous||"Model upload failed. Please try again.");
+      throw error;
+    } finally { setBusy(false); }
+  }
   return (
     <div className="mt-1">
       <label className="inline-block cursor-pointer rounded border px-2 py-1">
@@ -99,13 +112,10 @@ export function ModelUploadButton({ projectId, onUploaded }: { projectId?: strin
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
-          setBusy(true);
-          setMessage(null);
-          const result = await uploadProjectAsset(projectId, file, "model", resolveClientDataMode());
-          setBusy(false);
-          if (result.ok) onUploaded(result.url); else setMessage(result.error);
+          await upload(projectId,file).catch(()=>undefined);
         }} />
       </label>
+      <ProductStudio key={projectId} insert={file=>upload(projectId,file)}/>
       {message ? <p role="alert" className="text-red-700">{message}</p> : null}
     </div>
   );
