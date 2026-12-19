@@ -4,12 +4,12 @@ import {useState,useRef,useEffect} from "react";
 import {scrollProgress, videoTime, canScrub} from "../../../lib/create/motion-core";
 import {ModelStage} from "./model-stage";
 import {GltfStage} from "./gltf-stage";
-import {modelFormat,type Hotspot} from "../../../lib/create/model-camera";
+import {modelFormat,type CameraKey,type Hotspot} from "../../../lib/create/model-camera";
 import "./scene-studio.css";
 import type {Track} from "../../../lib/create/scene-tracks";
 import {Layers,destination} from "./scene-layers";
 export {Layers} from "./scene-layers";
-type Shot={hotspots?:Hotspot[];tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
+type Shot={cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
 function Clip({shot,progress}:{shot:Shot;progress:number|null}){
  const ref=useRef<HTMLVideoElement>(null);
@@ -81,8 +81,8 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  {active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
  {active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&(modelFormat(s.modelUrl)==="gltf"
- ?<GltfStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo} hotspots={s.hotspots} editor={editor}/>
- :<ModelStage key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>)}
+ ?<GltfStage cameraKeys={s.cameraKeys} animationClip={s.animationClip} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo} hotspots={s.hotspots} editor={editor}/>
+ :<ModelStage cameraKeys={s.cameraKeys} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>)}
  {active&&s.tracks?.length ? <Layers tracks={s.tracks} at={(progress??1)*100} base={siteBase} editor={editor}/> : null}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}

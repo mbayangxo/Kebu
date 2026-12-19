@@ -142,3 +142,8 @@ Status uses Functional / Integrated / Professional alongside GREEN/YELLOW/RED, p
 - 18 focused tests passed locally (three new suites). Generator tests used simulated provider replies, including correction of an unapproved URL. No paid generation or live saving was tested.
 - Chromium component checks at 320, 390, 768, 1024, 1440 px exercised badge creation, text splitting, layer duplication/reordering/removal and retiming. Unrelated picker and GLB imports were stubbed. A four-second WebM scrubbed forward and back over its 20–80% trim at the three larger widths; the two smaller widths used reduced motion. Non-seekable responses exposed manual controls at all five widths.
 - Hosted preview, real-device acceptance, full CI and owner-project parity remain unverified. These changes do not migrate existing projects or publish content.
+
+## Model camera follow-up
+
+- Scene models now accept 2–16 camera keys with orbit, tilt, zoom, height and easing. Presets remain the fallback. The inspector exposes the model preview and a selector for animations embedded in glTF/GLB. The stable empty-hotspot default avoids a repeated render effect.
+- Focused local checks passed (23 tests total including five new camera/schema tests). Chromium tested camera key editing on a small OBJ fixture at 320/390/768/1024/1440 px. Three.js was unavailable locally, so the glTF component was stubbed for the isolated editor checks. Full glTF clip playback, type checking with actual Three.js dependencies, saved project integration and visual acceptance remain pending. No new rig or mesh creation.

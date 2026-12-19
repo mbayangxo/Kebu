@@ -71,3 +71,6 @@
 .ks-stage:has(.ks-shot>video[controls]) .ks-nav{bottom:68px}
 .ks-stage:has(.ks-shot>video[controls]) .ks-info{display:none}
 .ks-shot>video[controls]{object-fit:contain;background:#090909;z-index:1}
+
+.ks-camera-preview{position:relative;overflow:hidden;aspect-ratio:1}
+.ks-camera-preview .ks-model{width:88%;inset:0;margin:auto}

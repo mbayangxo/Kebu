@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type * as Three from "three";
-import { cameraPose, MAX_MODEL_BYTES, type Hotspot } from "@/lib/create/model-camera";
+import { directedPose, type CameraKey, MAX_MODEL_BYTES, type Hotspot } from "@/lib/create/model-camera";
 
+const noHotspots:Hotspot[]=[];
 type Runtime = {
+  sample:(clip:number|undefined,t:number)=>void;
+  clips:string[];
   render: (pose: { yaw: number; tilt: number; zoom: number; lift: number }) => void;
   project: (points: Hotspot[]) => ({ left: number; top: number; visible: boolean })[];
   setLight: (light: number) => void;
@@ -70,9 +73,27 @@ async function createRuntime(canvas: HTMLCanvasElement, data: ArrayBuffer, url: 
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error("empty");
   const holder = new THREE.Group();
-  model.position.sub(sphere.center);
+  const centered=new THREE.Group();
+  centered.position.sub(sphere.center);
+  centered.add(model);
+  const mixer=new THREE.AnimationMixer(model);
+  let selected:number|undefined;
+  let action:Three.AnimationAction|undefined;
+  const sample=(clip:number|undefined,t:number)=>{
+    if(clip!==selected){
+      mixer.stopAllAction();
+      selected=clip;
+      const animation=clip===undefined?undefined:gltf.animations[clip];
+      action=animation?mixer.clipAction(animation).reset().setLoop(THREE.LoopOnce,1).play():undefined;
+      if(action)action.paused=true;
+    }
+    if(action){
+      action.time=action.getClip().duration*Math.max(0,Math.min(1,t));
+      mixer.update(0);
+    }
+  };
   holder.scale.setScalar(1 / sphere.radius);
-  holder.add(model);
+  holder.add(centered);
   model.traverse((o) => { const m = o as Three.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   scene.add(holder);
 
@@ -118,6 +139,8 @@ async function createRuntime(canvas: HTMLCanvasElement, data: ArrayBuffer, url: 
     return { left: (point.x + 1) * 50, top: (1 - point.y) * 50, visible: point.z < 1 && Math.abs(point.x) <= 1.05 && Math.abs(point.y) <= 1.05 };
   });
   const dispose = () => {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(model);
     scene.traverse((o) => {
       const m = o as Three.Mesh;
       m.geometry?.dispose?.();
@@ -131,7 +154,7 @@ async function createRuntime(canvas: HTMLCanvasElement, data: ArrayBuffer, url: 
     pmrem.dispose();
     renderer.dispose();
   };
-  return { render, project, setLight, dispose };
+  return { render, project, setLight, dispose, sample, clips:gltf.animations.slice(0,256).map((clip,i)=>clip.name||"Animation "+(i+1)) };
 }
 
 /**
@@ -139,7 +162,7 @@ async function createRuntime(canvas: HTMLCanvasElement, data: ArrayBuffer, url: 
  * drag/keyboard rotation and reduced-motion rules as the OBJ stage, plus
  * authored materials/textures, environment lighting and model-space hotspots.
  */
-export function GltfStage({ url, progress, light = 65, path = "orbit", motion = "still", tempo = 850, hotspots = [], editor }: {
+export function GltfStage({ url, progress, light = 65, path = "orbit", motion = "still", tempo = 850, hotspots = noHotspots, cameraKeys, animationClip, onClips, editor }: {
   url: string;
   progress: number | null;
   light?: number;
@@ -147,6 +170,9 @@ export function GltfStage({ url, progress, light = 65, path = "orbit", motion = 
   motion?: string;
   tempo?: number;
   hotspots?: Hotspot[];
+  cameraKeys?:CameraKey[];
+  animationClip?:number;
+  onClips?:(names:string[])=>void;
   editor?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -188,6 +214,7 @@ export function GltfStage({ url, progress, light = 65, path = "orbit", motion = 
     };
   }, [url]);
 
+  useEffect(()=>{if(runtime.current)onClips?.(runtime.current.clips)},[ready,onClips]);
   useEffect(() => { runtime.current?.setLight(light); }, [light, ready]);
 
   useEffect(() => {
@@ -199,7 +226,8 @@ export function GltfStage({ url, progress, light = 65, path = "orbit", motion = 
     const paint = (time: number) => {
       const t = reduced ? 1 : progress ?? Math.min(1, (time - begin) / tempo);
       if (t >= 1) entered.current = true;
-      r.render(cameraPose(path, motion, t, spin));
+      r.sample(animationClip,t);
+      r.render(directedPose(cameraKeys,path, motion, t, spin));
       setSpots(r.project(hotspots));
       if (progress === null && t < 1) frame = requestAnimationFrame(paint);
     };
@@ -207,7 +235,7 @@ export function GltfStage({ url, progress, light = 65, path = "orbit", motion = 
     const resize = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); });
     if (canvas.current) resize.observe(canvas.current);
     return () => { cancelAnimationFrame(frame); resize.disconnect(); };
-  }, [ready, progress, path, motion, tempo, spin, hotspots]);
+  }, [ready, progress, path, motion, tempo, spin, hotspots,cameraKeys,animationClip]);
 
   if (error) return <small className="ks-model-error" role="status">{error}</small>;
   const degrees = Math.round(((spin * 180) / Math.PI % 360 + 360) % 360);

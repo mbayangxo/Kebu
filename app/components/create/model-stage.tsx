@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {stage} from "./webgl-stage";
-import {cameraPose} from "../../../lib/create/model-camera";
+import {directedPose,type CameraKey} from "../../../lib/create/model-camera";
 type V=[number,number,number];
 export function mesh(data:string){
  const vertices:V[]=[],faces:number[][]=[];
@@ -29,7 +29,7 @@ export function mesh(data:string){
  return {vertices:vertices.map(v=>v.map(n=>n/radius) as V),faces};
 }
 type Shape=ReturnType<typeof mesh>;
-export function ModelStage({url,progress,light=65,path="orbit",motion="still",tempo=850}:{url:string;progress:number|null;light?:number;path?:string;motion?:string;tempo?:number}){
+export function ModelStage({url,progress,cameraKeys,light=65,path="orbit",motion="still",tempo=850}:{url:string;cameraKeys?:CameraKey[];progress:number|null;light?:number;path?:string;motion?:string;tempo?:number}){
  const gpu=useRef<ReturnType<typeof stage>>(undefined);
  const canvas=useRef<HTMLCanvasElement>(null);
  const [model,load]=useState<Shape>(),[error,fail]=useState(false);
@@ -66,7 +66,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  const paint=(time:number)=>{
  const t=reduced||tempo<=0?1:progress??Math.min(1,(time-begin)/tempo);
  if(t===1)entered.current=true;
- const {yaw,tilt,zoom,lift}=cameraPose(path,motion,t,angle);
+ const {yaw,tilt,zoom,lift}=directedPose(cameraKeys,path,motion,t,angle);
  if(gpu.current)gpu.current.draw(yaw,tilt,zoom,lift,light);
  else if(ctx){
  const pts=model.vertices.map(([x,y,z])=>{
@@ -90,7 +90,7 @@ export function ModelStage({url,progress,light=65,path="orbit",motion="still",te
  if(progress===null&&t<1)frame=requestAnimationFrame(paint);
  };
  paint(begin);return ()=>cancelAnimationFrame(frame);
- },[model,progress,light,path,motion,angle,tempo,contextVersion]);
+ },[model,progress,light,cameraKeys,path,motion,angle,tempo,contextVersion]);
  if(error)return <small className="ks-model-error" role="status">Model unavailable · Showing the cover</small>;
  return <canvas width="800" height="800" ref={canvas} aria-label="Rotate model" role="slider" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round((angle*180/Math.PI%360+360)%360)} tabIndex={0}
  onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);start.current=e.clientX-angle*100}}

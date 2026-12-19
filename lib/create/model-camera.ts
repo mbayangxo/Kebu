@@ -44,3 +44,27 @@ export function modelFormat(url: string): "gltf" | "obj" {
 
 /** Upper bound for a fetched model, enforced while streaming. */
 export const MAX_MODEL_BYTES = 25 * 1024 * 1024;
+
+export const cameraKeysSchema=z.array(z.object({
+  at:z.number().int().min(0).max(100),
+  yaw:z.number().min(-720).max(720),
+  tilt:z.number().min(-85).max(85),
+  zoom:z.number().min(.3).max(2),
+  lift:z.number().min(-.75).max(.75),
+  ease:z.enum(["linear","smooth","hold"]),
+})).min(2).max(16).refine(keys=>keys.every((key,i)=>!i||keys[i-1].at<key.at),"Order camera keys by time");
+export type CameraKey=z.infer<typeof cameraKeysSchema>[number];
+
+export function directedPose(keys:CameraKey[]|undefined,path:string|undefined,motion:string|undefined,progress:number,spin=0):CameraPose{
+  if(!keys?.length)return cameraPose(path,motion,progress,spin);
+  const at=unit(progress)*100;
+  const end=keys.findIndex(k=>k.at>=at);
+  const b=keys[end<0?keys.length-1:end];
+  const a=end>0?keys[end-1]:b;
+  const fraction=a===b?1:unit((at-a.at)/(b.at-a.at));
+  const t=a.ease==="smooth"?smoothstep(fraction):a.ease==="hold"&&fraction<1?0:fraction;
+  const interpolate=(field:keyof CameraPose)=>a[field]+(b[field]-a[field])*t;
+  const object=cameraPose("custom",motion,progress,spin);
+  return {yaw:interpolate("yaw")*Math.PI/180+object.yaw,tilt:interpolate("tilt")*Math.PI/180,
+    zoom:interpolate("zoom"),lift:interpolate("lift")+object.lift};
+}

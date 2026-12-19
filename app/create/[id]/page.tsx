@@ -2,7 +2,8 @@
 
 import { AssetUrlPicker, ModelUploadButton } from "@/app/components/create/asset-url-picker";
 import { HotspotEditor } from "@/app/components/create/hotspot-editor";
-import type { Hotspot } from "@/lib/create/model-camera";
+import { CameraEditor } from "@/app/components/create/camera-editor";
+import type { CameraKey, Hotspot } from "@/lib/create/model-camera";
 import {TrackEditor} from "@/app/components/create/track-editor";
 import type {Track as SceneTrack} from "@/lib/create/scene-tracks";
 import Link from "next/link";
@@ -4637,7 +4638,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4673,7 +4674,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
                                       const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
-                                      items[idx]={...items[idx],[field]:field==="light"?Number(v):v};
+                                      items[idx]={...items[idx],...(field==="modelUrl"?{animationClip:undefined}:{}),[field]:field==="light"?Number(v):v};
                                       updateSectionPropsForDevice(section.id,{items});
                                     };
                                     return <label className="block text-xs" key={field}>{{modelUrl:"3D model URL (.glb, .gltf or .obj)",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
@@ -4683,9 +4684,15 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   })}
                                   <ModelUploadButton projectId={projectId} onUploaded={url=>{
                                     const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
-                                    items[idx]={...items[idx],modelUrl:url};
+                                    items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>
+                                  {item.modelUrl&&/^https:\/\//i.test(item.modelUrl)&&<CameraEditor url={item.modelUrl} cameraKeys={item.cameraKeys} animationClip={item.animationClip}
+                                    path={item.camera} motion={item.objectMotion} light={item.light} save={patch=>{
+                                      const items=[...(section.props.items as typeof item[])];
+                                      items[idx]={...items[idx],...patch};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    }}/>}
                                   {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
                                     const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                     items[idx]={...items[idx],hotspots};
