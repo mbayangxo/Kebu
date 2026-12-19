@@ -15,12 +15,13 @@ function GalleryMedia({item}:{item:Slide}){
      <a href={video}>Open video</a>
    </video>;
  }
- return <img src={item.src} alt={item.alt||""}/>;
+ return <img loading="lazy" decoding="async" src={item.src} alt={item.alt||""}/>;
 }
 function Card({item,index}:{item:Slide;index:number}){
  const start=useRef<number[]>([]);
  const drag=useRef(false);
  const detail=useRef<HTMLDialogElement>(null);
+ const [open,setOpen]=useState(false);
  const trigger=useRef<HTMLButtonElement>(null);
  function move(el:HTMLButtonElement,x:number,y:number){
    const area=el.parentElement!;
@@ -49,11 +50,11 @@ function Card({item,index}:{item:Slide;index:number}){
    e.preventDefault();const el=e.currentTarget;
    move(el,el.offsetLeft+[0,16,0,-16][i],el.offsetTop+[-16,0,16,0][i]);
  }}
- onClick={e=>{if(!drag.current||!e.detail)detail.current?.showModal()}}>
- <img src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
+ onClick={e=>{if(!drag.current||!e.detail){setOpen(true);detail.current?.showModal()}}}>
+ <img loading="lazy" decoding="async" src={item.src} alt=""/>{item.alt||"Project "+(index+1)}
  </button>
- <dialog ref={detail} aria-label={item.alt||"Project details"} onClose={event=>{event.currentTarget.querySelector("video")?.pause();trigger.current?.focus({preventScroll:true})}}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
- <h3>{item.alt}</h3><GalleryMedia item={item}/><p>{item.copy}</p>
+ <dialog ref={detail} aria-label={item.alt||"Project details"} onClose={event=>{setOpen(false);event.currentTarget.querySelector("video")?.pause();trigger.current?.focus({preventScroll:true})}}><button type="button" onClick={()=>detail.current?.close()}>Close ×</button>
+ <h3>{item.alt}</h3>{open&&<GalleryMedia item={item}/>}<p>{item.copy}</p>
  {item.href&&<a href={item.href}>View project ↗</a>}</dialog></>;
 }
 function Catalogue({heading,slides}:{heading?:string;slides:Slide[]}){

@@ -22,7 +22,7 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
    const url=destination(t.url,base);
    const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")"};
    if(t.kind==="link")return url&&t.label?<a key={i} className="ks-pin" style={style} href={url} onClick={e=>{if(editor)e.preventDefault()}}>{t.label}</a>:null;
-   const raw=t.kind==="text"?(t.reveal&&!t.trigger?<Title track={t} at={target}/>:t.label):destination(t.url,"")&&!t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null;
+   const raw=t.kind==="text"?(t.reveal&&!t.trigger?<Title track={t} at={target}/>:t.label):destination(t.url,"")&&!t.url.startsWith("#")?<img loading="lazy" decoding="async" src={t.url} alt={t.label}/>:null;
    if(!raw)return null;
    const content=t.sticker&&t.kind==="text"?<span className={"ks-badge ks-badge-"+t.sticker.shape}
      style={{backgroundColor:t.sticker.fill,color:stickerInk(t.sticker.fill)}}>{raw}</span>:raw;

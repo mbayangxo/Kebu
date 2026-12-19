@@ -48,8 +48,11 @@ export async function GET(req: NextRequest) {
   const results: CheckResult[] = [];
   const checkedAt = new Date().toISOString();
 
+  const seen = new Set<string>();
   for (const row of deployments ?? []) {
     const subdomain = row.subdomain as string;
+    if (seen.has(subdomain)) continue;
+    seen.add(subdomain);
     const url = `${appUrl}/sites/${subdomain}`;
     try {
       const res = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(12_000) });

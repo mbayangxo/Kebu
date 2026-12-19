@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import "./campaign-board.css";
+import { VisibleVideo } from "./visible-video";
 
 export type BoardItem = { src: string; alt?: string; copy?: string; href?: string; group?: string };
 
@@ -386,7 +387,8 @@ export function CampaignBoard({ items, heading, accent = "#e0ff21" }: { items: B
 
 function Media({ item, controls }: { item: BoardItem; controls?: boolean }) {
   if (isVideo(item.src)) {
-    return <video src={item.src} muted loop playsInline autoPlay={!controls} controls={controls} preload="metadata" aria-label={item.alt} />;
+    if(!controls)return <VisibleVideo src={item.src} label={item.alt}/>;
+    return <video src={item.src} muted loop playsInline controls preload="metadata" aria-label={item.alt} />;
   }
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={item.src} alt={item.alt ?? ""} loading="lazy" decoding="async" draggable={false} />;

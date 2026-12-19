@@ -129,13 +129,22 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/templates/maylecor/for-the-mayjor-good.html") {
     return withSecurityHeaders(NextResponse.next());
   }
+  // Exact public artwork only. Browser reuse without shared caching of HTML or gated media.
+  const artwork = () => {
+    const response=withSecurityHeaders(NextResponse.next());
+    if(isProduction && (request.method==="GET"||request.method==="HEAD") &&
+       !request.nextUrl.pathname.includes("press-photoshoot")){
+      response.headers.set("Cache-Control","private, max-age=3600, must-revalidate");
+    }
+    return response;
+  };
   // Public template artwork must resolve before custom-domain page rewrites.
   if ((host === "maylecor.com" || host === "www.maylecor.com") &&
       /^\/templates\/maylecor\/(?:may-figure|logo-stacked|logo-small|logo-circle-seal|hero-collage|city-skyline|portrait|yaw-laa-taan-cover|press-photoshoot)\.(?:png|jpg)$/.test(request.nextUrl.pathname)) {
-    return withSecurityHeaders(NextResponse.next());
+    return artwork();
   }
   if ((host==="www.k-direction.com"||host==="k-direction.com"||host==="maylecor.com"||host==="www.maylecor.com") &&
-    ["/templates/kd-cabin.webp","/templates/day.webp","/templates/maylecor/portrait.jpg","/templates/maylecor/press-photoshoot.png"].includes(request.nextUrl.pathname)) return withSecurityHeaders(NextResponse.next());
+    ["/templates/kd-cabin.webp","/templates/day.webp","/templates/maylecor/portrait.jpg","/templates/maylecor/press-photoshoot.png"].includes(request.nextUrl.pathname)) return artwork();
   const customSlug =
     !MAIN_HOSTS.has(host) &&
     !host.endsWith(".kebu.africa") &&
