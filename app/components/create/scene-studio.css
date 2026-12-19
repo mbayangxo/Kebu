@@ -56,3 +56,6 @@
 .ks-hotspot-card p{margin:4px 0 0;opacity:.75}
 .ks-hotspot-card a{display:inline-block;margin-top:6px;font-weight:600;text-decoration:underline}
 @media (prefers-reduced-motion:reduce){.ks-hotspot>button{transition:none}}
+
+.ks-layer.ks-trigger{pointer-events:auto;cursor:pointer;background:transparent;border:0;padding:0;min-width:44px;min-height:44px;z-index:3}
+.ks-layer.ks-trigger:focus-visible,.ks-layer.ks-trigger[aria-pressed=true]{outline:3px solid white;outline-offset:3px;box-shadow:0 0 0 7px #201833;border-radius:8px}

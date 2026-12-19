@@ -40,3 +40,17 @@ test("empty and invalid progress safely resolve",()=>{
  assert.equal(pose([a,b],NaN).x,10);
  assert.equal(pose([a,b],200).x,90);
 });
+
+test("interaction targets round-trip and cannot hijack navigation",()=>{
+ for(const on of ["hover","click"]){
+ const item={...layer,kind:"text",url:"",trigger:{on,goto:25}};
+ assert.deepEqual(tracksSchema.parse([item])[0].trigger,item.trigger);
+ assert.equal(tracksSchema.safeParse([{...item,kind:"link"}]).success,false);
+ for(const goto of [-1,101])assert.equal(tracksSchema.safeParse([{...item,trigger:{on,goto}}]).success,false);
+ }
+});
+test("media approval includes track assets but excludes navigation",async()=>{
+ const {websiteMediaReferences}=await import("../lib/create/website-media-policy");
+ const media=websiteMediaReferences({tracks:[layer,{...layer,kind:"image",url:"/art.png"}],modelUrl:"/room.glb",videoSrc:"/film.mp4",foreground:"/face.png"});
+ assert.deepEqual([...media].sort(),["/art.png","/face.png","/film.mp4","/room.glb"]);
+});

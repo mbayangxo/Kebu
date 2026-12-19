@@ -13,10 +13,11 @@ const frameSchema = z.object({
 });
 export const tracksSchema = z.array(z.object({
   kind: z.enum(["image","text","link"]),
+  trigger: z.object({on:z.enum(["click","hover"]),goto:percent}).optional(),
   label: z.string().max(80),
   url: z.string().max(500).refine(value => !value || /^(?:https:\/\/|\/(?!\/)|#)[^\s\\]*$/i.test(value)),
   frames: z.array(frameSchema).min(1).max(20).refine(fs => fs.every((f,i)=> !i || f.at>fs[i-1].at)),
-})).max(8);
+}).refine(t=>!t.trigger||t.kind!=="link","Links navigate directly.")).max(8);
 
 export type Track = z.infer<typeof tracksSchema>[number];
 export type Frame = Track["frames"][number];

@@ -6,24 +6,11 @@ import {ModelStage} from "./model-stage";
 import {GltfStage} from "./gltf-stage";
 import {modelFormat,type Hotspot} from "../../../lib/create/model-camera";
 import "./scene-studio.css";
-import {pose,type Track} from "../../../lib/create/scene-tracks";
-export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:string;editor?:boolean}){
- return <>{tracks.map((t,i)=>{
- const f=pose(t.frames,at);
- if(f.opacity<1)return null;
- const url=destination(t.url,base);
- const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")"};
- if(t.kind==="link")return url&&t.label?<a key={i} className="ks-pin" style={style} href={url} onClick={e=>{if(editor)e.preventDefault()}}>{t.label}</a>:null;
- return <span key={i} className="ks-layer" style={style}>{t.kind==="text"?t.label:destination(t.url,"")&& !t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null}</span>;
- })}</>
-}
+import type {Track} from "../../../lib/create/scene-tracks";
+import {Layers,destination} from "./scene-layers";
+export {Layers} from "./scene-layers";
 type Shot={hotspots?:Hotspot[];tracks?:Track[];clipIn?:number;clipOut?:number;modelUrl?:string;camera?:string;light?:number;objectMotion?:string;src:string;alt?:string;copy?:string;href?:string;group?:string;videoSrc?:string;pinX?:number;pinY?:number;action?:string;foreground?:string};
 type Props={items:Shot[];heading?:string;siteBase:string;mode?:string;tempo?:number;depth?:number;editor?:boolean};
-function destination(url:string|undefined,base:string){
- if(!url||/[\s\\]/.test(url))return;
- if(/^https:\/\//i.test(url)||url.startsWith("#"))return url;
- if(/^\/(?!\/)/.test(url))return base.replace(/\/$/,"")+url;
-}
 function Clip({shot,progress}:{shot:Shot;progress:number|null}){
  const ref=useRef<HTMLVideoElement>(null);
  const [duration,setDuration]=useState(0),[failed,fail]=useState(false);

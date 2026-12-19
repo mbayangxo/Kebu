@@ -1,4 +1,5 @@
 "use client";
+import { MarketplaceReadyPanel } from "@/app/components/create/marketplace-ready-panel";
 import { useState } from "react";
 import { TrackEditor } from "@/app/components/create/track-editor";
 import { ModelUploadButton } from "@/app/components/create/asset-url-picker";
@@ -13,6 +14,7 @@ export function TrackFixtureClient() {
       <TrackEditor projectId="fixture-project" src="/templates/maylecor/city-skyline.png" tracks={tracks} save={setTracks} />
       <pre data-tracks>{JSON.stringify(tracks)}</pre>
       <ModelUploadButton projectId="fixture-project" onUploaded={setModelUrl} />
+      <MarketplaceReadyPanel projectId="fixture-project" />
       <output data-model-url>{modelUrl}</output>
     </main>
   );

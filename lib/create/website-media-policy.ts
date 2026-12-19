@@ -1,6 +1,6 @@
 /** Canonical media properties used by website-v1 section/chrome schemas. */
 const MEDIA_KEYS = new Set([
-  "src", "poster", "captionsSrc", "image", "imageUrl", "backgroundImage",
+  "src", "videoSrc", "modelUrl", "foreground", "poster", "captionsSrc", "image", "imageUrl", "backgroundImage",
   "backgroundImageUrl", "logoUrl", "faviconUrl", "logoImage", "logoBanner",
   "logoSmall", "coverUrl", "avatar", "avatarUrl", "iconUrl", "videoUrl",
   "audioUrl", "soundtrackUrl", "photoUrl", "backgroundLayer", "titleLogo",
@@ -23,7 +23,7 @@ export function websiteMediaReferences(value: unknown): Set<string> {
     if (!input || typeof input !== "object") return;
     for (const [key, child] of Object.entries(input)) {
       if (typeof child === "string" && child.trim()) {
-        if (MEDIA_KEYS.has(key)) references.add(child.trim());
+        if (MEDIA_KEYS.has(key) || (key==="url" && "kind" in input && input.kind==="image" && "frames" in input)) references.add(child.trim());
         else if (BACKGROUND_KEYS.has(key) && /(?:url\s*\(|image(?:-set)?\s*\(|\\|@import)/i.test(child)) {
           const urlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)/gi;
           const urls = [...child.matchAll(urlPattern)];
