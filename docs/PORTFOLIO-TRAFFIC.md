@@ -2,7 +2,7 @@
 
 Run `node scripts/check-portfolio-hosting.mjs` from a network outside the app host. It sends six anonymous GETs, rejects redirects for review and exits nonzero for provider errors, network failures or a missing HTML response. A 200 response confirms reachability only. Check the actual project identity, content, navigation and authentication before declaring recovery.
 
-The GitHub workflow is scheduled hourly once present and enabled on the default branch. Until then the runner is manual. Verify Actions notifications and repository minutes before relying on it. At 24 runs a day this is 144 HTTP checks per day across the portfolio. Use one monitor, not one per preview. During an outage, use the request IDs and provider status, then check the origin separately.
+The independent ChatGPT task is scheduled hourly. Keep GitHub Actions dispatch-only for manual diagnosis. Verify the first run and notification delivery. At 24 runs a day this is 144 HTTP checks per day across the portfolio. Use one monitor, not one per preview. During an outage, use the request IDs and provider status, then check the origin separately.
 
 ## Request budget
 
@@ -23,3 +23,18 @@ Host and route labels approximate traffic attribution for the five public destin
 - Verify hashed static resources retain immutable caching and public artwork uses bounded browser reuse. Account pages, private data, HTML and gated downloads must never acquire public caching.
 - Existing site worker caches are purged on worker activation. The new worker offers an offline message in place of replaying previously authorized pages. Videos use normal HTTP range handling.
 - Before moving a domain to TAKK, verify TLS, tenant isolation, backup restore, traffic limits, load tests, cache invalidation, range playback and rollback on a private canary. Verify independent monitoring before the cutover.
+
+## TAKK public video origin
+
+Use Node 24 and FFmpeg with libx264. Run the service on a separate host behind a TLS proxy. Give QA and production different hosts, Unix users, credentials, volumes and private state directories. Bind mounts for published files must be read-only and immutable. Never expose the root directly through the proxy. Only use trusted public releases. Keep press assets, incident evidence and drafts out of this origin.
+
+1. On a packaging worker, run `bash infra/takk/package-vod.sh movie.mp4 /srv/qa/public house premiere-v1`. This creates single-rendition HLS and prints the assets array. Use a fresh release ID every time. Copy only approved output into the corresponding origin volume.
+2. Use a private config like the following for a public MP4, or substitute the printed HLS array. The limit is the origin's own monthly request budget. Keep it constant within a UTC month.
+
+```json
+{"environment":"qa","root":"/srv/qa/public","database":"/srv/qa/private/media.sqlite","limit":10000,"assets":[{"business":"house","file":"trailer.mp4"}]}
+```
+
+3. Run `TAKK_STAGE=qa node infra/takk/media.mjs /etc/takk/qa.json`. Test /house/trailer.mp4 or /house/premiere-v1.m3u8 on loopback port 8311. Production requires TAKK_STAGE=production and matching production config on port 8310. Run one process per state volume. Stop and roll back the release manifest if playback fails.
+4. Collect stdout media-budget events in the alert destination and monitor stderr separately. Run `node infra/takk/report.mjs /srv/qa/private/media.sqlite 2026-12` for monthly totals. Each segment, error and HEAD counts. Bytes exclude incomplete responses and headers. Cached edge hits never reach the origin. Use provider totals separately for billing. Thresholds fire on crossing, with no automatic delivery retries.
+5. Run `node --test infra/takk/media.test.mjs` before release. Validate real playback on mobile and desktop and test alert delivery before traffic cutover.

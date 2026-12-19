@@ -1,8 +1,6 @@
 name: Portfolio reachability
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '23 * * * *'
 permissions:
   contents: read
 concurrency:
