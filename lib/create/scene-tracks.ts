@@ -13,6 +13,8 @@ const frameSchema = z.object({
 });
 export const tracksSchema = z.array(z.object({
   kind: z.enum(["image","text","link"]),
+  sticker:z.object({shape:z.enum(["pill","ticket","seal"]),fill:z.string().regex(/^#[0-9a-f]{6}$/i)}).optional(),
+  reveal:z.enum(["words","letters"]).optional(),
   trigger: z.object({on:z.enum(["click","hover"]),goto:percent}).optional(),
   label: z.string().max(80),
   url: z.string().max(500).refine(value => !value || /^(?:https:\/\/|\/(?!\/)|#)[^\s\\]*$/i.test(value)),
@@ -52,4 +54,23 @@ export function pose(frames: Frame[], at: number, reducedMotion = false): Frame 
   const u = easeProgress((at - a.at) / (b.at - a.at), a.ease);
   const mix = (key: (typeof FIELDS)[number]) => a[key] + (b[key] - a[key]) * u;
   return { at, x: mix("x"), y: mix("y"), scale: mix("scale"), rotation: mix("rotation"), opacity: mix("opacity"), ease: a.ease };
+}
+
+export function splitTitle(label:string,mode:"words"|"letters"){
+  if(mode==="words")return label.split(/(\s+)/u).filter(Boolean);
+  if(typeof Intl.Segmenter!=="function")return [label];
+  return Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(label),s=>s.segment);
+}
+
+export function retime(frames:Frame[],from:number,to:number){
+ const i=frames.findIndex(f=>f.at===from);
+ if(i<0||!Number.isFinite(to)||to<0||to>100||
+   (i>0&&to<=frames[i-1].at)||(i+1<frames.length&&to>=frames[i+1].at))return frames;
+ return frames.map((f,j)=>j===i?{...f,at:to}:f);
+}
+
+export function stickerInk(hex:string){
+ const values=[1,3,5].map(start=>parseInt(hex.slice(start,start+2),16)/255)
+   .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+ return values[0]*.2126+values[1]*.7152+values[2]*.0722>.179?"#000000":"#ffffff";
 }

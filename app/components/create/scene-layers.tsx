@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState} from "react";
-import {pose,type Track} from "../../../lib/create/scene-tracks";
+import {pose,stickerInk,splitTitle,type Track} from "../../../lib/create/scene-tracks";
 
 export function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -22,8 +22,10 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
    const url=destination(t.url,base);
    const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")"};
    if(t.kind==="link")return url&&t.label?<a key={i} className="ks-pin" style={style} href={url} onClick={e=>{if(editor)e.preventDefault()}}>{t.label}</a>:null;
-   const content=t.kind==="text"?t.label:destination(t.url,"")&&!t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null;
-   if(!content)return null;
+   const raw=t.kind==="text"?(t.reveal&&!t.trigger?<Title track={t} at={target}/>:t.label):destination(t.url,"")&&!t.url.startsWith("#")?<img src={t.url} alt={t.label}/>:null;
+   if(!raw)return null;
+   const content=t.sticker&&t.kind==="text"?<span className={"ks-badge ks-badge-"+t.sticker.shape}
+     style={{backgroundColor:t.sticker.fill,color:stickerInk(t.sticker.fill)}}>{raw}</span>:raw;
    if(!t.trigger)return <span key={i} className="ks-layer" style={style}>{content}</span>;
    return <button key={i} type="button" className="ks-layer ks-trigger" style={style}
      aria-label={t.label.trim()||"Activate layer "+(i+1)} aria-pressed={pressed}
@@ -34,4 +36,15 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
      {content}
    </button>;
  })}</>;
+}
+
+function Title({track,at}:{track:Track;at:number}){
+ const parts=splitTitle(track.label,track.reveal??"words");
+ return <><span className="ks-readable">{track.label}</span><span aria-hidden="true">
+ {parts.map((part,i)=>{
+   if(!part.trim())return part;
+   const u=Math.min(1,Math.max(0,(at-30*i/Math.max(1,parts.length-1))/24));
+   return <span className="ks-unit" key={i} style={{display:"inline-block",opacity:u,transform:"translateY("+(1-u)*.7+"em)"}}>{part}</span>;
+ })}
+ </span></>;
 }

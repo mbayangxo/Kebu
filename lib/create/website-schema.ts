@@ -1519,6 +1519,7 @@ export function validateWebsiteDefinition(input: unknown): {
 }
 
 export const createWebsiteBriefSchema = z.object({
+  experience:z.enum(["traditional","immersive","hybrid"]).optional(),
   mode: z.enum(["blank", "template", "ai", "photos"]),
   /** Optional — link a Kebu ID business later from Business or project settings. */
   businessId: z.string().uuid().optional(),
