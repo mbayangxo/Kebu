@@ -50,3 +50,21 @@ describe("ASKAAN production review endpoint", () => {
     }
   });
 });
+
+describe("Supplier factory assignment", () => {
+  it("requires supplier access, rejects identity overrides and reports collisions", async () => {
+    const { POST: assign } = await import("@/app/api/b2b/rfq/[id]/factory/route");
+    const request = (body: object) => assign(new NextRequest("https://local.test/api/b2b/rfq/" + id + "/factory", {
+      method: "POST", headers: { host: "local.test", origin: "https://local.test" }, body: JSON.stringify(body),
+    }), { params: Promise.resolve({ id }) });
+    getUser.mockResolvedValue({ data: { user: { id: "manager" } } });
+    expect((await request({ batchId: id, sellerId: id })).status).toBe(400);
+    for (const [code, status] of [["42501", 403], ["23505", 409], ["P0001", 409], ["XX000", 503]]) {
+      rpc.mockResolvedValueOnce({ error: { code } });
+      expect((await request({ batchId: id })).status).toBe(status);
+    }
+    rpc.mockResolvedValueOnce({ error: null });
+    expect((await request({ batchId: id })).status).toBe(201);
+    expect(rpc).toHaveBeenLastCalledWith("askaan_assign_batch", { p_thread: id, p_batch: id });
+  });
+});

@@ -72,3 +72,11 @@ Local run on 19 December returned 378 passed, 11 skipped, 0 failed in the select
 - The committed RFQ SQL test covers changes, resubmission, dual membership, stale revision, approval prerequisites, outsider denial, hidden actors and release lock. Four route tests exercise the real POST handler with mocked authentication and database responses. Focused TypeScript passed. Lint flagged the thread page load effect.
 - The temporary Chromium harness loaded the real RFQ page with a substituted shell and routing, switching synthetic users through an HTTP adapter to the PGlite functions. Sample review, request for changes, release, reload and horizontal overflow passed at widths 360, 768 and 1440. No hosted session was used.
 - Apply 20261220020000_askaan_production_reviews.sql after the RFQ migration in an authorized test database before deploying the UI. Check authenticated PostgREST, cache isolation, concurrent users, revoked memberships and long revision histories. No hosted migration or deployment has been run.
+
+## ASKAAN factory connection after dda12cf
+
+GREEN for local single-batch assignment and limited progress visibility. The SQL fixture negotiated 50 jars down to 40, denied the wrong quantity, prevented double assignment, replaced a cancelled run, blocked completion on hold, flagged a 36-jar yield and followed the lot through order assignment and recall. No order was placed outside the test. The buyer receives status only. Independent third parties cannot read the state.
+
+29 focused checks passed across the RFQ SQL, production brief, API and manufacturing suites. A separate temporary Chromium harness assigned the replacement at 360px and verified buyer shortfall status without the private batch code at 360, 768 and 1440px. It connected the real page to the local database through a test adapter. Hosted API, real accounts and parallel database sessions remain unverified.
+
+Apply 20261220030000_askaan_contract_batches.sql only after both batch quality and production review migrations in an authorized test environment. Check default privileges and generated RPC types. Verify supplier permissions again with real accounts before hosting. YELLOW for multi-batch scheduling, product identity validation, unit conversion, separately approved amendments, shortage resolution and JELI fulfillment. No billing, payment or production changes.

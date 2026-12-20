@@ -1,5 +1,6 @@
 "use client";
 
+import { Factory, type FactoryState } from "./factory";
 import { Reviews, type Review } from "./reviews";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -57,6 +58,7 @@ export default function RfqThreadPage() {
   const threadId = params.id;
 
   const [thread, setThread] = useState<Thread | null>(null);
+  const [factory, setFactory] = useState<FactoryState | null>(null);
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [roles, setRoles] = useState<Record<string, string>>({});
   const manages = (id: string) => ["founder", "administrator", "store_manager"].includes(roles[id]);
@@ -86,6 +88,7 @@ export default function RfqThreadPage() {
       setLoading(false);
       return;
     }
+    setFactory(data.factory ?? null);
     setReviews(data.reviews ?? null);
     setRoles(data.myRoles ?? {});
     setThread(data.thread);
@@ -240,6 +243,9 @@ export default function RfqThreadPage() {
         {thread.status === "accepted" && (
           <Reviews key={thread.id} threadId={thread.id} history={reviews} buyer={manages(thread.buyerBusinessId)}
             supplier={manages(thread.sellerBusinessId)} reload={load} />
+        )}
+        {thread.status === "accepted" && reviews?.[0]?.action === "release" && (
+          <Factory key={thread.id} threadId={thread.id} sellerId={thread.sellerBusinessId} state={factory} reload={load} />
         )}
         {thread.status === "declined" && (
           <div className="rounded-xl p-4 text-center" style={{ background: KEBU.errorBg, border: "1px solid rgba(139,30,30,0.15)" }}>

@@ -47,7 +47,7 @@ const SCHEMA_FIXTURE = `
   grant usage on schema public, auth to authenticated, anon, service_role;
   grant execute on all functions in schema auth to authenticated, anon, service_role;
 
-  create table public.businesses (id uuid primary key default gen_random_uuid(), category text not null default 'food');
+  create table public.businesses (public_kebu_id text unique, id uuid primary key default gen_random_uuid(), category text not null default 'food');
   create table public.business_members (
     business_id uuid not null references public.businesses(id),
     user_id uuid not null references auth.users(id),
@@ -270,6 +270,10 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
 
   it("the worked example end to end: blueberries -> batch -> jam lot -> a real order -> recall trace surfaces that order", async () => {
     const db = await openDb();
+    for (const migration of ["20261201060000_askaan_rfq_negotiation.sql", "20261220020000_askaan_production_reviews.sql",
+      "20261220030000_askaan_contract_batches.sql"]) {
+      await db.exec(readFileSync(resolve("supabase/migrations", migration), "utf8"));
+    }
     const { businessId, projectId, productId, locationId } = await makeBusiness(db);
     await grant(db, businessId, "manufacturing");
     await grant(db, businessId, "inventory_lots");
@@ -291,6 +295,39 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
       recipeVersionId,
     ]);
     const batchId = batch.rows[0]!.id;
+    // The accepted price and quantity come from the last counter, not the opening request.
+    const buyer = await makeBusiness(db, stranger);
+    await asService(db, "update public.businesses set public_kebu_id='JAM-PLANT' where id=$1", [businessId]);
+    const thread = (await asUser<{id:string}>(db, stranger,
+      "select askaan_create_rfq($1,'JAM-PLANT','Jam',50,'jars',30000,'XOF','Deliver to Dakar',null) as id",
+      [buyer.businessId])).rows[0]!.id;
+    await asUser(db, founder, "select askaan_respond_rfq($1,$2,'counter',40,'jars',28000,'XOF','Pickup in Dakar',null)", [businessId, thread]);
+    await asUser(db, stranger, "select askaan_respond_rfq($1,$2,'accept',null,null,null,null,null,null)", [buyer.businessId, thread]);
+    const progress = async (user: string) => (await asUser(db, user,
+      "select askaan_factory_progress($1) as state", [thread])).rows[0]!.state;
+    const link = (user: string, id = batchId) => asUser(db, user, "select askaan_assign_batch($1,$2)", [thread,id]);
+    await expect(link(founder)).rejects.toThrow(/eligible/i);
+    for (const [index, decision] of ["request","submit","approve","release"].entries()) {
+      await asUser(db, decision === "submit" ? founder : stranger,
+        "select askaan_review_production($1,$2,$3,$4,'Reviewed sample')",
+        [thread,index,decision === "release" ? "handoff" : "sample",decision]);
+    }
+    expect(await progress(storeManager)).toBeNull();
+    expect(await progress(stranger)).toEqual({ phase: "awaiting_assignment", options: null });
+    expect(await progress(founder)).toMatchObject({ options: [{ id: batchId, code: "JAM-BATCH-1" }] });
+    await expect(link(stranger)).rejects.toThrow(/supplier access/i);
+    await expect(asUser(db, stranger, "select * from askaan_eligible_batches($1)", [thread])).rejects.toThrow(/permission denied/i);
+    await expect(asUser(db, stranger, "select * from askaan_contract_batches")).rejects.toThrow(/permission denied/i);
+    const plan = async (code: string, count: number) => (await asUser<{id:string}>(db, founder,
+      "select * from create_production_batch($1,$2,$3,$4,$5,'jars')", [businessId,locationId,recipeVersionId,code,count])).rows[0]!.id;
+    await expect(link(founder, await plan("WRONG-QUANTITY", 50))).rejects.toThrow(/eligible/i);
+    const original = await plan("ORIGINAL", 40);
+    await link(founder, original);
+    await expect(link(founder)).rejects.toThrow(/unique/i);
+    await asUser(db, founder, "select cancel_production_batch($1,$2)", [businessId, original]);
+    expect(await progress(stranger)).toEqual({ phase: "cancelled", options: null });
+    await link(founder);
+    expect(await progress(stranger)).toEqual({ phase: "planned", options: null });
     expect(batch.rows[0]!.status).toBe("planned");
     await asUser(db, founder, "select * from public.start_production_batch($1,$2)", [businessId, batchId]);
 
@@ -307,20 +344,21 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
     await expect(asUser(db, stranger, review, hold)).rejects.toThrow(/access required/i);
     await expect(asUser(db, founder, review, [businessId, batchId, 0, "release", "Invalid release"])).rejects.toThrow(/invalid decision/i);
     await asUser(db, founder, review, hold);
+    expect(await progress(stranger)).toEqual({ phase: "held", options: null });
     const portfolio = async (user: string) => (await asUser(db, user,
       "select public.manufacturing_portfolio() as counts")).rows[0]!.counts;
-    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 0, running: 1, held: 1 } });
+    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 1, running: 1, held: 1 } });
     expect(await portfolio(stranger)).toEqual({});
     await expect(asUser(db, founder, review, hold)).rejects.toThrow(/review changed/i);
     await expect(asUser(db, founder, "select * from public.complete_production_batch($1,$2,36,'JAM-2026-12-01')",
       [businessId, batchId])).rejects.toThrow(/production_batch_quality_hold/i);
-    const list = "select r->'reviews' as reviews from public.manufacturing_reviewed_batches($1) r";
+    const list = "select r->'reviews' as reviews from public.manufacturing_reviewed_batches($1) r where r->>'batch_code'='JAM-BATCH-1'";
     expect((await asUser(db, stranger, list, [businessId])).rows).toHaveLength(0);
     await asUser(db, founder, review, [businessId, batchId, 1, "release", "New seals inspected"]);
     expect((await asUser(db, founder, list, [businessId])).rows).toMatchObject([{ reviews: [
       { decision: "hold", reviewer: founder }, { decision: "release", reason: "New seals inspected" },
     ] }]);
-    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 0, running: 1, held: 0 } });
+    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 1, running: 1, held: 0 } });
     const completed = await asUser<{ output_lot_id: string; status: string }>(
       db,
       founder,
@@ -328,6 +366,7 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
       [businessId, batchId],
     );
     expect(completed.rows[0]!.status).toBe("completed");
+    expect(await progress(stranger)).toEqual({ phase: "short_yield", options: null });
     const jamLotId = completed.rows[0]!.output_lot_id;
     expect(jamLotId).toBeTruthy();
 

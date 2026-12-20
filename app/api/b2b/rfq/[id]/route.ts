@@ -63,7 +63,11 @@ export async function GET(_req: Request, { params }: Params) {
   const reviews = threadRow.status === "accepted"
     ? await supabase.rpc("askaan_production_history", { p_thread: threadId })
     : null;
+  const factory = reviews?.data?.[0]?.action === "release"
+    ? await supabase.rpc("askaan_factory_progress", { p_thread: threadId })
+    : null;
   return NextResponse.json({
+    factory: factory?.error ? null : factory?.data ?? null,
     reviews: reviews?.error ? null : reviews?.data ?? null,
     thread: {
       ...rowToRfqThread(threadRow),
