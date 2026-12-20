@@ -9,6 +9,7 @@ import {
   type TimeOfDay,
   type Vec3,
 } from "@/lib/create/immersive-space";
+import type { DataMode } from "@/lib/create/data-mode";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
 import "./space-section.css";
 
@@ -37,11 +38,13 @@ export function SpaceSection({
   value,
   preset,
   heading,
+  dataMode = "normal",
   editor,
 }: {
   value: unknown;
   preset?: string;
   heading?: string;
+  dataMode?: DataMode;
   /** Builder preview: lets the author save the current camera to a stop. */
   editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void } | null;
 }) {
@@ -50,6 +53,10 @@ export function SpaceSection({
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [time, setTime] = useState<TimeOfDay | null>(null);
   const [mode, setMode] = useState<"3d" | "list" | "pending">("pending");
+  const lowData = dataMode === "ultra" || dataMode === "offline";
+  const viewToggle = useRef<HTMLButtonElement>(null);
+  const restoreToggleFocus = useRef(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const api = useRef<SpaceStageHandle>(null);
@@ -63,12 +70,20 @@ export function SpaceSection({
     mq.addEventListener("change", sync);
     const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
     // Decided after mount: the server can't know about WebGL or Data Saver.
-    const t = window.setTimeout(() => setMode(canUseWebGL() && !saveData ? "3d" : "list"), 0);
+    const t = window.setTimeout(() => setMode(!lowData && !saveData && canUseWebGL() ? "3d" : "list"), 0);
     return () => {
       mq.removeEventListener("change", sync);
       window.clearTimeout(t);
     };
-  }, []);
+  }, [lowData]);
+
+  const view = lowData ? "list" : mode;
+  useEffect(() => {
+    if (restoreToggleFocus.current && viewToggle.current) {
+      restoreToggleFocus.current = false;
+      viewToggle.current.focus();
+    }
+  }, [view]);
 
   if (!resolved.ok) {
     return (
@@ -87,10 +102,22 @@ export function SpaceSection({
   };
   const activeTime = time ?? base.time;
 
-  if (mode === "list") {
+  if (view === "list") {
     return (
       <section ref={host} className="kebu-space-section" data-state="list" aria-label={heading || space.name}>
         {heading ? <h2 className="kebu-space-title">{heading}</h2> : null}
+        {!lowData && (
+          <button ref={viewToggle} type="button" onClick={() => {
+            if (!canUseWebGL()) {
+              setUnavailable(true);
+              return;
+            }
+            setUnavailable(false);
+            restoreToggleFocus.current = true;
+            setMode("3d");
+          }}>Open 3D view</button>
+        )}
+        {unavailable && <p role="status">3D is unavailable on this device. You can still explore every chapter below.</p>}
         <ol className="kebu-space-list">
           {space.stops.map((s) => (
             <li key={s.id}>
@@ -108,7 +135,7 @@ export function SpaceSection({
     <section
       ref={host}
       className="kebu-space-section"
-      data-state={mode}
+      data-state={view}
       aria-roledescription="3D space"
       aria-label={heading || space.name}
       onKeyDown={(e) => {
@@ -141,7 +168,7 @@ export function SpaceSection({
         onPointerUp={() => { drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}
       >
-        {mode === "3d" ? (
+        {view === "3d" ? (
           <ImmersiveSpaceStage
             ref={api}
             space={space}
@@ -163,7 +190,10 @@ export function SpaceSection({
         >
           {activeTime === "day" ? "Day" : activeTime === "sunset" ? "Sunset" : "Night"}
         </button>
-        <button type="button" onClick={() => setMode("list")}>Text view</button>
+        <button ref={viewToggle} type="button" onClick={() => {
+          restoreToggleFocus.current = true;
+          setMode("list");
+        }}>Text view</button>
       </div>
       <div className="kebu-space-console">
         <div key={current.id} aria-live="polite">

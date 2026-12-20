@@ -1,6 +1,7 @@
 "use client"
 import {useEffect,useRef,useState} from "react"
 import {defaults,productGlb,type Product} from "../../../lib/studio/product-mesh"
+import {readProductDraft,saveProductDraft} from "@/lib/studio/product-draft"
 import {texture,drawShot} from "../../../lib/studio/product-shot"
 
 import {moves,type Move} from "../../../lib/studio/product-motion"
@@ -26,18 +27,21 @@ async function fileData(file:File){
   const reader=new FileReader();reader.onload=()=>ok(String(reader.result));reader.onerror=fail;reader.readAsDataURL(file)
  })
 }
-type Insert={insert?:(file:File)=>Promise<void>}
-export function ProductStudio({insert}:Insert={}){
+type StudioOptions={
+ insert?:(file:File)=>Promise<void>
+ draftScope?: Parameters<typeof saveProductDraft>[0]
+}
+export function ProductStudio({insert,draftScope}:StudioOptions={}){
  const [open,toggle]=useState(false),[busy,lock]=useState(false)
  return <section style={{maxWidth:1240,margin:"auto",padding:"18px 5%",color:"#321714"}}>
   <button type="button" disabled={busy} aria-expanded={open} onClick={()=>toggle(!open)} style={{display:"flex",justifyContent:"space-between",width:"100%",textAlign:"left",padding:18,background:"#f6e7d9",borderRadius:14,fontWeight:650}}>
    <span>3D product studio · Packaging</span><span>{open?"Close":"Open ↗"}</span>
   </button>
-  <div hidden={!open}><Bench insert={insert} active={open} busy={busy} lock={lock}/></div>
+  <div hidden={!open}><Bench insert={insert} draftScope={draftScope} active={open} busy={busy} lock={lock}/></div>
  </section>
 }
 
-function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
+function Bench({active,busy,lock,insert,draftScope}:StudioOptions & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
  const [p,set]=useState<Product>({...defaults,move:"Turntable"}),[art,setArt]=useState<HTMLImageElement>()
  const [angle,turn]=useState(0),[play,start]=useState(false),[message,say]=useState("")
  const canvas=useRef<HTMLCanvasElement>(null),drag=useRef(0),rec=useRef<MediaRecorder|null>(null)
@@ -65,7 +69,16 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
     setArt(await image(await fileData(file)));return
    }
    if(file.size>8100000)throw Error()
-   const data=JSON.parse(await file.text())
+   await openProject(await file.text());say("Project opened")
+  }catch{say(project?"Could not open this project. Your design is unchanged.":"Use a PNG, JPEG or WebP up to 6 MB and 24 megapixels.")}
+  finally{lock(false)}
+ }
+ function serializeProject(){
+  return JSON.stringify({version:1,p,art:art?.src})
+ }
+ async function openProject(serialized:string){
+  if(serialized.length>8100000)throw Error()
+   const data=JSON.parse(serialized)
    if(data.version!==1)throw Error()
    const next:Product={...defaults}
    if(data.p.move!==undefined&&!moves.includes(data.p.move))throw Error()
@@ -86,14 +99,28 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
     next[key]=data.p[key]
    }
    const logo=data.art?await image(data.art):undefined
-   setArt(logo);set(next);turn(0);say("Project opened")
-  }catch{say(project?"Could not open this project. Your design is unchanged.":"Use a PNG, JPEG or WebP up to 6 MB and 24 megapixels.")}
+   setArt(logo);set(next);turn(0)
+ }
+ async function deviceDraft(action:"save"|"restore"){
+  if(!draftScope)return
+  start(false);lock(true);say("")
+  try{
+   if(action==="save"){
+    await saveProductDraft(draftScope,serializeProject())
+    say("Draft saved on this device.")
+    return
+   }
+   const saved=await readProductDraft(draftScope)
+   if(saved===null){say("There is no saved draft for this workspace on this device.");return}
+   await openProject(saved)
+   say("Draft restored.")
+  }catch{say(action==="save"?"Could not save on this device. Save a project file instead.":"Could not restore this draft. Your current design is unchanged.")}
   finally{lock(false)}
  }
  async function output(kind:string){
   start(false);say("");lock(true)
   try{
-   if(kind==="Project")download(new Blob([JSON.stringify({version:1,p,art:art?.src})],{type:"application/json"}),"product.json")
+   if(kind==="Project")download(new Blob([serializeProject()],{type:"application/json"}),"product.json")
    if(kind==="Photo")download(await png(canvas.current!),"product.png")
    if(kind==="3D model"||kind==="Insert"){
     const bytes=new Uint8Array(await (await png(map.current!)).arrayBuffer())
@@ -168,6 +195,10 @@ function Bench({active,busy,lock,insert}:Insert & {active:boolean;busy:boolean;l
  </div>
  <fieldset disabled={busy} style={{display:"flex",minWidth:0,gap:8,flexWrap:"wrap",margin:"16px 0"}}>
   {["Project","Photo","3D model"].map(k=><button type="button" style={button} key={k} onClick={()=>void output(k)}>Save {k.toLowerCase()}</button>)}
+  {draftScope&&<>
+   <button type="button" style={button} onClick={()=>void deviceDraft("save")}>Save draft on this device</button>
+   <button type="button" style={button} onClick={()=>void deviceDraft("restore")}>Restore saved draft</button>
+  </>}
   {insert&&<button type="button" style={button} onClick={()=>void output("Insert")}>Upload to scene</button>}
   <button type="button" style={{...button,color:"white",background:"#451b16"}} onClick={record}>Record video</button>
  </fieldset>

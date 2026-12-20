@@ -2159,7 +2159,7 @@ const LegacySectionView = memo(function LegacySectionView({
             }
             if (p.layout === "space") {
               const sp = _ep as { space?: unknown; spacePreset?: string };
-              return wrap(<div key={key} id={anchor}><SpaceSection value={sp.space} preset={sp.spacePreset} heading={p.heading}
+              return wrap(<div key={key} id={anchor}><SpaceSection value={sp.space} preset={sp.spacePreset} heading={p.heading} dataMode={dataMode}
                 editor={editor?.onPatchSection ? { onPatch: (patch) => editor.onPatchSection!(section.id ?? key, patch) } : null} /></div>);
             }
             if (p.layout === "directional-world" || (p.layout === "campaign-wall" && p.creativeWorld)) {

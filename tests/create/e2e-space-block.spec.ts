@@ -92,6 +92,44 @@ test.describe("Builder 3D space block", () => {
     expect((await json(page)).layout.kind).toBe("aircraft");
   });
 
+  test("Ultra renders chapters without starting WebGL", async ({ page }) => {
+    await page.goto(FIXTURE + "?mode=ultra");
+    await expect(page.getByRole("heading", { name: "Welcome aboard" })).toBeVisible();
+    await expect(page.getByTestId("space-stage")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open 3D view" })).toHaveCount(0);
+  });
+
+  test("Studio restores a saved product draft only within its account and workspace", async ({ page }) => {
+    async function bench(scope: string) {
+      await page.goto(FIXTURE + "?bench=" + scope);
+      await page.getByRole("button", { name: /3D product studio/ }).click();
+    }
+
+    await bench("personal");
+    await page.getByLabel("Brand").fill("Studio draft");
+    await page.getByLabel("Surface finish").selectOption("Metal");
+    await page.getByLabel("Label artwork").setInputFiles("public/templates/maylecor/yaw-laa-taan-cover.png");
+    await expect(page.getByRole("button", { name: "Remove artwork" })).toBeVisible();
+    await page.getByRole("button", { name: "Save draft on this device" }).click();
+    await expect(page.getByRole("status")).toHaveText("Draft saved on this device.");
+
+    for (const scope of ["business", "other-account"]) {
+      await bench(scope);
+      await page.getByRole("button", { name: "Restore saved draft" }).click();
+      await expect(page.getByRole("status")).toContainText("There is no saved draft");
+      await expect(page.getByLabel("Brand")).not.toHaveValue("Studio draft");
+      await expect(page.getByRole("button", { name: "Remove artwork" })).toHaveCount(0);
+    }
+
+    await bench("personal");
+    await page.getByRole("button", { name: "Restore saved draft" }).click();
+    await expect(page.getByRole("status")).toHaveText("Draft restored.");
+    await expect(page.getByRole("button", { name: "Remove artwork" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove artwork" }).click();
+    await expect(page.getByLabel("Brand")).toHaveValue("Studio draft");
+    await expect(page.getByLabel("Surface finish")).toHaveValue("Metal");
+  });
+
   for (const v of [{ w: 820, h: 1180 }, { w: 390, h: 844 }]) {
     test(`chapters, markers and text view at ${v.w}px`, async ({ page }) => {
       await page.setViewportSize({ width: v.w, height: v.h });
@@ -109,6 +147,12 @@ test.describe("Builder 3D space block", () => {
       await page.getByRole("button", { name: "Text view" }).click();
       await expect(page.getByRole("heading", { name: "Get in touch" })).toBeVisible();
       await expect(page.getByRole("link", { name: /Contact the team/ })).toHaveAttribute("href", "https://www.k-direction.com/contact");
+      const reopen = page.getByRole("button", { name: "Open 3D view" });
+      await expect(reopen).toBeFocused();
+      await reopen.click();
+      await ready(page);
+      await expect(page.getByRole("button", { name: "Text view" })).toBeFocused();
+      await expect(page.locator(".kebu-space-console h3")).toHaveText("May Lècor");
     });
   }
 });

@@ -164,3 +164,7 @@ Brand Kit application to a Builder project now uses the same request-origin guar
 ### May Lècor press desk readiness
 
 The approved archive is streamed from two packaged local assets and the site biography, so building the ZIP has no dependency on the public May Lècor domain. The press desk link uses the configured Kebu app URL. Local tests cover owner and approved reviewer downloads, stale approval, and unconfirmed email, using fixture identity responses and a real ZIP decode. The public cover and press photograph already appear in the flagship sites. Access control applies to the archive. Hosted request, approval, revocation and download still require real owner and reviewer sessions.
+
+### Builder 3D navigation and Studio product drafts
+
+Builder's text view can return to the same 3D chapter and returns keyboard focus to the view switch after navigation. Ultra and Offline render the complete chapter list without initializing WebGL. Product Studio can save and restore the versioned product draft, including artwork, on the current device. The draft is keyed by signed-in user and workspace. The existing downloadable project file is still available for cross-device transfer. Local checks use the real Builder and Studio components with synthetic workspaces. Hosted asset upload, cloud draft synchronization, and production publishing remain open.
