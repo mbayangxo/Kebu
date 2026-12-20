@@ -15,7 +15,7 @@
 .ms-sticker{position:absolute;right:24%;bottom:2%;width:min(12vw,21svh);z-index:1;pointer-events:none;
   filter:drop-shadow(4px 0 #fff) drop-shadow(-4px 0 #fff) drop-shadow(0 4px #fff) drop-shadow(0 -4px #fff) drop-shadow(8px 12px 10px #5d1a3a40);
   transform:translate3d(calc(26vw * (1 - var(--travel)) + 18px * var(--look)),calc(8svh * (1 - var(--travel))),0) rotate(calc(9deg - 14deg * var(--travel)));
-  opacity:clamp(0,calc(var(--travel) * 1.6 - .3),1)}
+  opacity:clamp(0,calc(var(--travel) * 1.6 - .3),1);transition:none}
 .ms-sticker img{display:block;width:100%;height:auto}
 .ms-flock{position:absolute;inset:auto 0 3% 0;height:24%;z-index:1;pointer-events:none}
 .ms-flamingo{position:absolute;bottom:0;width:min(9vw,15svh);aspect-ratio:3/5;

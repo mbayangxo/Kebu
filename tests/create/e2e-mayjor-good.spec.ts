@@ -41,10 +41,9 @@ test.describe("For The Mayjor Good standalone site", () => {
     const cutout = page.locator('.kscene .ks-layer img[src="/templates/maylecor/may-figure.png"]').locator("..");
     const left = () => cutout.evaluate((el) => parseFloat((el as HTMLElement).style.left));
     await page.evaluate(() => { const s = document.querySelector(".kscene") as HTMLElement; window.scrollTo(0, s.getBoundingClientRect().top + scrollY); });
-    await page.waitForTimeout(150);
-    const start = await left();
+    await expect.poll(left).toBeCloseTo(74, 0);
     await page.evaluate(() => { const s = document.querySelector(".kscene") as HTMLElement; window.scrollTo(0, s.getBoundingClientRect().top + scrollY + (s.offsetHeight - innerHeight) * 0.5); });
-    await expect.poll(left).toBeGreaterThan(start + 10);
+    await expect.poll(left).toBeCloseTo(72, 0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload({ waitUntil: "networkidle" });

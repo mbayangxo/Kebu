@@ -18,9 +18,10 @@ async function served() {
 async function travelTo(page: Page, f: number) {
   await page.evaluate((f) => {
     const front = document.querySelector(".may-front") as HTMLElement, box = front.parentElement!;
-    scrollTo(0, box.getBoundingClientRect().top + scrollY + (box.offsetHeight - front.offsetHeight) * f);
+    const stickyTop = Number.parseFloat(getComputedStyle(front).top) || 0;
+    scrollTo(0, box.getBoundingClientRect().top + scrollY - stickyTop + (box.offsetHeight - front.offsetHeight) * f);
   }, f);
-  await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.querySelector(".may-front")!).getPropertyValue("--travel")))).toBeCloseTo(f, 1);
+  await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.querySelector(".may-front")!).getPropertyValue("--travel")))).toBeCloseTo(f, 3);
   await page.waitForTimeout(800); // CSS transitions on some layers
 }
 const positions = (page: Page) => page.evaluate((sel) => sel.map((s) => {
