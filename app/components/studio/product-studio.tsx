@@ -1,6 +1,7 @@
 "use client"
 import {useEffect,useRef,useState} from "react"
 import {defaults,productGlb,type Product} from "../../../lib/studio/product-mesh"
+import {readProductCloudDraft,saveProductCloudDraft} from "@/lib/studio/product-cloud-draft"
 import {readProductDraft,saveProductDraft} from "@/lib/studio/product-draft"
 import {texture,drawShot} from "../../../lib/studio/product-shot"
 
@@ -30,22 +31,24 @@ async function fileData(file:File){
 type StudioOptions={
  insert?:(file:File)=>Promise<void>
  draftScope?: Parameters<typeof saveProductDraft>[0]
+ cloudDrafts?: boolean
 }
-export function ProductStudio({insert,draftScope}:StudioOptions={}){
+export function ProductStudio({insert,draftScope,cloudDrafts}:StudioOptions={}){
  const [open,toggle]=useState(false),[busy,lock]=useState(false)
  return <section style={{maxWidth:1240,margin:"auto",padding:"18px 5%",color:"#321714"}}>
   <button type="button" disabled={busy} aria-expanded={open} onClick={()=>toggle(!open)} style={{display:"flex",justifyContent:"space-between",width:"100%",textAlign:"left",padding:18,background:"#f6e7d9",borderRadius:14,fontWeight:650}}>
    <span>3D product studio · Packaging</span><span>{open?"Close":"Open ↗"}</span>
   </button>
-  <div hidden={!open}><Bench insert={insert} draftScope={draftScope} active={open} busy={busy} lock={lock}/></div>
+  <div hidden={!open}><Bench insert={insert} draftScope={draftScope} cloudDrafts={cloudDrafts} active={open} busy={busy} lock={lock}/></div>
  </section>
 }
 
-function Bench({active,busy,lock,insert,draftScope}:StudioOptions & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
+function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
  const [p,set]=useState<Product>({...defaults,move:"Turntable"}),[art,setArt]=useState<HTMLImageElement>()
  const [angle,turn]=useState(0),[play,start]=useState(false),[message,say]=useState("")
  const canvas=useRef<HTMLCanvasElement>(null),drag=useRef(0),rec=useRef<MediaRecorder|null>(null)
  const map=useRef<HTMLCanvasElement|null>(null)
+ const cloudRevision=useRef<number|null>(null)
  useEffect(()=>{if(!active){start(false);return}
   map.current=texture(p,art)
  },[p,art,active])
@@ -115,6 +118,29 @@ function Bench({active,busy,lock,insert,draftScope}:StudioOptions & {active:bool
    await openProject(saved)
    say("Draft restored.")
   }catch{say(action==="save"?"Could not save on this device. Save a project file instead.":"Could not restore this draft. Your current design is unchanged.")}
+  finally{lock(false)}
+ }
+ async function cloudDraft(action:"save"|"restore"){
+  if(!draftScope)return
+  if(action==="restore"&&!window.confirm("Replace the current design with the cloud draft for this workspace?"))return
+  start(false);lock(true);say("")
+  try{
+   if(action==="save"){
+    const revision=await saveProductCloudDraft(draftScope,serializeProject(),cloudRevision.current)
+    if(revision===null){
+     say("A newer cloud draft exists. Save a project file to keep these edits before restoring the cloud draft.")
+     return
+    }
+    cloudRevision.current=revision
+    say("Draft saved to your Kebu workspace.")
+    return
+   }
+   const saved=await readProductCloudDraft(draftScope)
+   if(saved===null){say("There is no cloud draft for this workspace.");return}
+   await openProject(saved.draft)
+   cloudRevision.current=saved.revision
+   say("Cloud draft restored.")
+  }catch{say(action==="save"?"Could not save to the cloud. Save on this device or download your project.":"Could not restore the cloud draft. Your current design is unchanged.")}
   finally{lock(false)}
  }
  async function output(kind:string){
@@ -198,6 +224,10 @@ function Bench({active,busy,lock,insert,draftScope}:StudioOptions & {active:bool
   {draftScope&&<>
    <button type="button" style={button} onClick={()=>void deviceDraft("save")}>Save draft on this device</button>
    <button type="button" style={button} onClick={()=>void deviceDraft("restore")}>Restore saved draft</button>
+  </>}
+  {draftScope&&cloudDrafts&&<>
+   <button type="button" style={button} onClick={()=>void cloudDraft("save")}>Save draft to cloud</button>
+   <button type="button" style={button} onClick={()=>void cloudDraft("restore")}>Restore cloud draft</button>
   </>}
   {insert&&<button type="button" style={button} onClick={()=>void output("Insert")}>Upload to scene</button>}
   <button type="button" style={{...button,color:"white",background:"#451b16"}} onClick={record}>Record video</button>

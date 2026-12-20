@@ -1,4 +1,4 @@
-type ProductDraftScope = { userId: string; businessId: string | null };
+export type ProductDraftScope = { userId: string; businessId: string | null };
 
 async function runDraftTransaction<T>(
   mode: IDBTransactionMode,

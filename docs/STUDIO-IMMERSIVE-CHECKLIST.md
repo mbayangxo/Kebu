@@ -168,3 +168,9 @@ The approved archive is streamed from two packaged local assets and the site bio
 ### Builder 3D navigation and Studio product drafts
 
 Builder's text view can return to the same 3D chapter and returns keyboard focus to the view switch after navigation. Ultra and Offline render the complete chapter list without initializing WebGL. Product Studio can save and restore the versioned product draft, including artwork, on the current device. The draft is keyed by signed-in user and workspace. The existing downloadable project file is still available for cross-device transfer. Local checks use the real Builder and Studio components with synthetic workspaces. Hosted asset upload, cloud draft synchronization, and production publishing remain open.
+
+### Product Studio cloud drafts
+
+Studio Home can save one cloud product draft per account and workspace, including label artwork. The live Supabase session authorizes reads and writes through row-level policies. Current business membership is required for business drafts. Revision-checked updates prevent another session from silently overwriting newer work. The device draft and downloadable project remain available when the cloud is unavailable.
+
+Apply the product draft migration in an authorized QA environment and verify with two signed-in browsers. Check cross-device restore, stale save, workspace switch, and membership revocation before production rollout. Local SQL policy testing does not verify the hosted flow.

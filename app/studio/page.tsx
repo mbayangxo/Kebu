@@ -202,7 +202,7 @@ export default async function StudioHomePage() {
           </div>
         </section>
 
-        <ProductStudio key={user.id + ":" + workspace.activeBusinessId} draftScope={{ userId: user.id, businessId: workspace.activeBusinessId }} />
+        <ProductStudio cloudDrafts key={user.id + ":" + workspace.activeBusinessId} draftScope={{ userId: user.id, businessId: workspace.activeBusinessId }} />
         {/* ── 4 action tiles ─────────────────────────────────────────── */}
         <section style={{ borderBottom: `1px solid ${KEBU.border}` }}>
           <div className="mx-auto max-w-[1600px] px-5 py-6 sm:px-8 lg:px-12">
