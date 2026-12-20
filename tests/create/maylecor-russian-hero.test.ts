@@ -48,7 +48,7 @@ describe("maylecor-russian-hero", () => {
     );
     expect(String(normalized.cutoutLeft)).toMatch(/\/templates\/maylecor\/(may-figure|may-cutout)/);
     expect(String(normalized.cutoutRight)).toContain("/templates/maylecor/portrait");
-    expect(String(normalized.backgroundLayer)).toContain("background");
+    expect(String(normalized.backgroundLayer)).toContain("pink-paper-original");
     expect(String(normalized.titleLogo)).toContain("logo-circle-seal");
     expect(normalized.titleAsText).toBe(false);
     expect(normalized.title).toBe("MAY LECOR");

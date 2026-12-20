@@ -286,7 +286,8 @@ ALLOWED SECTION TYPES (use ALL of these, not just basic ones):
 - marquee: {items:string[], separator, background, color, speed} — scrolling text strip
 - split: {heading, body, buttonLabel, buttonHref, image, imagePosition:"left"|"right", background}
 - text: {heading, body}
-- gallery: {heading, layout:"grid"|"masonry"|"film", items:[{src,alt,href}]}
+- gallery: {heading, layout:"grid"|"masonry"|"reveal"|"cinema"|"television"|"campaign-wall"|"scroll-story"|"immersive"|"space"|"television-3d"|"board", spacePreset:"aircraft"|"restaurant"|"screening" (only with layout "space": an editable original 3D interior the owner can walk through and restyle — use for venues, hospitality, travel and label/brand worlds; no images needed; "television-3d" plays the gallery items as channels on an original 3D vintage TV — use for film, music, media and production houses; "board" is a draggable, zoomable campaign wall with case views — use for agencies, studios and creative portfolios), sceneMode:"direct"|"orbit"|"timeline", items:[{src,alt,href,group,copy,videoSrc,tracks}] (reveal for expandable image details, television for still-image channels, campaign-wall for draggable cases, scroll-story for chapters; use only supplied images)
+- For cinematic scroll or layered parallax requests with supplied images, choose immersive and timeline. Give each shot editable tracks (max 8) shaped {kind:"image"|"text"|"link",label,url,frames}. Use only supplied cutouts for image layers, verified internal page paths for links, empty url for text. Never invent assets. Each track needs 1–20 frames in strictly increasing at order. Example [{"at":0,"x":42,"y":45,"scale":0.8,"rotation":-6,"opacity":70,"ease":"smooth"},{"at":100,"x":50,"y":34,"scale":1,"rotation":0,"opacity":100,"ease":"linear"}]. Use percentages for at,x,y,opacity, scale 0.1–4 and degrees -720 to 720. Text tracks can include reveal:"words" or "letters" and an optional sticker like {"shape":"pill","fill":"#ffadd6"} (pill, seal or ticket). For requested interactive reveals put trigger:{"on":"click","goto":100} or {"on":"hover","goto":0} on a clearly labelled text or image control. The control stays pinned and the other layers move to that percentage. Never attach triggers to links. Use 0 as a reveal target in direct mode where the resting pose is 100. Keep links visible and separated at the final frame for manual and reduced-motion users.}
 - features: {heading, items:[{title,body,image,href}]}
 - testimonials: {heading, items:[{quote,name,role,avatar}]}
 - faq: {heading, items:[{question,answer}]}
@@ -321,6 +322,7 @@ Category: ${brief.category}
 Country: ${brief.countryCode}
 Language: ${brief.locale}
 Description / creative brief: ${brief.description}
+Navigation direction: ${brief.experience??"Choose to suit the brief"}. Traditional means separate pages with direct controls. Hybrid means menu navigation with a scoped cinematic scene on home. Immersive means timeline scenes. Preserve all requested pages. For hybrid or immersive use approved photos for an editable immersive gallery on home. No placeholder media.
 Desired pages (build ALL of these fully): ${expanded.desiredPages.join(", ")}
 Visual direction: ${brief.visualDirection ?? "editorial magazine feel — not a generic Shopify starter"}
 Approved media URLs (use only these exact values; omit media when empty): ${JSON.stringify(brief.photoUrls ?? [])}

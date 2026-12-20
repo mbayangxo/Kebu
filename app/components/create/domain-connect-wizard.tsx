@@ -47,7 +47,15 @@ export function DomainConnectWizard({
   const [open, setOpen] = useState(true);
   const target = customDomainDnsTarget(subdomain || "site");
   const typed = normalizeHostname(customDomainInput);
-  const exampleHost = typed || domains[0]?.hostname || "k-direction.com";
+  const [copyNote, setCopyNote] = useState("");
+  async function copyTarget(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyNote("DNS target copied.");
+    } catch {
+      setCopyNote("Copy did not work. Select and copy the DNS target shown below.");
+    }
+  }
   const fullLiveUrl =
     livePath && appOrigin ? `${appOrigin.replace(/\/$/, "")}${livePath}` : livePath;
 
@@ -127,7 +135,7 @@ export function DomainConnectWizard({
             className="rounded-full px-5 py-2.5 text-[11px] font-bold uppercase tracking-wider disabled:opacity-50 shrink-0"
             style={{ background: KEBU.orange, color: "#fff" }}
           >
-            {busy ? "Saving…" : "Save on this site"}
+            {busy ? "Saving…" : "Attach domain"}
           </button>
         </div>
         <p className="text-[10px] mt-1.5" style={{ color: KEBU.muted }}>
@@ -135,33 +143,13 @@ export function DomainConnectWizard({
         </p>
       </label>
 
-      <div className="rounded-lg p-3 space-y-2" style={{ background: KEBU.white, border: "1px solid #DDE0F0" }}>
-        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.black }}>
-          Then at your registrar, add this CNAME
-        </p>
-        <div className="font-mono text-[11px] space-y-1">
-          <p>
-            <span style={{ color: "#8A8578" }}>Type:</span> CNAME
-          </p>
-          <p>
-            <span style={{ color: "#8A8578" }}>Host / Name:</span> www
-          </p>
-          <p>
-            <span style={{ color: "#8A8578" }}>Value / Points to:</span>{" "}
-            <strong style={{ color: KEBU.orange }}>{target}</strong>
-          </p>
-        </div>
-        <p className="text-[10px] leading-relaxed" style={{ color: "#6B5B45" }}>
-          For <strong>{exampleHost}</strong> (no www), redirect to{" "}
-          <strong>https://www.{exampleHost}</strong>. Same CNAME value for every Kebu site — Kebu uses the domain you
-          saved to open the right project and issue HTTPS. You do not need a hosting login.
-        </p>
-      </div>
-
       {domains.length > 0 ? (
         <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-wider">Saved on this site</p>
-          {domains.map((d) => (
+          <p className="text-[10px] font-bold uppercase tracking-wider">Domains attached to this site</p>
+          <p className="text-[11px]">Add the CNAME at your registrar. After the change, use Verify DNS on the matching domain.</p>
+          {domains.map((d) => {
+            const dnsTarget = d.dns_target && !isObsoleteDnsTarget(d.dns_target) ? d.dns_target : target;
+            return (
             <div key={d.id} className="rounded-lg p-3 text-[11px]" style={{ background: KEBU.white, border: "1px solid #DDE0F0" }}>
               <p className="font-semibold text-sm" style={{ color: KEBU.black }}>
                 www.{d.hostname}{" "}
@@ -187,8 +175,9 @@ export function DomainConnectWizard({
                 </p>
               ) : null}
               <p className="mt-1 font-mono text-[10px]" style={{ color: "#5C5348" }}>
-                CNAME www → <strong style={{ color: KEBU.orange }}>{target}</strong>
+                CNAME www → <strong style={{ color: KEBU.orange }}>{dnsTarget}</strong>
               </p>
+              <p className="mt-1">For {d.hostname} without www, set up a redirect to https://www.{d.hostname} at your registrar.</p>
               {d.dns_target && isObsoleteDnsTarget(d.dns_target) ? (
                 <p className="mt-1" style={{ color: "#8B1E1E" }}>
                   Old target {d.dns_target} is wrong — use {target}, then Verify.
@@ -211,6 +200,10 @@ export function DomainConnectWizard({
                 >
                   Verify DNS
                 </button>
+                <button type="button" onClick={() => void copyTarget(dnsTarget)} className="rounded-full px-3 py-1.5 text-[10px] font-bold underline">
+                  Copy DNS target
+                </button>
+                {d.status === "verified" && <a className="px-3 py-1.5 font-bold underline" href={`https://www.${d.hostname}`} target="_blank" rel="noopener noreferrer">Open site ↗</a>}
                 <button
                   type="button"
                   onClick={() => onRemove(d.id)}
@@ -222,7 +215,8 @@ export function DomainConnectWizard({
                 </button>
               </div>
             </div>
-          ))}
+          ); })}
+          {copyNote && <p role="status" className="text-[11px]">{copyNote}</p>}
         </div>
       ) : null}
 

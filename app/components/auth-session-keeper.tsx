@@ -28,29 +28,40 @@ export function AuthSessionKeeper() {
       }
     };
 
-    void refresh().catch(() => undefined);
+    let inFlight=false;
+    let closed=false;
+    let lastCheck=-Infinity;
+    const safeRefresh = async () => {
+      if(closed||document.hidden||!navigator.onLine||inFlight||performance.now()-lastCheck<3000)return;
+      inFlight=true;
+      lastCheck=performance.now();
+      try { await refresh(); } catch { lastCheck=-Infinity; } finally { inFlight=false; }
+    };
+    void safeRefresh();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event: AuthChangeEvent) => {
       if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN" || event === "INITIAL_SESSION") {
-        void refresh().catch(() => undefined);
+        queueMicrotask(()=>void safeRefresh());
       }
     });
 
-    const safeRefresh = () => refresh().catch(() => undefined);
     const onFocus = () => void safeRefresh();
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh().catch(() => undefined);
+      if (document.visibilityState === "visible") void safeRefresh();
     };
 
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
     document.addEventListener("visibilitychange", onVisible);
 
     const interval = window.setInterval(() => void safeRefresh(), 5 * 60 * 1000);
 
     return () => {
+      closed=true;
       subscription.unsubscribe();
+      window.removeEventListener("online",onFocus);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(interval);

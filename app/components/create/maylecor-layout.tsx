@@ -200,6 +200,7 @@ export type MaylecorTrack = {
   id: string;
   title: string;
   coverUrl?: string;
+  audioUrl?: string;
   links?: MaylecorTrackLink[];
 };
 
@@ -322,7 +323,8 @@ export function MaylecorMusicLayout({
                   ) : (
                     <p className="truncate text-sm font-semibold">{track.title}</p>
                   )}
-                  <p className="mt-2 text-[10px] uppercase tracking-wider text-white/45">Listen on</p>
+                  {track.audioUrl && /^https:\/\//i.test(track.audioUrl) && <audio aria-label={track.title} controls preload="none" src={track.audioUrl} className="mt-3 w-full"/>}
+                  {(editing||track.links?.some(link=>link.href))&&<p className="mt-2 text-[10px] uppercase tracking-wider text-white/45">Listen on</p>}
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     {(track.links ?? []).map((link) => {
                       const href = (link.href ?? "").trim();

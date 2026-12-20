@@ -28,94 +28,35 @@ export function MySitesWithPortfolio({
   initialFilter?: MySitesFilter;
 }) {
   const router = useRouter();
-  const [projects, setProjects] = useState<MySiteProject[]>(initialProjects);
   const [portfolioSites, setPortfolioSites] = useState<PortfolioSiteRow[]>([]);
   const [portfolioAllowed, setPortfolioAllowed] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(true);
-  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const reloadProjects = useCallback(async () => {
-    const res = await fetch("/api/projects", { credentials: "include" });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) {
-      router.replace(`/login?next=${MY_SITES_HREF}`);
-      return;
-    }
-    if (res.ok && Array.isArray(data.projects)) {
-      setProjects(data.projects as MySiteProject[]);
-    }
-  }, [router]);
-
-  const ensurePortfolio = useCallback(async () => {
+  const loadPortfolio = useCallback(async () => {
     setBusy(true);
     setError(null);
-    setNote(null);
     try {
-      const getRes = await fetch("/api/projects/ensure-portfolio?ensure=1", { credentials: "include" });
+      const getRes = await fetch("/api/projects/ensure-portfolio", { credentials: "include" });
       const getData = await getRes.json().catch(() => ({}));
       if (getRes.status === 401) {
         router.replace(`/login?next=${MY_SITES_HREF}`);
         return;
       }
 
-      if (getData.allowed !== true) {
-        // Not the portfolio-owner account — this is the normal case for every regular
-        // user, so stay silent rather than surface an internal deployment-config note.
-        setPortfolioAllowed(false);
-        setPortfolioSites([]);
-        return;
-      }
-
-      setPortfolioAllowed(true);
-
-      const postRes = await fetch("/api/projects/ensure-portfolio", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const postData = await postRes.json().catch(() => ({}));
-
-      if (!postRes.ok) {
-        setError(
-          typeof postData.error === "string"
-            ? postData.detail
-              ? `${postData.error} (${postData.detail})`
-              : postData.error
-            : "Could not create or upgrade portfolio sites.",
-        );
-        if (Array.isArray(getData.sites)) setPortfolioSites(getData.sites);
-        return;
-      }
-
-      const sites: PortfolioSiteRow[] = Array.isArray(postData.sites) ? postData.sites : [];
-      setPortfolioSites(sites);
-
-      if (Array.isArray(postData.errors) && postData.errors.length > 0) {
-        setNote(
-          postData.errors
-            .map((e: { key: string; error: string }) => `${e.key}: ${e.error}`)
-            .join(" · "),
-        );
-      } else {
-        setNote(
-          "Brand sites are ready — open each editor to edit, then Publish so /sites/{name} updates for visitors.",
-        );
-      }
-
-      await reloadProjects();
-      router.refresh();
+      if (!getRes.ok) throw new Error("Could not load brand sites.");
+      setPortfolioAllowed(getData.allowed === true);
+      setPortfolioSites(getData.allowed === true && Array.isArray(getData.sites) ? getData.sites : []);
     } catch {
       setError("Network error while loading brand sites. Retry.");
     } finally {
       setBusy(false);
     }
-  }, [reloadProjects, router]);
+  }, [router]);
 
   useEffect(() => {
-    void ensurePortfolio();
-  }, [ensurePortfolio]);
+    void loadPortfolio();
+  }, [loadPortfolio]);
 
   return (
     <div>
@@ -136,22 +77,13 @@ export function MySitesWithPortfolio({
             <button
               type="button"
               className="ml-3 font-bold underline"
-              onClick={() => void ensurePortfolio()}
+              onClick={() => void loadPortfolio()}
             >
               Retry
             </button>
           </div>
         ) : null}
 
-        {note && portfolioAllowed ? (
-          <div
-            className="rounded-xl px-3 py-2 text-xs"
-            style={{ background: "#FFF8E8", color: KEBU.black, border: `1px solid ${KEBU.border}` }}
-            role="status"
-          >
-            {note}
-          </div>
-        ) : null}
 
         {portfolioAllowed && portfolioSites.length > 0 ? (
           <div className="rounded-2xl p-4" style={{ border: `1px solid ${KEBU.border}`, background: "#FFFFFF" }}>
@@ -183,7 +115,7 @@ export function MySitesWithPortfolio({
                         className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-full text-[7px] font-black uppercase tracking-wider"
                         style={{ background: live ? "#DCFCE7" : "rgba(0,0,0,0.35)", color: live ? "#15803D" : "rgba(255,255,255,0.8)" }}
                       >
-                        {live ? "Live" : "Draft"}
+                        {live ? "Live" : s.projectId ? "Draft" : "No draft"}
                       </div>
                     </div>
                     {/* Info row */}
@@ -197,6 +129,7 @@ export function MySitesWithPortfolio({
                         </span>
                       ) : null}
                       <div className="flex items-center gap-2 mt-auto pt-1.5">
+                        {s.projectId && <Link href={`${MY_SITES_HREF}/${s.projectId}`} className="px-2.5 py-1 text-[10px] font-semibold underline">Manage site</Link>}
                         {s.editorUrl ? (
                           <Link
                             href={s.editorUrl}
@@ -206,7 +139,7 @@ export function MySitesWithPortfolio({
                             Edit
                           </Link>
                         ) : null}
-                        {s.previewPath ? (
+                        {live && s.previewPath ? (
                           <a
                             href={s.previewPath}
                             target="_blank"
@@ -227,7 +160,7 @@ export function MySitesWithPortfolio({
         ) : null}
       </div>
 
-      <MySitesGrid projects={projects} initialFilter={initialFilter} />
+      <MySitesGrid projects={initialProjects} initialFilter={initialFilter} />
     </div>
   );
 }

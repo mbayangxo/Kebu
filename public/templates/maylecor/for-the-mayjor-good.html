@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>For The Mayjor Good</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff8e5;color:#142c20;font:18px/1.5 Arial,sans-serif}
+main{max-width:1440px;margin:auto;padding:2% 6%}header,footer{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:14px;padding:20px 0;border-bottom:2px solid}
+a{color:inherit;text-underline-offset:4px;font-size:16px}section{display:grid;grid-template-columns:1.3fr 1fr;gap:6%;align-items:center;padding:6% 0}
+h1{font:bold clamp(62px,8.3vw,140px)/.91 Georgia,serif;letter-spacing:-.075em;margin:18px 0}
+h1 i{color:#b84126}p{max-width:40ch}details{border-top:1px solid;padding:16px 0}
+summary{font-size:clamp(20px,2.1vw,34px);letter-spacing:-.045em;cursor:pointer}
+aside{background:#ffbc34;padding:30px;border-radius:48% 48% 22px 22px;transform:rotate(3deg);text-align:center}svg{max-width:350px;width:90%}
+footer{border-top:2px solid;border-bottom:none}small{font:bold 12px Arial;letter-spacing:.14em}details p{font:19px/1.5 Georgia,serif}
+@media(max-width:720px){section{display:block}aside{margin:40px auto;max-width:320px;padding:16px}h1{font-size:15vw}}
+body{background:#fff3f6;color:#77113d}main{max-width:none;padding:0}header,footer,#priorities,#notes{padding:25px 6%}header{background:#fff9f4;border:none}header b{font:italic bold 26px Georgia;letter-spacing:-.05em}section{background:radial-gradient(ellipse 35% 10% at 75% 22%,white,transparent),linear-gradient(#a7d5ff,#fff9f4);padding:7% 6% 10%;margin:0;clip-path:polygon(0 0,100% 0,100% 98%,90% 96%,72% 99%,66% 96%,49% 99%,30% 96%,10% 99%,0 97%)}h1,h1 i{color:#be0951;font-style:italic}aside{background:white;padding:12px 12px 35px;box-shadow:0 12px 45px #61082433;transform:rotate(5deg);max-width:390px;justify-self:center;border:0;border-radius:0}aside img{display:block;width:100%}aside strong{display:block;font:italic 28px Georgia;text-align:center;margin-top:16px}#priorities{padding-block:64px}summary{font-family:Georgia}#notes{color:white;background:#c30759;padding-block:58px}#notes h2{font:italic 42px Georgia;margin:0}footer{border:0}@media(max-width:720px){aside{max-width:70%;margin:32px auto}}@media(prefers-reduced-motion:no-preference){aside{animation:print-in .85s ease-out}@keyframes print-in{from{transform:rotate(-6deg) translateY(42px);opacity:0}}}header nav{display:flex;gap:20px;flex-wrap:wrap}a:focus-visible,summary:focus-visible{outline:2px solid currentColor;outline-offset:5px}#priorities h2{font:italic clamp(36px,6vw,80px)/1 Georgia;margin:0 0 25px;color:#be0951}
+section{position:relative;isolation:isolate}
+section::before{content:"";position:absolute;inset:14% 0 0 48%;background:#f497c0;clip-path:polygon(10% 18%,100% 0,100% 95%,0 100%);z-index:-1}
+aside{background:none;box-shadow:none;transform:rotate(5deg);animation:none}
+aside img{max-height:61svh;object-fit:contain;filter:drop-shadow(5px 0 #fff) drop-shadow(-5px 0 #fff)}
+aside strong{display:table;background:#fff8e9;padding:11px 18px;transform:rotate(-9deg);margin:-10px auto 0;position:relative}
+#priorities{background:repeating-linear-gradient(#fff9ed 0 33px,#e4c5d4 34px);border-left:clamp(7px,2vw,24px) dotted #b70d56}
+#notes{border-radius:0;clip-path:polygon(0 4%,8% 1%,17% 3%,36% 0,51% 3%,71% 0,92% 3%,100% 1%,100% 100%,0 100%)}
+@media(prefers-reduced-motion:no-preference){
+ section h1{animation:maze-title .72s cubic-bezier(.2,.7,.25,1) both}
+ aside img{animation:maze-image .96s cubic-bezier(.2,.7,.25,1) both}
+ @keyframes maze-title{from{transform:translateX(-12%);opacity:0}}
+ @keyframes maze-image{from{transform:translate(16%,8%) rotate(-9deg);opacity:0}}
+}
+
+#priorities details{background:#fff9efdb;padding:16px clamp(14px,3vw,34px);margin:0 0 10px;border:1px solid #8c174536;box-shadow:3px 4px #8c174514}
+#priorities details[open]{border-left:4px solid #bc0b57}
+#priorities summary::marker{color:#a70b4b}
+#notes{background:linear-gradient(125deg,#850436,#c50759 72%);padding-inline:clamp(24px,8vw,120px)}
+
+#story{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,5vw,70px);padding:clamp(40px,8vw,110px) 7%;background:#e4eff8;color:#681037}
+.story-note{padding:clamp(20px,4vw,50px);background:#fff6df;box-shadow:8px 9px #bd5b893c;transform:rotate(-2deg)}
+.story-note h2{font:italic clamp(37px,5.5vw,78px)/.95 Georgia,serif;letter-spacing:-.06em;margin:.25em 0}
+.story-plan{align-self:center}.story-plan li{margin:.8em 0}.story-plan h3{font:italic 2rem Georgia,serif}
+@media(max-width:700px){#story{grid-template-columns:1fr}}
+section{position:relative;isolation:isolate}section:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#fff8 1px,transparent 1.5px) 0 0/13px 13px;mask-image:linear-gradient(110deg,transparent,#000)}.sun{position:absolute;top:5%;right:2%;width:45vw;z-index:-1;color:#ffca58;transform-origin:center}aside:before{content:"";width:39%;height:28px;position:absolute;left:30%;top:-12px;background:#fce0a9dd;transform:rotate(-8deg)}aside{position:relative}#day{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}#day a{font:bold 14px Arial;text-decoration:none;color:#690b36;background:#fff8e8;padding:14px 17px;border:1px solid;border-radius:35px;box-shadow:0 4px #800b3f}#day a:hover{transform:translateY(-4px)}#priorities details{scroll-margin-top:32px}#priorities details[open]{box-shadow:7px 8px #c93a701f}#priorities summary{color:#75133b}
+@media(prefers-reduced-motion:no-preference){.sun{animation:sunspin 65s linear infinite}@keyframes sunspin{to{transform:rotate(360deg)}}#priorities details[open] p{animation:maze-title .45s ease-out}html{scroll-behavior:smooth}}
+#priorities{background:#ffecd4;padding-block:6vw}#priorities details{border:0;border-radius:0;padding-block:22px;border-bottom:2px solid #76123b;box-shadow:none;background:transparent}#priorities details[open]{border:0;border-bottom:2px solid #76123b;background:#fff8ec}#priorities h2,#notes h2{font:italic clamp(42px,7vw,100px)/1 Georgia;letter-spacing:-.055em;margin:.45em 0}#notes{color:#fff7ef;padding-block:7vw}#notes p{font:clamp(20px,2.4vw,34px)/1.5 Georgia}header nav{display:flex;flex-wrap:wrap;gap:16px}#story .story-note{position:relative}#story .story-note:before{content:"";position:absolute;background:#fab979a6;width:34%;height:27px;left:30%;top:-10px;transform:rotate(6deg)}@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){.story-note,.story-plan{animation:daynote linear both;animation-timeline:view();animation-range:entry 0% entry 85%}@keyframes daynote{from{translate:0 50px;opacity:.45}}}}@media(max-width:550px){header a{font-size:14px}#day a{font-size:13px;padding:12px}}
+#storybook{margin:2rem 0 5rem;overflow:hidden;border-radius:30px;background:#631337;color:#fffbf2;box-shadow:0 24px 40px #51062b28}
+#storybook figure{aspect-ratio:16/9;overflow:hidden;margin:0}
+#storybook img{width:100%;display:block;transition:transform 1.25s cubic-bezier(.2,.7,.24,1)}
+#storybook[data-day=food] img{transform-origin:14% 58%;transform:scale(1.9)}
+#storybook[data-day=school] img{transform-origin:50% 45%;transform:scale(1.85)}
+#storybook[data-day=care] img{transform-origin:87% 60%;transform:scale(1.9)}
+#storybook nav{display:flex;flex-wrap:wrap;gap:8px;padding:20px 5% 0}
+#storybook button{background:none;color:inherit;border:1px solid #fff8;border-radius:32px;cursor:pointer;font:bold 14px Arial;padding:13px}
+#storybook button[aria-pressed=true]{background:#ffd982;color:#561332}
+#storybook p{font:italic clamp(22px,3vw,42px)/1.25 Georgia;max-width:34ch;margin:22px 5% 32px}
+@media(prefers-reduced-motion:reduce){#storybook img{transition:none}}
+</style>
+<main><header><b>For The Mayjor Good</b><nav aria-label="Page sections"><a href="#story">Program story</a><a href="#notes">Field notes</a><a href="#priorities">Explore priorities ↓</a></nav></header>
+<section><svg class="sun" aria-hidden="true" viewBox="-100 -100 200 200"><path fill="currentColor" d="M99 0 L65 9 L96 26 L61 25 L86 49 L52 40 L70 70 L40 52 L50 86 L25 61 L26 96 L9 65 L0 99 L-9 65 L-26 96 L-25 61 L-49 86 L-40 52 L-70 70 L-52 40 L-86 49 L-61 25 L-96 26 L-65 9 L-99 0 L-65 -9 L-96 -26 L-61 -25 L-86 -49 L-52 -40 L-70 -70 L-40 -52 L-50 -86 L-25 -61 L-26 -96 L-9 -65 L0 -99 L9 -65 L26 -96 L25 -61 L50 -86 L40 -52 L70 -70 L52 -40 L86 -50 L61 -25 L96 -26 L65 -9Z"/></svg><div><small>CHILDHOOD　 /　 EDUCATION　 /　 CARE</small><h1>A child’s<br>whole <i>day.</i></h1><p>What does it take to make a day of learning possible? Start with breakfast. Add a notebook, a safe place to study and someone who will listen.</p><nav id="day"><a href="#food">Breakfast</a><a href="#school">In class</a><a href="#care">After school</a></nav></div>
+<aside><img src="/templates/maylecor/may-figure.png" alt="May Lècor"><strong>From May Lècor</strong></aside></section>
+<div id="storybook"><figure><img src="/templates/day.webp" alt="A paper village with a breakfast stall, a pink schoolhouse and a reading bench under a tree"></figure>
+<nav aria-label="Explore the illustrated day"><button aria-pressed="true" data-part="all">Whole day</button><button data-part="food">Breakfast</button><button data-part="school">In class</button><button data-part="care">After school</button></nav>
+<p aria-live="polite">Follow the path from the breakfast table to the last page of a story.</p></div><div id="priorities"><h2>Proposed areas of work</h2>
+<details open><summary>01　School supplies</summary><p>Plan classroom kits around the supplies requested by teachers and families, from writing materials to school bags.</p></details>
+<details><summary>02　Food and household essentials</summary><p>Prioritize groceries that families already cook with. Ask what is missing before choosing what goes into a basket.</p></details>
+<details><summary>03　Health and care</summary><p>Explore practical support for families getting children to appointments and connecting them with local care.</p></details>
+<details><summary>04　Support for talibés and children without parental care</summary><p>Work with local child protection partners to understand needs without putting children’s names or photographs on display.</p></details>
+<details><summary>05　Young people and work</summary><p>Develop routes into paid first jobs with clear supervision and training.</p></details></div>
+<article id="story" aria-labelledby="story-title">
+<div class="story-note"><small>Program in development</small><h2 id="story-title">Ready for the school day</h2><p>A useful school kit starts with what a child actually needs in class. That can mean a notebook, writing materials, or a bag that holds up over the year.</p></div>
+<div class="story-plan"><h3>How we’d start</h3><ol><li>Ask teachers and families which supplies children are missing.</li><li>Build the kit around that list and test it with a small group.</li><li>Ask families and teachers what they used and what should change.</li></ol><a href="#notes">Read field notes ↓</a></div>
+</article>
+<div id="notes"><h2>Field notes</h2><p>Our first priority is listening to families and teachers. What would make the biggest difference on a school morning? This is where we’ll share the needs we hear about and the work that follows.</p></div><footer><small>FOR THE MAYJOR GOOD</small><a href="https://www.maylecor.com/">May Lècor ↗</a></footer></main><script>const book=document.getElementById('storybook'), prompts={all:book.querySelector('p').textContent,food:'What would help a family put a familiar breakfast on the table before school?',school:'A child opens a school bag. What does their teacher hope to find inside?',care:'Where can a child read, play and find someone to listen when the school day ends?'};
+const cards = document.querySelectorAll('#priorities details');
+const chapters = ['school','food','care'];
+chapters.forEach((id,i)=>{if(cards[i])cards[i].id=id});
+function openDay(){
+  const id = location.hash.slice(1);
+  const part = chapters.includes(id) ? id : 'all';
+  book.dataset.day = part;
+  book.querySelector('p').textContent = prompts[part];
+  book.querySelectorAll('button').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset.part===part));
+  });
+  if(part!=='all') chapters.forEach((key,i)=>{if(cards[i])cards[i].open=key===part});
+}
+book.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+  const hash = button.dataset.part==='all' ? '#storybook' : '#'+button.dataset.part;
+  if(location.hash!==hash)history.pushState(null,'',hash);
+  openDay();
+});
+window.addEventListener('popstate',openDay);
+window.addEventListener('hashchange',openDay);
+openDay();
+</script></html>

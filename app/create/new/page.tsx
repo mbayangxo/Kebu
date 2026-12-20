@@ -83,6 +83,8 @@ function CreateWebsiteWizardInner() {
   const [locale, setLocale] = useState("en");
   const [subdomain, setSubdomain] = useState("");
   const [subdomainTouched, setSubdomainTouched] = useState(false);
+  const [experience,setExperience]=useState("");
+  const [sharePhotos,setSharePhotos]=useState(false);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -159,7 +161,7 @@ function CreateWebsiteWizardInner() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || uploadingPhotos) return;
     if (!isBuilderCreateModeImplemented(mode)) {
       setError("This creation mode is not implemented yet. Use AI, an aesthetic, or blank.");
       return;
@@ -206,7 +208,8 @@ function CreateWebsiteWizardInner() {
         locale,
         desiredPages: mode === "ai" || mode === "photos" ? desiredPages : ["home"],
         templateSlug: mode === "template" ? templateSlug : undefined,
-        photoUrls: mode === "photos" ? photoUrls : undefined,
+        experience: (mode==="photos"||mode==="ai") && experience ? experience : undefined,
+        photoUrls: mode === "photos" || (mode==="ai" && sharePhotos) ? photoUrls : undefined,
         subdomain: subdomain.trim().toLowerCase(),
       };
       if (businessId) payload.businessId = businessId;
@@ -352,7 +355,19 @@ function CreateWebsiteWizardInner() {
             </>
           )}
 
-          {mode === "photos" ? (
+          {(mode === "photos" || mode === "ai") && <BuilderSurface className="space-y-3">
+            <label className="block font-semibold">How visitors explore your site
+              <select className="mt-2 block w-full rounded-lg border bg-white p-3 text-black" value={experience} onChange={e=>setExperience(e.target.value)}>
+                <option value="">Use the default layout</option>
+                <option value="traditional">Traditional · Page navigation</option>
+                <option value="immersive">Immersive · Scroll through scenes</option>
+                <option value="hybrid">Hybrid · Pages with cinematic sections</option>
+              </select>
+            </label>
+            {mode==="ai"&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={sharePhotos} onChange={e=>setSharePhotos(e.target.checked)}/>Include uploaded photo URLs in my AI brief</label>}
+            {(experience==="hybrid"||experience==="immersive")&&<p className="text-sm">Add photos for a scrolling scene. You can adjust each layer in Motion Studio.</p>}
+          </BuilderSurface>}
+          {mode === "photos" || (mode==="ai"&&sharePhotos) ? (
             <BuilderSurface className="space-y-3">
               <BuilderFieldLabel hint="JPG / PNG / WebP · max 2 MB each · up to 8 photos (Data Saver friendly).">
                 Your photos
@@ -590,7 +605,7 @@ function CreateWebsiteWizardInner() {
                 aria-label="Pages"
                 value={pagesInput ?? pagesForCategory(category).join(", ")}
                 onChange={(e) => setPagesInput(e.target.value)}
-                disabled={submitting}
+                disabled={submitting || uploadingPhotos}
                 className={builderInputClass}
                 style={builderInputStyle}
               />
@@ -605,7 +620,7 @@ function CreateWebsiteWizardInner() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || uploadingPhotos}
             className="w-full rounded-full py-4 text-sm font-bold disabled:opacity-50 transition-all hover:brightness-105"
             style={{ background: BUILDER.gradient, color: "#FFFFFF", boxShadow: BUILDER.shadow }}
           >

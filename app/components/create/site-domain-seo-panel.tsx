@@ -1,5 +1,6 @@
 "use client";
 
+import { MarketplaceReadyPanel } from "./marketplace-ready-panel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DomainConnectWizard } from "@/app/components/create/domain-connect-wizard";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
@@ -17,12 +18,12 @@ type DomainRow = {
   last_error?: string | null;
 };
 
-export function SiteDomainSeoPanel({ projectId, embedded = false }: { projectId: string; embedded?: boolean }) {
+export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain = "" }: { projectId: string; embedded?: boolean; initialDomain?: string }) {
   const [title, setTitle] = useState("");
   const [subdomain, setSubdomain] = useState("");
   const [seo, setSeo] = useState<SiteSeo>(defaultSiteSeo());
   const [customDomains, setCustomDomains] = useState<DomainRow[]>([]);
-  const [customDomainInput, setCustomDomainInput] = useState("");
+  const [customDomainInput, setCustomDomainInput] = useState(initialDomain);
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainNote, setDomainNote] = useState<string | null>(null);
   const [settingsState, setSettingsState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -291,6 +292,7 @@ export function SiteDomainSeoPanel({ projectId, embedded = false }: { projectId:
         <p className={embedded ? "text-[10px] leading-relaxed" : "text-sm"} style={{ color: KEBU.muted }}>
           Manage the site address, custom domain, search appearance, social sharing and privacy without leaving Builder.
         </p>
+        <MarketplaceReadyPanel key={projectId} projectId={projectId}/>
         <div className="flex flex-wrap gap-2 mt-3">
           {httpsLiveUrl ? (
             <a

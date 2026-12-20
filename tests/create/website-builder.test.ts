@@ -188,9 +188,11 @@ describe("templates", () => {
     const result = validateWebsiteDefinition(seed!.definition);
     expect(result.ok).toBe(true);
     const hero = seed!.definition.pages[0]?.sections.find((s) => s.type === "legally-blonde-hero");
-    expect(String(hero?.props && (hero.props as { titleLogo?: string }).titleLogo)).toContain(
-      "/templates/legally-blonde/",
-    );
+    // The demo uses no reference artwork: its title is text and every image prop
+    // avoids the reference-derived /templates/legally-blonde/ files.
+    const heroProps = (hero?.props ?? {}) as Record<string, unknown>;
+    expect(heroProps.titleAsText).toBe(true);
+    expect(JSON.stringify(heroProps)).not.toContain("/templates/legally-blonde/");
   });
 
   it("template definitions validate", () => {

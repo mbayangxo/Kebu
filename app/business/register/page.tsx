@@ -32,7 +32,7 @@ const CATEGORIES = [
   "other",
 ] as const;
 
-const STEPS = ["Basics", "Structure", "Founder", "Review"] as const;
+const STEPS = ["Business details", "Legal structure", "Founder details", "Review"] as const;
 
 export default function RegisterBusinessWizardPage() {
   const router = useRouter();
@@ -140,17 +140,16 @@ export default function RegisterBusinessWizardPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
-    if (!validateStep(2) && step < 3) {
-      setStep(2);
-      return;
-    }
     if (step < 3) {
       next();
       return;
     }
-    if (!validateStep(0) || !validateStep(1) || !validateStep(2)) {
-      setError("Please complete all required fields.");
-      return;
+    for (let index = 0; index < 3; index++) {
+      if (!validateStep(index)) {
+        setStep(index);
+        setError("Complete the highlighted fields before creating your workspace.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -204,20 +203,20 @@ export default function RegisterBusinessWizardPage() {
           className="text-[10px] font-semibold uppercase tracking-[0.2em] mb-3"
           style={{ color: KEBU.orange }}
         >
-          Business registration · draft Kebu ID
+          New business workspace
         </p>
         <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
           Register a business
         </h1>
         <p className="text-sm mb-6" style={{ color: KEBU.muted, lineHeight: 1.7 }}>
-          Get your permanent Kebu Business ID — your identity on the B2B directory, Opportunity OS, and
-          Kebu Commerce. Takes about 3 minutes.
+          Create a workspace under your Kebu account. Have your business details, legal structure, and founder contact information ready.
         </p>
 
-        <nav aria-label="Wizard steps" className="flex gap-2 mb-8 flex-wrap">
+        <nav aria-label="Registration progress" className="flex gap-2 mb-8 flex-wrap">
           {STEPS.map((label, i) => (
             <span
               key={label}
+              aria-current={i === step ? "step" : undefined}
               className="text-[11px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full"
               style={{
                 background: i === step ? KEBU.black : "#E8E6DF",
@@ -477,8 +476,7 @@ export default function RegisterBusinessWizardPage() {
             )}
             {step < 3 ? (
               <button
-                type="button"
-                onClick={next}
+                type="submit"
                 disabled={submitting || !!moduleError}
                 className="flex-1 rounded-full py-3 text-sm font-bold uppercase tracking-wider disabled:opacity-50"
                 style={{ background: KEBU.orange, color: KEBU.black }}

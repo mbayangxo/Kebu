@@ -33,7 +33,7 @@ export function AppChrome() {
   if (
     pathname === "/qa/builder-appearance" ||
     pathname.startsWith("/sites/") ||
-    pathname.startsWith("/e/") ||
+    pathname==="/ndaoan-house" || pathname==="/dklns-studio" || pathname.startsWith("/e/") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup")
   ) {

@@ -1,3 +1,4 @@
+import {applyExperience} from "@/lib/create/experience-plan";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { aiRateLimit } from "@/lib/api-guard";
@@ -156,6 +157,7 @@ export async function POST(req: NextRequest) {
 
   }
 
+  applyExperience(definition,brief);
   const validated = validateWebsiteDefinition(definition);
   if (!validated.ok) {
     return NextResponse.json({ error: validated.error, issues: validated.issues }, { status: 400 });

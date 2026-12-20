@@ -1,6 +1,13 @@
 "use client";
 
+import { AssetUrlPicker, ModelUploadButton } from "@/app/components/create/asset-url-picker";
+import { HotspotEditor } from "@/app/components/create/hotspot-editor";
+import { CameraEditor } from "@/app/components/create/camera-editor";
+import type { CameraKey, Hotspot } from "@/lib/create/model-camera";
+import {TrackEditor} from "@/app/components/create/track-editor";
+import type {Track as SceneTrack} from "@/lib/create/scene-tracks";
 import Link from "next/link";
+import {houseFilms,campaignFrames} from "@/lib/create/house-catalogue";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -48,6 +55,8 @@ import { CollageVideoInspector } from "@/app/components/create/collage-video-ins
 import { CollageTextInspector } from "@/app/components/create/collage-text-inspector";
 import { CollageScrollInspector } from "@/app/components/create/collage-scroll-inspector";
 import { CreativeWorldInspector } from "@/app/components/create/creative-world-inspector";
+import { ImmersiveSpaceInspector } from "@/app/components/create/immersive-space-inspector";
+import { SPACE_PRESETS } from "@/lib/create/immersive-space";
 import { defaultCreativeWorld } from "@/lib/create/creative-world";
 import { SectionPhotoField } from "@/app/components/create/section-photo-field";
 import { BuilderBusinessNudge } from "@/app/components/create/builder-business-nudge";
@@ -2254,7 +2263,16 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                       return String((seoSettings as { logoUrl?: string }).logoUrl ?? "");
                     })();
                     return (
-                      <BuilderAestheticsPanel
+                      <><fieldset className="mb-4 space-y-3 rounded-xl bg-slate-950 text-white p-4 text-xs">
+ <legend className="rounded-full bg-indigo-700 px-3 py-1 font-semibold">Motion Studio</legend>
+ {(["traditional","immersive","hybrid"] as const).map((value,i)=><label key={value} className="flex gap-2 items-start cursor-pointer">
+ <input type="radio" name="experience" checked={(previewDefinition?.theme.experience??"hybrid")===value} onChange={()=>queueSiteSettingsSave({theme:{experience:value}})}/>
+ <span><strong>{["Traditional","Immersive","Hybrid"][i]}</strong><br/>{["Navigate pages and scenes manually.","Scroll through scenes within each page.","Choose menu, carousel or scroll per gallery."][i]}</span></label>)}
+ <label className="block">Page entrance<select className="mt-1 w-full bg-white text-black rounded p-2" value={previewDefinition?.theme.entrance??"none"} onChange={e=>queueSiteSettingsSave({theme:{entrance:e.target.value as ThemeTokens["entrance"]}})}>
+ <option value="none">Original</option><option value="iris">Iris reveal</option><option value="focus">Pull focus</option><option value="curtain">Curtain</option></select></label>
+ <label className="block">Duration · {previewDefinition?.theme.entranceMs??850} ms<input className="w-full" type="range" min={250} max={1800} step={50} value={previewDefinition?.theme.entranceMs??850} onChange={e=>queueSiteSettingsSave({theme:{entranceMs:Number(e.target.value)}})}/></label>
+ <p>Add a gallery and select Immersive scenes to direct individual shots. Open Preview to test scrolling.</p>
+ </fieldset><BuilderAestheticsPanel
                         // Resolved like the canvas and publish: a stored theme of '{}' (the column
                         // default) has no accent/primary, and the Colors panel reads them.
                         theme={resolveEditorTheme(project?.theme)}
@@ -2330,7 +2348,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                           metaDescription: seoSettings.metaDescription,
                           onSeoChange: (patch) => queueSiteSettingsSave({ seo: patch }),
                         }}
-                      />
+                      /></>
                     );
                   })()}
                 </div>
@@ -3871,7 +3889,21 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             value={String(section.props.albumArt ?? "")}
                             onChange={(url) => updateSectionPropsForDevice(section.id, { albumArt: url })}
                           />
-                          <SocialLinksEditor
+                          {(() => {
+                           const tracks=Array.isArray(section.props.tracks)?section.props.tracks:[];
+                           const save=(next:unknown[])=>updateProps(section.id,{tracks:next});
+                           return <>
+                             {tracks.map((track,index)=><fieldset key={track.id} className="grid gap-2">
+                               <legend>Track {index+1}</legend>
+                               {(["title","audioUrl"] as const).map(field=><label key={field}>{field==="title"?"Title":"Direct HTTPS audio URL"}
+                               <input className="w-full border rounded p-2" type={field==="title"?"text":"url"} value={track[field]??""}
+                                onChange={e=>save(tracks.map((t,i)=>i===index?{...t,[field]:e.target.value}:t))}/></label>)}
+                               <button type="button" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove track</button>
+                             </fieldset>)}
+                             <button type="button" disabled={tracks.length>=24} onClick={()=>save([...tracks,{id:crypto.randomUUID(),title:"Track "+(tracks.length+1),links:[]}])}>+ Add track</button>
+                           </>;
+                         })()}
+                         <SocialLinksEditor
                             projectId={projectId}
                             links={((section.props.socialLinks as { label?: string; href?: string; iconUrl?: string }[]) ?? []).map(
                               (l) => ({
@@ -4542,10 +4574,19 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                       {section.section_type === "gallery" && (
                         <div className="space-y-2">
                           <p className="text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
-                            Upload photos or paste image URLs. Great for Photos and Videos pages.
+                            Add a poster and title for each film. Group films by category. Use a video file URL for playback here or a destination link for an external screening room.
                           </p>
+                          {/^portfolio:(ndaoan|dklns)\b/i.test(project?.description||"")&&
+                          <button type="button" className="rounded border p-2" onClick={()=>{
+                            const film=/^portfolio:ndaoan\b/i.test(project?.description||"");
+                            const source=film?houseFilms:campaignFrames;
+                            const items=Array.isArray(section.props.items)?section.props.items.filter(row=>row?.src):[];
+                            const additions=source.filter(row=>!items.some(existing=>existing.href===row.href));
+                            if(items.length+additions.length>96){window.alert("Use a separate gallery. This one would exceed 96 items.");return}
+                            updateSectionPropsForDevice(section.id,{layout:film?"cinema":"campaign-wall",items:[...items,...additions]});
+                          }}>Add missing portfolio titles</button>}
                           <label className="block text-[10px] uppercase tracking-wider">
-                            Photo layout
+                            Gallery layout
                             <select
                               className="mt-1 w-full text-xs rounded-lg px-2.5 py-2"
                               style={{ border: `1px solid ${BUILDER.border}` }}
@@ -4553,18 +4594,34 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               onChange={(e) =>
                                 updateSectionPropsForDevice(section.id, {
                                   layout: e.target.value,
-                                  ...(["campaign-wall", "directional-world"].includes(e.target.value) ? { creativeWorld: section.props.creativeWorld ?? defaultCreativeWorld() } : {}),
+                                  ...(e.target.value === "directional-world" ? { creativeWorld: section.props.creativeWorld ?? defaultCreativeWorld() } : {}),
+                                  ...(e.target.value === "space" && !section.props.space ? { space: SPACE_PRESETS.restaurant() } : {}),
                                 })
                               }
                             >
                               <option value="grid">Grid</option>
+                              <option value="reveal">Image reveal</option>
+                              <option value="cinema">Cinema · searchable catalogue</option><option value="television">TV channels with static</option>
+                              <option value="campaign-wall">Draggable campaign wall</option>
+                              <option value="immersive">Immersive scenes · 3D &amp; film</option><option value="scroll-story">Scrolling chapters</option>
                               <option value="single">One photo (full width)</option>
                               <option value="featured">Featured + grid</option>
-                              <option value="campaign-wall">Editorial campaign wall</option>
+
                               <option value="directional-world">Directional world</option>
+                              <option value="space">3D space · cabin, dining room, lobby</option>
+                              <option value="television-3d">3D television room · photos as channels</option>
+                              <option value="board">Draggable campaign board · pan, zoom, cases</option>
                             </select>
                           </label>
-                          {["campaign-wall", "directional-world"].includes(String(section.props.layout)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
+                          {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
+                            <legend>Motion Studio · Scene direction</legend>{previewDefinition?.theme.experience && previewDefinition.theme.experience!=="hybrid"&&<p>Site mode overrides scene navigation. Choose Hybrid in Aesthetics for local control.</p>}
+                            <label>Navigation<select className="block w-full border rounded p-2" value={String(section.props.sceneMode??"direct")} onChange={e=>updateSectionPropsForDevice(section.id,{sceneMode:e.target.value})}>
+                            <option value="direct">Menu and swipe</option><option value="orbit">3D carousel</option><option value="timeline">Scroll through film</option></select></label>
+                            {(["tempo","depth"] as const).map(field=><label key={field} className="block">{field==="tempo"?"Transition (ms)":"Depth"} · {Number(section.props[field]??(field==="tempo"?850:55))}
+                            <input className="w-full" type="range" min={field==="tempo"?150:0} max={field==="tempo"?2400:100} step={field==="tempo"?50:1} value={Number(section.props[field]??(field==="tempo"?850:55))} onChange={e=>updateSectionPropsForDevice(section.id,{[field]:Number(e.target.value)})}/></label>)}
+                            <p>Use one photo per scene. Add a short MP4 for a camera move or a transparent foreground for depth. Open Preview to test scrolling and links. Motion-sensitive visitors get manual controls.</p>
+                          </fieldset>}
+                          {section.props.layout==="space" ? <ImmersiveSpaceInspector value={section.props.space ?? (typeof section.props.spacePreset === "string" && section.props.spacePreset in SPACE_PRESETS ? SPACE_PRESETS[section.props.spacePreset as keyof typeof SPACE_PRESETS]() : undefined)} onChange={space => updateSectionPropsForDevice(section.id, { space })} /> : (section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
                           <label className="block text-[10px] uppercase tracking-wider">
                             Columns
                             <select
@@ -4581,7 +4638,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             </select>
                           </label>
                           {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string }, idx: number) => (
+                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
@@ -4604,6 +4661,70 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
                                 />
+                                {section.props.layout==="immersive"&&<div className="space-y-2">
+                                  <details><summary>3D model and direction</summary>
+                                  <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
+                                  <TrackEditor projectId={projectId} src={item.src} tracks={item.tracks} save={tracks=>{
+ const items=[...(section.props.items as typeof item[])];
+ items[idx]={...item,tracks};
+ updateSectionPropsForDevice(section.id,{items});
+ }}/>
+ {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
+ <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
+ {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
+                                    const setValue=(v:string)=>{
+                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      items[idx]={...items[idx],...(field==="modelUrl"?{animationClip:undefined}:{}),[field]:field==="light"?Number(v):v};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    };
+                                    return <label className="block text-xs" key={field}>{{modelUrl:"3D model URL (.glb, .gltf or .obj)",camera:"Camera path",objectMotion:"Object movement",light:"Key light"}[field]}
+                                    {field==="camera"||field==="objectMotion"?<select className="block w-full border rounded p-2" value={item[field]??(field==="camera"?"orbit":"still")} onChange={e=>setValue(e.target.value)}>
+                                    {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
+                                    <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
+                                  })}
+                                  <ModelUploadButton projectId={projectId} onUploaded={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>
+                                  {item.modelUrl&&/^https:\/\//i.test(item.modelUrl)&&<CameraEditor url={item.modelUrl} cameraKeys={item.cameraKeys} animationClip={item.animationClip}
+                                    path={item.camera} motion={item.objectMotion} light={item.light} save={patch=>{
+                                      const items=[...(section.props.items as typeof item[])];
+                                      items[idx]={...items[idx],...patch};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    }}/>}
+                                  {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],hotspots};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/>:null}</details>
+                                  <div className="text-xs"><AssetUrlPicker projectId={projectId} label="Foreground cutout" value={item.foreground??""} onChange={url=>{
+                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    items[idx]={...items[idx],foreground:url};
+                                    updateSectionPropsForDevice(section.id,{items});
+                                  }}/></div>
+                                  {(["action","pinX","pinY"] as const).map(field=>{
+                                    const numeric=field==="pinX"||field==="pinY";
+                                    return <label className="block text-xs" key={field}>{{action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
+                                    <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
+                                    value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
+                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      items[idx]={...items[idx],[field]:numeric?Number(e.target.value):e.target.value};
+                                      updateSectionPropsForDevice(section.id,{items});
+                                    }}/></label>
+                                  })}
+                                </div>}
+                                {(["group","copy","href","videoSrc"] as const).map(field => (
+                                  <label key={field} className="block text-xs">
+                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL"}[field]}
+                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300,videoSrc:500}[field]}
+                                      value={item?.[field]??""} onChange={e=>{
+                                        const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                        items[idx]={...items[idx],[field]:e.target.value};
+                                        updateSectionPropsForDevice(section.id,{items});
+                                      }}/>
+                                  </label>
+                                ))}
                                 <button
                                   type="button"
                                   className="text-[10px] text-red-600"

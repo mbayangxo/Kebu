@@ -1,5 +1,7 @@
 "use client";
 
+import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
+import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
 import Link from "next/link";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -33,7 +35,6 @@ import { nestProjectAsClip } from "@/lib/studio/nested-sequence";
 import { cssFilterFromGrade } from "@/lib/studio/clip-color";
 import { analyzeMusicFromUrl } from "@/lib/studio/music-analysis";
 import {
-  addTransition,
   applyAudioReactivePreset,
   clipTransformAtTime,
   upsertKeyframe,
@@ -493,8 +494,11 @@ export default function StudioVideoEditorPage() {
       comp.tracks.find((t) => t.kind === "video" && t.order === 0) ??
       comp.tracks.find((t) => t.kind === "video");
     if (!v1) return;
+    // The primary <video> carries main-track video (and its sound). Image clips and
+    // everything else are drawn by PreviewMediaLayer from the shared layer model.
     const clip = comp.clips.find(
-      (c) => c.trackId === v1.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs,
+      (c) => c.trackId === v1.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs &&
+        comp.assets.find((a) => a.url === c.sourceUrl)?.kind === "video",
     );
     const el = videoPreviewRef.current;
     if (!el) return;
@@ -507,8 +511,17 @@ export default function StudioVideoEditorPage() {
     if (el.src !== resolvedClipUrl) el.src = resolvedClipUrl;
     const local = (playheadMs - clip.startMs) * clip.speed + clip.sourceInMs;
     const xf = clipTransformAtTime(comp, clip, playheadMs);
-    el.style.opacity = String(xf.opacity);
-    el.style.transform = `translate(${xf.x}px, ${xf.y}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
+    // Same stacking, transforms and transitions as the export (lib/studio/preview-layers.ts).
+    // Offsets are in composition pixels, scaled to the preview like the export canvas.
+    const layers = visualLayersAt(comp, playheadMs);
+    const index = layers.findIndex((l) => l.clip.id === clip.id);
+    const layer = layers[index];
+    const scaleToPreview = Math.min(360, (comp.width / comp.height) * 280) / comp.width;
+    el.style.zIndex = String(Math.max(0, index));
+    el.style.opacity = String(layer ? layer.opacity : xf.opacity);
+    el.style.transform = layer
+      ? `translate(${layer.x * scaleToPreview}px, ${layer.y * scaleToPreview}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`
+      : `translate(${xf.x * scaleToPreview}px, ${xf.y * scaleToPreview}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
     el.volume = Math.min(1, effectiveClipVolume(comp,clip.id) * xf.volume);
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     el.style.filter = cssFilterFromGrade({
@@ -1388,12 +1401,25 @@ export default function StudioVideoEditorPage() {
                 aspectRatio: `${comp.width} / ${comp.height}`,
               }}
             >
-              <video ref={videoPreviewRef} className="absolute inset-0 w-full h-full object-contain transition-opacity" playsInline />
+              <video ref={videoPreviewRef} data-preview-clip-main className="absolute inset-0 w-full h-full object-contain" playsInline />
+              {(() => {
+                // Every other picture clip on screen (overlays, image clips, the other
+                // side of an overlapping dissolve), stacked exactly like the export.
+                const v1 = comp.tracks.find((t) => t.kind === "video" && t.order === 0) ?? comp.tracks.find((t) => t.kind === "video");
+                const mainId = comp.clips.find((c) => c.trackId === v1?.id && playheadMs >= c.startMs && playheadMs < c.startMs + c.durationMs &&
+                  comp.assets.find((a) => a.url === c.sourceUrl)?.kind === "video")?.id;
+                return visualLayersAt(comp, playheadMs).map((layer, index) =>
+                  layer.media === "design" || layer.clip.id === mainId ? null : (
+                    <PreviewMediaLayer key={layer.clip.id} layer={layer} zIndex={index} playheadMs={playheadMs} playing={playing}
+                      previewScale={previewScale} src={offlineMediaUrls[layer.clip.sourceUrl ?? ""] ?? layer.clip.sourceUrl ?? ""} />
+                  ));
+              })()}
               {comp.clips
                 .filter((clip) => clip.designLayer && playheadMs >= clip.startMs && playheadMs < clip.startMs + clip.durationMs)
                 .map((clip) => (
                   <SemanticDesignVideoLayer
                     key={clip.id}
+                    zIndex={visualLayersAt(comp, playheadMs).findIndex((l) => l.clip.id === clip.id)}
                     composition={comp}
                     clip={clip}
                     playheadMs={playheadMs}
@@ -1523,28 +1549,23 @@ export default function StudioVideoEditorPage() {
                   setNote(`Audio Reactive: ${preset.replace(/_/g, " ")}`);
                 }
               }}
-              onFadeTransition={() => {
-                const sameTrack = comp.clips
-                  .filter((c) => c.trackId === selected.trackId)
-                  .sort((a, b) => a.startMs - b.startMs);
-                const idx = sameTrack.findIndex((c) => c.id === selected.id);
-                const nextClip = sameTrack[idx + 1];
-                if (!nextClip) {
-                  setError("Need a following clip on the same track for a transition.");
-                  return;
-                }
-                const row = addTransition(comp, {
-                  fromClipId: selected.id,
-                  toClipId: nextClip.id,
-                  kind: "fade",
-                  durationMs: 400,
-                });
+              onTransition={(kind, durationMs) => {
+                const row = setTransitionToNext(comp, selected.id, kind, durationMs);
                 if ("error" in row) setError(row.error);
                 else {
                   applyComp(row);
-                  setNote("Fade transition to next clip");
+                  setNote(kind === "cut" ? "Cut to next clip" : `${kind[0].toUpperCase()}${kind.slice(1)} into next clip · ${durationMs} ms`);
                 }
               }}
+              onCameraMove={(move, strength) => {
+                const row = applyCameraMove(comp, selected.id, move, strength);
+                if ("error" in row) setError(row.error);
+                else {
+                  applyComp(row);
+                  setNote(move === "none" ? "Camera move removed" : `Camera: ${CAMERA_MOVE_LABELS[move]}`);
+                }
+              }}
+              transitionIn={comp.transitions.find((t) => t.fromClipId === selected.id)}
             />
           )}
         </aside>
@@ -1660,16 +1681,19 @@ function SemanticDesignVideoLayer({
   playheadMs,
   previewScale,
   resolveMediaUrl,
+  zIndex = 0,
 }: {
   composition: StudioComposition;
   clip: CompositionClip;
   playheadMs: number;
   previewScale: number;
   resolveMediaUrl: (url: string) => string;
+  zIndex?: number;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const layer = clip.designLayer!;
   const xf = clipTransformAtTime(composition, clip, playheadMs);
+  const effect = transitionEffect(composition, clip, playheadMs);
   const width = Math.max(1, clip.designWidth ?? 200) * previewScale;
   const height = Math.max(1, clip.designHeight ?? (layer.fontSize ?? 48) * 1.4) * previewScale;
   const cropW = Math.max(0.05, Math.min(1, layer.cropW ?? 1));
@@ -1693,11 +1717,12 @@ function SemanticDesignVideoLayer({
 
   const outer: React.CSSProperties = {
     position: "absolute",
-    left: xf.x * previewScale,
+    left: (xf.x + effect.offsetX * composition.width) * previewScale,
     top: xf.y * previewScale,
     width,
     height,
-    opacity: xf.opacity,
+    opacity: xf.opacity * effect.opacity,
+    zIndex: Math.max(0, zIndex),
     transform: `scale(${xf.scale}) rotate(${xf.rotation}deg)`,
     transformOrigin: "top left",
     overflow: "hidden",
@@ -1905,7 +1930,9 @@ function ClipInspector({
   onSplit,
   onKeyframe,
   onReactive,
-  onFadeTransition,
+  onTransition,
+  onCameraMove,
+  transitionIn,
 }: {
   clip: CompositionClip;
   playheadLocalMs: number;
@@ -1916,7 +1943,9 @@ function ClipInspector({
   onSplit: () => void;
   onKeyframe: (property: "opacity" | "scale" | "x" | "y" | "rotation" | "volume", value: number) => void;
   onReactive: (preset: AudioReactivePreset) => void;
-  onFadeTransition: () => void;
+  onTransition: (kind: TransitionKind, durationMs: number) => void;
+  onCameraMove: (move: CameraMove | "none", strength: number) => void;
+  transitionIn?: { kind: TransitionKind; durationMs: number };
 }) {
   return (
     <div className="space-y-2 text-xs">
@@ -2136,9 +2165,8 @@ function ClipInspector({
       >
         Keyframe opacity @ playhead
       </button>
-      <button type="button" onClick={onFadeTransition} className="w-full rounded-lg py-1.5 font-bold bg-white/10">
-        Fade → next clip
-      </button>
+      <TransitionControls key={clip.id} current={transitionIn} onApply={onTransition} />
+      <CameraMoveControls key={`cam-${clip.id}`} onApply={onCameraMove} />
       <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 pt-1">Audio Reactive</p>
       {(
         [
@@ -2169,4 +2197,75 @@ function ClipInspector({
       </button>
     </div>
   );
+}
+
+function TransitionControls({ current, onApply }: { current?: { kind: TransitionKind; durationMs: number }; onApply: (kind: TransitionKind, durationMs: number) => void }) {
+  const [kind, setKind] = useState<TransitionKind>(current?.kind ?? "dissolve");
+  const [duration, setDuration] = useState(current?.durationMs ?? 600);
+  return (
+    <fieldset className="rounded-lg border border-white/10 p-2 space-y-1.5" data-transition-controls>
+      <legend className="px-1 text-[10px] font-bold uppercase tracking-wider text-sky-300">Transition → next clip</legend>
+      <div className="grid grid-cols-4 gap-1">
+        {(["cut", "fade", "dissolve", "slide"] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
+            className={`rounded py-1 text-[10px] font-bold capitalize ${kind === k ? "bg-sky-500 text-black" : "bg-white/10"}`}>{k}</button>
+        ))}
+      </div>
+      {kind !== "cut" ? (
+        <label className="block opacity-80">Duration · {duration} ms
+          <input type="range" min={100} max={2000} step={50} value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="w-full" />
+        </label>
+      ) : null}
+      <p className="text-[10px] opacity-50">{kind === "fade" ? "Dips through black." : kind === "dissolve" ? "Blends into the next clip." : kind === "slide" ? "Pushes the next clip in from the right." : "Hard cut, no transition."}</p>
+      <button type="button" onClick={() => onApply(kind, duration)} className="w-full rounded-lg py-1.5 font-bold bg-white/10">
+        {current ? "Update transition" : "Apply transition"}
+      </button>
+    </fieldset>
+  );
+}
+
+function CameraMoveControls({ onApply }: { onApply: (move: CameraMove | "none", strength: number) => void }) {
+  const [strength, setStrength] = useState(0.5);
+  return (
+    <fieldset className="rounded-lg border border-white/10 p-2 space-y-1.5" data-camera-controls>
+      <legend className="px-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">Camera move</legend>
+      <div className="grid grid-cols-3 gap-1">
+        {CAMERA_MOVES.map((m) => (
+          <button key={m} type="button" onClick={() => onApply(m, strength)} className="rounded bg-white/10 py-1 text-[10px] font-bold">{CAMERA_MOVE_LABELS[m]}</button>
+        ))}
+      </div>
+      <label className="block opacity-80">Strength · {Math.round(strength * 100)}%
+        <input type="range" min={0.1} max={1} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full" />
+      </label>
+      <button type="button" onClick={() => onApply("none", strength)} className="text-[10px] underline opacity-70">Remove camera move</button>
+      <p className="text-[10px] opacity-50">Adds start and end keyframes you can still edit.</p>
+    </fieldset>
+  );
+}
+
+/** One non-primary picture clip in the editor preview, styled from the shared layer model. */
+function PreviewMediaLayer({ layer, zIndex, playheadMs, playing, previewScale, src }: {
+  layer: VisualLayer; zIndex: number; playheadMs: number; playing: boolean; previewScale: number; src: string;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const { clip } = layer;
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const target = ((playheadMs - clip.startMs) * clip.speed + clip.sourceInMs) / 1000;
+    if (Math.abs(v.currentTime - target) > (playing ? 0.25 : 0.04)) { try { v.currentTime = target; } catch { /* still loading */ } }
+    v.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
+    if (playing) void v.play().catch(() => undefined); else v.pause();
+  }, [playheadMs, playing, clip.startMs, clip.speed, clip.sourceInMs]);
+  const style: React.CSSProperties = {
+    position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex,
+    opacity: layer.opacity,
+    transform: `translate(${layer.x * previewScale}px, ${layer.y * previewScale}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`,
+    filter: cssFilterFromGrade({ brightness: clip.brightness ?? 0, contrast: clip.contrast ?? 0, saturation: clip.saturation ?? 0 }),
+    pointerEvents: "none",
+  };
+  return layer.media === "image"
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img data-preview-clip={clip.id} src={src} alt="" style={style} />
+    : <video ref={ref} data-preview-clip={clip.id} src={src} muted playsInline preload="auto" style={style} />;
 }

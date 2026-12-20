@@ -1,3 +1,5 @@
+import { cameraKeysSchema, hotspotsSchema } from "./model-camera";
+import {tracksSchema} from "./scene-tracks";
 import { z } from "zod";
 import { collageVideosSchema } from "./collage-video";
 import { collageTextFields } from "./collage-text";
@@ -67,6 +69,9 @@ export const SECTION_TYPES = [
 export const sectionTypeSchema = z.enum(SECTION_TYPES);
 
 export const themeSchema = z.object({
+  experience:z.enum(["traditional","immersive","hybrid"]).optional(),
+  entrance:z.enum(["none","iris","focus","curtain"]).optional(),
+  entranceMs:z.number().int().min(250).max(1800).optional(),
   primary: z.string().trim().max(40).default("#0F0D33"),
   accent: z.string().trim().max(40).default("#00C851"),
   background: z.string().trim().max(40).default("#FAFAF8"),
@@ -431,10 +436,27 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            tracks:tracksSchema.optional(),
+            modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
+            hotspots:hotspotsSchema.optional(),
+            cameraKeys:cameraKeysSchema.optional(),
+            animationClip:z.number().int().min(0).max(255).optional(),
+            camera:z.enum(["orbit","rise","push","sweep"]).optional(),
+            objectMotion:z.enum(["still","turn","lift"]).optional(),
+            clipIn:z.number().min(0).max(99).optional(),
+            clipOut:z.number().min(1).max(100).optional(),
+            light:z.number().min(0).max(100).optional(),
+            pinX:z.number().min(20).max(80).optional(),
+            pinY:z.number().min(15).max(60).optional(),
+            action:z.string().max(32).optional(),
+            foreground:z.string().trim().max(500).refine(v=>!v||/^(https:\/\/|\/(?!\/))[^\s\\]+$/i.test(v)).optional(),
+            videoSrc: z.string().trim().max(500).refine(value => !value || /^(https:\/\/[^\s\\]+|\/(?![\/\\])[^\s\\]+)$/i.test(value), "Use an HTTPS or site-relative video URL.").optional(),
+            group: z.string().trim().max(60).optional(),
+            copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),
           }),
         )
-        .max(24)
+        .max(96)
         .default([]),
     ),
     /**
@@ -442,7 +464,14 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.enum(["grid", "single", "featured", "carousel", "masonry", "campaign-wall", "directional-world"]).optional().default("grid"),
+    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world", "immersive", "space", "television-3d", "board"]).optional().default("grid")),
+    /** layout "space": an editable 3D space (lib/create/immersive-space.ts). Validated where it is rendered and edited, so a bad value never blocks the whole site from loading. */
+    space: z.unknown().optional(),
+    /** Build It For Me may name a preset instead of writing a whole space. */
+    spacePreset: z.enum(["aircraft", "restaurant", "screening"]).optional(),
+    sceneMode: z.enum(["direct","orbit","timeline"]).optional(),
+    tempo: z.number().min(150).max(2400).optional(),
+    depth: z.number().min(0).max(100).optional(),
     creativeWorld: creativeWorldSchema.optional(),
     columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().default(3),
     /**
@@ -1122,6 +1151,7 @@ export const sectionPropsSchemas = {
             id: z.string().trim().min(1).max(40),
             title: z.string().trim().min(1).max(120),
             coverUrl: imageUrl.optional().default(""),
+            audioUrl: z.string().trim().max(1024).refine(v=>!v||/^https:\/\//i.test(v)).optional(),
             links: z.preprocess(
               (v) => (Array.isArray(v) ? v : []),
               z
@@ -1491,6 +1521,7 @@ export function validateWebsiteDefinition(input: unknown): {
 }
 
 export const createWebsiteBriefSchema = z.object({
+  experience:z.enum(["traditional","immersive","hybrid"]).optional(),
   mode: z.enum(["blank", "template", "ai", "photos"]),
   /** Optional — link a Kebu ID business later from Business or project settings. */
   businessId: z.string().uuid().optional(),

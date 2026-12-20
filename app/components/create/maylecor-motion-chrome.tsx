@@ -1,6 +1,8 @@
 "use client";
+import { MayNavIllustration } from "./may-nav-illustrations";
+import { MayPageTransition } from "./may-page-transition";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Z_LAYERS } from "./kebu-z-layers";
 import {
   MAYLECOR_LOCALES,
@@ -38,6 +40,7 @@ export function MaylecorMotionChrome({
   accentColor = PINK,
   contained = false,
   overlayOnSite = true,
+  foundationPage,
   navLinks,
   socialLinks,
   navScale = 1,
@@ -61,6 +64,7 @@ export function MaylecorMotionChrome({
   accentColor?: string;
   contained?: boolean;
   overlayOnSite?: boolean;
+  foundationPage?: string;
   navLinks?: Parameters<typeof sanitizeMaylecorNavLinks>[0];
   socialLinks?: MaylecorSocialLink[];
   navScale?: number;
@@ -78,6 +82,26 @@ export function MaylecorMotionChrome({
   onNavigate?: (slug: string) => void;
   onEditNavigation?: () => void;
 }) {
+  const mast=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!foundationPage)return;
+    const root=mast.current?.closest<HTMLElement>(".kebu-site");
+    if(!root)return;
+    const mq=matchMedia("(prefers-reduced-motion: reduce)");
+    let frame=0;
+    function draw(){
+      frame=0;
+      const front=root!.querySelector<HTMLElement>(".may-front");
+      const box=front?.parentElement;
+      if(!box||!front)return;
+      const range=box.offsetHeight-front.offsetHeight;
+      const p=mq.matches||range<1?0:Math.max(0,Math.min(1,(60-box.getBoundingClientRect().top)/range));
+      front.style.setProperty("--travel",String(p*p*(3-2*p)));
+    }
+    function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+    queue();document.addEventListener("scroll",queue,true);window.addEventListener("resize",queue);mq.addEventListener("change",queue);
+    return ()=>{cancelAnimationFrame(frame);document.removeEventListener("scroll",queue,true);window.removeEventListener("resize",queue);mq.removeEventListener("change",queue)};
+  },[foundationPage,currentSlug]);
   const [locale, setLocale] = useState<MaylecorLocale>("en");
   const [open, setOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -88,14 +112,10 @@ export function MaylecorMotionChrome({
   const resolvedPadY = Math.round(m.padY * Math.min(4, Math.max(0.5, Number(headerHeightScale) || 1)));
 
   useEffect(() => {
-    const stored = parseMaylecorLocale(localStorage.getItem(MAYLECOR_LOCALE_STORAGE_KEY));
-    setLocale(stored);
+    try { setLocale(parseMaylecorLocale(localStorage.getItem(MAYLECOR_LOCALE_STORAGE_KEY))); } catch { /* Storage disabled. Keep the page default. */ }
   }, []);
 
-  // The dropdown items below open on hover (desktop) as well as tap (touch). Touch devices never fire
-  // `mouseleave`, so relying on it alone left a menu opened by tap with no way to close except finding
-  // and re-tapping the exact same trigger. Add the two standard dismissals — tap/click outside, and
-  // Escape — so it can always be closed regardless of input type.
+  // Close the disclosure on Escape or a pointer press outside it.
   useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -104,7 +124,11 @@ export function MaylecorMotionChrome({
       setOpenMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenu(null);
+      if (e.key !== "Escape") return;
+      const trigger = document.activeElement?.closest("[data-maylecor-nav-item]")
+        ?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+      setOpenMenu(null);
+      trigger?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKey);
@@ -116,7 +140,7 @@ export function MaylecorMotionChrome({
 
   const pickLocale = (code: MaylecorLocale) => {
     setLocale(code);
-    localStorage.setItem(MAYLECOR_LOCALE_STORAGE_KEY, code);
+    try { localStorage.setItem(MAYLECOR_LOCALE_STORAGE_KEY, code); } catch { /* Keep this selection for this visit. */ }
   };
 
   const customNav = sanitizeMaylecorNavLinks(navLinks);
@@ -220,6 +244,7 @@ export function MaylecorMotionChrome({
 
   function resolveLink(href: string): string {
     const h = href.trim();
+    if (foundationPage && /^https:\/\/(www\.)?forthemayjorgood\.com\/?$/i.test(h)) return foundationPage;
     if (!h || h === "#" || h === "/") return siteBase.replace(/\/$/, "") || "/";
     if (h.startsWith("http")) {
       try {
@@ -260,6 +285,27 @@ export function MaylecorMotionChrome({
     })),
   }));
 
+  const world=items.find(i=>i.slug==="mays-world"||/may.*world/i.test(i.label));
+  const bag=items.find(i=>i.slug==="shop");
+  const top=world?[world,...items.filter(i=>i!==world&&i!==bag)]:items;
+  function sticker(slug:string,label:string){
+    const face=slug==="about"||label===world?.label;
+    // About keeps May's own face (CSS); every other page gets an original sticker illustration.
+    return <span aria-hidden="true" className={"ms-icon"+(face&&label!==world?.label?" ms-face":"")}>{face&&label!==world?.label?null:<MayNavIllustration slug={slug} label={label} isWorld={label===world?.label}/>}</span>
+  }
+  function jewel(i:(typeof items)[number]){
+    const expanded=openMenu===i.label;
+    const children=[...i.childItems,...(i===world&&bag?[bag,...bag.childItems]:[])].filter((x,k,a)=>a.findIndex(t=>t.resolvedHref===x.resolvedHref)===k);
+    const title=<>{sticker(i.slug,i.label)}{i.label}</>;
+    return children.length?<div key={i.href} data-maylecor-nav-item="" className="ms-jewel">
+      <button type="button" aria-expanded={expanded} onClick={()=>setOpenMenu(expanded?null:i.label)}>{title} <span aria-hidden="true">{expanded?"−":"+"}</span></button>
+      {expanded&&<div className="ms-orbit">
+        <a className="ms-entry" href={i.resolvedHref}>{i.label} ↗</a>
+        <button type="button" aria-label="Close submenu" onClick={e=>{setOpenMenu(null);e.currentTarget.parentElement?.previousElementSibling?.querySelector("span")?.parentElement?.focus()}}>×</button>
+        {children.map(c=><a key={c.resolvedHref} href={c.resolvedHref}>{sticker(c.slug,c.label)}{c.label}</a>)}
+      </div>}
+    </div>:<a key={i.href} href={i.resolvedHref} aria-current={currentSlug===i.slug?"page":undefined}>{title}</a>
+  }
   function goTo(e: MouseEvent, slug: string) {
     if (onEditNavigation) {
       e.preventDefault();
@@ -309,15 +355,12 @@ export function MaylecorMotionChrome({
         key={key}
         data-maylecor-nav-item
         className="relative"
-        onMouseEnter={() => setOpenMenu(key)}
-        onMouseLeave={() => setOpenMenu(null)}
       >
         <button
           type="button"
           className="inline-flex items-center gap-1 whitespace-nowrap"
           style={{ color: active ? accentColor : overlay ? "#fff" : "#111" }}
           aria-expanded={show}
-          aria-haspopup="true"
           onClick={() => setOpenMenu((v) => (v === key ? null : key))}
         >
           <NavLabel
@@ -479,6 +522,7 @@ export function MaylecorMotionChrome({
           {i > 0 ? <span className="opacity-40">|</span> : null}
           <button
             type="button"
+            aria-pressed={locale === loc.code}
             onClick={() => pickLocale(loc.code)}
             className={locale === loc.code ? "opacity-100" : "opacity-50 hover:opacity-80"}
           >
@@ -556,7 +600,7 @@ export function MaylecorMotionChrome({
   const overlay = overlayOnSite !== false;
 
   return (
-    <header
+    <header ref={mast} onKeyDown={e=>{if(foundationPage&&!openMenu&&e.key==="Escape"){setOpen(false);mast.current?.querySelector<HTMLButtonElement>(".may-toggle")?.focus()}}}
       className={`@container ${
         overlay
           ? `pointer-events-none absolute inset-x-0 top-0 ${headerBgColor ? "" : "bg-gradient-to-b from-black/55 via-black/20 to-transparent"}`
@@ -586,13 +630,13 @@ export function MaylecorMotionChrome({
         }}
       >
         {brand}
-
+        {foundationPage&&<button type="button" aria-expanded={open} className="may-toggle" onClick={()=>{setOpenMenu(null);setOpen(v=>!v)}}>{open?"Close ×":"Menu ☰"}</button>}
         <nav
           className="hidden min-w-0 flex-1 items-center justify-center gap-x-4 @[768px]:flex @[768px]:gap-x-6 @[1024px]:gap-x-8"
           aria-label="Site"
           style={{ flexWrap: "nowrap" }}
         >
-          {items.map((item) => renderDropdown(item, overlay))}
+          {foundationPage?top.map(jewel):items.map((item) => renderDropdown(item, overlay))}
         </nav>
 
         <div className="flex shrink-0 flex-nowrap items-center gap-2 sm:gap-3">
@@ -600,6 +644,8 @@ export function MaylecorMotionChrome({
           <div className="hidden @[640px]:block">{localeRow}</div>
         </div>
       </div>
+      {foundationPage&&!onEditNavigation&&!onNavigate?<MayPageTransition/>:null}
+      {foundationPage?(open&&<nav className="may-drawer pointer-events-auto" aria-label="Site pages">{top.map(jewel)}</nav>):<>
       {/* Second row only on small screens — one professional bar on desktop */}
       <nav
         className="pointer-events-auto flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-white/10 px-4 py-2 @[768px]:hidden"
@@ -610,7 +656,7 @@ export function MaylecorMotionChrome({
         }}
       >
         {items.map((item) => renderDropdown(item, overlay))}
-      </nav>
+      </nav></>}
     </header>
   );
 }

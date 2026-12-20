@@ -147,10 +147,13 @@
   min-height: 11.5rem;
   background: linear-gradient(145deg, rgba(233, 0, 107, 0.22), rgba(10, 10, 10, 0.92));
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: inherit;
+  /* The tile is always dark (gradient above), so its text is always light —
+     inheriting the page colour made dark-on-dark text on light sites. */
+  color: #fff;
   text-decoration: none;
   isolation: isolate;
 }
+.mays-world-moodboard__copy p { opacity: 0.86 !important; }
 
 .mays-world-moodboard__tile--1 {
   grid-column: span 7;

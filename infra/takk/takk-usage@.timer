@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll TAKK media usage and retry failed alerts for %i
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,13 @@
 "use client";
 
 import { CreativeWorld } from "./creative-world";
+import { LabelFlight } from "./label-flight";
+import { SceneStudio } from "./scene-studio";
+import { SpaceSection } from "./space-section";
+import { TelevisionRoom } from "./television-room";
+import { CampaignBoard } from "./campaign-board";
+import { InteractiveGallery } from "./interactive-gallery";
+import { ArtistArchive, MayListeningRoom, mayProject } from "./owner-story";
 import { MayPageEffects } from "./may-page-effects";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { CrtScreen, DirectionGrid, EditorialCover } from "./creative-sections";
@@ -998,29 +1005,66 @@ type LegacySectionViewProps = {
   shopCommerce: ReturnType<typeof mergeSiteCommerce>;
   paymentLabels: string[];
   siteTitle: string;
+  /** Live-only (undefined in the editor): owner-story sections read sibling pages. */
+  definition?: WebsiteDefinition;
 };
 
 // Adapter-created theme/commerce objects use canonical keys computed once by
 // the parent, so unchanged sections need only constant-time comparisons.
 const SECTION_MEMO_FIELDS = [
   "section", "sectionId", "fillViewport", "device", "editor", "themeKey", "commerceKey", "siteTitle",
-  "siteBase", "projectId", "liveSubdomain", "mode", "activeSlug", "motionExpressive", "dataMode", "merchantPhone",
+  "siteBase", "projectId", "liveSubdomain", "mode", "activeSlug", "motionExpressive", "dataMode", "merchantPhone", "definition",
 ] as const satisfies readonly (keyof LegacySectionViewProps)[];
 
 const LegacySectionView = memo(function LegacySectionView({
   section, sectionId, fillViewport, device, editor, theme, siteBase, projectId,
-  liveSubdomain, mode, activeSlug, motionExpressive, dataMode, merchantPhone, shopCommerce, paymentLabels, siteTitle,
+  liveSubdomain, mode, activeSlug, motionExpressive, dataMode, merchantPhone, shopCommerce, paymentLabels, siteTitle, definition,
 }: LegacySectionViewProps) {
+  const mayEditorial = projectId === mayProject && !editor && activeSlug !== "home";
   const key = sectionId;
   const anchor = sectionAnchor(section);
         const sectionPaddingY = String((section.props as Record<string, unknown>)?.sectionPaddingY ?? "normal");
         const motionPreset = motionExpressive ? ENTRANCE_MOTION[section.type] : undefined;
         // Phase 3B: structured motion spec overrides the preset when present
         const sectionMotionSpec = (section as unknown as { motion?: SectionMotion }).motion ?? undefined;
-        const wrap = (node: ReactNode) =>
-          wrapEditorSection(sectionId, editor, node, section.type, fillViewport, sectionPaddingY, motionPreset, sectionMotionSpec, section.props as unknown as Parameters<typeof wrapEditorSection>[8]);
+        const wrap = (node: ReactNode) => {
+          const editorialTypes = ["text", "free-text", "gallery", "image", "split", "maylecor-music", "video", "audio", "blog-list", "events", "contact", "form", "newsletter", "products", "hero", "editorial-hero", "features", "category-tiles"];
+          const content = mayEditorial && editorialTypes.includes(section.type) ? (
+            <div className="ml-editorial-sheet" data-content={section.type}>
+              <div className="ml-editorial-sheet-content">{node}</div>
+            </div>
+          ) : node;
+          return wrapEditorSection(sectionId, editor, content, section.type, fillViewport, sectionPaddingY, motionPreset, sectionMotionSpec, section.props as unknown as Parameters<typeof wrapEditorSection>[8]);
+        };
         const _ep = mergeDeviceAwareSectionProps(section.props as Record<string, unknown>, device);
         const sectionEl = (() => {
+        if(mayEditorial && definition){
+          const p=section.props as Record<string,unknown>;
+          const content=String(p.body||p.subheading||"");
+          if(activeSlug==="shop"){
+            if(section.type==="whatsapp"&&p.phone==="+221770000000")return null;
+            if(section.type==="text"&&content.includes("later Kebu slice"))return null;
+            if(section.type==="products"&&Array.isArray(p.items)&&p.items.map(x=>x.name).join("|")==="May Lecor — Digital Album|Tour T-shirt|Signed poster"&&definition.pages.find(candidate=>candidate.slug===activeSlug)?.sections.some(s=>s.props.phone==="+221770000000"))return <div className="may-note"><h2>Release notices</h2><p>Join May’s list for the next collection.</p><a href={siteBase+"/music"}>Visit the listening room ↗</a></div>;
+          }
+          if(section.type==="text"&&activeSlug==="mays-world"&&content.includes("Kebu site editor"))return <nav className="may-note" aria-label="Explore May’s world">{["music","photos","videos","audio","maygazine","may-by-may"].map(slug=><a key={slug} href={siteBase+"/"+slug}>{definition.pages.find(p=>p.slug===slug)?.title||slug} ↗</a>)}</nav>;
+          if(activeSlug==="audio"){
+            if(section.type==="audio"&&!p.src&&p.title==="Add a podcast or voice note")return null;
+            if(section.type==="text"&&content.includes("paste stream links"))return <div className="may-note"><h2>On SoundCloud</h2><a href="https://soundcloud.com/maylecor">Listen to May ↗</a><a href={siteBase+"/music"}>Explore Yaw Laa Taan →</a></div>;
+          }
+          if(activeSlug==="maygazine"){
+            if(section.type==="text"&&content.includes("Add issues"))return <article className="may-note"><small>ISSUE 01　 /　 ART DIRECTION</small><h2>From still to screen</h2><p>The cover of Yaw Laa Taan frames May in red roses and gold. In the lyric cut, the gold moves from the title into the words of the song. Compare the two frames below.</p><a href={siteBase+"/music"}>The cover ↗</a><a href="https://ndaoan-house.genial-wasp-1417.chatgpt.site/#ch27">The lyric cut ↗</a></article>;
+            if(section.type==="features"&&JSON.stringify(p.items).includes("edit this cover story"))return null;
+          }
+          if(activeSlug==="may-by-may"){
+            if(section.type==="hero"&&content.includes("Add clips"))return null;
+            if(section.type==="text"&&content.includes("cooking lane"))return <div className="may-note"><h2>In the kitchen with May</h2><p>Three ideas for the kitchen notebook, from a slow Sunday sauce to snacks for the road.</p><a href={siteBase+"/mays-world"}>May’s World ↗</a></div>;
+          }
+          if(activeSlug==="mayjor-good"){
+            if(section.type==="text"&&content.includes("Full foundation site"))return <div className="may-note"><h2>For The Mayjor Good</h2><p>School supplies, food and care throughout a child’s day.</p><a href="/templates/maylecor/for-the-mayjor-good.html">Explore the programs ↗</a></div>;
+            if(content.includes("Update donation links")||JSON.stringify(p.items||[]).includes("mayjorgood.kebu.africa"))return null;
+          }
+        }
+
         switch (section.type) {
           case "editorial-cover":
             return wrap(<EditorialCover {...section.props as unknown as ComponentProps<typeof EditorialCover>} siteBase={siteBase} onNavigatePage={editor?.onNavigatePage} />);
@@ -1039,6 +1083,9 @@ const LegacySectionView = memo(function LegacySectionView({
               />,
             );
           case "maylecor-music":
+            if (projectId === mayProject && !editor && Array.isArray(section.props.tracks) && !section.props.tracks.length) {
+              return wrap(<MayListeningRoom base={siteBase} />);
+            }
             return wrap(
               <MaylecorMusicLayout
                 key={key}
@@ -1049,6 +1096,7 @@ const LegacySectionView = memo(function LegacySectionView({
               />,
             );
           case "kdirection-home":
+            if (projectId === "a2a3d59c-996e-4819-880f-f7afe8816c4b" && sectionId === "d8e3ff32-bd5c-45ee-b11d-80f40e8fa3d2" && !editor && activeSlug === "home") return wrap(<LabelFlight />);
             return wrap(
               <KdirectionHomeLayout
                 key={key}
@@ -1074,7 +1122,7 @@ const LegacySectionView = memo(function LegacySectionView({
             const raw = section.props as Record<string, unknown>;
             const resolved = mergeDeviceAwareSectionProps(raw, device);
             return wrap(
-              <LegallyBlondeHeroLayout
+              <LegallyBlondeHeroLayout definition={definition}
                 key={key}
                 props={resolved as LegallyBlondeHeroProps}
                 responsiveSocialProps={!editor ? raw : undefined}
@@ -1393,6 +1441,13 @@ const LegacySectionView = memo(function LegacySectionView({
             );
           }
           case "features": {
+            if (projectId === mayProject && !editor && definition && Array.isArray(section.props.items)) {
+              const titles = section.props.items.map(item => item.title).join("|");
+              const bodies = section.props.items.map(item => item.body).join("|");
+              const defaults = activeSlug === "press" && titles === "Feature — add outlet name|Interview — add outlet name|Performance / festival" && bodies === "Paste the article title and link when a new interview or review lands.|Keep this list fresh so press always sees your latest story.|List notable stages, tours, or festival appearances here."
+                || activeSlug === "updates" && titles === "New drop coming|On set / in studio|Meet May" && bodies === "Replace this with your real update — date, city, or link. Edit in Content → Latest.|Share a short note about what you are filming or recording this week.|Shows, pop-ups, or Mayjor Good moments — keep fans close.";
+              if (defaults) return wrap(<ArtistArchive definition={definition} base={siteBase} press={activeSlug === "press"} />);
+            }
             const raw = section.props as Record<string, unknown>;
             const layout = (raw.layout as "grid" | "moodboard" | undefined) ?? "grid";
             const heading = String(readDeviceOverride(raw, device, "heading") ?? "Features");
@@ -2075,6 +2130,7 @@ const LegacySectionView = memo(function LegacySectionView({
             );
           }
           case "image": {
+            if (projectId === mayProject && !editor && sectionId === "1309afd9-3909-4e84-82fc-ae86f7dd1420" && section.props.src === "https://forthemayjorgood.com/") return null;
             const p = _ep as { src?: string; alt?: string; caption?: string };
             if (!p.src) return null;
             return wrap(
@@ -2089,15 +2145,32 @@ const LegacySectionView = memo(function LegacySectionView({
             const p = _ep as {
               heading?: string;
               items?: { src: string; alt?: string; href?: string }[];
-              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world";
+              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive" | "space" | "television-3d" | "board"; sceneMode?:string;tempo?:number;depth?:number;
               creativeWorld?: unknown;
               columns?: 1 | 2 | 3;
             };
-            if (p.layout === "campaign-wall" || p.layout === "directional-world") {
+            if (p.layout === "board") {
+              const boardItems = (p.items ?? []).filter((item) => item.src);
+              if (boardItems.length) return wrap(<div key={key} id={anchor}><CampaignBoard items={boardItems} heading={p.heading} /></div>);
+            }
+            if (p.layout === "television-3d") {
+              const tvItems = (p.items ?? []).filter((item) => item.src);
+              if (tvItems.length) return wrap(<div key={key} id={anchor}><TelevisionRoom channels={tvItems} heading={p.heading} space={(_ep as { space?: unknown }).space} /></div>);
+            }
+            if (p.layout === "space") {
+              const sp = _ep as { space?: unknown; spacePreset?: string };
+              return wrap(<div key={key} id={anchor}><SpaceSection value={sp.space} preset={sp.spacePreset} heading={p.heading}
+                editor={editor?.onPatchSection ? { onPatch: (patch) => editor.onPatchSection!(section.id ?? key, patch) } : null} /></div>);
+            }
+            if (p.layout === "directional-world" || (p.layout === "campaign-wall" && p.creativeWorld)) {
               return wrap(<div key={key} id={anchor}><CreativeWorld value={p.creativeWorld} layout={p.layout} siteBase={siteBase} /></div>);
             }
             const rawItems = p.items ?? [];
-            const items = rawItems.filter((item) => item.src);
+            const items = rawItems.filter((item) => item.src && (!mayEditorial || item.src!=="https://forthemayjorgood.com/"));
+            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={definition?.theme.experience==="traditional"?"direct":definition?.theme.experience==="immersive"?"timeline":p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
+            if (items.length && p.layout && ["reveal", "television", "campaign-wall", "scroll-story","cinema"].includes(p.layout)) {
+              return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items} />);
+            }
             const editingGallery = Boolean(editor?.inlineEdit);
             if (!items.length && !editingGallery) {
               // No populated images on a LIVE site: don't silently drop the whole section (it breaks
@@ -2233,7 +2306,12 @@ const LegacySectionView = memo(function LegacySectionView({
               p.src?.trim()
                 ? [{ src: p.src.trim(), title: p.title, caption: p.caption, thumbnail: p.thumbnail }]
                 : [];
-            const videos = fromItems.length ? fromItems : legacy;
+            const populated = projectId === mayProject && !editor ? fromItems.filter(v => v.src) : fromItems;
+            const videos = populated.length ? populated : legacy;
+            if (!videos.length && projectId === mayProject && !editor && activeSlug === "videos") return wrap(
+              <section className="may-media may-projector"><h1>Video archive</h1><a href="https://alkebulan-platform.vercel.app/ndaoan-house">Browse NDAOAN House films ↗</a>
+              <a href="https://youtube.com/user/maylecor">Watch May Lècor on YouTube ↗</a>
+              <a href={siteBase + "/music"}>Music →</a></section>);
             if (!videos.length) return null;
             return wrap(
               <section
@@ -3078,6 +3156,7 @@ export function SiteRenderer({
   const emailPopup = findEmailPopup(definition);
   const motionSite = motionHero !== null;
   const activeSlug = pageSlug && pageSlug !== "home" ? pageSlug : "home";
+  const mayEditorial = projectId === mayProject && !editor && activeSlug !== "home";
   const viewportHome =
     motionSite && activeSlug === "home" && motionHero?.scrollMode === "viewport";
 
@@ -3128,10 +3207,11 @@ export function SiteRenderer({
 
   const sideNav = Boolean(motionSite && motionHero && parseNavLayout(motionHero.navLayout) === "side");
 
-  const hideOuterChrome = activeSlug === "home" && page.sections.some((section) => section.type === "legally-blonde-hero");
+  const hideOuterChrome = (projectId !== mayProject || Boolean(editor)) && activeSlug === "home" && page.sections.some((section) => section.type === "legally-blonde-hero");
   const chrome =
     motionSite && motionHero && !hideOuterChrome ? (
       <MaylecorMotionChrome
+        foundationPage={projectId === mayProject ? "/templates/maylecor/for-the-mayjor-good.html" : undefined}
         siteBase={siteBase}
         brandLabel={motionHero.brandLabel ?? motionHero.title}
         titleLogo={
@@ -3161,7 +3241,7 @@ export function SiteRenderer({
 
   const body = (
     <>
-      {motionSite && activeSlug !== "home" ? (
+      {motionSite && !mayEditorial && activeSlug !== "home" ? (
         <div
           className={`border-b border-white/10 bg-black/90 px-4 py-2 backdrop-blur-md ${
             mode === "preview" ? "relative z-20" : "sticky top-[52px] z-20"
@@ -3278,7 +3358,8 @@ export function SiteRenderer({
             device={device} editor={editor} theme={theme} themeKey={themeKey} commerceKey={commerceKey}
             siteBase={siteBase} projectId={projectId} liveSubdomain={liveSubdomain} mode={mode}
             activeSlug={activeSlug} motionExpressive={motionExpressive} dataMode={dataMode}
-            merchantPhone={merchantPhone} shopCommerce={shopCommerce} paymentLabels={paymentLabels} siteTitle={definition.title} />
+            merchantPhone={merchantPhone} shopCommerce={shopCommerce} paymentLabels={paymentLabels} siteTitle={definition.title}
+            definition={editor ? undefined : definition} />
         ) : null;
       if (item && responsivePlan?.varies) {
         return (
@@ -3342,10 +3423,13 @@ export function SiteRenderer({
       }`}
       data-kebu-button={theme.buttonStyle ?? "solid"}
       data-kebu-aesthetic={theme.aestheticId}
+      key={editingPreview?"editor":page.slug}
+      data-kebu-entrance={editingPreview?"none":theme.entrance??(projectId===mayProject?"focus":"none")}
       data-kebu-page={page.slug}
       style={{
         ...themeVars,
         ...shellStyle,
+        animationDuration:(theme.entranceMs??850)+"ms",
         width: "100%",
         maxWidth: "100%",
         overflowX: "clip" as const,
@@ -3353,8 +3437,17 @@ export function SiteRenderer({
     >
       {theme.customCss ? <style>{theme.customCss}</style> : null}
       {theme.aestheticId === "may-reference" && motionExpressive && !editingPreview ? <MayPageEffects key={page.slug} pageSlug={page.slug} /> : null}
-      {chrome}
-      {sideNav ? (
+      {projectId === mayProject && !editor ? <div className="may-top">{chrome}</div> : chrome}
+      {mayEditorial ? (
+        <div className="ml-editorial-page min-w-0 flex-1" data-chapter={activeSlug}>
+          <div className="ml-editorial-masthead" aria-hidden="true">
+            <p>{activeSlug==="mays-world"?"May’s World":activeSlug==="may-by-may"?"May by May":activeSlug==="mayjor-good"?"Mayjor Good":page.title}</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/templates/maylecor/may-figure.png" alt="" />
+          </div>
+          {body}
+        </div>
+      ) : sideNav ? (
         <div className="min-w-0 flex-1">{body}</div>
       ) : editingPreview ? (
         <div className="min-h-0 flex-1">{body}</div>

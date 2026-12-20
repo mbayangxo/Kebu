@@ -1,3 +1,4 @@
+import { normalizeHostname, validateCustomHostname } from "@/lib/create/dns-target";
 import { createClient } from "@/lib/supabase/server";
 import { SiteDomainSeoPanel } from "@/app/components/create/site-domain-seo-panel";
 import { SiteDetailInsights } from "@/app/components/create/site-detail-insights";
@@ -11,13 +12,17 @@ import { liveSiteUrl } from "@/lib/create/site-urls";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ connectDomain?: string | string[] }> };
 
 const PANEL =
   "rounded-lg bg-white p-5 sm:p-6 shadow-[0_1px_0_rgba(0,0,0,0.02)] border border-[#E3E3E3]";
 
-export default async function SiteDetailPage({ params }: Props) {
+export default async function SiteDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const { connectDomain } = await searchParams;
+  const candidate = typeof connectDomain === "string" ? normalizeHostname(connectDomain) : "";
+  const domain = candidate && validateCustomHostname(candidate).ok ? candidate : "";
+  const returnPath = `${MY_SITES_HREF}/${id}${domain ? `?connectDomain=${encodeURIComponent(domain)}#domain` : ""}`;
   const supabase = await createClient();
   const {
     data: { user },
@@ -27,7 +32,7 @@ export default async function SiteDetailPage({ params }: Props) {
     return (
       <div className="min-h-screen bg-[#F3F1ED] px-6 py-16 text-center">
         <p className="mb-4">Sign in to see analytics and settings for this site.</p>
-        <Link href={`/login?next=${MY_SITES_HREF}/${id}`} className="font-bold underline" style={{ color: KEBU.orange }}>
+        <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="font-bold underline" style={{ color: KEBU.orange }}>
           Sign in
         </Link>
       </div>
@@ -90,7 +95,7 @@ export default async function SiteDetailPage({ params }: Props) {
           >
             Domain &amp; SEO
           </h2>
-          <SiteDomainSeoPanel projectId={project.id} />
+          <SiteDomainSeoPanel key={domain} projectId={project.id} initialDomain={domain} />
         </section>
       </SiteMerchantHub>
     </SiteWorldShell>
