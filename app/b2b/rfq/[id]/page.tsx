@@ -1,5 +1,6 @@
 "use client";
 
+import { Reviews, type Review } from "./reviews";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -56,6 +57,9 @@ export default function RfqThreadPage() {
   const threadId = params.id;
 
   const [thread, setThread] = useState<Thread | null>(null);
+  const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [roles, setRoles] = useState<Record<string, string>>({});
+  const manages = (id: string) => ["founder", "administrator", "store_manager"].includes(roles[id]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [myBusinessIds, setMyBusinessIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,13 +74,20 @@ export default function RfqThreadPage() {
   const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/b2b/rfq/${threadId}`, { credentials: "include" });
+    const res = await fetch(`/api/b2b/rfq/${threadId}`, { credentials: "include", cache: "no-store" }).catch(() => null);
+    if (!res) {
+      setError("Connection interrupted. Reload this negotiation to see the latest decisions.");
+      setLoading(false);
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(data.error ?? "Could not load this negotiation.");
       setLoading(false);
       return;
     }
+    setReviews(data.reviews ?? null);
+    setRoles(data.myRoles ?? {});
     setThread(data.thread);
     setMessages(data.messages ?? []);
     setMyBusinessIds(data.myBusinessIds ?? []);
@@ -168,7 +179,7 @@ export default function RfqThreadPage() {
     );
   }
 
-  const latest = messages[messages.length - 1];
+  const latest = [...messages].reverse().find((message) => message.targetPriceMinor != null && message.quantity != null);
 
   return (
     <AppShell title="Negotiation">
@@ -193,7 +204,7 @@ export default function RfqThreadPage() {
             return (
               <div
                 key={m.id}
-                className="rounded-2xl p-4"
+                className="wrap-anywhere rounded-2xl p-4"
                 style={{
                   background: isBuyer ? KEBU.white : KEBU.cream,
                   border: `1px solid ${KEBU.border}`,
@@ -225,6 +236,10 @@ export default function RfqThreadPage() {
               Deal accepted — {latest ? `${latest.quantity?.toLocaleString("en")} ${latest.unit ?? ""} at ${money(latest.targetPriceMinor, latest.currency)}` : ""}
             </p>
           </div>
+        )}
+        {thread.status === "accepted" && (
+          <Reviews key={thread.id} threadId={thread.id} history={reviews} buyer={manages(thread.buyerBusinessId)}
+            supplier={manages(thread.sellerBusinessId)} reload={load} />
         )}
         {thread.status === "declined" && (
           <div className="rounded-xl p-4 text-center" style={{ background: KEBU.errorBg, border: "1px solid rgba(139,30,30,0.15)" }}>

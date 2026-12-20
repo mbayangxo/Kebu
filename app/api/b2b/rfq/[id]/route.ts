@@ -60,7 +60,11 @@ export async function GET(_req: Request, { params }: Params) {
 
   const myBusinessIds = (memberships ?? []).map((m) => m.business_id);
 
+  const reviews = threadRow.status === "accepted"
+    ? await supabase.rpc("askaan_production_history", { p_thread: threadId })
+    : null;
   return NextResponse.json({
+    reviews: reviews?.error ? null : reviews?.data ?? null,
     thread: {
       ...rowToRfqThread(threadRow),
       buyer: businessMap.get(threadRow.buyer_business_id) ?? null,
@@ -70,5 +74,5 @@ export async function GET(_req: Request, { params }: Params) {
     messages: ((messages ?? []) as RfqMessageRow[]).map(rowToRfqMessage),
     myBusinessIds,
     myRoles: Object.fromEntries((memberships ?? []).map((m) => [m.business_id, m.role])),
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }

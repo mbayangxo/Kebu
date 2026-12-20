@@ -17,7 +17,7 @@ This initial inventory covers 238 page files, 403 API route files and 217 migrat
 | Company registration, teams, permissions | YELLOW | app/api/businesses uses active memberships and registration idempotency. Verify invitations, offboarding and owner recovery across services. |
 | Localization, currencies, responsive and installable apps | YELLOW | Manifest present. Quote form uses XOF. Verify country, language, offline behavior and mobile on each service. |
 | JENDA and JAAY | YELLOW | Existing shop, POS, retail and business tools. Verify multi-seller inventory, order splits, independent storefronts, merchant reporting and returns. |
-| ASKAAN | YELLOW | B2B directory, negotiated offers and production requirements. Supplier capability matching, contractual MOQ, price tiers, samples and approved production transfer remain. |
+| ASKAAN | YELLOW | B2B directory, negotiated offers and production requirements. Supplier capability matching, contractual MOQ, price tiers, physical sample fulfillment and factory work order transfer remain. |
 | ASKOO and FEEÑ | YELLOW | Feed, reach and campaign paths require creator attribution, advertising permissions and earnings reconciliation checks. |
 | JELI | YELLOW | Shipping, local delivery and order lot assignment exist. Verify warehousing, scanning, sorting, pickups and custody handoffs. |
 | WECCI and BOKK | YELLOW | Audit market workflows for atomic bids, timed close, rental availability, reservation conflicts and returns. Separate services unverified. |
@@ -27,7 +27,7 @@ This initial inventory covers 238 page files, 403 API route files and 217 migrat
 | Equipment, preventive maintenance and downtime | RED | No equipment assignment or maintenance scheduling in the inspected batch workflow. |
 | Quality, output, recalls and distribution | YELLOW | Optional holds, ingredient consumption, output lots and order trace. Laboratory results, mandatory release policies, downstream quarantine and recall execution remain. |
 | Costing, workforce and factory financials | YELLOW | Packaging cost and workplace data exist. Reconcile material, labor, overhead, currency and ledger totals. |
-| Packaging and co-packing | YELLOW | Quote terms support physical sample, artwork and minimum requests. No approval enforcement from offer text. Need structured versions, Studio proofs, approval records, packaging inventory and JELI handoff. |
+| Packaging and co-packing | YELLOW | Quote terms support physical sample, artwork and minimum requests. Accepted offers now support reference reviews and buyer release. Studio uploads, binding requirements, packaging inventory and JELI handoff remain. |
 | Multi-brand operations | YELLOW | Active membership overview and limited production summary. Verify independent ledgers, budgets, catalogs, kits, shared purchasing and parent delegation. |
 | Holding company financial rollup | RED | No ownership-based consolidation or intercompany elimination in company_portfolio. Never infer ownership from membership. |
 | Communications and UBUNTU | YELLOW | Mail, chat, support and workplace routes. Verify sandbox adapters, OTP, opt-outs, two-way messaging, usage, numbers, call routing, shifts, training, QA, contracts, SLAs, billing and client isolation. |
@@ -63,3 +63,12 @@ node_modules/.bin/vitest run tests/inventory tests/b2b tests/business tests/mark
 Apply 20261220010000_batch_quality_reviews.sql only in an authorized test database after existing inventory and manufacturing migrations. Verify PostgREST discovery, held lot rollback, revoked membership, parallel review and completion, and browser authentication before rollout. The new factory GET depends on manufacturing_reviewed_batches. Deploy SQL first. If UI rollback is needed retain the database guard and review history. Avoid dropping the column. Monitor per-row history size and portfolio query latency. Check PRs 7–9 for security and foundation overlap. No CI, hosted preview, production, external Claude session or provider verification is claimed here.
 
 Local run on 19 December returned 378 passed, 11 skipped, 0 failed in the selected suites. The 100-company SQL fixture removed suspended and inactive access and denied a viewer. Focused TypeScript checks passed. ESLint reported two React effect warnings and no errors. The skipped cases remain unverified.
+
+## ASKAAN follow-up on f772c89
+
+**GREEN at local SQL and component level** for accepted-offer sample and artwork reference decisions. See [review scope](decisions/askaan-production-reviews.md). The release record has no side effects in factory, inventory, logistics or payments. Overall co-packing remains YELLOW.
+
+- The selected regression suites passed 379 checks and skipped 11 before the final history query adjustment. The subsequent B2B run passed 19 and skipped 5 including an isolated browser harness. Results overlap.
+- The committed RFQ SQL test covers changes, resubmission, dual membership, stale revision, approval prerequisites, outsider denial, hidden actors and release lock. Four route tests exercise the real POST handler with mocked authentication and database responses. Focused TypeScript passed. Lint flagged the thread page load effect.
+- The temporary Chromium harness loaded the real RFQ page with a substituted shell and routing, switching synthetic users through an HTTP adapter to the PGlite functions. Sample review, request for changes, release, reload and horizontal overflow passed at widths 360, 768 and 1440. No hosted session was used.
+- Apply 20261220020000_askaan_production_reviews.sql after the RFQ migration in an authorized test database before deploying the UI. Check authenticated PostgREST, cache isolation, concurrent users, revoked memberships and long revision histories. No hosted migration or deployment has been run.

@@ -143,6 +143,7 @@ beforeAll(async () => {
 
   await script(sqlFile("supabase/migrations/20261201060000_askaan_rfq_negotiation.sql"));
 
+  await script(sqlFile("supabase/migrations/20261220020000_askaan_production_reviews.sql"));
   buyerBiz = await makeBusiness(buyerFounder, "KEBU-SN-01-BUYER1");
   sellerBiz = await makeBusiness(sellerFounder, "KEBU-SN-01-SELLR1");
   outsiderBiz = await makeBusiness(outsiderFounder, "KEBU-SN-01-OUTSID");
@@ -174,6 +175,44 @@ describe.skipIf(SKIP)("Askaan RFQ negotiation (local SQL)", () => {
     expect((await read(sellerFounder)).rows).toEqual([{ terms: offer.terms }]);
     expect((await read(buyerFounder)).rows).toEqual([{ terms: offer.terms }]);
     expect((await read(outsiderFounder)).rows).toEqual([]);
+  });
+
+  it("requires distinct parties, current revisions and approval of every requested item before handoff", async () => {
+    const created = await asUser(buyerFounder, "select askaan_create_rfq($1,$2,$3,$4,$5,$6,$7,$8,$9) as id",
+      [buyerBiz, "KEBU-SN-01-SELLR1", "Custom cartons", 500, "boxes", 90000, "XOF", "Delivery in Dakar", null]);
+    const thread = created.rows[0].id;
+    const act = (user: string, revision: number, item: string, action: string, note = "Proof revision A") =>
+      asUser(user, "select askaan_review_production($1,$2,$3,$4,$5) as revision", [thread, revision, item, action, note]);
+    const read = (user: string) => asUser(user,
+      "select * from askaan_production_history($1) order by revision", [thread]);
+    await expect(act(buyerFounder, 0, "sample", "request")).rejects.toThrow(/unavailable/i);
+    await asUser(sellerFounder, "select askaan_respond_rfq($1,$2,'accept',null,null,null,null,null,null)", [sellerBiz, thread]);
+    await expect(act(outsiderFounder, 0, "sample", "request")).rejects.toThrow(/unavailable/i);
+    await expect(act(buyerViewer, 0, "sample", "request")).rejects.toThrow(/permission/i);
+    await expect(act(buyerFounder, 0, "handoff", "release")).rejects.toThrow(/outstanding/i);
+    await act(buyerFounder, 0, "sample", "request");
+    await expect(act(buyerFounder, 0, "artwork", "request")).rejects.toThrow(/changed/i);
+    await act(buyerFounder, 1, "artwork", "request");
+    await expect(act(buyerFounder, 2, "sample", "approve")).rejects.toThrow(/transition/i);
+    await expect(act(buyerFounder, 2, "sample", "submit")).rejects.toThrow(/permission/i);
+    await act(sellerFounder, 2, "sample", "submit");
+    await expect(act(sellerFounder, 3, "sample", "approve")).rejects.toThrow(/permission/i);
+    await addMember(buyerBiz, sellerFounder, "administrator");
+    await expect(act(sellerFounder, 3, "sample", "approve")).rejects.toThrow(/separate reviewer/i);
+    await asSuperuser("delete from business_members where user_id=$1 and business_id=$2", [sellerFounder, buyerBiz]);
+    await act(buyerFounder, 3, "sample", "revise", "Adjust the seal");
+    await act(sellerFounder, 4, "sample", "submit", "Corrected sample B");
+    await act(buyerFounder, 5, "sample", "approve");
+    await expect(act(buyerFounder, 6, "handoff", "release")).rejects.toThrow(/outstanding/i);
+    await act(sellerFounder, 6, "artwork", "submit");
+    await act(buyerFounder, 7, "artwork", "approve");
+    await act(buyerFounder, 8, "handoff", "release");
+    await expect(act(buyerFounder, 9, "sample", "request")).rejects.toThrow(/released/i);
+    expect((await read(outsiderFounder)).rows).toEqual([]);
+    expect((await read(sellerFounder)).rows).toHaveLength(9);
+    expect((await read(buyerFounder)).rows[4].note).toEqual("Corrected sample B");
+    await expect(asUser(buyerFounder, "delete from askaan_production_reviews")).rejects.toThrow(/permission/i);
+    await expect(asUser(sellerFounder, "select actor from askaan_production_reviews")).rejects.toThrow(/permission/i);
   });
 
   it("runs a full round trip — request, counter, counter, accept — and persists every round", async () => {
