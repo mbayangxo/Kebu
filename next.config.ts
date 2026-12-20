@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
     "@ffprobe-installer/ffprobe",
   ],
   outputFileTracingIncludes: {
+    "/api/may-press": [
+      "./public/templates/maylecor/yaw-laa-taan-cover.png",
+      "./public/templates/maylecor/press-photoshoot.png",
+    ],
     "/api/generation/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
     "/api/cron/creative-generation": ["./node_modules/@sparticuz/chromium/bin/**/*"],
     // Real server-side video render: bundle the statically-linked ffmpeg/ffprobe

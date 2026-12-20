@@ -54,13 +54,14 @@ function Flamingo(){
 export function ArtistArchive({press,base,definition}:{press:boolean;base:string;definition:WebsiteDefinition}){
  const intro=definition?.pages.find(p=>p.slug==="about")?.sections.find(s=>s.type==="text"&&!s.props.hidden);
  const house="https://ndaoan-house.genial-wasp-1417.chatgpt.site/";
+ const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || "https://alkebulan-platform.vercel.app";
  if(press)return <section className="may-desk">
  <div><small>MAY LÈCOR　 /　 MEDIA</small><h1>Press desk</h1>
  <p>{String(intro?.props.body??"")}</p>
  <a href={base+"/about"}>Read May’s story ↗</a></div>
  <div className="may-pass"><small>PRESS PASS　 /　 ACCESS REQUIRED</small>
  <h2>Media kit</h2><p>Biography, cover artwork and photography. Sign in to request access. Once approved, return to download your kit.</p>
- <a href="https://alkebulan-platform.vercel.app/may-press">Open the press desk →</a>
+ <a href={appUrl + "/may-press"}>Open the press desk →</a>
  <p><a href="mailto:Bookings@k-direction.com">Bookings ↗</a>　<a href="mailto:mgmt@k-direction.com">Management ↗</a></p></div></section>;
  return <section className="may-news"><small>THE MAY LÈCOR JOURNAL　 /　 VOL. 01</small><h1>On the reel</h1>
  <div className="may-reel">{[
