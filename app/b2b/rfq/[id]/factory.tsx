@@ -15,7 +15,11 @@ const labels = {
 
 export type FactoryState = {
   phase: keyof typeof labels;
-  options: { id: string; code: string; product: string }[] | null;
+  agreed?: number;
+  scheduled?: number;
+  produced?: number;
+  unit?: string;
+  options: { id: string; code: string; product: string; quantity?: number }[] | null;
 };
 
 export function Factory({ state, threadId, sellerId, reload }: {
@@ -43,11 +47,14 @@ export function Factory({ state, threadId, sellerId, reload }: {
     <section className="my-4 space-y-3 rounded-2xl border border-stone-300 bg-white p-4 text-stone-950 sm:p-6">
       <h2 className="text-xl font-bold">Factory progress</h2>
       <p role="status">{state ? labels[state.phase] : "Factory progress unavailable. Refresh history to retry."}</p>
+      {state?.agreed != null && state.scheduled != null && (
+        <p>{state.scheduled} of {state.agreed} {state.unit} scheduled · {state.produced} produced · {state.agreed - state.scheduled} left to schedule</p>
+      )}
       {state?.options && (
         <>
           <Link className="inline-block py-2 font-semibold underline" href={`/business/${sellerId}/manufacturing`}>Open manufacturing</Link>
           {state.options.length === 0 ? (
-            <p>Plan an unassigned batch with the exact agreed quantity and unit. Refresh history when ready.</p>
+            <p>Plan an unassigned batch using the agreed unit and a quantity within the unscheduled balance. Refresh history when ready.</p>
           ) : (
             <form className="space-y-3" onSubmit={(event) => {
               event.preventDefault();
@@ -56,7 +63,7 @@ export function Factory({ state, threadId, sellerId, reload }: {
               <label className="block">Choose a matching batch
                 <select required name="batchId" className="mt-2 block w-full rounded-lg border p-3" defaultValue="">
                   <option value="" disabled>Select a batch</option>
-                  {state.options.map((option) => <option key={option.id} value={option.id}>{option.code} · {option.product}</option>)}
+                  {state.options.map((option) => <option key={option.id} value={option.id}>{option.code} · {option.product}{option.quantity != null ? ` · ${option.quantity} ${state.unit}` : ""}</option>)}
                 </select>
               </label>
               <label className="block text-sm">

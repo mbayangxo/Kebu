@@ -79,4 +79,10 @@ GREEN for local single-batch assignment and limited progress visibility. The SQL
 
 29 focused checks passed across the RFQ SQL, production brief, API and manufacturing suites. A separate temporary Chromium harness assigned the replacement at 360px and verified buyer shortfall status without the private batch code at 360, 768 and 1440px. It connected the real page to the local database through a test adapter. Hosted API, real accounts and parallel database sessions remain unverified.
 
-Apply 20261220030000_askaan_contract_batches.sql only after both batch quality and production review migrations in an authorized test environment. Check default privileges and generated RPC types. Verify supplier permissions again with real accounts before hosting. YELLOW for multi-batch scheduling, product identity validation, unit conversion, separately approved amendments, shortage resolution and JELI fulfillment. No billing, payment or production changes.
+Apply 20261220030000_askaan_contract_batches.sql only after both batch quality and production review migrations in an authorized test environment. Check default privileges and generated RPC types. Verify supplier permissions again with real accounts before hosting. YELLOW for product identity validation, unit conversion, separately approved amendments, shortage resolution and JELI fulfillment. No billing, payment or production changes.
+
+## ASKAAN multi-batch scheduling
+
+A released offer can be split across supplier batches within the agreed quantity and unit. Cancellation frees scheduled capacity, and the buyer and supplier can see scheduled and produced totals. The original batch assignment remains in history. The split keeps the same supplier product across batches. Product matching against the buyer's approved specification remains a supplier confirmation. Short-yield remediation and JELI fulfillment remain open.
+
+The local manufacturing SQL suite passed 10 tests. The migration is pending hosted application and real-account verification.

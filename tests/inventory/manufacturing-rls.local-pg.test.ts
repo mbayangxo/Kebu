@@ -271,7 +271,7 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
   it("the worked example end to end: blueberries -> batch -> jam lot -> a real order -> recall trace surfaces that order", async () => {
     const db = await openDb();
     for (const migration of ["20261201060000_askaan_rfq_negotiation.sql", "20261220020000_askaan_production_reviews.sql",
-      "20261220030000_askaan_contract_batches.sql"]) {
+      "20261220030000_askaan_contract_batches.sql", "20261220040000_askaan_multi_batch.sql"]) {
       await db.exec(readFileSync(resolve("supabase/migrations", migration), "utf8"));
     }
     const { businessId, projectId, productId, locationId } = await makeBusiness(db);
@@ -313,7 +313,7 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
         [thread,index,decision === "release" ? "handoff" : "sample",decision]);
     }
     expect(await progress(storeManager)).toBeNull();
-    expect(await progress(stranger)).toEqual({ phase: "awaiting_assignment", options: null });
+    expect(await progress(stranger)).toMatchObject({ phase: "awaiting_assignment", options: null });
     expect(await progress(founder)).toMatchObject({ options: [{ id: batchId, code: "JAM-BATCH-1" }] });
     await expect(link(stranger)).rejects.toThrow(/supplier access/i);
     await expect(asUser(db, stranger, "select * from askaan_eligible_batches($1)", [thread])).rejects.toThrow(/permission denied/i);
@@ -321,13 +321,22 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
     const plan = async (code: string, count: number) => (await asUser<{id:string}>(db, founder,
       "select * from create_production_batch($1,$2,$3,$4,$5,'jars')", [businessId,locationId,recipeVersionId,code,count])).rows[0]!.id;
     await expect(link(founder, await plan("WRONG-QUANTITY", 50))).rejects.toThrow(/eligible/i);
+    const first = await plan("SPLIT-1", 15);
+    const second = await plan("SPLIT-2", 25);
+    await link(founder, first);
+    await expect(link(founder)).rejects.toThrow(/eligible/i);
+    await link(founder, second);
+    expect(await progress(stranger)).toMatchObject({ agreed: 40, scheduled: 40, produced: 0, unit: "jars" });
+    await asUser(db, founder, "select cancel_production_batch($1,$2)", [businessId, first]);
+    expect(await progress(stranger)).toMatchObject({ scheduled: 25 });
+    await asUser(db, founder, "select cancel_production_batch($1,$2)", [businessId, second]);
     const original = await plan("ORIGINAL", 40);
     await link(founder, original);
-    await expect(link(founder)).rejects.toThrow(/unique/i);
+    await expect(link(founder)).rejects.toThrow(/eligible/i);
     await asUser(db, founder, "select cancel_production_batch($1,$2)", [businessId, original]);
-    expect(await progress(stranger)).toEqual({ phase: "cancelled", options: null });
+    expect(await progress(stranger)).toMatchObject({ phase: "cancelled", options: null });
     await link(founder);
-    expect(await progress(stranger)).toEqual({ phase: "planned", options: null });
+    expect(await progress(stranger)).toMatchObject({ phase: "planned", options: null });
     expect(batch.rows[0]!.status).toBe("planned");
     await asUser(db, founder, "select * from public.start_production_batch($1,$2)", [businessId, batchId]);
 
@@ -344,7 +353,7 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
     await expect(asUser(db, stranger, review, hold)).rejects.toThrow(/access required/i);
     await expect(asUser(db, founder, review, [businessId, batchId, 0, "release", "Invalid release"])).rejects.toThrow(/invalid decision/i);
     await asUser(db, founder, review, hold);
-    expect(await progress(stranger)).toEqual({ phase: "held", options: null });
+    expect(await progress(stranger)).toMatchObject({ phase: "held", options: null });
     const portfolio = async (user: string) => (await asUser(db, user,
       "select public.manufacturing_portfolio() as counts")).rows[0]!.counts;
     expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 1, running: 1, held: 1 } });
@@ -366,7 +375,7 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
       [businessId, batchId],
     );
     expect(completed.rows[0]!.status).toBe("completed");
-    expect(await progress(stranger)).toEqual({ phase: "short_yield", options: null });
+    expect(await progress(stranger)).toMatchObject({ phase: "short_yield", options: null, scheduled: 40, produced: 36 });
     const jamLotId = completed.rows[0]!.output_lot_id;
     expect(jamLotId).toBeTruthy();
 
