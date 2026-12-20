@@ -4,7 +4,7 @@ export function canManageManufacturing(role: string | null | undefined) {
   return role === "founder" || role === "administrator" || role === "store_manager";
 }
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+const isoDate = z.iso.date();
 
 export const createBatchSchema = z.object({
   locationId: z.uuid(),
@@ -64,6 +64,7 @@ export type BatchConsumptionLine = {
 };
 
 export type BatchRow = {
+  reviews: { decision: "hold" | "release"; reason: string; reviewer: string; at: string }[];
   id: string;
   batch_code: string;
   status: "planned" | "in_progress" | "completed" | "cancelled";

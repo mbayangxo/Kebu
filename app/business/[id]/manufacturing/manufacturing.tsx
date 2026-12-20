@@ -40,6 +40,10 @@ function orderLineKey(l: { order_id: string; order_item_id: string | null }) {
   return `${l.order_id}:${l.order_item_id ?? ""}`;
 }
 
+function held(batch: BatchRow) {
+  return batch.reviews.at(-1)?.decision === "hold";
+}
+
 export function Manufacturing({ id }: { id: string }) {
   const endpoint = `/api/businesses/${id}/manufacturing`;
   const lotsEndpoint = `/api/businesses/${id}/inventory-lots`;
@@ -222,6 +226,45 @@ export function Manufacturing({ id }: { id: string }) {
               <span className="rounded-full bg-[#f2edf4] px-3 py-1 text-xs font-semibold uppercase">{b.status.replace("_", " ")}</span>
             </div>
 
+            {held(b) && (
+              <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+                Quality hold · Completion blocked. {b.reviews.at(-1)?.reason}
+              </p>
+            )}
+            {b.reviews.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer font-medium">Quality history ({b.reviews.length})</summary>
+                <ol className="space-y-2 pt-2">
+                  {b.reviews.map((review, index) => (
+                    <li key={index} className="wrap-anywhere">
+                      <strong>{review.decision === "hold" ? "Held" : "Released"}</strong>
+                      {" · "}{new Date(review.at).toLocaleString()} · {review.reason}
+                      <div className="text-xs">Reviewer {review.reviewer}</div>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+            {b.status === "in_progress" && (
+              <details key={b.reviews.length} open={held(b)} className="text-sm">
+                <summary className="cursor-pointer font-medium">{held(b) ? "Review hold" : "Place a quality hold"}</summary>
+                <form className="mt-2 space-y-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const reason = String(new FormData(event.currentTarget).get("reason")).trim();
+                  if (reason.length < 5) return setNote("Enter a reason of at least five characters.");
+                  void save({
+                    type: "review_batch", batchId: b.id, revision: b.reviews.length,
+                    decision: held(b) ? "release" : "hold", reason,
+                  }, held(b) ? "Quality hold released." : "Batch held for review.");
+                }}>
+                  <label>
+                    {held(b) ? "What was corrected and verified?" : "Why should completion be blocked?"}
+                    <textarea className={field} name="reason" required minLength={5} maxLength={500} />
+                  </label>
+                  <button className={button} disabled={busy}>{held(b) ? "Release hold" : "Hold batch"}</button>
+                </form>
+              </details>
+            )}
             {b.consumption.length > 0 && (
               <ul className="text-xs">
                 {b.consumption.map((c) => (
@@ -248,7 +291,7 @@ export function Manufacturing({ id }: { id: string }) {
                   <button className="underline" onClick={() => setConsumeFor(b.id)}>
                     Record ingredient consumption
                   </button>
-                  <button className="underline" onClick={() => setCompleteFor(b.id)}>
+                  <button className="underline" disabled={busy || held(b)} onClick={() => setCompleteFor(b.id)}>
                     Complete batch
                   </button>
                   {b.consumption.length === 0 && (
@@ -309,7 +352,7 @@ export function Manufacturing({ id }: { id: string }) {
               </form>
             )}
 
-            {completeFor === b.id && (
+            {completeFor === b.id && !held(b) && b.status === "in_progress" && (
               <form
                 className="grid gap-2 rounded border border-dashed p-3 sm:grid-cols-2"
                 onSubmit={(e) => {

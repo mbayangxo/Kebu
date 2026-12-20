@@ -17,6 +17,10 @@ const json = (data: unknown, status = 200) => NextResponse.json(data, { status, 
 type Context = { params: Promise<{ id: string }> };
 
 const action = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("review_batch"), batchId: z.uuid(), revision: z.int().nonnegative(),
+    decision: z.enum(["hold", "release"]), reason: z.string().trim().min(5).max(500),
+  }),
   z.object({ type: z.literal("create_batch"), batch: createBatchSchema }),
   z.object({ type: z.literal("start_batch"), batchId: z.uuid() }),
   z.object({ type: z.literal("record_consumption"), consumption: recordConsumptionSchema }),
@@ -61,7 +65,7 @@ export async function GET(_req: Request, ctx: Context) {
   const [locations, recipes, batches, eligibleOrders, orderConsumption] = await Promise.all([
     db.from("business_locations").select("id,name").eq("business_id", id).eq("active", true).order("name"),
     db.rpc("manufacturing_recipe_options", { p_business: id }),
-    db.rpc("manufacturing_batch_list", { p_business: id }),
+    db.rpc("manufacturing_reviewed_batches", { p_business: id }),
     db.rpc("manufacturing_eligible_orders", { p_business: id }),
     db.rpc("manufacturing_order_lot_consumption", { p_business: id }),
   ]);
@@ -90,6 +94,16 @@ export async function POST(req: Request, ctx: Context) {
   const parsed = action.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "Check the batch details and try again." }, 400);
   const op = parsed.data;
+
+  if (op.type === "review_batch") {
+    const result = await db.rpc("review_production_batch", {
+      p_business: id, p_batch: op.batchId, p_revision: op.revision,
+      p_decision: op.decision, p_reason: op.reason,
+    });
+    if (result.error?.code === "42501") return json({ error: "Manufacturing access required." }, 403);
+    if (result.error) return json({ error: "Review could not be saved. Reload and check the current batch status." }, 409);
+    return json({ revision: result.data });
+  }
 
   if (op.type === "create_batch") {
     const b = op.batch;
@@ -139,6 +153,9 @@ export async function POST(req: Request, ctx: Context) {
       p_packaging_cost_cents: c.packagingCostCents ?? null,
       p_expires_at: c.expiresAt ?? null,
     });
+    if (r.error?.message.includes("production_batch_quality_hold")) {
+      return json({ error: "A quality hold blocks completion. Reload to review the reason." }, 409);
+    }
     if (r.error?.code === "23505") return json({ error: "A lot with this code already exists for this business." }, 409);
     if (r.error) return json({ error: sanitizeApiError(r.error.message, "Could not complete the batch.") }, 409);
     return json({ batch: r.data });

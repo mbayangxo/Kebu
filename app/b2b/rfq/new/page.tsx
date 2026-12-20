@@ -29,6 +29,8 @@ function NewRfqInner() {
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("units");
   const [targetPrice, setTargetPrice] = useState("");
+  const [mode, setMode] = useState("");
+  const [loadError, setLoadError] = useState(false);
   const [terms, setTerms] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -38,10 +40,11 @@ function NewRfqInner() {
     void (async () => {
       const res = await fetch("/api/businesses", { credentials: "include" });
       const data = await res.json().catch(() => ({}));
-      const list: Business[] = data.businesses ?? [];
+      if (!res.ok || !Array.isArray(data.businesses)) throw new Error();
+      const list: Business[] = data.businesses;
       setBusinesses(list);
       if (list.length === 1) setBuyerBusinessId(list[0].id);
-    })();
+    })().catch(() => setLoadError(true));
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -61,7 +64,12 @@ function NewRfqInner() {
       setError("Enter a valid target price.");
       return;
     }
+    if (mode && terms.length > 1000) {
+      setError("Keep delivery and payment terms under 1,001 characters with a production brief.");
+      return;
+    }
     setSubmitting(true);
+    const fields = new FormData(e.currentTarget as HTMLFormElement);
     const res = await fetch("/api/b2b/rfq", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -69,6 +77,14 @@ function NewRfqInner() {
       body: JSON.stringify({
         buyerBusinessId,
         sellerKebuId,
+        manufacturing: mode ? {
+          mode,
+          specification: fields.get("specification"),
+          packaging: fields.get("packaging"),
+          sample: fields.has("sample"),
+          proof: fields.has("proof"),
+          negotiateMinimum: fields.has("negotiateMinimum"),
+        } : undefined,
         product,
         quantity: Math.round(quantityNum),
         unit,
@@ -77,9 +93,13 @@ function NewRfqInner() {
         terms,
         note,
       }),
-    });
-    const data = await res.json().catch(() => ({}));
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
     setSubmitting(false);
+    if (!res || !data || (res.ok && !data.threadId)) {
+      setError("Delivery is uncertain. Check your quote requests before trying again.");
+      return;
+    }
     if (!res.ok) {
       setError(data.error ?? "Could not send the RFQ.");
       return;
@@ -117,7 +137,11 @@ function NewRfqInner() {
           forth until you agree on terms.
         </p>
 
-        {businesses && businesses.length === 0 ? (
+        {loadError ? (
+          <p role="alert">Could not load your businesses. <button className="underline" onClick={() => window.location.reload()}>Try again</button></p>
+        ) : !businesses ? (
+          <p role="status">Loading your businesses…</p>
+        ) : businesses.length === 0 ? (
           <div className="rounded-xl p-5" style={{ background: KEBU.errorBg, border: "1px solid rgba(139,30,30,0.15)" }}>
             <p className="text-sm font-bold mb-2" style={{ color: KEBU.errorText }}>
               You need a Kebu business to send an RFQ.
@@ -132,7 +156,8 @@ function NewRfqInner() {
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4 rounded-2xl p-5" style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}>
-            {businesses && businesses.length > 1 && (
+            {businesses.length === 1 && <p className="text-sm">Sending as <strong>{businesses[0].trading_name || businesses[0].legal_name}</strong></p>}
+            {businesses.length > 1 && (
               <div>
                 <label className={label} style={{ color: KEBU.black }}>Sending as</label>
                 <select
@@ -155,6 +180,32 @@ function NewRfqInner() {
               <input className={field} style={fieldStyle} value={product} onChange={(e) => setProduct(e.target.value)} minLength={2} maxLength={160} required placeholder="e.g. 500kg bags of rice" />
             </div>
 
+            <label className={label} style={{ color: KEBU.black }}>
+              Request type
+              <select className={field} style={fieldStyle} value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="">Standard quote</option>
+                {["White label", "Private label", "Custom manufacturing", "Co-packing", "Packaging only"].map((kind) => (
+                  <option key={kind}>{kind}</option>
+                ))}
+              </select>
+            </label>
+            {mode && (
+              <fieldset className="min-w-0 space-y-3 rounded-xl bg-orange-50 p-4 text-sm text-black">
+                <legend className="font-bold">Production brief</legend>
+                <label className="block">
+                  {mode === "Packaging only" ? "Format and dimensions" : "Materials, ingredients or formulation requirements"}
+                  <textarea className={field} style={fieldStyle} required name="specification" minLength={5} maxLength={400} />
+                </label>
+                <label className="block">
+                  Packaging, materials, colors and finish
+                  <textarea className={field} style={fieldStyle} required name="packaging" minLength={5} maxLength={300} />
+                </label>
+                <label className="block"><input type="checkbox" name="sample" /> Request a sample before production</label>
+                <label className="block"><input type="checkbox" name="proof" /> Require artwork approval before printing</label>
+                <label className="block"><input type="checkbox" name="negotiateMinimum" defaultChecked /> Ask for minimum quantities and price breaks</label>
+                <p className="text-xs">These requests become part of the opening offer. Confirm them again when negotiating changes.</p>
+              </fieldset>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={label} style={{ color: KEBU.black }}>Quantity</label>
@@ -173,7 +224,7 @@ function NewRfqInner() {
 
             <div>
               <label className={label} style={{ color: KEBU.black }}>Terms (delivery, payment…)</label>
-              <textarea className={`${field} min-h-24`} style={fieldStyle} value={terms} onChange={(e) => setTerms(e.target.value)} minLength={10} maxLength={2000} required placeholder="e.g. Net 30, delivered to Dakar port, within 3 weeks" />
+              <textarea className={`${field} min-h-24`} style={fieldStyle} value={terms} onChange={(e) => setTerms(e.target.value)} minLength={10} maxLength={mode ? 1000 : 2000} required placeholder="e.g. Net 30, delivered to Dakar port, within 3 weeks" />
             </div>
 
             <div>

@@ -4,9 +4,19 @@ import { z } from "zod";
  * Not Exchange (narrower, software-only, no counter-offer rounds — see
  * docs/product/KEBU-ASKAAN-EXCHANGE-RELATIONSHIP.md). */
 
+const brief = z.object({
+  mode: z.enum(["White label", "Private label", "Custom manufacturing", "Co-packing", "Packaging only"]),
+  specification: z.string().trim().min(5).max(400),
+  packaging: z.string().trim().min(5).max(300),
+  sample: z.boolean(),
+  proof: z.boolean(),
+  negotiateMinimum: z.boolean(),
+}).strict();
+
 export const createRfqSchema = z.object({
   buyerBusinessId: z.string().uuid(),
   sellerKebuId: z.string().trim().min(1).max(100),
+  manufacturing: brief.optional(),
   product: z.string().trim().min(2).max(160),
   quantity: z.number().int().positive().max(1_000_000_000),
   unit: z.string().trim().max(40).optional().or(z.literal("")),
@@ -19,6 +29,21 @@ export const createRfqSchema = z.object({
     .transform((v) => v.toUpperCase()),
   terms: z.string().trim().min(10).max(2000),
   note: z.string().trim().max(1000).optional().or(z.literal("")),
+}).transform(({ manufacturing: m, ...request }) => {
+  if (!m) return request;
+  // The first offer remains readable in the existing RFQ history, including older clients.
+  const terms = [
+    m.mode,
+    "Specification · " + m.specification,
+    "Packaging · " + m.packaging,
+    m.sample && "Quote a physical sample for approval before production.",
+    m.proof && "Submit artwork for approval before printing.",
+    m.negotiateMinimum && "Include your minimum order quantity and price breaks.",
+    request.terms,
+  ].filter(Boolean).join("\n");
+  return { ...request, terms };
+}).refine((request) => request.terms.length <= 2000, {
+  message: "Shorten the combined specifications and terms.", path: ["terms"],
 });
 export type CreateRfqInput = z.infer<typeof createRfqSchema>;
 

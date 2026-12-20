@@ -135,6 +135,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261204010000_inventory_lots.sql",
   "supabase/migrations/20261204020000_recipe_lab_and_product_gate.sql",
   "supabase/migrations/20261205010000_manufacturing_batches_and_order_fulfillment.sql",
+  "supabase/migrations/20261220010000_batch_quality_reviews.sql",
 ];
 
 async function openDb(): Promise<Db> {
@@ -184,6 +185,22 @@ async function publishRecipe(db: Db, userId: string, businessId: string, product
 }
 
 describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_consumption / order_line_lot_consumption (local fixture)", () => {
+  it("aggregates 100 enabled companies and removes suspended or unauthorized access", async () => {
+    const db = await openDb();
+    const ids = (await asService<{ id: string }>(db,
+      "insert into public.businesses(category) select 'food' from generate_series(1,100) returning id")).rows.map(r => r.id);
+    await asService(db, "insert into public.business_members(business_id,user_id,role) select id,$1,'founder' from public.businesses", [founder]);
+    await asService(db, "select public.grant_business_capability(id,'manufacturing','active') from public.businesses");
+    await asService(db, "insert into public.business_members(business_id,user_id,role) values ($1,$2,'viewer')", [ids[0], stranger]);
+    const counts = async (user: string) => (await asUser<{ result: Record<string, unknown> }>(
+      db, user, "select public.manufacturing_portfolio() as result")).rows[0]!.result;
+    expect(Object.keys(await counts(founder)).sort()).toEqual([...ids].sort());
+    expect(await counts(stranger)).toEqual({});
+    await asService(db, "select public.grant_business_capability($1,'manufacturing','suspended')", [ids[0]]);
+    await asService(db, "update public.business_members set status='inactive' where business_id=$1", [ids[1]]);
+    expect(Object.keys(await counts(founder)).sort()).toEqual(ids.slice(2).sort());
+  }, 30_000);
+
   it("a recipe with a Product Gate-blocked ingredient cannot be planned into a batch", async () => {
     const db = await openDb();
     const { businessId, productId, locationId } = await makeBusiness(db);
@@ -285,6 +302,25 @@ describe.skipIf(!root)("Manufacturing: production_batches / batch_ingredient_con
 
     // Complete the batch: 36 jars actually produced, becomes a NEW produced lot,
     // linked back to the blueberry lot via inventory_lot_sources.
+    const review = "select public.review_production_batch($1,$2,$3,$4,$5) as revision";
+    const hold = [businessId, batchId, 0, "hold", "Seal inspection failed"];
+    await expect(asUser(db, stranger, review, hold)).rejects.toThrow(/access required/i);
+    await expect(asUser(db, founder, review, [businessId, batchId, 0, "release", "Invalid release"])).rejects.toThrow(/invalid decision/i);
+    await asUser(db, founder, review, hold);
+    const portfolio = async (user: string) => (await asUser(db, user,
+      "select public.manufacturing_portfolio() as counts")).rows[0]!.counts;
+    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 0, running: 1, held: 1 } });
+    expect(await portfolio(stranger)).toEqual({});
+    await expect(asUser(db, founder, review, hold)).rejects.toThrow(/review changed/i);
+    await expect(asUser(db, founder, "select * from public.complete_production_batch($1,$2,36,'JAM-2026-12-01')",
+      [businessId, batchId])).rejects.toThrow(/production_batch_quality_hold/i);
+    const list = "select r->'reviews' as reviews from public.manufacturing_reviewed_batches($1) r";
+    expect((await asUser(db, stranger, list, [businessId])).rows).toHaveLength(0);
+    await asUser(db, founder, review, [businessId, batchId, 1, "release", "New seals inspected"]);
+    expect((await asUser(db, founder, list, [businessId])).rows).toMatchObject([{ reviews: [
+      { decision: "hold", reviewer: founder }, { decision: "release", reason: "New seals inspected" },
+    ] }]);
+    expect(await portfolio(founder)).toEqual({ [businessId]: { planned: 0, running: 1, held: 0 } });
     const completed = await asUser<{ output_lot_id: string; status: string }>(
       db,
       founder,
