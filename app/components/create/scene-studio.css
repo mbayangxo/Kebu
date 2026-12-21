@@ -2,6 +2,11 @@
 .kscene .ks-stage{top:0;height:100svh;min-height:450px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#34373c,#090a0c);touch-action:pan-y pinch-zoom;color:white}
 .ks-space,.ks-shot,.ks-shot>img,.ks-shot>video{position:absolute;inset:0;width:100%;height:100%!important}
 .ks-space{overflow:hidden}
+.kscene .ks-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kscene .ks-backdrop + .ks-space .ks-shot>img{object-fit:contain;top:9%;height:min(44cqw,61svh)!important}
+.ks-shot:has(.ks-model)>.ks-side-cover{display:none}
+.kscene .ks-side-product{position:absolute;top:9%;width:27%;height:min(44cqw,61svh);background:transparent;border:0;cursor:pointer}
+.kscene .ks-side-product:focus-visible{outline-offset:-4px}
 .ks-shot{transform-style:preserve-3d;transition-property:transform,opacity;transition-timing-function:cubic-bezier(.2,.78,.13,1)}
 .ks-shot>img,.ks-shot>video{object-fit:cover}
 .ks-shot>.ks-front{object-fit:contain;pointer-events:none}

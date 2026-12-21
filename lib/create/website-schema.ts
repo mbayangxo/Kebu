@@ -469,7 +469,7 @@ export const sectionPropsSchemas = {
     space: z.unknown().optional(),
     /** Build It For Me may name a preset instead of writing a whole space. */
     spacePreset: z.enum(["aircraft", "restaurant", "screening"]).optional(),
-    sceneMode: z.enum(["direct","orbit","timeline"]).optional(),
+    sceneMode: z.enum(["direct","orbit","lineup","timeline"]).optional(),
     tempo: z.number().min(150).max(2400).optional(),
     depth: z.number().min(0).max(100).optional(),
     creativeWorld: creativeWorldSchema.optional(),

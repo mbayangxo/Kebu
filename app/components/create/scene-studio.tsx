@@ -39,17 +39,19 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  const host=useRef<HTMLElement>(null),drag=useRef<number|null>(null);
  const [step,setStep]=useState(0),[reduced,reduce]=useState(false),[manual,pause]=useState(false);
  const n=items.length;
+ const lineup=mode==="lineup";
  const [near,activate]=useState(false);
  useEffect(()=>{
    const el=host.current;
    if(!el)return;
    if(typeof IntersectionObserver!=="function"){activate(true);return}
    const observer=new IntersectionObserver(([entry])=>{
-     if(entry.isIntersecting){activate(true);observer.disconnect()}
+     if(lineup)activate(entry.isIntersecting);
+     else if(entry.isIntersecting){activate(true);observer.disconnect()}
    },{rootMargin:"300px 0px"});
    observer.observe(el);
    return ()=>observer.disconnect();
- },[n]);
+ },[n,lineup]);
  const scroll=mode==="timeline"&&!reduced&&!manual&&!editor;
  useEffect(()=>{
  const mq=matchMedia("(prefers-reduced-motion: reduce)");
@@ -82,22 +84,35 @@ export function SceneStudio({items,siteBase,heading,mode="direct",tempo=850,dept
  onPointerCancel={()=>drag.current=null}
  onPointerUp={e=>{if(drag.current!==null&&Math.abs(e.clientX-drag.current)>48)go(index+Math.sign(drag.current-e.clientX));drag.current=null}}
  onKeyDown={e=>{if((e.target as HTMLElement).closest("video,input,select"))return;if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();go(index+(e.key==="ArrowRight"?1:-1))}}}>
+ {lineup && <img className="ks-backdrop" src={shot.src} alt="" draggable={false}/>}
  <div className="ks-space" style={{perspective:1500-depth*9}}>
  {items.map((s,i)=>{
  let d=i-index;if(Math.abs(d)>n/2)d-=Math.sign(d)*n;
  if(Math.abs(d)>1||(!near&&i!==index))return null;
  const active=i===index;
- return <div key={i} className="ks-shot" aria-hidden={!active} style={{opacity:active?1:ring&&Math.abs(d)===1 ? .55 : 0,pointerEvents:active?"auto":"none",transform:ring?"translateX("+d*98+"%) translateZ("+(-Math.abs(d)*depth*4)+"px) rotateY("+(-d*36)+"deg)":"translateZ("+(-Math.abs(d)*depth*5)+"px) translateX("+d*15+"%)",width:ring?"60%":"100%",left:ring?"20%":0,transitionDuration:(reduced?0:tempo)+"ms"}}>
- <img loading="lazy" decoding="async" alt={s.alt||""} src={s.src} style={{transform:"scale("+(1+(progress||0)*depth*.002)+")"}}/>
+ const showSideModel=lineup&&!active&&!reduced&&!s.videoSrc;
+ const showCover=!lineup||(!active&&(!s.modelUrl||reduced||s.videoSrc||!near));
+ const lineupPose=`translateX(${d*83}%) translateZ(${-Math.abs(d)*depth*2}px) rotateZ(${d*14}deg) scale(${active?1:.84})`;
+ return <div key={i} className="ks-shot" aria-hidden={!active} inert={!active} style={{zIndex:lineup&&active?1:undefined,opacity:active||lineup?1:ring&&Math.abs(d)===1 ? .55 : 0,pointerEvents:active?"auto":"none",transform:lineup?lineupPose:ring?"translateX("+d*98+"%) translateZ("+(-Math.abs(d)*depth*4)+"px) rotateY("+(-d*36)+"deg)":"translateZ("+(-Math.abs(d)*depth*5)+"px) translateX("+d*15+"%)",width:lineup?"44%":ring?"60%":"100%",left:lineup?"28%":ring?"20%":0,transitionDuration:(reduced?0:tempo)+"ms"}}>
+ {showCover&&<img draggable={false} loading="lazy" decoding="async" alt={s.alt||""} src={s.src} style={{transform:"scale("+(1+(progress||0)*depth*.002)+")"}}/>}
+ {showSideModel&&near&&s.modelUrl&&<img className="ks-side-cover" alt="" src={s.src}/>}
  {near&&active&&s.videoSrc&&destination(s.videoSrc,"")&&<Clip key={s.videoSrc} shot={s} progress={progress}/>}
  {near&&(active||ring)&&s.foreground&&destination(s.foreground,"")&&<img alt="" className="ks-front" src={s.foreground} style={{transform:"translateZ("+depth+"px) translateY("+(-(progress||0)*9)+"%)"}}/>}
- {near&&active&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&(modelFormat(s.modelUrl)==="gltf"
- ?<GltfStage cameraKeys={s.cameraKeys} animationClip={s.animationClip} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo} hotspots={s.hotspots} editor={editor}/>
- :<ModelStage cameraKeys={s.cameraKeys} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced?0:tempo}/>)}
+ {near&&(active||showSideModel)&&s.modelUrl&&/^https:\/\//i.test(s.modelUrl)&&(modelFormat(s.modelUrl)==="gltf"
+ ?<GltfStage cameraKeys={s.cameraKeys} animationClip={s.animationClip} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced||!active?0:tempo} hotspots={active?s.hotspots:undefined} editor={editor}/>
+ :<ModelStage cameraKeys={s.cameraKeys} key={s.modelUrl} url={s.modelUrl} progress={progress} path={s.camera} motion={s.objectMotion} light={s.light} tempo={reduced||!active?0:tempo}/>)}
  {active&&s.tracks?.length ? <Layers tracks={s.tracks} at={(progress??1)*100} base={siteBase} editor={editor}/> : null}
  {active&&link&&<a className="ks-pin" style={{left:(shot.pinX??68)+"%",top:(shot.pinY??35)+"%"}} href={link} onClick={e=>{if(editor)e.preventDefault()}}>{shot.action||"Explore"} ↗</a>}
  </div>})}
  </div>
+ {lineup && n>1 && items.map((item,i)=>{
+   let offset=i-index;
+   if(Math.abs(offset)>n/2)offset-=Math.sign(offset)*n;
+   if(Math.abs(offset)!==1)return null;
+   return <button key={i} type="button" className="ks-side-product"
+     style={{left:offset<0?0:"73%"}} aria-label={"Show "+(item.alt||"product "+(i+1))}
+     onClick={()=>go(i)}/>;
+ })}
  <header className="ks-label"><span>{heading}</span><span>{index+1} / {n}</span></header>
  <div className="ks-info" key={index} aria-live={scroll?"off":"polite"}><small>{shot.group}</small><h2>{shot.alt}</h2><p>{shot.copy}</p></div>
  <div className="ks-nav">

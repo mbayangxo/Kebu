@@ -21,6 +21,13 @@ export default function SceneFixturePage() {
         ] }]}
       />
       <div style={{ height: "80vh" }} />
+      <SceneStudio mode="lineup" heading="Product lineup" siteBase="/create/demo/scene-fixture"
+        items={["Citrus", "Berry", "Ginger", "Mint"].map((name) => ({
+          src: "/templates/maylecor/city-skyline.png",
+          alt: name,
+          modelUrl: `https://models.example.test/${name.toLowerCase()}.glb`,
+        }))}
+      />
     </main>
   );
 }

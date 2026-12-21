@@ -2167,7 +2167,7 @@ const LegacySectionView = memo(function LegacySectionView({
             }
             const rawItems = p.items ?? [];
             const items = rawItems.filter((item) => item.src && (!mayEditorial || item.src!=="https://forthemayjorgood.com/"));
-            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={definition?.theme.experience==="traditional"?"direct":definition?.theme.experience==="immersive"?"timeline":p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
+            if (items.length && p.layout === "immersive") return wrap(<div key={key} id={anchor}><SceneStudio mode={definition?.theme.experience==="traditional"?"direct":p.sceneMode==="lineup"?"lineup":definition?.theme.experience==="immersive"?"timeline":p.sceneMode} siteBase={siteBase||""} heading={p.heading} items={items} editor={!!editor} tempo={p.tempo} depth={p.depth}/></div>);
             if (items.length && p.layout && ["reveal", "television", "campaign-wall", "scroll-story","cinema"].includes(p.layout)) {
               return wrap(<InteractiveGallery key={key} heading={p.heading} layout={p.layout} items={items} />);
             }
