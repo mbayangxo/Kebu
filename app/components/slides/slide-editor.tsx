@@ -187,6 +187,7 @@ export function SlideEditor({ id }: { id: string }) {
     const clone = cloneWithNewIds(slides[index]!);
     const next = [...slides.slice(0, index + 1), clone, ...slides.slice(index + 1)];
     setActiveIndex(index + 1);
+    setSelectedIds([]);
     commitSlides(next);
   }, [slides, commitSlides]);
 
@@ -224,7 +225,7 @@ export function SlideEditor({ id }: { id: string }) {
   const statusLabel: Record<SaveStatus, string> = {
     conflict: "Newer version available — edits kept locally", loading: "", saved: "Saved", pending: "Saving…", saving: "Saving…", error: errorMessage ?? "Could not save", "not-found": "",
   };
-  const exportClass = "rounded-full border px-3 py-1 text-[9px] font-semibold disabled:opacity-40";
+  const exportClass = "inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-[9px] font-semibold disabled:opacity-40 lg:min-h-0";
   const exportRevision = encodeURIComponent(savedRevision ?? "initial");
   const selectedLayer = selectedIds.length === 1 ? activeSlide?.layers.find((l) => l.id === selectedIds[0]) : undefined;
 
@@ -238,9 +239,9 @@ export function SlideEditor({ id }: { id: string }) {
         }}>Download my edits</button>
         <button type="button" className="underline" onClick={() => { if (window.confirm("Reload the latest version? Download your edits first; reloading discards this local copy.")) window.location.reload(); }}>Reload latest</button>
       </div>}
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-2.5" style={{ borderColor: KEBU.border }}>
-        <div className="flex items-center gap-3">
-          <Link href="/library?view=slides" className="text-[9px] text-black/35">← Library</Link>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5" style={{ borderColor: KEBU.border }}>
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
+          <Link href="/library?view=slides" className="shrink-0 text-[9px] text-black/35">← Library</Link>
           <input
             aria-label="Presentation title"
             value={title}
@@ -256,11 +257,11 @@ export function SlideEditor({ id }: { id: string }) {
                 savedTitleRef.current = nextTitle;
               }).catch(cause => { setErrorMessage(cause.message); setStatus("error"); });
             }}
-            className="border-none text-[13px] font-semibold outline-none"
+            className="w-full min-w-0 border-none text-[13px] font-semibold outline-none sm:max-w-52"
           />
           <span role="status" className="text-[9px]" style={{ color: status === "error" ? KEBU.red : "rgba(10,10,10,0.35)" }}>{statusLabel[status]}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(["pdf", "pptx"] as const).map((format) => {
             const label = `Export ${format.toUpperCase()}`;
             return status === "saved" ? (
@@ -270,18 +271,20 @@ export function SlideEditor({ id }: { id: string }) {
               <button key={format} type="button" disabled className={exportClass} style={{ borderColor: KEBU.border }}>{label}</button>
             );
           })}
-          <button type="button" data-testid="present-button" onClick={() => setPresenting(true)} className="rounded-full bg-black px-3 py-1 text-[9px] font-semibold text-white">▶ Present</button>
+          <button type="button" data-testid="present-button" onClick={() => setPresenting(true)} className="min-h-8 rounded-full bg-black px-3 py-1 text-[9px] font-semibold text-white lg:min-h-0">▶ Present</button>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Slide thumbnails */}
-        <aside className="w-[150px] shrink-0 overflow-y-auto border-r p-2" style={{ borderColor: KEBU.border }}>
+        <aside aria-label="Slides" className="flex shrink-0 gap-2 overflow-x-auto border-b p-2 lg:block lg:w-[150px] lg:overflow-y-auto lg:border-r lg:border-b-0" style={{ borderColor: KEBU.border }}>
           {slides.map((slide, idx) => (
-            <div key={slide.id} className="group relative mb-2">
+            <div key={slide.id} className="relative w-28 shrink-0 lg:mb-2 lg:w-full">
               <button
                 type="button"
                 data-testid={`slide-thumb-${idx}`}
+                aria-label={`${slide.name}, slide ${idx + 1}`}
+                aria-current={idx === activeIndex ? "true" : undefined}
                 onClick={() => { setActiveIndex(idx); setSelectedIds([]); }}
                 className="relative block aspect-video w-full overflow-hidden rounded-md border"
                 style={{ borderColor: idx === activeIndex ? KEBU.orange : KEBU.border, borderWidth: idx === activeIndex ? 2 : 1 }}
@@ -289,7 +292,7 @@ export function SlideEditor({ id }: { id: string }) {
                 <div className="pointer-events-none absolute inset-0" style={{ background: slide.backgroundColor }} />
                 <span className="absolute bottom-0.5 right-1 text-[7px] text-black/40">{idx + 1}</span>
               </button>
-              <div className="mt-0.5 flex justify-center gap-1 opacity-0 group-hover:opacity-100">
+              <div className="mt-0.5 flex justify-center gap-1 [&>button]:min-h-7 [&>button]:min-w-6">
                 <button type="button" aria-label="Move slide up" onClick={() => moveSlide(idx, -1)} className="text-[8px] text-black/40">↑</button>
                 <button type="button" aria-label="Duplicate slide" onClick={() => duplicateSlide(idx)} className="text-[8px] text-black/40">⧉</button>
                 <button type="button" aria-label="Delete slide" onClick={() => deleteSlide(idx)} className="text-[8px] text-black/40">✕</button>
@@ -297,24 +300,24 @@ export function SlideEditor({ id }: { id: string }) {
               </div>
             </div>
           ))}
-          <button type="button" data-testid="add-slide" onClick={addSlide} className="mt-1 w-full rounded-md border py-1.5 text-[9px] font-semibold" style={{ borderColor: KEBU.border }}>+ Slide</button>
+          <button type="button" data-testid="add-slide" onClick={addSlide} className="h-12 shrink-0 rounded-md border px-3 text-[9px] font-semibold lg:mt-1 lg:h-auto lg:w-full lg:py-1.5" style={{ borderColor: KEBU.border }}>+ Slide</button>
         </aside>
 
         {/* Canvas */}
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center gap-1.5 border-b px-3 py-1.5" style={{ borderColor: KEBU.border }}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5" style={{ borderColor: KEBU.border }}>
             {(["text", "rect", "ellipse", "line", "image"] as SlideLayerType[]).map((type) => (
               <button key={type} type="button" data-testid={`add-layer-${type}`} onClick={() => addLayer(type)} className="rounded-full border px-2.5 py-1 text-[9px] font-semibold capitalize" style={{ borderColor: KEBU.border }}>
                 + {type}
               </button>
             ))}
-            <span className="mx-1 h-4 w-px bg-black/10" />
+            <span className="mx-1 hidden h-4 w-px bg-black/10 sm:block" />
             <button type="button" disabled={!selectedIds.length} onClick={duplicateSelected} className="rounded-full border px-2.5 py-1 text-[9px] font-semibold disabled:opacity-30" style={{ borderColor: KEBU.border }}>Duplicate</button>
             <button type="button" disabled={selectedIds.length !== 1} onClick={() => reorderSelected("front")} className="rounded-full border px-2.5 py-1 text-[9px] font-semibold disabled:opacity-30" style={{ borderColor: KEBU.border }}>To front</button>
             <button type="button" disabled={selectedIds.length !== 1} onClick={() => reorderSelected("back")} className="rounded-full border px-2.5 py-1 text-[9px] font-semibold disabled:opacity-30" style={{ borderColor: KEBU.border }}>To back</button>
             <button type="button" data-testid="delete-layer" disabled={!selectedIds.length} onClick={deleteSelected} className="rounded-full border px-2.5 py-1 text-[9px] font-semibold disabled:opacity-30" style={{ borderColor: KEBU.border }}>Delete</button>
           </div>
-          <div className="min-h-0 flex-1 p-4">
+          <div className="h-52 min-h-0 p-3 sm:h-80 lg:h-auto lg:flex-1 lg:p-4">
             {activeSlide ? (
               <SlideCanvas
                 slide={activeSlide}
@@ -329,7 +332,7 @@ export function SlideEditor({ id }: { id: string }) {
         </div>
 
         {/* Inspector */}
-        <aside className="w-[220px] shrink-0 overflow-y-auto border-l p-3" style={{ borderColor: KEBU.border }}>
+        <aside aria-label="Slide settings" className="shrink-0 border-t p-3 lg:w-[220px] lg:overflow-y-auto lg:border-t-0 lg:border-l" style={{ borderColor: KEBU.border }}>
           {selectedLayer ? (
             <div className="space-y-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-black/40">{selectedLayer.type}</p>

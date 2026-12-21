@@ -6,6 +6,8 @@ Studio now opens the native presentation editor from **New presentation**. Prese
 
 The browser checks exercised the Studio entry point, editing and reopening, PDF and PPTX contents, stale export rejection, keyboard presentation controls, and access isolation against local Postgres. Separate Studio browser checks passed for social post image export, saved page order, and trimming and exporting video with audio. These checks used test accounts and assets.
 
+The presentation editor now uses a horizontal slide list and stacked canvas and settings at phone and tablet widths. Slide actions remain visible on touch screens. A browser test edited and duplicated a slide by touch, then checked layout at 390px and 768px.
+
 ## December 18 — daily sweep: clean gate, no code bugs found, no new dormant code
 
 ## December 18 — NDAOAN House 3D screening room (IMPLEMENTED, locally TESTED)
