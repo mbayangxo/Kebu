@@ -131,6 +131,28 @@ test("Studio exports the saved presentation and rejects an older revision", asyn
   expect((await page.request.get(pdfPath)).status()).toBe(409);
 });
 
+test.describe("touch presentation editing", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("slides, canvas, inspector and downloads fit the phone viewport", async ({ page, request }) => {
+    await createDeck(page, request);
+    await page.getByTestId("add-layer-text").tap();
+    const text = page.getByLabel("Layer text");
+    await text.fill("Edited on a phone");
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByTestId(/^layer-/).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Export PDF" })).toBeVisible();
+    await page.getByRole("button", { name: "Duplicate slide" }).tap();
+    await expect(page.getByTestId("slide-thumb-1")).toHaveAttribute("aria-current", "true");
+    await page.getByTestId(/^layer-/).first().tap();
+    await expect(text).toHaveValue("Edited on a phone");
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
+});
+
 test("present mode enters fullscreen, advances with the keyboard, and exits with Escape", async ({ page, request }) => {
   await createDeck(page, request);
   await page.getByTestId("add-slide").click();

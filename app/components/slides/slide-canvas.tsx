@@ -119,7 +119,7 @@ export function SlideCanvas({ slide, deckWidth, deckHeight, selectedIds, onSelec
           <div key={layer.id} style={{ position: "absolute", left, top, width, height, transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined, cursor: "move" }}>
             <div
               data-testid={`layer-${layer.id}`}
-              className="absolute inset-0"
+              className="absolute inset-0 touch-none"
               style={{ outline: selected ? "2px solid #FF6A00" : undefined, outlineOffset: 1 }}
               onPointerDown={(e) => onLayerPointerDown(e, layer)}
             />
@@ -130,7 +130,7 @@ export function SlideCanvas({ slide, deckWidth, deckHeight, selectedIds, onSelec
                     key={handle}
                     data-testid={`handle-${handle}`}
                     onPointerDown={(e) => onHandlePointerDown(e, layer, handle)}
-                    className="absolute h-2.5 w-2.5 rounded-full border border-[#FF6A00] bg-white"
+                    className="absolute h-2.5 w-2.5 touch-none rounded-full border border-[#FF6A00] bg-white"
                     style={{
                       cursor: HANDLE_CURSOR[handle],
                       left: handle.includes("w") ? -5 : handle.includes("e") ? width - 5 : width / 2 - 5,
@@ -141,7 +141,7 @@ export function SlideCanvas({ slide, deckWidth, deckHeight, selectedIds, onSelec
                 <div
                   data-testid="handle-rotate"
                   onPointerDown={(e) => onRotateHandlePointerDown(e, layer)}
-                  className="absolute h-2.5 w-2.5 cursor-grab rounded-full border border-[#FF6A00] bg-white"
+                  className="absolute h-2.5 w-2.5 cursor-grab touch-none rounded-full border border-[#FF6A00] bg-white"
                   style={{ left: width / 2 - 5, top: -24 }}
                 />
               </>
