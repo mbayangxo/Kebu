@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState} from "react";
-import {pose,stickerInk,splitTitle,type Track} from "../../../lib/create/scene-tracks";
+import {pose,stickerInk,splitTitle,maskClipPath,type Track} from "../../../lib/create/scene-tracks";
 
 export function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -20,7 +20,8 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
    const f=pose(t.frames,pressed?at:target);
    if(f.opacity<1)return null;
    const url=destination(t.url,base);
-   const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")"};
+   const style={left:f.x+"%",top:f.y+"%",opacity:f.opacity/100,transform:"translate(-50%,-50%) rotate("+f.rotation+"deg) scale("+f.scale+")",
+     ...(t.mask?{clipPath:maskClipPath(t.mask.shape,f.maskReveal)}:{})};
    if(t.kind==="link")return url&&t.label?<a key={i} className="ks-pin" style={style} href={url} onClick={e=>{if(editor)e.preventDefault()}}>{t.label}</a>:null;
    const raw=t.kind==="text"?(t.reveal&&!t.trigger?<Title track={t} at={target}/>:t.label):destination(t.url,"")&&!t.url.startsWith("#")?<img loading="lazy" decoding="async" src={t.url} alt={t.label}/>:null;
    if(!raw)return null;

@@ -26,6 +26,7 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  const track=tracks[index];
  const frame=track && pose(track.frames,at);
  const exists=track?.frames.some(f=>f.at===at);
+ const nextFrame=track?.frames.find(f=>f.at>at);
  function change(patch:Partial<Track>){
    play(false);
    save(tracks.map((t,i)=>i===index?{...t,...patch}:t));
@@ -106,6 +107,16 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  {track.trigger&&<><label>Show other layers at {track.trigger.goto}%
  <input className="block w-full" type="range" min="0" max="100" value={track.trigger.goto} onChange={e=>change({trigger:{on:track.trigger!.on,goto:+e.target.value}})}/></label>
  <p>The control stays in place. Activate again or press Escape to reset. Scroll to resume the timeline.</p></>}
+ <label>Mask<select className="block w-full border p-2" value={track.mask?.shape??"none"} onChange={e=>{
+   const shape=e.target.value;
+   change({mask:shape==="none"?undefined:{shape:shape as NonNullable<Track["mask"]>["shape"]}});
+ }}>
+ <option value="none">None (fully visible)</option>
+ <option value="circle">Circle</option><option value="diamond">Diamond</option>
+ <option value="rect-left">Wipe from left</option><option value="rect-right">Wipe from right</option>
+ <option value="rect-up">Wipe from bottom</option><option value="rect-down">Wipe from top</option>
+ </select></label>
+ {track.mask&&<p>Set "Reveal" below for each keyframe — 0% hides the layer behind the mask shape, 100% shows it fully.</p>}
  </>}
  {track.kind==="link"&&<label>Destination<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.url} onChange={e=>change({url:e.target.value})}/></label>}
  {track.kind==="image"&&<AssetUrlPicker projectId={projectId} label="Cutout" value={track.url} onChange={url=>change({url})}/>}
@@ -117,9 +128,14 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  if(frames!==track.frames){change({frames});seek(next)}
  }}/></label>}
  <fieldset disabled={!exists&&track.frames.length>=20}>
- {controls.map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
+ {(track.mask?[...controls,["maskReveal","Mask reveal (%)",0,100,1] as const]:controls).map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
  <input className="block w-full" type="range" min={min} max={max} step={step} value={frame[prop]} onChange={e=>key({[prop]:+e.target.value})}/></label>)}
  <label>Motion to next frame<select className="block w-full border p-2" value={frame.ease} onChange={e=>key({ease:e.target.value as Frame["ease"]})}>{["linear","smooth","in","out","hold","settle","bounce"].map(v=><option key={v}>{v}</option>)}</select></label>
+ {nextFrame&&<label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={!!frame.curve} onChange={e=>key({curve:e.target.checked?{x:(frame.x+nextFrame.x)/2,y:(frame.y+nextFrame.y)/2}:undefined})}/>Curve toward a point on the way to the next keyframe</label>}
+ {nextFrame&&frame.curve&&<>
+ <label className="block mt-2">Curve point · across {Number(frame.curve.x.toFixed(2))}%<input className="block w-full" type="range" min={0} max={100} value={frame.curve.x} onChange={e=>key({curve:{...frame.curve!,x:+e.target.value}})}/></label>
+ <label className="block mt-2">Curve point · down {Number(frame.curve.y.toFixed(2))}%<input className="block w-full" type="range" min={0} max={100} value={frame.curve.y} onChange={e=>key({curve:{...frame.curve!,y:+e.target.value}})}/></label>
+ </>}
  </fieldset>
  <button type="button" className="mt-3 underline" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove layer</button>
  </>}
