@@ -91,7 +91,8 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
 export function ModelUploadButton({ projectId, onUploaded }: { projectId?: string; onUploaded: (url: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  if (!projectId || !modelUploadsEnabled()) return <ProductStudio key={projectId}/>;
+  const generateLink = <a className="inline-block py-2 text-sm underline" href="/studio#ai-media" target="_blank" rel="noopener noreferrer">Generate a 3D model in Studio</a>;
+  if (!projectId || !modelUploadsEnabled()) return <>{generateLink}<ProductStudio key={projectId}/></>;
   async function upload(id:string,file:File){
     setBusy(true);
     setMessage(null);
@@ -115,6 +116,7 @@ export function ModelUploadButton({ projectId, onUploaded }: { projectId?: strin
           await upload(projectId,file).catch(()=>undefined);
         }} />
       </label>
+      {generateLink}
       <ProductStudio key={projectId} insert={file=>upload(projectId,file)}/>
       {message ? <p role="alert" className="text-red-700">{message}</p> : null}
     </div>

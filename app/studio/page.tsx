@@ -1,3 +1,5 @@
+import { AiMediaPanel } from "@/app/components/studio/ai-media-panel";
+import { studioMediaConfig } from "@/lib/studio/fal-media";
 import { ProductStudio } from "@/app/components/studio/product-studio";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -202,6 +204,7 @@ export default async function StudioHomePage() {
           </div>
         </section>
 
+        <AiMediaPanel enabled={Boolean(studioMediaConfig(user.id))} />
         <ProductStudio cloudDrafts key={user.id + ":" + workspace.activeBusinessId} draftScope={{ userId: user.id, businessId: workspace.activeBusinessId }} />
         {/* ── 4 action tiles ─────────────────────────────────────────── */}
         <section style={{ borderBottom: `1px solid ${KEBU.border}` }}>

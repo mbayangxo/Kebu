@@ -174,3 +174,9 @@ Builder's text view can return to the same 3D chapter and returns keyboard focus
 Studio Home can save one cloud product draft per account and workspace, including label artwork. The live Supabase session authorizes reads and writes through row-level policies. Current business membership is required for business drafts. Revision-checked updates prevent another session from silently overwriting newer work. The device draft and downloadable project remain available when the cloud is unavailable.
 
 Apply the product draft migration in an authorized QA environment and verify with two signed-in browsers. Check cross-device restore, stale save, workspace switch, and membership revocation before production rollout. Local SQL policy testing does not verify the hosted flow.
+
+### AI media generation for approved Studio accounts
+
+The Studio panel can submit text-to-image, text-to-video and image-to-3D jobs through fal, reopen recent jobs, check their status and copy links for Builder media fields. The database reserves jobs before contacting the provider, matches retried requests by key and fingerprint, and enforces a shared rolling 24-hour submission limit. The server is the only caller allowed to reserve, read or update jobs. An unconfirmed submission preserves the reservation and needs operator reconciliation.
+
+The account allowlist, daily limit, provider key and queue migration must be configured in the authorized hosting environment before paid QA. Keep the provider key in the server environment. Generated links point to provider files. Durable asset ingestion, expiry handling, editor import and production verification still need work. Local provider tests use fixture responses and do not submit a paid generation.
