@@ -137,6 +137,11 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
             value: property === "x" ? (end ? 0 : 260) : Number(end), easing: "ease_in_out" });
         }
       }
+      // Exercise the full 2,000-keyframe limit with a graph larger than a shell argument.
+      for (let i = 0; i < 1994; i++) {
+        c.keyframes.push({ id: "y" + i, clipId: "moving", property: "y", timeMs: i,
+          value: i % 2, easing: "ease_in_out" });
+      }
       const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: "curve", resolveSource: async () => ({ path }) });
       if (!result.ok) throw new Error(result.error);
       expect(result.warnings).toEqual([]);

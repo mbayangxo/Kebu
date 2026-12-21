@@ -18,7 +18,7 @@
  *    IS probed and mixed in (not only dedicated "audio"/"music" tracks).
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
@@ -427,35 +427,40 @@ export async function renderCompositionToVideoFile(
   const name = (opts.outputName ?? "render").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 100) || "render";
   const outputPath = join(opts.outputDir, `${name}.mp4`);
 
-  const args = [
-    "-y",
-    ...inputArgs,
-    "-filter_complex",
-    filterParts.join(";"),
-    "-map",
-    "[vout]",
-    "-map",
-    "[aout]",
-    "-r",
-    String(fps),
-    "-t",
-    durationSec.toFixed(3),
-    "-c:v",
-    "libx264",
-    "-pix_fmt",
-    "yuv420p",
-    "-preset",
-    "veryfast",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "192k",
-    "-movflags",
-    "+faststart",
-    outputPath,
-  ];
+  // Dense animation curves exceed the per-argument size limit on Linux.
+  const { code, stderr } = await withTempDir("studio-graph-", async (dir) => {
+    const graphPath = join(dir, "filters.txt");
+    await writeFile(graphPath, filterParts.join(";"), { mode: 0o600 });
+    const args = [
+      "-y",
+      ...inputArgs,
+      "-filter_complex_script",
+      graphPath,
+      "-map",
+      "[vout]",
+      "-map",
+      "[aout]",
+      "-r",
+      String(fps),
+      "-t",
+      durationSec.toFixed(3),
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-preset",
+      "veryfast",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ];
+    return run(ffmpegPath, args);
+  });
 
-  const { code, stderr } = await run(ffmpegPath, args);
   if (code !== 0) {
     return { ok: false, error: `Render failed: ${stderr.slice(-2000) || "ffmpeg exited with an error."}` };
   }
