@@ -174,6 +174,29 @@ function gain(c: StudioComposition, clip: CompositionClip) {
   return `volume='clip(${curve(c, clip, "volume")},0,2)':eval=frame`;
 }
 
+// Match transitionEffect in video-motion.ts. Overlay uses global time (t),
+// while the alpha filter sees local, speed-adjusted presentation time (T).
+function mediaTransitions(c: StudioComposition, clip: CompositionClip, media: Set<string>) {
+  const alpha: string[] = [], slides: string[] = [];
+  const smooth = (u: string) => `(pow(${u},2)*(3-2*${u}))`;
+  for (const tx of c.transitions) {
+    const incoming = tx.toClipId === clip.id;
+    if (!incoming && tx.fromClipId !== clip.id) continue;
+    if (!media.has(tx.fromClipId) || !media.has(tx.toClipId) || tx.durationMs <= 0) continue;
+    const d = tx.durationMs;
+    if (tx.kind === "slide") {
+      const cut = c.clips.find(item => item.id === tx.toClipId)!.startMs;
+      const time = `(t*1000-${cut})`;
+      slides.push(`if(gte(${time},0)*lt(${time},${d}),W*(${incoming ? 1 : 0}-${smooth(`(${time}/${d})`)}),0)`);
+    } else if (tx.kind === "fade" || (incoming && tx.kind === "dissolve")) {
+      const duration = tx.kind === "fade" ? d / 2 : d;
+      const elapsed = incoming ? "T*1000" : `(${clip.durationMs}-T*1000)`;
+      alpha.push(smooth(`clip(${elapsed}/${duration},0,1)`));
+    }
+  }
+  return { alpha: alpha.join("*"), offset: slides.join("+") || "0" };
+}
+
 function trackKindFor(composition: StudioComposition, clip: CompositionClip) {
   return composition.tracks.find((t) => t.id === clip.trackId)?.kind ?? null;
 }
@@ -191,12 +214,13 @@ export async function renderCompositionToVideoFile(
   if (!composition.clips.length) return { ok: false, error: "Nothing to render — add clips to the timeline first." };
 
   // Say so instead of silently dropping motion the owner can see in the editor.
-  const motionTransitions = composition.transitions.filter((t) => t.kind !== "cut" && t.durationMs > 0);
-  if (motionTransitions.length) {
-    warnings.push(`${motionTransitions.length} transition${motionTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
-  }
   const positioned = new Set(composition.clips.filter(c => c.sourceUrl &&
     (!c.designLayer || ["image", "video"].includes(c.designLayer.type))).map(c => c.id));
+  const unsupported = composition.transitions.filter(t => t.kind !== "cut" && t.durationMs > 0 &&
+    (!positioned.has(t.fromClipId) || !positioned.has(t.toClipId)));
+  if (unsupported.length) {
+    warnings.push("Some transitions involving graphics render as cuts in server MP4. Use Export video in the editor to keep them.");
+  }
   const motionKeyframes = composition.keyframes.filter(k => k.property !== "volume" &&
     !(positioned.has(k.clipId) && ["x", "y"].includes(k.property)));
   const audible = (clip: CompositionClip) => clip.volume > 0 ||
@@ -342,6 +366,10 @@ export async function renderCompositionToVideoFile(
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
       chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}:alpha=1`);
     }
+    const transition = mediaTransitions(composition, clip, positioned);
+    if (transition.alpha) {
+      chain.push("format=gbrap", `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${transition.alpha}'`, "format=rgba");
+    }
     chain.push(`tpad=start_duration=${startSec.toFixed(3)}:color=black@0.0`);
     const srcLabel = `src${idx}`;
     filterParts.push(`[${idx}:v]${chain.join(",")}[${srcLabel}]`);
@@ -350,7 +378,7 @@ export async function renderCompositionToVideoFile(
     const overlayX = clip.designLayer ? x : `(W/2+(${x})-w/2)`;
     const overlayY = clip.designLayer ? y : `(H/2+(${y})-h/2)`;
     const label = nextLabel();
-    filterParts.push(`${current}[${srcLabel}]overlay=x='${overlayX}':y='${overlayY}':enable='${enable}'[${label}]`);
+    filterParts.push(`${current}[${srcLabel}]overlay=x='(${overlayX})+${transition.offset}':y='${overlayY}':enable='${enable}'[${label}]`);
     current = `[${label}]`;
 
     videoLabels.push({ label: srcLabel, clip, startMs: clip.startMs, endMs: clip.startMs + clip.durationMs });

@@ -118,6 +118,49 @@ function ffprobeJson(file: string): { streams: { codec_type: string; width?: num
 }
 
 describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
+  test.each(["fade", "slide", "dissolve"] as const)("renders %s on actual video frames", async kind => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-transition-"));
+    try {
+      const c = emptyStudioComposition({ width: 320, height: 240 });
+      for (const color of ["red", "blue"]) {
+        const path = join(dir, color + ".mp4");
+        expect(spawnSync(FFMPEG_PATH, ["-f", "lavfi", "-i", `color=${color}:s=320x240:d=2:r=30`, path]).status).toBe(0);
+        c.clips.push({ id: color, trackId: c.tracks.find(t => t.kind === "video")!.id, name: color,
+          sourceUrl: "file://" + path, startMs: color === "blue" ? 600 : 0,
+          durationMs: color === "red" && kind === "fade" ? 600 : 1400,
+          sourceInMs: 0, speed: 1, volume: 0, opacity: 1, fadeInMs: 0, fadeOutMs: 0,
+          x: 0, y: 0, scale: 1, rotation: 0 } as CompositionClip);
+      }
+      c.transitions = [{ id: "tx", kind, fromClipId: "red", toClipId: "blue", durationMs: 800 }];
+      const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: kind,
+        resolveSource: async clip => ({ path: join(dir, clip.id + ".mp4") }) });
+      if (!result.ok) throw new Error(result.error);
+      expect(result.warnings).toEqual([]);
+      const pixel = (at: string, x = 160) => {
+        const data = spawnSync(FFMPEG_PATH, ["-ss", at, "-i", result.outputPath, "-frames:v", "1",
+          "-vf", `crop=2:2:${x}:120`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+        expect(data.status).toBe(0);
+        return data.stdout;
+      };
+      expect(pixel("0.1")[0]).toBeGreaterThan(190);
+      expect(pixel("1.6")[2]).toBeGreaterThan(190);
+      if (kind === "fade") {
+        expect(pixel("0.55")[0]).toBeLessThan(55);
+        expect(pixel("0.65")[2]).toBeLessThan(55);
+      } else if (kind === "slide") {
+        expect(pixel("1", 50)[0]).toBeGreaterThan(190);
+        expect(pixel("1", 270)[2]).toBeGreaterThan(190);
+      } else {
+        for (const channel of [0, 2]) {
+          expect(pixel("1")[channel]).toBeGreaterThan(85);
+          expect(pixel("1")[channel]).toBeLessThan(175);
+        }
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test("decodes moving media and gain after trimming embedded audio", async () => {
     const dir = await mkdtemp(join(tmpdir(), "kebu-curve-"));
     try {
