@@ -1,5 +1,5 @@
 /**
- * Disposable PostgreSQL database for the 3C S4 suites (QA cluster only).
+ * Disposable PostgreSQL database for the 3C S4 suites (private local cluster or hosted QA).
  *
  * Built from the REAL migrations in order — 3B core, deployments, section types, device layouts,
  * builder RPCs, the anon revoke — under Supabase's default privileges (new public functions are
@@ -13,7 +13,16 @@ import { join } from "path";
 import { Pool, type PoolClient } from "pg";
 import { teardownDisposableDatabase } from "../../create/qa-harness/disposable-db.js";
 
-export const ADMIN_URL = process.env.DATABASE_URL;
+// The disposable launcher supplies a loopback-only address with an ephemeral port.
+// Never accept host overrides, passwords, query parameters or a remote URL here.
+export function localCluster(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (!/^postgresql:\/\/postgres@127\.0\.0\.1:[1-9]\d{3,4}\/postgres$/.test(value)
+    || Number(new URL(value).port) < 1024) throw new Error("Invalid local KCD test cluster");
+  return value;
+}
+const local = localCluster(process.env.KEBU_KCD_LOCAL_CLUSTER);
+export const ADMIN_URL = local ?? process.env.DATABASE_URL;
 export const SKIP_DB = !ADMIN_URL;
 const QA_REF = "skqnxyaeimvbyrmdfzvk";
 const PROD_REF = "tnygqgcqlnlsmjpygrca";
@@ -46,7 +55,7 @@ const BASE = [
 ];
 
 export async function createKcdDb(opts: { seed?: (c: PoolClient) => Promise<void>; kcd?: boolean } = {}): Promise<Db> {
-  assertQaDatabase(ADMIN_URL);
+  if (!local) assertQaDatabase(ADMIN_URL);
   const name = `_kebtest_kcd_${Math.random().toString(36).slice(2, 10)}`;
   const adminPool = new Pool({ connectionString: ADMIN_URL!, max: 2 });
   await adminPool.query(`CREATE DATABASE "${name}"`);

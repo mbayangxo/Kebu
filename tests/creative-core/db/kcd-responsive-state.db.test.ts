@@ -21,9 +21,9 @@ describe.skipIf(SKIP_DB)("S5 responsive state authority [PostgreSQL / QA]", { ti
       { op: "setResponsiveState", id, value: { mode: "custom", baseHash: "abc123" } },
     ]);
     const result = await applyAsOwner(db.pool, s.ownerId, s.projectId, transaction);
-    expect(result).toMatchObject({ status: "committed", versions: { [id]: 2 } });
+    expect(result).toMatchObject({ status: "committed", versions: { [id]: doc.nodes[id].version + 1 } });
     const after = await readDocument(db.pool, s.projectId);
-    expect(after.nodes[id]).toMatchObject({ version: 2, overrides: { mobile: { align: "left" } }, responsiveState: { mode: "custom", baseHash: "abc123" } });
+    expect(after.nodes[id]).toMatchObject({ version: doc.nodes[id].version + 1, overrides: { mobile: { align: "left" } }, responsiveState: { mode: "custom", baseHash: "abc123" } });
     expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, transaction)).toMatchObject({ status: "committed", replayed: true });
     expect(await readDocument(db.pool, s.projectId)).toEqual(after);
     expect(await journal(db.pool, s.projectId)).toHaveLength(1);

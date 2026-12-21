@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { evenlySpacedKeys, isValidOrderKey, keyBetween, overridableKeys } from "@/lib/creative-core";
 import { builderRegistry } from "@/lib/create/kcd-adapter";
-import { createKcdDb, dropKcdDb, SKIP_DB, asUser, asAnon, type Db, type Row } from "./kcd-db";
+import { migration, createKcdDb, dropKcdDb, SKIP_DB, asUser, asAnon, type Db, type Row } from "./kcd-db";
 import { createUser, pgError, readRows, seedProject } from "./kcd-fixtures";
 import { rng } from "../helpers";
 
@@ -85,17 +85,38 @@ describe.skipIf(SKIP_DB)("KCD storage migration [PostgreSQL / QA]", () => {
   });
 
   it("SQL type rules are identical to the TypeScript registry", async () => {
-    const { rows } = await db.pool.query(`SELECT * FROM public.kcd_node_types ORDER BY type`);
-    expect(rows.map((r: Row) => r.type)).toEqual(builderRegistry.types());
-    for (const row of rows) {
-      const def = builderRegistry.get(row.type)!;
-      expect(row.storage_type).toBe(row.type.startsWith("legacy-section:") ? row.type.slice(15) : row.type);
-      expect(row.version).toBe(def.version);
-      expect(row.placement).toBe(def.placement);
-      expect(row.allowed_children).toEqual(def.children === "none" ? [] : [...def.children.allow].sort());
-      expect(row.max_children).toBe(def.children === "none" ? null : (def.children.max ?? null));
-      expect(row.overridable).toEqual([...overridableKeys(def)].sort());
-    }
+    const current = await createKcdDb();
+    try {
+      for (const file of [
+        "20261002033337_kcd_responsive_state_ops.sql",
+        "20261003023326_kcd_page_lifecycle_ops.sql",
+        "20261007021245_kcd_spatial_overrides.sql",
+        "20261008003826_kcd_constraints_transforms.sql",
+        "20261008010612_kcd_nested_device_order.sql",
+        "20261008033608_kcd_responsive_art_direction.sql",
+        "20261008063959_kcd_native_motion_engine.sql",
+        "20261008184700_kcd_native_visual_effects.sql",
+        "20261008185133_kcd_native_rich_text.sql",
+        "20261008185757_kcd_native_video.sql",
+        "20261008190325_kcd_editorial_composition.sql",
+        "20261020202513_kcd_collage_responsive_presentation.sql",
+        "20261021024451_kcd_collage_social_rail_responsive.sql",
+        "20261021205917_kcd_collage_frame_presentation.sql",
+        "20261201001000_kcd_text_font_controls.sql",
+        "20261221030000_kcd_creative_section_types.sql",
+      ]) await current.pool.query(migration(file));
+      const { rows } = await current.pool.query(`SELECT * FROM public.kcd_node_types ORDER BY type`);
+      expect(rows.map((r: Row) => r.type)).toEqual(builderRegistry.types());
+      for (const row of rows) {
+        const def = builderRegistry.get(row.type)!;
+        expect(row.storage_type).toBe(row.type.startsWith("legacy-section:") ? row.type.slice(15) : row.type);
+        expect(row.version).toBe(def.version);
+        expect(row.placement).toBe(def.placement);
+        expect([...row.allowed_children].sort()).toEqual(def.children === "none" ? [] : [...def.children.allow].sort());
+        expect(row.max_children).toBe(def.children === "none" ? null : (def.children.max ?? null));
+        expect([...row.overridable].sort(), row.type).toEqual([...overridableKeys(def)].sort());
+      }
+    } finally { await dropKcdDb(current); }
   });
 
   describe("3B keeps working", () => {

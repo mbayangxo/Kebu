@@ -35,8 +35,8 @@ describe.skipIf(SKIP_DB)("S5 page authority [PostgreSQL / QA]", { timeout: 120_0
     const after = await document(s.projectId);
     expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(after, result.inverse))).toMatchObject({ status: "committed" });
     const restored = await document(s.projectId);
-    expect(restored.pages.find((page) => page.id === doc.pages[1].id)?.layoutVersion).toBe(2);
-    for (const id of s.sectionIds[1]) expect(restored.nodes[id as keyof typeof restored.nodes].version).toBe(2);
+    expect(restored.pages.find((page) => page.id === doc.pages[1].id)?.layoutVersion).toBe(doc.pages[1].layoutVersion + 1);
+    for (const id of s.sectionIds[1]) expect(restored.nodes[id as keyof typeof restored.nodes].version).toBe(doc.nodes[id as keyof typeof doc.nodes].version + 1);
   });
   it("conflicts deletion against a concurrent edit instead of deleting newer content", async () => {
     const s = await seedProject(db.pool, { kcd: true, pages: 2 }); const doc = await document(s.projectId);
