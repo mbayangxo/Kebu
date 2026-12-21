@@ -277,3 +277,18 @@ test("imported 3D model lands on a raised platform and exports at its contact he
   expect(node.children.length).toBeGreaterThan(0);
   expect(node.translation?.[1] ?? node.matrix[13]).toBeCloseTo(0.6,2);
 });
+
+test("a missing WebGL context leaves chapter links and the retry message accessible", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
+      },
+    });
+  });
+  await page.goto(FIXTURE);
+  await page.getByRole("button", { name: "Open 3D view" }).click();
+  await expect(page.getByText(/3D is unavailable on this device/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Contact the team/ })).toHaveAttribute("href", "https://www.k-direction.com/contact");
+});

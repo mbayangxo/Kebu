@@ -57,6 +57,7 @@ export function SpaceSection({
   const lowData = dataMode === "ultra" || dataMode === "offline";
   const viewToggle = useRef<HTMLButtonElement>(null);
   const restoreToggleFocus = useRef(false);
+  const returningFrom3D = useRef(false);
   const [unavailable, setUnavailable] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -110,7 +111,8 @@ export function SpaceSection({
         {heading ? <h2 className="kebu-space-title">{heading}</h2> : null}
         {!lowData && (
           <button ref={viewToggle} type="button" onClick={() => {
-            if (!canUseWebGL()) {
+            // Avoid creating a throwaway GPU context while the previous renderer drains.
+            if (!returningFrom3D.current && !canUseWebGL()) {
               setUnavailable(true);
               return;
             }
@@ -178,7 +180,12 @@ export function SpaceSection({
             look={look}
             reducedMotion={reduced}
             onSelectStop={go}
-            onFail={() => setMode("list")}
+            onFail={() => {
+              returningFrom3D.current = false;
+              setUnavailable(true);
+              restoreToggleFocus.current = true;
+              setMode("list");
+            }}
             label={`${space.name} in 3D, ${current.title} view`}
           />
         ) : null}
@@ -198,6 +205,7 @@ export function SpaceSection({
         </button>
         <button ref={viewToggle} type="button" onClick={() => {
           restoreToggleFocus.current = true;
+          returningFrom3D.current = true;
           setMode("list");
         }}>Text view</button>
       </div>
