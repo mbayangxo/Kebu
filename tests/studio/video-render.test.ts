@@ -118,6 +118,41 @@ function ffprobeJson(file: string): { streams: { codec_type: string; width?: num
 }
 
 describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
+  test("decodes scaled, rotated and translucent camera frames", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-camera-"));
+    try {
+      const c = emptyStudioComposition({ width: 320, height: 240 });
+      const path = join(dir, "source.mp4");
+      expect(spawnSync(FFMPEG_PATH, ["-f", "lavfi", "-i", "color=red:s=320x120:d=2:r=30", path]).status).toBe(0);
+      c.clips = [{ id: "camera", trackId: c.tracks.find(t => t.kind === "video")!.id, name: "Camera",
+        sourceUrl: "file://" + path, startMs: 0, durationMs: 2000,
+        sourceInMs: 0, speed: 1, volume: 0, opacity: 1, fadeInMs: 0, fadeOutMs: 0,
+        x: 0, y: 0, scale: 1, rotation: 0 } as CompositionClip];
+      for (const property of ["scale", "rotation", "opacity"] as const) {
+        const values = { scale: [0.5, 1.5, 1, 1], rotation: [0, 0, 90, 90], opacity: [1, 1, 1, 0.5] };
+        values[property].forEach((value, index) => c.keyframes.push({ id: property + index, clipId: "camera",
+          property, timeMs: index * 500, value, easing: "linear" }));
+      }
+      const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: "camera", resolveSource: async () => ({ path }) });
+      if (!result.ok) throw new Error(result.error);
+      expect(result.warnings).toEqual([]);
+      const red = (at: string, x: number, y: number) => {
+        const data = spawnSync(FFMPEG_PATH, ["-ss", at, "-i", result.outputPath, "-frames:v", "1",
+          "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+        expect(data.status).toBe(0);
+        return data.stdout[0];
+      };
+      expect(red("0", 20, 120)).toBeLessThan(40);
+      expect(red("0.5", 20, 120)).toBeGreaterThan(200);
+      expect(red("1", 20, 120)).toBeLessThan(40);
+      expect(red("1", 160, 20)).toBeGreaterThan(200);
+      expect(red("1.7", 160, 120)).toBeGreaterThan(95);
+      expect(red("1.7", 160, 120)).toBeLessThan(165);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test.each(["fade", "slide", "dissolve"] as const)("renders %s on actual video frames", async kind => {
     const dir = await mkdtemp(join(tmpdir(), "kebu-transition-"));
     try {

@@ -9,7 +9,7 @@
  * canvas-to-WebM recorder, which is kept as-is for quick offline preview export.
  *
  * Honest v1 scope (documented, not hidden):
- *  - Media position and audio gain support keyframes. Other motion uses static values.
+ *  - Media transforms, opacity, transitions and audio gain support animation.
  *  - designLayer shapes "rect" render as real drawn boxes. "ellipse", "line",
  *    "icon" and "frame" designLayer kinds are not yet drawn by the server
  *    renderer — such clips are skipped and reported back in `warnings` rather
@@ -145,11 +145,12 @@ export function atempoChain(speed: number): string {
 }
 
 // Split the timeline in half at each level to bound FFmpeg parser recursion.
-function curve(c: StudioComposition, clip: CompositionClip, property: "x" | "y" | "volume") {
+function curve(c: StudioComposition, clip: CompositionClip, property: "x" | "y" | "volume" | "scale" | "rotation" | "opacity") {
   const points = c.keyframes.filter(k => k.clipId === clip.id && k.property === property)
     .sort((a, b) => a.timeMs - b.timeMs);
   if (!points.length) return String(clip[property]);
-  const clock = property === "volume" ? "t*1000" : `(t*1000-${clip.startMs})`;
+  const clock = property === "scale" || property === "opacity" ? "T*1000" :
+    property === "volume" || property === "rotation" ? "t*1000" : `(t*1000-${clip.startMs})`;
   function segment(lo: number, hi: number): string {
     if (lo !== hi) {
       const mid = Math.floor((lo + hi) / 2);
@@ -222,7 +223,8 @@ export async function renderCompositionToVideoFile(
     warnings.push("Some transitions involving graphics render as cuts in server MP4. Use Export video in the editor to keep them.");
   }
   const motionKeyframes = composition.keyframes.filter(k => k.property !== "volume" &&
-    !(positioned.has(k.clipId) && ["x", "y"].includes(k.property)));
+    !(positioned.has(k.clipId) && (["x", "y", "opacity"].includes(k.property) ||
+      !composition.clips.find(item => item.id === k.clipId)?.designLayer)));
   const audible = (clip: CompositionClip) => clip.volume > 0 ||
     composition.keyframes.some(k => k.clipId === clip.id && k.property === "volume" && k.value > 0);
   if (motionKeyframes.length) {
@@ -357,18 +359,41 @@ export async function renderCompositionToVideoFile(
     else chain.push(`setpts=PTS-STARTPTS`);
     chain.push(`scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`);
     chain.push("format=rgba");
-    if (clip.rotation) {
-      chain.push(`rotate=${(clip.rotation * Math.PI) / 180}:fillcolor=black@0.0:ow=rotw(${(clip.rotation * Math.PI) / 180}):oh=roth(${(clip.rotation * Math.PI) / 180})`);
+    const keys = composition.keyframes.filter(k => k.clipId === clip.id);
+    const animated = (property: string) => keys.some(k => k.property === property);
+    const transition = mediaTransitions(composition, clip, positioned);
+    const alpha = [transition.alpha].filter(Boolean);
+    let coords = "X,Y";
+    if (!clip.designLayer && (clip.scale !== 1 || animated("scale"))) {
+      // Inverse sampling keeps a fixed frame size even on the bundled FFmpeg
+      // build, which cannot reconfigure the scale filter on each frame.
+      const zoom = `clip(${curve(composition, clip, "scale")},0.05,8)`;
+      const peak = Math.max(1, clip.scale, ...keys.filter(k => k.property === "scale").map(k => k.value));
+      const padding = Math.min(peak, 2, Math.max(1, Math.sqrt(9000000 / (boxW * boxH))));
+      if (padding < peak) warnings.push("Extreme zoom may crop the edges of panned media. Use Export video for the full canvas.");
+      if (padding > 1) chain.push(`pad=ceil(iw*${padding}/2)*2:ceil(ih*${padding}/2)*2:(ow-iw)/2:(oh-ih)/2:black@0`);
+      const sx = `((X-W/2)/${zoom}+W/2)`, sy = `((Y-H/2)/${zoom}+H/2)`;
+      coords = `${sx},${sy}`;
+      alpha.push(`between(${sx},0,W-1)*between(${sy},0,H-1)`);
     }
-    if (clip.opacity < 1) chain.push(`colorchannelmixer=aa=${clamp(clip.opacity, 0, 1)}`);
+    if (animated("opacity")) alpha.push(`clip(${curve(composition, clip, "opacity")},0,1)`);
+    else if (clip.opacity < 1) chain.push(`colorchannelmixer=aa=${clamp(clip.opacity, 0, 1)}`);
+    if (alpha.length) {
+      chain.push("format=gbrap",
+        `geq=r='r(${coords})':g='g(${coords})':b='b(${coords})':a='alpha(${coords})*${alpha.join("*")}'`,
+        "format=rgba");
+    }
+    if (!clip.designLayer && animated("rotation")) {
+      const degrees = curve(composition, clip, "rotation");
+      chain.push(`rotate='(${degrees})*PI/180':fillcolor=black@0:ow='hypot(iw,ih)':oh='hypot(iw,ih)'`);
+    } else if (clip.rotation) {
+      const radians = (clip.rotation * Math.PI) / 180;
+      chain.push(`rotate=${radians}:fillcolor=black@0.0:ow=rotw(${radians}):oh=roth(${radians})`);
+    }
     if (clip.fadeInMs > 0) chain.push(`fade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}:alpha=1`);
     if (clip.fadeOutMs > 0) {
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
       chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}:alpha=1`);
-    }
-    const transition = mediaTransitions(composition, clip, positioned);
-    if (transition.alpha) {
-      chain.push("format=gbrap", `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${transition.alpha}'`, "format=rgba");
     }
     chain.push(`tpad=start_duration=${startSec.toFixed(3)}:color=black@0.0`);
     const srcLabel = `src${idx}`;
