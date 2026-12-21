@@ -10,15 +10,14 @@ import { isModelAssetUrl, modelUploadsEnabled } from "@/lib/create/site-asset-up
 type Asset = { id: string; url: string; kind: string; alt: string | null };
 
 /**
- * URL field plus the project's photo library and Cutout Studio, so scene layers
- * and foregrounds reuse the shared assets instead of pasted links. Typing a URL
- * still works for hosted files.
+ * URL field and project asset library for a scene. Photos also support cutouts.
  */
-export function AssetUrlPicker({ projectId, label, value, onChange, placeholder = "https://… or /path" }: {
+export function AssetUrlPicker({ projectId, label, value, onChange, kind = "image", placeholder = "https://… or /path" }: {
   projectId?: string;
   label: string;
   value: string;
   onChange: (url: string) => void;
+  kind?: "image" | "video";
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -29,11 +28,15 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
   async function load() {
     if (!projectId) return;
     setError(null);
+    setAssets(null);
     try {
       const res = await fetch(`/api/projects/${projectId}/assets`, { credentials: "include" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(typeof data.error === "string" ? data.error : "Could not load your library."); return; }
-      setAssets((Array.isArray(data.assets) ? data.assets : []).filter((a: Asset) => a.kind !== "video" && a.kind !== "audio" && !isModelAssetUrl(a.url)));
+      const rows: Asset[] = Array.isArray(data.assets) ? data.assets : [];
+      setAssets(rows.filter((asset) => kind === "video"
+        ? asset.kind === "video"
+        : asset.kind !== "video" && asset.kind !== "audio" && !isModelAssetUrl(asset.url)));
     } catch {
       setError("Network error. Your current layer is unchanged.");
     }
@@ -42,24 +45,37 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
   return (
     <div className="block">
       <label className="block">{label}
-        <input className="block w-full border p-2" maxLength={500} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+        {kind === "video" ? (
+          <input key={value} className="block w-full border p-2" maxLength={500} placeholder={placeholder} defaultValue={value}
+            onBlur={(event) => { if (event.target.value !== value) onChange(event.target.value); }}
+            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+        ) : (
+          <input className="block w-full border p-2" maxLength={500} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+        )}
       </label>
       {projectId ? (
         <div className="mt-1 flex flex-wrap gap-2">
           <button type="button" className="rounded border px-2 py-1" aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void load(); }}>
-            {open ? "Close library" : "Choose from library"}
+            {open ? "Close library" : kind === "video" ? "Choose video from library" : "Choose from library"}
           </button>
-          <button type="button" className="rounded border px-2 py-1" onClick={() => setCutout(value && !value.startsWith("#") ? value : "")}>
+          {kind === "image" && <button type="button" className="rounded border px-2 py-1" onClick={() => setCutout(value && !value.startsWith("#") ? value : "")}>
             {value ? "Cut out this photo" : "Cut out a photo"}
-          </button>
+          </button>}
         </div>
       ) : null}
       {open ? (
         <div className="mt-2 rounded border p-2" role="group" aria-label={`${label} library`}>
-          {error ? <p role="alert" className="text-red-700">{error}</p> : null}
+          {error ? <div><p role="alert" className="text-red-700">{error}</p><button type="button" className="underline" onClick={() => void load()}>Retry library</button></div> : null}
           {assets === null && !error ? <p role="status">Loading library…</p> : null}
-          {assets?.length === 0 ? <p>No photos yet. Upload one in Assets, or cut one out.</p> : null}
-          <div className="grid grid-cols-3 gap-1">
+          {assets?.length === 0 ? <p>{kind === "video" ? "No videos yet. Upload a finished video in Assets." : "No photos yet. Upload one in Assets, or cut one out."}</p> : null}
+          {kind === "video" ? <ul className="space-y-1">
+            {assets?.map((asset, index) => <li key={asset.id}>
+              <button type="button" className="min-h-10 w-full rounded border px-2 text-left break-all" aria-pressed={asset.url === value}
+                onClick={() => { onChange(asset.url); setOpen(false); }}>
+                Use {asset.alt || asset.url.split(/[?#]/, 1)[0].split("/").pop() || `video ${index + 1}`}
+              </button>
+            </li>)}
+          </ul> : <div className="grid grid-cols-3 gap-1">
             {assets?.map((a) => (
               <button key={a.id} type="button" aria-pressed={a.url === value} aria-label={`Use ${a.alt || "photo"}`}
                 className={`aspect-square overflow-hidden rounded border ${a.url === value ? "ring-2 ring-black" : ""}`}
@@ -68,7 +84,7 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
                 <img src={a.url} alt="" loading="lazy" className="h-full w-full object-contain" />
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       ) : null}
       {cutout !== null && projectId ? (

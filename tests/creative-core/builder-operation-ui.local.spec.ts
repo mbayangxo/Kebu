@@ -1,6 +1,6 @@
 import { defaultMaylecorKsendrProps } from "../../lib/create/maylecor-ksendr-defaults";
 import { brandCreativeWorld } from "../../lib/create/brand-creative-sites";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { evenlySpacedKeys } from "../../lib/creative-core";
 import { test, expect, type Page } from "playwright/test";
 import { documentToRows } from "../../lib/create/kcd-adapter";
@@ -11,12 +11,15 @@ import { emptyDocument, node, PAGE_A, uuidFor } from "./helpers";
 test.skip(process.env.KEBU_LOCAL_OPERATION_UI !== "1", "Supplemental local UI harness: controlled authority, no QA authentication/database proof.");
 const id = uuidFor(1, 0x91) as NodeId;
 const projectId = "11111111-1111-4111-8111-111111111111";
-async function authority(page: Page, failure?: "conflict" | "lost-reply" | "unavailable" | "nav-failure", size = 1, creativeLayout?: "campaign-wall" | "directional-world" | "collage") {
+async function authority(page: Page, failure?: "conflict" | "lost-reply" | "unavailable" | "nav-failure", size = 1, creativeLayout?: "campaign-wall" | "directional-world" | "collage" | "immersive") {
   let doc = emptyDocument(); doc.title = "Operation UI fixture"; doc.meta.documentSchemaVersion = "kcd-1";
   doc.nodes[id] = node({ id, pageId: PAGE_A, type: "legacy-section:hero", orderKey: "V", props: { heading: "Original", align: "center" } });
   if (creativeLayout === "collage") {
     doc.nodes[id].type = "legacy-section:legally-blonde-hero";
     doc.nodes[id].props = defaultMaylecorKsendrProps();
+  } else if (creativeLayout === "immersive") {
+    doc.nodes[id].type = "legacy-section:gallery";
+    doc.nodes[id].props = { layout: "immersive", sceneMode: "timeline", items: [{ src: "/brand/kebu-mark.png", alt: "Opening scene" }] };
   } else if (creativeLayout) {
     doc.nodes[id].type = "legacy-section:gallery";
     doc.nodes[id].props = { layout: creativeLayout, items: [], creativeWorld: brandCreativeWorld(creativeLayout === "campaign-wall" ? "dklns" : "kdirection") };
@@ -442,5 +445,62 @@ test('ordinary Builder uploads, choreographs, saves and reloads a video layer th
   await expect(page.getByLabel('Video horizontal travel (px)',{exact:true})).toHaveValue('180');
   await expect(page.getByLabel('Video end scale',{exact:true})).toHaveValue('1.4');
   await expect(page.getByLabel('Video page link',{exact:true})).toHaveValue('/music');
+  expect(server.legacyWrites).toEqual([]);
+});
+
+test("Builder reuses a project film in a gallery scene and saves it on the current scene", async ({ page }) => {
+  const server = await authority(page, undefined, 1, "immersive");
+  const source = "/qa-native-video.webm";
+  let unavailable = true;
+  await page.route(`**/api/projects/${projectId}/assets`, (route) => unavailable
+    ? route.fulfill({ status: 503, json: { error: "Library unavailable" } })
+    : route.fulfill({ json: { assets: [
+      { id: "film", url: source, kind: "video", alt: "Opening film" },
+      { id: "photo", url: "/brand/kebu-mark.png", kind: "section", alt: "Cover photo" },
+    ] } }));
+  const bytes = readFileSync("tests/creative-core/fixtures/native-video.webm");
+  await page.route(`**${source}`, (route) => route.fulfill({ contentType: "video/webm", body: bytes }));
+
+  await page.goto(`/create/${projectId}`);
+  await page.getByRole("button", { name: "Edit section", exact: true }).first().click();
+  await page.getByRole("button", { name: "Choose video from library", exact: true }).click();
+  const library = page.getByRole("group", { name: "Video file URL library" });
+  await expect(library.getByRole("alert")).toHaveText("Library unavailable");
+  expect(server.transactions).toHaveLength(0);
+  unavailable = false;
+  await library.getByRole("button", { name: "Retry library", exact: true }).click();
+  await expect(library.getByRole("button")).toHaveCount(1);
+  await library.getByRole("button", { name: "Use Opening film", exact: true }).click();
+
+  await expect.poll(() => server.document().nodes[id].props.items).toMatchObject([{ videoSrc: source, alt: "Opening scene" }]);
+  await page.reload();
+  await page.getByRole("button", { name: "Edit section", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Video file URL", exact: true })).toHaveValue(source);
+  const video = page.locator(`.kscene video[src="${source}"]`);
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0);
+  expect(server.legacyWrites).toEqual([]);
+});
+
+test("Builder reuses a project film in an editable collage video layer", async ({ page }) => {
+  const server = await authority(page, undefined, 1, "collage");
+  const source = "/qa-native-video.webm";
+  await page.route(`**/api/projects/${projectId}/assets`, (route) => route.fulfill({ json: { assets: [
+    { id: "film", url: source, kind: "video", alt: "Opening film" },
+  ] } }));
+  await page.goto(`/create/${projectId}`);
+  await page.getByRole("button", { name: "Edit section", exact: true }).first().click();
+  await page.getByText("Video layers", { exact: true }).click();
+  await page.getByRole("button", { name: "Add video layer", exact: true }).click();
+  await page.getByRole("button", { name: "Choose video from library", exact: true }).click();
+  await page.getByRole("button", { name: "Use Opening film", exact: true }).click();
+  await page.getByLabel("Video horizontal travel (px)", { exact: true }).fill("120");
+  await expect.poll(() => server.document().nodes[id].props.sceneVideos).toMatchObject([{ src: source, travelX: 120 }]);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Edit section", exact: true }).first().click();
+  await page.getByText("Video layers", { exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Video file address", exact: true })).toHaveValue(source);
+  await expect(page.getByLabel("Video horizontal travel (px)", { exact: true })).toHaveValue("120");
   expect(server.legacyWrites).toEqual([]);
 });

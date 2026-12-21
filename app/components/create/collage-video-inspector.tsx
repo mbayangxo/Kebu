@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { collageVideosSchema, collageVideoSchema, type CollageVideo } from "@/lib/create/collage-video";
+import { AssetUrlPicker } from "./asset-url-picker";
 import { SiteMediaUpload } from "./site-media-upload";
 
 export function CollageVideoInspector({ value, projectId, onChange }: { value: unknown; projectId: string; onChange: (layers: CollageVideo[]) => void }) {
@@ -24,7 +25,8 @@ export function CollageVideoInspector({ value, projectId, onChange }: { value: u
       <label className="block text-xs">Video layer<select aria-label="Video layer" className={field} value={layer.id} onChange={event=>setChosen(event.target.value)}>{layers.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       <label className="block text-xs">Video label<input aria-label="Video label" className={field} maxLength={120} defaultValue={layer.label} key={`${layer.id}-label`} onBlur={event=>patch({label:event.target.value})} /></label>
       <SiteMediaUpload key={layer.id} projectId={projectId} kind="video" label="Scene video file" value={layer.src} onChange={src=>patch({src})} showPreview={false} />
-      {([['src','Video file address'],['poster','Video poster address'],['captionsSrc','Video captions address'],['href','Video page link']] as const).map(([key,label])=><label key={`${layer.id}-${key}-${layer[key]}`} className="block text-xs">{label}<input aria-label={label} className={field} defaultValue={layer[key]} onBlur={event=>patch({[key]:event.target.value})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}} /></label>)}
+      <div className="text-xs"><AssetUrlPicker key={layer.id} projectId={projectId} kind="video" label="Video file address" value={layer.src} onChange={src=>patch({src})} /></div>
+      {([['poster','Video poster address'],['captionsSrc','Video captions address'],['href','Video page link']] as const).map(([key,label])=><label key={`${layer.id}-${key}-${layer[key]}`} className="block text-xs">{label}<input aria-label={label} className={field} defaultValue={layer[key]} onBlur={event=>patch({[key]:event.target.value})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}} /></label>)}
       <label className="block text-xs">Video link label<input aria-label="Video link label" className={field} defaultValue={layer.linkLabel} key={`${layer.id}-link-label`} maxLength={80} onBlur={event=>patch({linkLabel:event.target.value})} /></label>
       <label className="block text-xs">Playback<select aria-label="Video playback" className={field} value={layer.mode} onChange={event=>patch({mode:event.target.value as CollageVideo['mode']})}><option value="controls">Visitor presses play</option><option value="loop">Silent looping video</option><option value="scrub">Frames follow scrolling</option></select></label>
       <p className="text-xs">Looping and scroll-driven video are muted. Reduced-motion visitors get a still frame with manual controls. Looping video pauses outside the viewport. Upload captions for spoken video.</p>

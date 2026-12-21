@@ -1,5 +1,11 @@
 # Kebu — Implementation Status
 
+## December 21 — Reuse finished video in Builder scenes
+
+The site media library is available from gallery video fields and collage video layers. The picker lists only videos, keeps the direct URL field, and lets editors retry a failed library request without replacing the current scene. Opening the picker fetches the asset list and leaves playback to the scene.
+
+Local Builder browser tests selected a project film, saved and reopened a gallery and a collage, and verified that the saved gallery video loaded its actual media dimensions. The asset list was controlled in the tests. The existing collage playback, scroll, reduced-motion, and failed-media checks also passed.
+
 ## December 21 — Builder site settings and publishing
 
 Builder now uses the same draft save for Domain & SEO and Publish. Publishing flushes the edited address and SEO before requesting a live snapshot. An unconfirmed settings save keeps the draft editable and blocks the publish request. SEO-only changes omit the owner-only address field.

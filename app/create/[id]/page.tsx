@@ -4726,10 +4726,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     }}/></label>
                                   })}
                                 </div>}
-                                {(["group","copy","href","videoSrc"] as const).map(field => (
+                                {(["group","copy","href"] as const).map(field => (
                                   <label key={field} className="block text-xs">
-                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL"}[field]}
-                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300,videoSrc:500}[field]}
+                                    {{group:"Category",copy:"Description",href:"Destination (https:// or /page)"}[field]}
+                                    <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300}[field]}
                                       value={item?.[field]??""} onChange={e=>{
                                         const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                         items[idx]={...items[idx],[field]:e.target.value};
@@ -4737,6 +4737,13 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                       }}/>
                                   </label>
                                 ))}
+                                <div className="text-xs">
+                                  <AssetUrlPicker projectId={projectId} kind="video" label="Video file URL" value={item.videoSrc ?? ""} onChange={(videoSrc) => {
+                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    items[idx] = { ...items[idx], videoSrc };
+                                    updateSectionPropsForDevice(section.id, { items });
+                                  }} />
+                                </div>
                                 <button
                                   type="button"
                                   className="text-[10px] text-red-600"
