@@ -9,11 +9,7 @@
  * canvas-to-WebM recorder, which is kept as-is for quick offline preview export.
  *
  * Honest v1 scope (documented, not hidden):
- *  - Clip position/scale/rotation/opacity/volume are the clip's own static
- *    fields, not interpolated per-keyframe in the server render yet (keyframed
- *    motion already renders correctly in the browser preview/export — porting
- *    that interpolation into the ffmpeg filter graph is tracked separately,
- *    consistent with the existing "Not full NLE" status note).
+ *  - Media position and audio gain support keyframes. Other motion uses static values.
  *  - designLayer shapes "rect" render as real drawn boxes. "ellipse", "line",
  *    "icon" and "frame" designLayer kinds are not yet drawn by the server
  *    renderer — such clips are skipped and reported back in `warnings` rather
@@ -148,6 +144,36 @@ export function atempoChain(speed: number): string {
   return stages.map((s) => `atempo=${s.toFixed(4)}`).join(",");
 }
 
+// Split the timeline in half at each level to bound FFmpeg parser recursion.
+function curve(c: StudioComposition, clip: CompositionClip, property: "x" | "y" | "volume") {
+  const points = c.keyframes.filter(k => k.clipId === clip.id && k.property === property)
+    .sort((a, b) => a.timeMs - b.timeMs);
+  if (!points.length) return String(clip[property]);
+  const clock = property === "volume" ? "t*1000" : `(t*1000-${clip.startMs})`;
+  function segment(lo: number, hi: number): string {
+    if (lo !== hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      return `if(lte(${clock},${points[mid]!.timeMs}),${segment(lo, mid)},${segment(mid + 1, hi)})`;
+    }
+    if (!lo) return String(points[0]!.value);
+    const a = points[lo - 1]!, b = points[lo];
+    if (!b) return String(a.value);
+    const u = `((${clock}-${a.timeMs})/${Math.max(1, b.timeMs - a.timeMs)})`;
+    const progress = {
+      linear: u,
+      ease_in: `pow(${u},2)`,
+      ease_out: `(1-pow(1-${u},2))`,
+      ease_in_out: `if(lt(${u},0.5),2*pow(${u},2),1-2*pow(1-${u},2))`,
+    }[b.easing];
+    return `(${a.value}+(${b.value - a.value})*${progress})`;
+  }
+  return segment(0, points.length);
+}
+
+function gain(c: StudioComposition, clip: CompositionClip) {
+  return `volume='clip(${curve(c, clip, "volume")},0,2)':eval=frame`;
+}
+
 function trackKindFor(composition: StudioComposition, clip: CompositionClip) {
   return composition.tracks.find((t) => t.id === clip.trackId)?.kind ?? null;
 }
@@ -169,9 +195,14 @@ export async function renderCompositionToVideoFile(
   if (motionTransitions.length) {
     warnings.push(`${motionTransitions.length} transition${motionTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
   }
-  const motionKeyframes = composition.keyframes.filter((k) => k.property !== "volume");
+  const positioned = new Set(composition.clips.filter(c => c.sourceUrl &&
+    (!c.designLayer || ["image", "video"].includes(c.designLayer.type))).map(c => c.id));
+  const motionKeyframes = composition.keyframes.filter(k => k.property !== "volume" &&
+    !(positioned.has(k.clipId) && ["x", "y"].includes(k.property)));
+  const audible = (clip: CompositionClip) => clip.volume > 0 ||
+    composition.keyframes.some(k => k.clipId === clip.id && k.property === "volume" && k.value > 0);
   if (motionKeyframes.length) {
-    warnings.push("Keyframed motion and camera moves are not in the server MP4 yet; clips use their resting position. Use Export video in the editor to keep them.");
+    warnings.push("Some camera moves or graphics keyframes are unsupported in server MP4. Use Export video in the editor to keep them.");
   }
 
   const solo = composition.tracks.some((t) => t.solo);
@@ -315,21 +346,20 @@ export async function renderCompositionToVideoFile(
     const srcLabel = `src${idx}`;
     filterParts.push(`[${idx}:v]${chain.join(",")}[${srcLabel}]`);
 
-    const designX = clip.designLayer ? Math.round(clip.x) : null;
-    const designY = clip.designLayer ? Math.round(clip.y) : null;
-    const overlayX = designX ?? `(W/2+${Math.round(clip.x)}-w/2)`;
-    const overlayY = designY ?? `(H/2+${Math.round(clip.y)}-h/2)`;
+    const x = curve(composition, clip, "x"), y = curve(composition, clip, "y");
+    const overlayX = clip.designLayer ? x : `(W/2+(${x})-w/2)`;
+    const overlayY = clip.designLayer ? y : `(H/2+(${y})-h/2)`;
     const label = nextLabel();
-    filterParts.push(`${current}[${srcLabel}]overlay=x=${overlayX}:y=${overlayY}:enable='${enable}'[${label}]`);
+    filterParts.push(`${current}[${srcLabel}]overlay=x='${overlayX}':y='${overlayY}':enable='${enable}'[${label}]`);
     current = `[${label}]`;
 
     videoLabels.push({ label: srcLabel, clip, startMs: clip.startMs, endMs: clip.startMs + clip.durationMs });
-    if (media.probe.hasAudio && clip.volume > 0) {
-      const sourceInSec = clip.sourceInMs / 1000;
-      const achain: string[] = [`atrim=start=${sourceInSec.toFixed(3)}:duration=${(localDurSec * clip.speed).toFixed(3)}`, "asetpts=PTS-STARTPTS"];
+    if (media.probe.hasAudio && audible(clip)) {
+      // The shared video input is already trimmed with -ss and -t.
+      const achain: string[] = ["asetpts=PTS-STARTPTS"];
       if (clip.speed !== 1) achain.push(atempoChain(clip.speed));
       achain.push("aformat=channel_layouts=stereo");
-      achain.push(`volume=${clamp(clip.volume, 0, 2)}`);
+      achain.push(gain(composition, clip));
       if (clip.fadeInMs > 0) achain.push(`afade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}`);
       if (clip.fadeOutMs > 0) {
         const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
@@ -355,7 +385,7 @@ export async function renderCompositionToVideoFile(
       warnings.push(`"${clip.name || clip.id}" has no audio stream and was skipped.`);
       continue;
     }
-    if (clip.volume <= 0) continue;
+    if (!audible(clip)) continue;
     const idx = inputIndex;
     inputIndex += 1;
     const startSec = clip.startMs / 1000;
@@ -369,7 +399,7 @@ export async function renderCompositionToVideoFile(
     ];
     if (clip.speed !== 1) achain.push(atempoChain(clip.speed));
     achain.push("aformat=channel_layouts=stereo");
-    achain.push(`volume=${clamp(clip.volume, 0, 2)}`);
+    achain.push(gain(composition, clip));
     if (clip.fadeInMs > 0) achain.push(`afade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}`);
     if (clip.fadeOutMs > 0) {
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);

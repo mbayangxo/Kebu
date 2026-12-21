@@ -118,6 +118,50 @@ function ffprobeJson(file: string): { streams: { codec_type: string; width?: num
 }
 
 describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
+  test("decodes moving media and gain after trimming embedded audio", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-curve-"));
+    try {
+      const path = join(dir, "source.mp4");
+      const made = spawnSync(FFMPEG_PATH, ["-f", "lavfi", "-i", "color=red:s=320x240:d=3",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-pix_fmt", "yuv420p", path]);
+      expect(made.status).toBe(0);
+      const c = emptyStudioComposition({ width: 320, height: 240 });
+      c.clips = [{ id: "moving", trackId: c.tracks.find(t => t.kind === "video")!.id,
+        name: "Moving", sourceUrl: "file://" + path, startMs: 200, durationMs: 1800,
+        sourceInMs: 1000, speed: 1, volume: 0, opacity: 1, fadeInMs: 0, fadeOutMs: 0,
+        x: 0, y: 0, scale: 1, rotation: 0 } as CompositionClip];
+      for (const property of ["x", "volume"] as const) {
+        for (const timeMs of [0, 400, 1000]) {
+          const end = timeMs === 1000;
+          c.keyframes.push({ id: property + timeMs, clipId: "moving", property, timeMs,
+            value: property === "x" ? (end ? 0 : 260) : Number(end), easing: "ease_in_out" });
+        }
+      }
+      const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: "curve", resolveSource: async () => ({ path }) });
+      if (!result.ok) throw new Error(result.error);
+      expect(result.warnings).toEqual([]);
+      const decode = (at: string, args: string[]) => {
+        const data = spawnSync(FFMPEG_PATH, ["-ss", at, "-i", result.outputPath, ...args, "-"]);
+        expect(data.status).toBe(0);
+        expect(data.stdout.length).toBeGreaterThan(0);
+        return data.stdout;
+      };
+      const red = (at: string) => decode(at, ["-frames:v", "1", "-vf", "crop=2:2:160:120", "-pix_fmt", "rgb24", "-f", "rawvideo"])[0];
+      const peak = (at: string) => {
+        const pcm = decode(at, ["-t", "0.1", "-ac", "1", "-f", "s16le"]);
+        let max = 0;
+        for (let i = 0; i < pcm.length; i += 2) max = Math.max(max, Math.abs(pcm.readInt16LE(i)));
+        return max;
+      };
+      expect(red("0.4")).toBeLessThan(40);
+      expect(red("1.6")).toBeGreaterThan(170);
+      expect(peak("0.4")).toBeLessThan(100);
+      expect(peak("1.6")).toBeGreaterThan(500);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test("renders a short real timeline (trim/cut + overlay text + soundtrack) into a real playable MP4", async () => {
     const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-fixture-"));
     try {
