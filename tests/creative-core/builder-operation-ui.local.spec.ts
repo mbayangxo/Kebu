@@ -318,7 +318,7 @@ test("ordinary user creates a neutral directional world from Add section without
   await page.goto(`/create/${projectId}`);
   await page.getByRole("button", { name: /^\+\s*Add section$/ }).first().click();
   await page.getByRole("button", { name: /Photo grid/ }).click();
-  const layout = page.getByText("Photo layout", { exact: false }).locator("select");
+  const layout = page.getByRole("combobox", { name: "Gallery layout", exact: true });
   await layout.selectOption("directional-world");
   await expect(page.getByLabel("Brand", { exact: true })).toHaveValue("Your studio");
   await page.getByLabel("Brand", { exact: true }).fill("My own studio");

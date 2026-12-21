@@ -1,5 +1,11 @@
 # Kebu — Implementation Status
 
+## December 20 — Studio presentations and manual authoring
+
+Studio now opens the native presentation editor from **New presentation**. Presentation downloads wait for the latest content save, and the export route rejects a link if its saved revision has changed. A failed database read or invalid saved slide returns an error instead of a misleading download.
+
+The browser checks exercised the Studio entry point, editing and reopening, PDF and PPTX contents, stale export rejection, keyboard presentation controls, and access isolation against local Postgres. Separate Studio browser checks passed for social post image export, saved page order, and trimming and exporting video with audio. These checks used test accounts and assets.
+
 ## December 18 — daily sweep: clean gate, no code bugs found, no new dormant code
 
 Branch `fix-daily-sweep-2026-12-18`, off the verified real tip of `origin/work/kebu-completion-audit-oct13` (`a6fc4b21`, confirmed via `git fetch origin` + `git checkout -B … origin/work/kebu-completion-audit-oct13` + `git rev-parse HEAD` matching `git rev-parse origin/work/kebu-completion-audit-oct13` exactly, plus `npm run workspace:check` before editing — not stale `main`; `workspace:check` reported `{"branch":"fix-daily-sweep-2026-12-18","authoritativeBranch":"work/kebu-completion-audit-oct13","ahead":0,"behind":0,"dirty":false,"durable":true}`). The tip is exactly the Dec 17 sweep's own commit (`a6fc4b21`, "test(shop): regression + RLS-isolation tests for delivery address/receipts; update status docs") — nothing has landed on this branch since yesterday's sweep, so there is no new work to review today.

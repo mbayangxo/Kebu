@@ -21,6 +21,7 @@ export function SlideEditor({ id }: { id: string }) {
   const [deckWidth, setDeckWidth] = useState(1920);
   const [deckHeight, setDeckHeight] = useState(1080);
   const [slides, setSlides] = useState<Slide[]>([]);
+  const [savedRevision, setSavedRevision] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [presenting, setPresenting] = useState(false);
@@ -56,6 +57,7 @@ export function SlideEditor({ id }: { id: string }) {
         setDeckWidth(data.width);
         setDeckHeight(data.height);
         setSlides(data.slides);
+        setSavedRevision(revisionRef.current);
         setStatus("saved");
       } catch (cause) {
         if (mountedRef.current) { setStatus("error"); setErrorMessage(cause instanceof Error ? cause.message : "Could not load presentation."); }
@@ -85,9 +87,12 @@ export function SlideEditor({ id }: { id: string }) {
           setErrorMessage(data.error);
           return;
         }
-        if (!response.ok) throw new Error(data.error || "Could not save presentation.");
+        if (!response.ok || typeof data.updatedAt !== "string") throw new Error(data.error || "Could not confirm the presentation was saved.");
         revisionRef.current = data.updatedAt;
-        if (mountedRef.current) setStatus(dirtySinceSaveRef.current ? "pending" : "saved");
+        if (mountedRef.current && !conflictRef.current) {
+          setSavedRevision(data.updatedAt);
+          setStatus(dirtySinceSaveRef.current ? "pending" : "saved");
+        }
       } catch (cause) {
         if (mountedRef.current) { setStatus("error"); setErrorMessage(cause instanceof Error ? cause.message : "Could not save presentation."); }
       } finally {
@@ -100,6 +105,10 @@ export function SlideEditor({ id }: { id: string }) {
   const scheduleSave = useCallback(() => {
     if (conflictRef.current || !loadedRef.current) return;
     setStatus("pending");
+    if (savingRef.current) {
+      dirtySinceSaveRef.current = true;
+      return;
+    }
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(persist, AUTOSAVE_DELAY_MS);
   }, [persist]);
@@ -215,6 +224,8 @@ export function SlideEditor({ id }: { id: string }) {
   const statusLabel: Record<SaveStatus, string> = {
     conflict: "Newer version available — edits kept locally", loading: "", saved: "Saved", pending: "Saving…", saving: "Saving…", error: errorMessage ?? "Could not save", "not-found": "",
   };
+  const exportClass = "rounded-full border px-3 py-1 text-[9px] font-semibold disabled:opacity-40";
+  const exportRevision = encodeURIComponent(savedRevision ?? "initial");
   const selectedLayer = selectedIds.length === 1 ? activeSlide?.layers.find((l) => l.id === selectedIds[0]) : undefined;
 
   return (
@@ -250,8 +261,15 @@ export function SlideEditor({ id }: { id: string }) {
           <span role="status" className="text-[9px]" style={{ color: status === "error" ? KEBU.red : "rgba(10,10,10,0.35)" }}>{statusLabel[status]}</span>
         </div>
         <div className="flex items-center gap-2">
-          <a href={`/api/library/slides/${id}/export?format=pdf`} download className="rounded-full border px-3 py-1 text-[9px] font-semibold" style={{ borderColor: KEBU.border }}>Export PDF</a>
-          <a href={`/api/library/slides/${id}/export?format=pptx`} download className="rounded-full border px-3 py-1 text-[9px] font-semibold" style={{ borderColor: KEBU.border }}>Export PPTX</a>
+          {(["pdf", "pptx"] as const).map((format) => {
+            const label = `Export ${format.toUpperCase()}`;
+            return status === "saved" ? (
+              <a key={format} href={`/api/library/slides/${id}/export?format=${format}&revision=${exportRevision}`}
+                download className={exportClass} style={{ borderColor: KEBU.border }}>{label}</a>
+            ) : (
+              <button key={format} type="button" disabled className={exportClass} style={{ borderColor: KEBU.border }}>{label}</button>
+            );
+          })}
           <button type="button" data-testid="present-button" onClick={() => setPresenting(true)} className="rounded-full bg-black px-3 py-1 text-[9px] font-semibold text-white">▶ Present</button>
         </div>
       </header>
