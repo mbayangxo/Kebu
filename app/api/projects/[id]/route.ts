@@ -122,6 +122,7 @@ export async function GET(_req: Request, { params }: Params) {
   const { owner_id: _, site_password_hash: __, ...safeProject } = project as typeof project & { site_password_hash?: string | null };
   void _;
   void __;
+  const canEdit = access.via !== "member" || access.role !== "viewer";
   return NextResponse.json({
     project: {
       ...safeProject,
@@ -134,7 +135,10 @@ export async function GET(_req: Request, { params }: Params) {
     publishState,
     supportAssist: access.via === "support",
     collaboratorRole: access.via === "member" ? access.role ?? null : null,
-    canEdit: access.via !== "member" || access.role !== "viewer",
+    canEdit,
+    productDraftScope: canEdit && access.via !== "support"
+      ? { userId: user.id, businessId: project.business_id ?? null }
+      : null,
     draftSeedSynced: false,
     draftSeedDetail: null,
   });

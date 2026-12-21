@@ -1,4 +1,4 @@
-/** Real Slides UI -> Next API -> supabase-js -> isolated SQL/RLS. Loopback Auth/REST fixture only. */
+/** Real Slides and Product Studio UI against isolated SQL/RLS. Loopback Auth/REST fixture only. */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, createWriteStream, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const chromium = process.env.KEBU_CHROMIUM_EXECUTABLE_PATH, modulePath = process.env.KEBU_PGLITE_MODULE_PATH;
+const filter = process.env.KEBU_SLIDES_UI_GREP;
 if (!chromium || !modulePath) throw Error('Set local Chromium and PGlite module paths. No hosted fallback.');
 const { PGlite } = await import(pathToFileURL(modulePath).href);
 const { pgcrypto } = await import(pathToFileURL(resolve(dirname(modulePath), 'contrib/pgcrypto.js')).href);
@@ -33,12 +34,15 @@ await db.exec(`
   grant usage on schema public, auth to authenticated, anon, service_role;
   grant execute on all functions in schema auth to authenticated, anon, service_role;
   insert into auth.users(id) values ('${owner}'), ('${other}');
+  create table public.businesses(id uuid primary key);
+  create table public.business_members(business_id uuid, user_id uuid, status text);
 `);
 // The real migrations, verbatim.
 await db.exec(read('supabase/migrations/20261016120000_library_sharing.sql'));
 await db.exec(read('supabase/migrations/20261108010000_slide_bodies.sql'));
 await db.exec(read('supabase/migrations/20261107010000_sheet_bodies.sql'));
 await db.exec(read('supabase/migrations/20261112075207_editor_revision_guards.sql'));
+await db.exec(read('supabase/migrations/20261220050000_studio_product_cloud_drafts.sql'));
 
 const TABLES = {
   library_nodes: {
@@ -50,6 +54,11 @@ const TABLES = {
     columns: ['id', 'slides', 'width', 'height', 'updated_at'],
     jsonb: new Set(['slides']),
     orderBy: 'updated_at',
+  },
+  studio_product_cloud_drafts: {
+    columns: ['user_id', 'business_id', 'scope_key', 'draft', 'revision'],
+    jsonb: new Set(),
+    orderBy: 'scope_key',
   },
 };
 
@@ -74,14 +83,15 @@ function bindValue(table, key, value) {
 
 const backend = createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:38440');
-  res.setHeader('Access-Control-Allow-Headers', 'authorization,apikey,x-client-info,content-type,prefer,accept');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'authorization,apikey,x-client-info,content-type,prefer,accept,accept-profile,content-profile,x-supabase-api-version');
   res.setHeader('Content-Type', 'application/json');
   const send = (status, data) => { res.statusCode = status; res.end(JSON.stringify(data)); };
   if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
   const url = new URL(req.url, 'http://127.0.0.1:38441');
   try {
     if (url.pathname === '/__qa/reset' && req.method === 'POST') {
-      await db.exec('truncate slide_bodies, library_shares, library_nodes cascade');
+      await db.exec('truncate slide_bodies, library_shares, library_nodes, studio_product_cloud_drafts cascade');
       send(200, { ok: true }); return;
     }
     if (url.pathname === '/__qa/state') {
@@ -151,9 +161,10 @@ const backend = createServer(async (req, res) => {
 });
 await new Promise(done => backend.listen(38441, '127.0.0.1', done));
 
+// Only the isolated fixture uses a separate HTTP port. Production Supabase uses HTTPS.
 const temp = mkdtempSync(join(tmpdir(), 'kebu-slides-config-')), config = join(temp, 'playwright.config.mjs');
-writeFileSync(config, `import{defineConfig}from${JSON.stringify(join(root, 'node_modules/playwright/test.mjs'))};export default defineConfig({testDir:${JSON.stringify(join(root, 'tests/platform'))},testMatch:'slides-editor.local.spec.ts',workers:1,retries:0,maxFailures:1,timeout:60000,reporter:[['list'],['json',{outputFile:${JSON.stringify(join(output, 'results.json'))}}]],outputDir:${JSON.stringify(join(output, 'traces'))},use:{actionTimeout:10000,baseURL:'http://127.0.0.1:38440',viewport:{width:1440,height:1000},launchOptions:{executablePath:${JSON.stringify(chromium)},args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote']}}});`);
-const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:38441', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'isolated-local-fixture', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEY: '', SUPABASE_URL: '', DATABASE_URL: '', ANTHROPIC_API_KEY: '', VERCEL_ENV: '' };
+writeFileSync(config, `import{defineConfig}from${JSON.stringify(join(root, 'node_modules/playwright/test.mjs'))};export default defineConfig({testDir:${JSON.stringify(join(root, 'tests/platform'))},testMatch:'slides-editor.local.spec.ts',workers:1,retries:0,maxFailures:1,timeout:60000,reporter:[['list'],['json',{outputFile:${JSON.stringify(join(output, 'results.json'))}}]],outputDir:${JSON.stringify(join(output, 'traces'))},use:{bypassCSP:true,actionTimeout:10000,baseURL:'http://127.0.0.1:38440',viewport:{width:1440,height:1000},launchOptions:{executablePath:${JSON.stringify(chromium)},args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote']}}});`);
+const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:38441', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'isolated-local-fixture', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEY: '', SUPABASE_URL: '', DATABASE_URL: '', ANTHROPIC_API_KEY: '', VERCEL_ENV: '', NEXT_PUBLIC_KEBU_MODEL_UPLOADS: 'enabled', KEBU_KCD_RENDER: 'all', KEBU_KCD_OPERATIONS: 'all' };
 rmSync(join(root, '.next/dev'), { recursive: true, force: true });
 
 async function stopChild(child) {
@@ -175,13 +186,13 @@ try {
     server.stdout.on('data', bytes => { if (bytes.toString().includes('Ready')) { clearTimeout(timer); done(); } });
     server.on('exit', code => fail(Error('Server exit ' + code)));
   });
-  tests = spawn(process.execPath, [join(root, 'node_modules/playwright/cli.js'), 'test', '--config', config], { cwd: root, env, stdio: 'inherit' });
+  tests = spawn(process.execPath, [join(root, 'node_modules/playwright/cli.js'), 'test', '--config', config, ...(filter ? ['--grep', filter] : [])], { cwd: root, env, stdio: 'inherit' });
   const code = await new Promise(done => tests.on('exit', done));
   const report = JSON.parse(readFileSync(join(output, 'results.json'), 'utf8'));
   const receipt = { ...report.stats };
   writeFileSync(join(output, 'verification.json'), JSON.stringify(receipt, null, 2));
   console.log('SLIDES_UI_RESULT', JSON.stringify(receipt));
-  if (code !== 0 || report.stats.unexpected || report.stats.expected < 3 || report.stats.skipped) throw Error('Slides browser gate failed');
+  if (code !== 0 || report.stats.unexpected || report.stats.expected < (filter ? 1 : 8) || report.stats.skipped) throw Error('Slides and Product Studio browser gate failed');
 } finally {
   await stopChild(tests); await stopChild(server);
   await new Promise(done => backend.close(done));

@@ -1,5 +1,11 @@
 # Kebu — Implementation Status
 
+## December 21 — Open editable Product Studio drafts in Builder
+
+Builder can restore the same private Product Studio draft as Studio Home for the signed-in editor and the site's workspace. The editable shape and artwork remain in the draft when Builder exports a GLB copy into a scene. The editor confirms the initial cloud save from the returned database revision. Support sessions and viewers do not receive a Product Studio draft scope from the project route.
+
+Cross-device save, restore and stale-save handling were exercised in separate browser contexts against local SQL with the cloud draft RLS migration. A Builder browser check restored the source, changed the finish, exported a valid GLB and reopened the scene and editable draft. Builder asset upload and scene operations used local test responses. Hosted verification still needs the cloud draft migration, model upload configuration and the main Kebu release.
+
 ## December 21 — Reuse finished video in Builder scenes
 
 The site media library is available from gallery video fields and collage video layers. The picker lists only videos, keeps the direct URL field, and lets editors retry a failed library request without replacing the current scene. Opening the picker fetches the asset list and leaves playback to the scene.

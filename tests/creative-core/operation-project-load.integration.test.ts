@@ -37,12 +37,29 @@ describe("operation project loading", () => {
     const payload = await response.json();
     expect(payload.project.document_schema_version).toBe("kcd-1");
     expect(payload.project.site_password_hash).toBeUndefined();
+    expect(payload.productDraftScope).toEqual({ userId: "owner", businessId: null });
     expect(payload.sections[0]).toMatchObject({ node_version: 7, type_version: 1, order_key: "V", parent_id: null });
     expect(payload.pages[0].layout_version).toBe(4);
     expect(mocks.seed).not.toHaveBeenCalled();
     expect(queries.project_pages.select).toHaveBeenCalledWith(expect.stringContaining("kcd_unknown"));
     expect(queries.project_sections.is).not.toHaveBeenCalled();
     expect(queries.project_sections.select).toHaveBeenCalledWith(expect.stringContaining("node_version"));
+  });
+  it.each([
+    { via: "member", role: "editor", canEdit: true, hasScope: true },
+    { via: "member", role: "viewer", canEdit: false, hasScope: false },
+    { via: "support", role: undefined, canEdit: true, hasScope: false },
+  ])("returns the current editor's private draft scope for $via $role", async ({ via, role, canEdit, hasScope }) => {
+    const businessId = uuidFor(3, 0x93);
+    const { project } = await mocks.access();
+    mocks.access.mockResolvedValue({ project: { ...project, business_id: businessId }, via, role });
+    mocks.auth.mockResolvedValue({ supabase: {}, user: { id: "current-user" } });
+    const response = await GET(new Request("https://kebu.test"), { params: Promise.resolve({ id: projectId }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      canEdit,
+      productDraftScope: hasScope ? { userId: "current-user", businessId } : null,
+    });
   });
   it.each([2, null])("preserves S4 reading before page protocol %s is installed", async (protocol) => {
     mocks.protocol.mockResolvedValue({ data: protocol, error: protocol === null ? { message: "Not installed" } : null });

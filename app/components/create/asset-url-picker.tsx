@@ -6,6 +6,7 @@ import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
 import { isModelAssetUrl, modelUploadsEnabled } from "@/lib/create/site-asset-upload";
+import type { ProductDraftScope } from "@/lib/studio/product-draft";
 
 type Asset = { id: string; url: string; kind: string; alt: string | null };
 
@@ -178,11 +179,12 @@ function GeneratedModelPicker({ projectId, onImported }: {
  * Hidden until the storage rollout (supabase/rollouts/site-assets-glb-models.sql)
  * is applied and NEXT_PUBLIC_KEBU_MODEL_UPLOADS=enabled.
  */
-export function ModelUploadButton({ projectId, onUploaded }: { projectId?: string; onUploaded: (url: string) => void }) {
+export function ModelUploadButton({ projectId, draftScope, onUploaded }: { projectId?: string; draftScope?: ProductDraftScope; onUploaded: (url: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const studioKey = draftScope ? `${draftScope.userId}:${draftScope.businessId ?? "personal"}` : projectId;
   const generateLink = <a className="inline-block py-2 text-sm underline" href="/studio#ai-media" target="_blank" rel="noopener noreferrer">Generate a 3D model in Studio</a>;
-  if (!projectId || !modelUploadsEnabled()) return <>{generateLink}<ProductStudio key={projectId}/></>;
+  if (!projectId || !modelUploadsEnabled()) return <>{generateLink}<ProductStudio key={studioKey} draftScope={draftScope} cloudDrafts={Boolean(draftScope)} /></>;
   async function upload(id:string,file:File){
     setBusy(true);
     setMessage(null);
@@ -208,7 +210,7 @@ export function ModelUploadButton({ projectId, onUploaded }: { projectId?: strin
       </label>
       {generateLink}
       <GeneratedModelPicker key={"generated:" + projectId} projectId={projectId} onImported={onUploaded} />
-      <ProductStudio key={projectId} insert={file=>upload(projectId,file)}/>
+      <ProductStudio key={studioKey} draftScope={draftScope} cloudDrafts={Boolean(draftScope)} insert={file=>upload(projectId,file)} />
       {message ? <p role="alert" className="text-red-700">{message}</p> : null}
     </div>
   );

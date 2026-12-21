@@ -1,6 +1,11 @@
 import { test, expect, type BrowserContext, type Page, type APIRequestContext } from "playwright/test";
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
+import { documentToRows } from "../../lib/create/kcd-adapter";
+import { prepareBuilderTransaction } from "../../lib/create/kcd-write-boundary";
+import { validateGlb } from "../../lib/create/glb-validate";
+import type { NodeId, Transaction } from "../../lib/creative-core";
+import { emptyDocument, node, PAGE_A, uuidFor } from "../creative-core/helpers";
 
 const owner = "33333333-3333-4333-8333-333333333333";
 const other = "44444444-4444-4444-8444-444444444444";
@@ -185,4 +190,126 @@ test("a deck is invisible to a user it was never shared with, enforced by the re
   } finally {
     await stranger.close();
   }
+});
+
+test("Product Studio restores editable designs in another browser and rejects a stale cloud save", async ({ page, browser, request }) => {
+  await request.post("http://127.0.0.1:38441/__qa/reset");
+  await session(page.context());
+  const secondDevice = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await session(secondDevice);
+    const phone = await secondDevice.newPage();
+    for (const device of [page, phone]) {
+      device.on("dialog", (dialog) => dialog.accept());
+      await device.goto("http://127.0.0.1:38440/studio");
+      await device.getByRole("button", { name: /3D product studio/ }).click();
+    }
+
+    await page.getByRole("textbox", { name: "Brand", exact: true }).fill("Campaign packaging");
+    await page.getByLabel("Surface finish").selectOption("Metal");
+    await page.getByRole("button", { name: "Save draft to cloud" }).click();
+    await expect(page.getByText("Draft saved to your Kebu workspace.")).toBeVisible();
+
+    await phone.getByRole("button", { name: "Restore cloud draft" }).tap();
+    await expect(phone.getByRole("textbox", { name: "Brand", exact: true })).toHaveValue("Campaign packaging");
+    await expect(phone.getByLabel("Surface finish")).toHaveValue("Metal");
+    await phone.getByRole("textbox", { name: "Brand", exact: true }).fill("Edited on phone");
+    await phone.getByRole("button", { name: "Save draft to cloud" }).tap();
+    await expect(phone.getByText("Draft saved to your Kebu workspace.")).toBeVisible();
+
+    const brand = page.getByRole("textbox", { name: "Brand", exact: true });
+    await brand.fill("Retain my unsynced edit");
+    await page.getByRole("button", { name: "Save draft to cloud" }).click();
+    await expect(page.getByText(/A newer cloud draft exists/)).toBeVisible();
+    await expect(brand).toHaveValue("Retain my unsynced edit");
+    await page.getByRole("button", { name: "Restore cloud draft" }).click();
+    await expect(brand).toHaveValue("Edited on phone");
+  } finally {
+    await secondDevice.close();
+  }
+});
+
+test("an editable Product Studio draft opens in Builder and exports a model that survives reopening the site draft", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:38441/__qa/reset");
+  await session(page.context());
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/studio");
+  await page.getByRole("button", { name: /3D product studio/ }).click();
+  await page.getByRole("textbox", { name: "Brand", exact: true }).fill("Gallery product");
+  await page.getByLabel("Surface finish").selectOption("Metal");
+  await page.getByLabel("Label artwork", { exact: true }).setInputFiles("public/brand/kebu-mark.png");
+  await expect(page.getByRole("button", { name: "Remove artwork", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save draft to cloud" }).click();
+  await expect(page.getByText("Draft saved to your Kebu workspace.")).toBeVisible();
+
+  const projectId = "11111111-1111-4111-8111-111111111111";
+  const gallery = uuidFor(1, 0x91) as NodeId;
+  const assetUrl = "https://fixtures.example/gallery-product.glb";
+  let modelBytes: Buffer | undefined;
+  let doc = emptyDocument();
+  doc.id = projectId;
+  doc.meta.documentSchemaVersion = "kcd-1";
+  doc.nodes[gallery] = node({ id: gallery, pageId: PAGE_A, type: "legacy-section:gallery", orderKey: "V", props: { layout: "immersive", items: [{ src: "/brand/kebu-mark.png", alt: "Opening scene" }] } });
+  await page.route(`**/api/projects/${projectId}**`, async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/assets/upload")) {
+      const body = req.postDataBuffer();
+      if (!body) throw new Error("Expected Studio model upload body");
+      const form = await new Request(req.url(), { method: "POST", headers: req.headers(), body: Uint8Array.from(body) }).formData();
+      expect(form.get("kind")).toBe("model");
+      const file = form.get("file");
+      if (!(file instanceof File)) throw new Error("Studio export did not include a model file");
+      modelBytes = Buffer.from(await file.arrayBuffer());
+      expect(validateGlb(modelBytes).ok).toBe(true);
+      return route.fulfill({ json: { url: assetUrl } });
+    }
+    if (path.endsWith("/operations")) {
+      if (req.method() === "GET") return route.fulfill({ json: { document: doc } });
+      const change = prepareBuilderTransaction(doc, req.postDataJSON() as Transaction);
+      if (!change.ok) throw new Error(change.error.message);
+      const { document, versions, removed } = change.prediction;
+      doc = document;
+      return route.fulfill({ json: { status: "committed", versions, removed, removedPages: [], pages: [], nodes: [doc.nodes[gallery]] } });
+    }
+    if (path === `/api/projects/${projectId}`) {
+      const rows = documentToRows(doc);
+      return route.fulfill({ json: {
+        ...rows,
+        project: { ...rows.project, business_id: null, subdomain: "local-model", status: "draft" },
+        productDraftScope: { userId: owner, businessId: null },
+        renderPath: "kcd", siteChrome: { enabled: false },
+      } });
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.route(assetUrl, (route) => route.fulfill({
+    status: modelBytes ? 200 : 404,
+    body: modelBytes,
+    contentType: "model/gltf-binary",
+    headers: { "Access-Control-Allow-Origin": "*" },
+  }));
+
+  const openProductInBuilder = async () => {
+    await page.getByRole("button", { name: "Edit section", exact: true }).first().click();
+    await page.getByText("3D model and direction", { exact: true }).click();
+    await page.getByRole("button", { name: /3D product studio/ }).click();
+  };
+  await page.goto(`/create/${projectId}`);
+  await openProductInBuilder();
+  await page.getByRole("button", { name: "Restore cloud draft" }).click();
+  await expect(page.getByRole("button", { name: "Remove artwork", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Surface finish")).toHaveValue("Metal");
+  await page.getByLabel("Surface finish").selectOption("Matte");
+  await page.getByRole("button", { name: "Save draft to cloud" }).click();
+  await expect(page.getByText("Draft saved to your Kebu workspace.")).toBeVisible();
+  await page.getByRole("button", { name: "Upload to scene" }).click();
+  await expect.poll(() => doc.nodes[gallery].props.items).toMatchObject([{ modelUrl: assetUrl }]);
+
+  await page.reload();
+  await openProductInBuilder();
+  await expect(page.getByLabel(/3D model URL/)).toHaveValue(assetUrl);
+  await page.getByRole("button", { name: "Restore cloud draft" }).click();
+  await expect(page.getByRole("button", { name: "Remove artwork", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Surface finish")).toHaveValue("Matte");
 });

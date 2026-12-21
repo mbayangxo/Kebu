@@ -1,6 +1,7 @@
 "use client";
 
 import { AssetUrlPicker, ModelUploadButton } from "@/app/components/create/asset-url-picker";
+import type { ProductDraftScope } from "@/lib/studio/product-draft";
 import { HotspotEditor } from "@/app/components/create/hotspot-editor";
 import { CameraEditor } from "@/app/components/create/camera-editor";
 import type { CameraKey, Hotspot } from "@/lib/create/model-camera";
@@ -206,6 +207,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const router = useRouter();
 
   const [project, setProject] = useState<Project | null>(null);
+  const [productDraftScope, setProductDraftScope] = useState<ProductDraftScope | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
   const [draftReloadRequired, setDraftReloadRequired] = useState(false);
@@ -404,6 +406,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       // during the normal editor load path.
       const projectPayload = data;
       setProject(projectPayload.project ?? data.project);
+      setProductDraftScope(projectPayload.productDraftScope ?? null);
       setSupportAssist(Boolean(projectPayload.supportAssist ?? data.supportAssist));
       setPages(Array.isArray(projectPayload.pages) ? projectPayload.pages : []);
       setSections(Array.isArray(projectPayload.sections) ? projectPayload.sections : []);
@@ -4694,7 +4697,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
                                   })}
-                                  <ModelUploadButton key={`${device}:${section.id}:${idx}:${item.src ?? ""}`} projectId={projectId} onUploaded={url=>{
+                                  <ModelUploadButton key={`${device}:${section.id}:${idx}:${item.src ?? ""}`} projectId={projectId} draftScope={productDraftScope ?? undefined} onUploaded={url=>{
                                     const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                     items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
                                     updateSectionPropsForDevice(section.id,{items});

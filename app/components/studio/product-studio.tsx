@@ -233,6 +233,6 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
   <button type="button" style={{...button,color:"white",background:"#451b16"}} onClick={record}>Record video</button>
  </fieldset>
  <p role="status">{message}</p>
- <p>Save a project file to edit again. {insert?"Upload to scene sends your model and label to the current project.":"Artwork stays on this device."} The GLB includes the shape, label and surface finish. {p.move==="Still"?"Spin and video still let you inspect every side.":"Choose the embedded "+p.move+" clip in the scene editor to play the motion."} Set lighting and background appear in photos and videos.</p>
+ <p>{cloudDrafts && draftScope ? "Save a cloud draft to keep the editable shape and artwork in this workspace. Restore the same draft in Studio or in a Builder scene for this workspace." : "Save a project file to edit again."} {insert ? "Upload to scene adds a GLB copy to the site." : "The GLB includes the shape, label and surface finish."} {p.move==="Still"?"Spin and video still let you inspect every side.":"Choose the embedded "+p.move+" clip in the scene editor to play the motion."} Set lighting and background appear in photos and videos.</p>
  </div>
 }
