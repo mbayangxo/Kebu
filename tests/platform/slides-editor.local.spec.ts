@@ -1,4 +1,6 @@
 import { test, expect, type BrowserContext, type Page, type APIRequestContext } from "playwright/test";
+import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
 
 const owner = "33333333-3333-4333-8333-333333333333";
 const other = "44444444-4444-4444-8444-444444444444";
@@ -79,6 +81,76 @@ test("dragging a layer moves it and the new position autosaves", async ({ page, 
     const layer = data.slideBodies[0]?.slides?.[0]?.layers?.[0];
     return layer?.x;
   }, { timeout: 10_000 }).toBeGreaterThan(780);
+});
+
+test("Studio exports the saved presentation and rejects an older revision", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:38441/__qa/reset");
+  await session(page.context());
+  await page.goto("/studio");
+  await page.getByRole("link", { name: "New presentation" }).click();
+  await page.waitForURL(/\/slides\/[0-9a-f-]{36}$/);
+
+  const slideApi = /\/api\/library\/slides\/[0-9a-f-]{36}$/;
+  let releaseSave: () => void = () => {};
+  const savePaused = new Promise<void>((resolve) => { releaseSave = resolve; });
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.route(slideApi, async (route) => {
+    await savePaused;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    const saving = page.waitForRequest((request) => request.method() === "PATCH" && slideApi.test(request.url()));
+    await page.getByTestId("add-layer-text").click();
+    await page.getByLabel("Layer text").fill("First saved slide");
+    await saving;
+    await page.getByTestId("add-slide").click();
+    await expect(page.getByRole("button", { name: "Export PDF" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Export PPTX" })).toBeDisabled();
+  } finally {
+    releaseSave();
+  }
+  await expect(page.getByRole("status")).toHaveText("Saved");
+
+  const pdfPath = await page.getByRole("link", { name: "Export PDF" }).getAttribute("href");
+  const pptxPath = await page.getByRole("link", { name: "Export PPTX" }).getAttribute("href");
+  if (!pdfPath || !pptxPath) throw new Error("Saved export links are missing");
+
+  const pdf = await page.request.get(pdfPath);
+  expect(pdf.status()).toBe(200);
+  expect((await PDFDocument.load(await pdf.body())).getPageCount()).toBe(2);
+
+  const pptx = await page.request.get(pptxPath);
+  expect(pptx.status()).toBe(200);
+  const archive = await JSZip.loadAsync(await pptx.body());
+  expect(await archive.file("ppt/slides/slide1.xml")?.async("string")).toContain("First saved slide");
+  expect(archive.file("ppt/slides/slide2.xml")).toBeTruthy();
+
+  await page.getByTestId("add-layer-text").click();
+  await page.getByLabel("Layer text").fill("Second saved slide");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  expect((await page.request.get(pdfPath)).status()).toBe(409);
+});
+
+test.describe("touch presentation editing", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("slides, canvas, inspector and downloads fit the phone viewport", async ({ page, request }) => {
+    await createDeck(page, request);
+    await page.getByTestId("add-layer-text").tap();
+    const text = page.getByLabel("Layer text");
+    await text.fill("Edited on a phone");
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByTestId(/^layer-/).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Export PDF" })).toBeVisible();
+    await page.getByRole("button", { name: "Duplicate slide" }).tap();
+    await expect(page.getByTestId("slide-thumb-1")).toHaveAttribute("aria-current", "true");
+    await page.getByTestId(/^layer-/).first().tap();
+    await expect(text).toHaveValue("Edited on a phone");
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
 });
 
 test("present mode enters fullscreen, advances with the keyboard, and exits with Escape", async ({ page, request }) => {

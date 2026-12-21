@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## December 20 — Studio presentations and manual authoring
+
+Studio now opens the native presentation editor from **New presentation**. Presentation downloads wait for the latest content save, and the export route rejects a link if its saved revision has changed. A failed database read or invalid saved slide returns an error instead of a misleading download.
+
+The browser checks exercised the Studio entry point, editing and reopening, PDF and PPTX contents, stale export rejection, keyboard presentation controls, and access isolation against local Postgres. Separate Studio browser checks passed for social post image export, saved page order, and trimming and exporting video with audio. These checks used test accounts and assets.
+
+The presentation editor now uses a horizontal slide list and stacked canvas and settings at phone and tablet widths. Slide actions remain visible on touch screens. A browser test edited and duplicated a slide by touch, then checked layout at 390px and 768px.
+
 ## December 15 — daily sweep: clean gate, no code bugs found, five new dormant-code findings
 
 Branch `fix-daily-sweep-2026-12-15`, off the verified real tip of `origin/work/kebu-completion-audit-oct13` (`56bfbf15`, confirmed via `git log -1` + `npm run workspace:check` before editing — not stale `main`; the tip had moved since the previous sweep, from `1eae530f` forward through Codex's own `fix(kebu-id)` businesses-RLS-lifecycle repair at `56bfbf15`, which this sweep built on rather than re-doing). `npm ci` run inside the worktree first (its own `node_modules` was absent). Installed `@electric-sql/pglite@0.5.10` into a separate scratch prefix (`--ignore-scripts --no-save --package-lock=false`), matching every CI workflow's pin (`package.json` still carries `^0.6.1` in this checkout — the same already-documented discrepancy; CI and every sweep use 0.5.10 via `KEBU_LOCAL_PGLITE_ROOT`, confirmed again by reading `node_modules/@electric-sql/pglite/package.json` directly, never the installed 0.6.1).

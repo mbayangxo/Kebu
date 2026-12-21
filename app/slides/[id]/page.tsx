@@ -13,7 +13,7 @@ export default async function DeckPage({ params }: Params) {
 
   return (
     <AppShell title="Presentation">
-      <div className="mx-auto h-[calc(100vh-56px)] max-w-[1600px] px-4 sm:px-6 lg:px-7">
+      <div className="mx-auto max-w-[1600px] px-3 sm:px-6 lg:h-[calc(100vh-56px)] lg:px-7">
         <SlideEditor id={id} />
       </div>
     </AppShell>
