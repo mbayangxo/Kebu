@@ -13,11 +13,11 @@ type WebsiteVersion = {
 
 export function BuilderVersionHistoryPanel({
   projectId,
-  onRestored,
+  onRestore,
   onError,
 }: {
   projectId: string;
-  onRestored: () => Promise<void> | void;
+  onRestore: (versionId: string) => Promise<void>;
   onError: (message: string) => void;
 }) {
   const [versions, setVersions] = useState<WebsiteVersion[]>([]);
@@ -57,15 +57,7 @@ export function BuilderVersionHistoryPanel({
 
     setRestoringId(version.id);
     try {
-      const res = await fetch(`/api/projects/${projectId}/versions/restore`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ versionId: version.id }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Could not restore version.");
-      await onRestored();
+      await onRestore(version.id);
       await load();
     } catch (error) {
       onError(error instanceof Error ? error.message : "Could not restore version.");

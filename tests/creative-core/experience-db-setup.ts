@@ -17,4 +17,5 @@ export async function setupExperienceDatabase(db: PublishSqlExecutor) {
   await db.exec(readFileSync(resolve("supabase/migrations/20261010020643_remaining_privileged_rpc_security.sql"), "utf8"));
   await db.exec(readFileSync(resolve("supabase/migrations/20261010134141_atomic_account_ai_reservations.sql"), "utf8"));
   await db.exec(readFileSync(resolve("supabase/migrations/20261028050000_builder_twenty_pages.sql"), "utf8"));
+  await db.exec(readFileSync(resolve("supabase/migrations/20261221010000_builder_native_restore.sql"), "utf8"));
 }

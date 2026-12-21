@@ -210,6 +210,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [productDraftScope, setProductDraftScope] = useState<ProductDraftScope | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
+  const [restoringVersion, setRestoringVersion] = useState(false);
   const [draftReloadRequired, setDraftReloadRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [supportAssist, setSupportAssist] = useState(false);
@@ -354,28 +355,6 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       document.removeEventListener("keydown", onKey, true);
     };
   }, [leftPanelOpen, bp]);
-
-  // Global Cmd/Ctrl+Z = Undo, Cmd/Ctrl+Shift+Z = Redo.
-  // Suppress when focus is inside a text-editing element so native browser undo still works there.
-  // Use a ref so the event listener always dispatches to the latest undo/redo without re-registering.
-  const undoRedoRef = useRef({ undo, redo });
-  useEffect(() => { undoRedoRef.current = { undo, redo }; });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key !== "z") return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const editable = (e.target as HTMLElement | null)?.isContentEditable;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || editable) return;
-      e.preventDefault();
-      if (e.shiftKey) {
-        undoRedoRef.current.redo();
-      } else {
-        undoRedoRef.current.undo();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1002,6 +981,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   // Keep native input/textarea/contentEditable undo behavior intact while typing.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || draftReloadRequired || restoringVersion) return;
       const target = event.target as HTMLElement | null;
       const typing =
         target?.tagName === "INPUT" ||
@@ -1033,7 +1013,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sections, history.length, future.length, selectedElement, selectedSectionId]);
+  });
 
   async function payHostingWithJoko(opts?: {
     autopay?: boolean;
@@ -1193,6 +1173,42 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       const themeToSave = pendingThemeRef.current ?? undefined;
       void persistSiteSettings(nextSubdomain, nextSeo, themeToSave);
     }, 600);
+  }
+
+  async function restoreVersion(versionId: string) {
+    if (draftActionGate.busy) throw new Error("Wait for the current draft action to finish.");
+    setRestoringVersion(true);
+    setError(null);
+    try {
+      const outcome = await draftActionGate.run({
+        save: saveDraftNow,
+        readiness: canPublishNow,
+        action: async () => {
+          const response = await fetch(`/api/projects/${projectId}/versions/restore`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ versionId }),
+          });
+          const receipt = await response.json().catch(() => null);
+          if (!response.ok || receipt?.ok !== true) {
+            throw new Error(receipt?.error || "Could not confirm the restore. Check your draft before retrying.");
+          }
+          setDraftReloadRequired(true);
+          setSelectedElement(null);
+          setSelectedSectionId(null);
+          const loaded = await confirmBuilderDraftRefresh(load, () => {
+            setHistory([]);
+            setFuture([]);
+            markAllSaved();
+          });
+          if (!loaded) throw new Error("Version restored. Reload the updated draft before editing.");
+        },
+      });
+      if (outcome.status === "blocked") throw new Error(outcome.reason);
+    } finally {
+      setRestoringVersion(false);
+    }
   }
 
   async function publish() {
@@ -1697,8 +1713,8 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     <BuilderAppearanceProvider>
     <div
       className="relative flex h-dvh flex-col overflow-hidden"
-      inert={improving || publishing}
-      aria-busy={improving || publishing}
+      inert={improving || publishing || restoringVersion}
+      aria-busy={improving || publishing || restoringVersion}
       style={{ background: BUILDER.bg, color: BUILDER.ink }}
     >
       {draftReloadRequired ? (
@@ -2159,11 +2175,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
               {sidebarTab === "versions" && (
                 <BuilderVersionHistoryPanel
                   projectId={projectId}
-                  onRestored={async () => {
-                    setSelectedElement(null);
-                    setSelectedSectionId(null);
-                    await load();
-                  }}
+                  onRestore={restoreVersion}
                   onError={setError}
                 />
               )}

@@ -163,6 +163,27 @@ test("property save → operation Undo/Redo → reload uses canonical storage an
   expect(server.legacyWrites).toEqual([]); expect(errors).toEqual([]);
   await page.screenshot({ path: "evidence/3c/s5/local-builder-1440.png" });
 });
+test("one keyboard shortcut moves one saved edit and respects handled events", async ({ page }) => {
+  const server = await authority(page);
+  await openInspector(page);
+  const heading = page.getByRole("textbox", { name: "Hero heading" });
+  for (const value of ["First edit", "Second edit"]) {
+    await heading.fill(value);
+    await expect.poll(() => server.document().nodes[id].props.heading).toBe(value);
+  }
+  await heading.blur();
+  await page.keyboard.down("Control");
+  await page.evaluate(() => document.addEventListener("keydown", event => event.preventDefault(), { once: true }));
+  await page.keyboard.press("z");
+  await page.keyboard.up("Control");
+  await page.keyboard.press("Control+z");
+  await expect(heading).toHaveValue("First edit");
+  await expect.poll(() => server.transactions.length).toBe(3);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(heading).toHaveValue("Second edit");
+  await expect.poll(() => server.transactions.length).toBe(4);
+});
+
 test("phone user edits, saves and reopens a draft", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const server = await authority(page);
@@ -503,4 +524,30 @@ test("Builder reuses a project film in an editable collage video layer", async (
   await expect(page.getByRole("textbox", { name: "Video file address", exact: true })).toHaveValue(source);
   await expect(page.getByLabel("Video horizontal travel (px)", { exact: true })).toHaveValue("120");
   expect(server.legacyWrites).toEqual([]);
+});
+
+test("History saves the current edit before restore and reloads the restored document", async ({ page }) => {
+  const server = await authority(page);
+  const versionId = uuidFor(22, 0x91);
+  let checkpoint: unknown;
+  await page.route("**/versions", route => route.fulfill({json:{versions:[
+    { id: versionId, version_number: 1, label: "Earlier draft", created_at: "2026-12-01T12:00:00Z" },
+  ]}}));
+  await page.route("**/versions/restore", route => {
+    expect(route.request().postDataJSON()).toEqual({versionId});
+    checkpoint = server.document().nodes[id].props.heading;
+    server.document().nodes[id].props.heading = "Restored heading";
+    return route.fulfill({json:{ok:true, restoredVersionNumber:1, newVersionNumber:3}});
+  });
+  await openInspector(page);
+  await page.getByRole("textbox", { name: "Hero heading" }).fill("Before restore");
+  await page.getByRole("button", { name: "History", exact:true }).first().click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Restore", exact:true }).click();
+  await expect.poll(() => checkpoint).toBe("Before restore");
+  await expect(page.getByRole("heading", { name: "Restored heading" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Build", exact:true }).first().click();
+  await page.getByRole("button", { name: "Edit section", exact:true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Hero heading" })).toHaveValue("Restored heading");
+  await expect(page.getByRole("button", { name: "Undo", exact:true }).first()).toBeDisabled();
 });
