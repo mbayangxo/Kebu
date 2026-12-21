@@ -1,5 +1,6 @@
 "use client";
 
+import { SpaceRecorder } from "./space-recorder";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -59,6 +60,7 @@ export function SpaceSection({
   const [unavailable, setUnavailable] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [captureError, setCaptureError] = useState(false);
   const api = useRef<SpaceStageHandle>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const host = useRef<HTMLElement>(null);
@@ -186,7 +188,11 @@ export function SpaceSection({
         <button
           type="button"
           aria-label={`Time of day: ${activeTime}. Change`}
-          onClick={() => setTime(activeTime === "day" ? "sunset" : activeTime === "sunset" ? "night" : "day")}
+          onClick={() => {
+            const next = activeTime === "day" ? "sunset" : activeTime === "sunset" ? "night" : "day";
+            if (editor) editor.onPatch({ space: { ...base, time: next } });
+            else setTime(next);
+          }}
         >
           {activeTime === "day" ? "Day" : activeTime === "sunset" ? "Sunset" : "Night"}
         </button>
@@ -231,6 +237,19 @@ export function SpaceSection({
             >
               Use this view for “{current.title}”
             </button>
+            <button type="button" onClick={() => {
+              try {
+                const still = api.current?.captureStill("image/png");
+                if (!still) throw new Error();
+                const link = document.createElement("a");
+                link.download = space.name + "-" + current.id + ".png";
+                link.href = still.dataUrl;
+                link.click();
+                setCaptureError(false);
+              } catch { setCaptureError(true); }
+            }}>Download camera still (PNG)</button>
+            {view === "3d" && <SpaceRecorder stage={api} name={space.name} />}
+            {captureError && <small role="alert">Wait for the scene to load, then try again.</small>}
             {saved ? <small role="status">Saved the camera for “{saved}”.</small> : <small>Drag or use arrow keys to frame the shot first.</small>}
           </div>
         ) : null}

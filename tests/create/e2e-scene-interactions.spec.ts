@@ -48,3 +48,19 @@ test("readiness can recover from access errors and recheck a saved draft",async(
   await expect(panel.getByText(/No issues found/)).toBeVisible();
   await expect(panel.getByText(/Broken link/)).toHaveCount(0);
 });
+
+test("a creator can bend a path and scrub it in both directions", async ({page}) => {
+  await page.goto(base + "/create/demo/track-fixture");
+  await page.getByText(/Layer timeline ·/).click();
+  await page.getByRole("button", {name:"+ text",exact:true}).click();
+  const timeline = page.getByLabel(/Scene progress/);
+  await timeline.fill("100");
+  await page.getByLabel(/Across/).fill("90");
+  await timeline.fill("0");
+  await page.getByLabel("Path bend").fill("20");
+  for (const [at,y] of [[50,60],[100,40],[50,60],[0,40]]) {
+    await timeline.fill(String(at));
+    await expect(page.locator(".ks-layer").first()).toHaveAttribute("style",new RegExp("top: *"+y+"%"));
+  }
+  await expect(page.locator("[data-tracks]")).toContainText('"bend":20');
+});

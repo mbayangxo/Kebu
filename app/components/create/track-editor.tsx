@@ -32,7 +32,11 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  }
  function key(patch:Partial<Frame>){
    const frames=track.frames.filter(f=>f.at!==at);
-   change({frames:[...frames,{...frame,...patch,at}].sort((a,b)=>a.at-b.at)});
+   // A curved segment can travel outside the editable canvas between its keys.
+   const next = {...frame, ...patch, at};
+   next.x = Math.min(100, Math.max(0, next.x));
+   next.y = Math.min(100, Math.max(0, next.y));
+   change({frames:[...frames,next].sort((a,b)=>a.at-b.at)});
  }
  return <details className="my-3 rounded-xl border p-3 text-xs">
  <summary className="cursor-pointer font-semibold">Layer timeline · {tracks.length}/8</summary>
@@ -119,6 +123,8 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  <fieldset disabled={!exists&&track.frames.length>=20}>
  {controls.map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
  <input className="block w-full" type="range" min={min} max={max} step={step} value={frame[prop]} onChange={e=>key({[prop]:+e.target.value})}/></label>)}
+ {exists && at < track.frames[track.frames.length-1].at && <label className="block">Path bend · {frame.bend ?? 0}%
+ <input className="block w-full" aria-label="Path bend" type="range" min="-100" max="100" value={frame.bend ?? 0} onChange={e=>key({bend:Number(e.target.value)})}/></label>}
  <label>Motion to next frame<select className="block w-full border p-2" value={frame.ease} onChange={e=>key({ease:e.target.value as Frame["ease"]})}>{["linear","smooth","in","out","hold","settle","bounce"].map(v=><option key={v}>{v}</option>)}</select></label>
  </fieldset>
  <button type="button" className="mt-3 underline" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove layer</button>

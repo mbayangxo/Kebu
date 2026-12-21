@@ -35,3 +35,13 @@ export async function readProductDraft(scope: ProductDraftScope): Promise<string
   const draft: unknown = await runDraftTransaction("readonly", (store) => store.get(draftKey(scope)));
   return typeof draft === "string" ? draft : null;
 }
+
+/** Separate keys keep room drafts independent of packaging, including older two-part keys. */
+export async function saveSpaceDraft(scope: ProductDraftScope, draft: string) {
+  await runDraftTransaction("readwrite", store => store.put(draft, [...draftKey(scope), "space"]));
+}
+
+export async function readSpaceDraft(scope: ProductDraftScope): Promise<string | null> {
+  const value = await runDraftTransaction("readonly", store => store.get([...draftKey(scope), "space"]));
+  return typeof value === "string" ? value : null;
+}

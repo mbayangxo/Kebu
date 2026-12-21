@@ -108,6 +108,8 @@ test.describe("Builder 3D space block", () => {
     await bench("personal");
     await page.getByLabel("Brand").fill("Studio draft");
     await page.getByLabel("Surface finish").selectOption("Metal");
+    await page.getByLabel("Photo and video format").selectOption("Story · 9:16");
+    await page.getByLabel("Rotation", {exact:true}).fill("117");
     await page.getByLabel("Label artwork").setInputFiles("public/templates/maylecor/yaw-laa-taan-cover.png");
     await expect(page.getByRole("button", { name: "Remove artwork" })).toBeVisible();
     await page.getByRole("button", { name: "Save draft on this device" }).click();
@@ -128,6 +130,8 @@ test.describe("Builder 3D space block", () => {
     await page.getByRole("button", { name: "Remove artwork" }).click();
     await expect(page.getByLabel("Brand")).toHaveValue("Studio draft");
     await expect(page.getByLabel("Surface finish")).toHaveValue("Metal");
+    await expect(page.getByLabel("Product preview")).toHaveAttribute("height","1920");
+    await expect(page.getByLabel("Rotation", {exact:true})).toHaveValue("117");
   });
 
   for (const v of [{ w: 820, h: 1180 }, { w: 390, h: 844 }]) {
@@ -155,4 +159,50 @@ test.describe("Builder 3D space block", () => {
       await expect(page.locator(".kebu-space-console h3")).toHaveText("May Lècor");
     });
   }
+});
+
+test("Studio saves a bouncing object, exports a still and reopens it in Builder", async ({ page }) => {
+  test.slow();
+  await page.goto(FIXTURE + "?mode=ultra");
+  await page.getByRole("button", {name:/3D environment studio/}).click();
+  const studio = page.getByRole("complementary", {name:"Environment settings"});
+  await studio.getByLabel("Space name").fill("Showroom");
+  await studio.getByRole("button", {name:"+ sphere"}).click();
+  await studio.getByLabel("Drop onto this position").check();
+  await studio.getByLabel("Bounce").fill("0.7");
+  await studio.getByLabel("Sun direction (degrees)").fill("54");
+  await studio.getByLabel("Sun elevation (degrees)").fill("29");
+  await studio.getByLabel("Floor surface").selectOption("terrazzo");
+  await studio.getByLabel("Floor metalness").fill("0.2");
+  await studio.getByRole("button", {name:"Save to Studio"}).click();
+  await expect(studio.getByRole("status")).toContainText("Showroom");
+  await ready(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Download camera still (PNG)"}).click();
+  expect((await download).suggestedFilename()).toMatch(/^Showroom.*\.png$/);
+  await page.getByRole("button", { name: "Record camera" }).click();
+  await page.getByRole("button", { name: "Next →" }).click();
+  await page.waitForTimeout(2000);
+  const clip = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Stop and download" }).click();
+  const file = await clip;
+  expect(file.suggestedFilename()).toMatch(/^Showroom\.(webm|mp4)$/);
+  const input = await page.evaluateHandle(() => document.createElement("input"));
+  await input.evaluate(el => { el.type = "file"; document.body.appendChild(el); });
+  await input.setInputFiles(await file.path());
+  const width = await input.evaluate(el => new Promise<number>((resolve, reject) => {
+    const video = document.createElement("video");
+    video.onloadeddata = () => resolve(video.videoWidth);
+    video.onerror = () => reject(new Error("Could not decode camera clip"));
+    video.src = URL.createObjectURL(el.files![0]);
+  }));
+  expect(width).toBeGreaterThan(0);
+  await page.reload();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", {name:"Open Studio draft"}).click();
+  await expect(page.getByLabel("Space name")).toHaveValue("Showroom");
+  const saved = await json(page);
+  expect(saved.objects.at(-1).drop.restitution).toBe(0.7);
+  expect(saved.lighting).toMatchObject({sunDirection:54, sunElevation:29});
+  expect(saved.materials.floor).toMatchObject({pattern:"terrazzo", metalness:0.2});
 });

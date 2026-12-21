@@ -65,6 +65,11 @@ export const spaceObjectSchema = z.object({
   rotationY: z.number().finite().default(0),
   /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
   size: vec3.optional(),
+  drop: z.object({
+    height: z.number().min(0.05).max(8),
+    restitution: z.number().min(0).max(0.9),
+    delay: z.number().min(0).max(20),
+  }).optional(),
   material: z.enum(MATERIAL_KEYS).optional(),
   /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
   normal: vec3.optional(),
@@ -102,6 +107,8 @@ export const immersiveSpaceSchema = z.object({
     interior: z.number().min(0).max(3),
     /** Daylight coming through the windows. */
     daylight: z.number().min(0).max(3),
+    sunDirection: z.number().min(-180).max(180).optional(),
+    sunElevation: z.number().min(5).max(85).optional(),
     exposure: z.number().min(0.3).max(2.5),
   }),
   layout: z.discriminatedUnion("kind", [aircraftLayout, roomLayout]),
@@ -205,7 +212,17 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
   }
   const space = parsed.data;
   for (const key of MATERIAL_KEYS) if (!space.materials[key]) return { ok: false, error: `materials.${key}: missing` };
-  const ids = new Set(expandSpace(space).map((o) => o.id));
+  const objects = expandSpace(space);
+  const ids = new Set(objects.map((o) => o.id));
+  if (ids.size !== objects.length) return { ok: false, error: "Objects need unique names." };
+  for (const object of space.objects) {
+    if (!object.drop) continue;
+    const height = object.size?.[object.type === "sphere" ? 0 : 1] ?? 0.5;
+    if (!["sphere", "box", "cylinder"].includes(object.type) || object.position[1] < 0 ||
+        object.position[1] + height + object.drop.height > space.shell.height + 1e-6) {
+      return { ok: false, error: "Keep the drop between the floor and ceiling." };
+    }
+  }
   for (const s of space.stops) {
     if (s.hotspot && !ids.has(s.hotspot.objectId)) return { ok: false, error: `stops.${s.id}: hotspot points at "${s.hotspot.objectId}", which is not in the space` };
   }

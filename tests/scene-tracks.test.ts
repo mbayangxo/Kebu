@@ -54,3 +54,12 @@ test("media approval includes track assets but excludes navigation",async()=>{
  const media=websiteMediaReferences({tracks:[layer,{...layer,kind:"image",url:"/art.png"}],modelUrl:"/room.glb",videoSrc:"/film.mp4",foreground:"/face.png"});
  assert.deepEqual([...media].sort(),["/art.png","/face.png","/film.mp4","/room.glb"]);
 });
+
+test("bent segments preserve their endpoints, direction and reduced motion", () => {
+  const frames = tracksSchema.parse([{...layer, frames:[{...a,bend:20}, b]}])[0].frames;
+  assert.equal(pose(frames, 50).y, 30);
+  assert.equal(pose(frames, 50).x, 50);
+  assert.equal(pose(frames, 0).y, 10);
+  assert.equal(pose(frames, 100).y, 10);
+  assert.deepEqual(pose(frames, 25, true), b);
+});

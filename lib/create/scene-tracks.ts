@@ -5,6 +5,7 @@ import { z } from "zod";
 const percent = z.number().min(0).max(100);
 const frameSchema = z.object({
   at: percent,
+  bend: z.number().min(-100).max(100).optional(),
   x: percent,
   y: percent,
   rotation: z.number().min(-720).max(720),
@@ -42,6 +43,7 @@ export function pose(frames: Frame[], at: number, reducedMotion = false): Frame 
   const full = frames.map((f) => {
     const next = { ...previous, ...f } as Frame;
     for (const k of FIELDS) if (!Number.isFinite(next[k])) next[k] = previous[k];
+    if (f.bend === undefined) delete next.bend;
     if (!next.ease) next.ease = "linear";
     previous = next;
     return next;
@@ -56,7 +58,12 @@ export function pose(frames: Frame[], at: number, reducedMotion = false): Frame 
   const u = a.ease==="settle" || a.ease==="bounce"
     ? physicalMotion(a.ease,fraction) : easeProgress(fraction,a.ease);
   const mix = (key: (typeof FIELDS)[number]) => a[key] + (b[key] - a[key]) * u;
-  return { at, x: mix("x"), y: mix("y"), scale: mix("scale"), rotation: mix("rotation"), opacity: mix("opacity"), ease: a.ease };
+  // Offset the midpoint perpendicular to the segment in canvas coordinates.
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const offset = length ? (a.bend ?? 0) * 4 * u * (1 - u) / length : 0;
+  const x = mix("x") - (b.y - a.y) * offset;
+  const y = mix("y") + (b.x - a.x) * offset;
+  return { at, x, y, scale: mix("scale"), rotation: mix("rotation"), opacity: mix("opacity"), ease: a.ease };
 }
 
 export function splitTitle(label:string,mode:"words"|"letters"){

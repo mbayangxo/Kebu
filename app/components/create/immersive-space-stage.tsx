@@ -18,6 +18,7 @@ export type SpaceStageHandle = {
   exportGlb: () => Promise<Blob | null>;
   /** The camera as the visitor sees it now (for "use this view" in the editor). */
   currentPose: () => CameraPose | null;
+  cameraStream: () => MediaStream | undefined;
   /**
    * Render the current view to an image, with each chapter's marker position
    * (0–1 of the frame). Used to make original stills of a space, e.g. a
@@ -121,7 +122,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFShadowMap;
-          // The space is static: compute shadows once per build, not every frame.
+          // Refresh shadows on geometry changes and during object motion.
           renderer.shadowMap.autoUpdate = false;
           renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
           const scene = new THREE.Scene();
@@ -238,7 +239,11 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       s.look.x += (s.wantLook.x - s.look.x) * k;
       s.look.y += (s.wantLook.y - s.look.y) * k;
       if (Math.abs(s.wantLook.x - s.look.x) + Math.abs(s.wantLook.y - s.look.y) > 0.0005) moving = true;
-      const skyMoved = !s.lite && rt.built.tick(now / 1000);
+      const skyMoved = rt.built.tick(s.lite ? Infinity : now / 1000) && !s.lite;
+      if (rt.built.objectsMoved) {
+        rt.renderer.shadowMap.needsUpdate = true;
+        moving = true;
+      }
       if (!moving && !skyMoved && !s.dirty) return;
       s.dirty = false;
       const pose = lookAround(s.pose!, s.look);
@@ -293,6 +298,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       if (!rt) return null;
       const { exportSpaceGlb } = await import("@/lib/create/immersive-space-three");
       return exportSpaceGlb(rt.THREE, rt.built);
+    },
+    cameraStream() {
+      state.current.dirty = true;
+      return runtime.current?.renderer.domElement.captureStream(30);
     },
     currentPose() {
       const s = state.current;

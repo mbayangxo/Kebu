@@ -1,8 +1,10 @@
 "use client";
 
+import { readSpaceDraft, saveSpaceDraft, type ProductDraftScope } from "@/lib/studio/product-draft";
 import { useRef, useState } from "react";
 import {
   MATERIAL_KEYS,
+  materialSchema,
   parseImmersiveSpace,
   PRIMITIVE_TYPES,
   SPACE_PRESETS,
@@ -10,6 +12,7 @@ import {
   type ImmersiveSpace,
   type MaterialKey,
   type SpaceObject,
+  type SpaceMaterial,
 } from "@/lib/create/immersive-space";
 
 const MATERIAL_LABEL: Record<MaterialKey, string> = {
@@ -34,10 +37,11 @@ function download(name: string, blob: Blob) {
  * in the live preview and pressing "Use this view". Exports GLB for Blender
  * and JSON for reuse in another site.
  */
-export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; onChange: (space: ImmersiveSpace) => void }) {
+export function ImmersiveSpaceInspector({ value, onChange, scope }: { scope?: ProductDraftScope | null; value: unknown; onChange: (space: ImmersiveSpace) => void }) {
   const parsed = parseImmersiveSpace(value ?? SPACE_PRESETS.restaurant());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const field = "w-full rounded border border-black/20 bg-white px-2 py-1.5 text-xs text-black";
   if (!parsed.ok) {
@@ -51,6 +55,7 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
   const space = parsed.space;
   /** Apply an edit only if the result is still a valid space; otherwise explain why. */
   const commit = (next: ImmersiveSpace) => {
+    setNotice("");
     const check = parseImmersiveSpace(next);
     if (!check.ok) return setError(check.error);
     setError(null);
@@ -66,6 +71,37 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
 
   return (
     <div className="space-y-4 text-xs" data-testid="space-inspector">
+      {scope && <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
+        <legend className="font-semibold">Studio draft on this device</legend>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded bg-stone-900 px-3 py-2 text-white" onClick={async () => {
+            setBusy(true);
+            setNotice("");
+            try {
+              const previous = await readSpaceDraft(scope);
+              if (previous && previous !== JSON.stringify(space) && !window.confirm("Replace the saved environment on this device?")) return;
+              await saveSpaceDraft(scope, JSON.stringify(space));
+              setNotice("Saved “" + space.name + "” on this device.");
+            } catch { setNotice("Could not save here. Export a JSON copy below."); }
+            finally { setBusy(false); }
+          }}>Save to Studio</button>
+          <button type="button" className="rounded border px-3 py-2" onClick={async () => {
+            setBusy(true);
+            setNotice("");
+            try {
+              const draft = await readSpaceDraft(scope);
+              if (!draft) return setNotice("No environment saved here for this workspace.");
+              const result = parseImmersiveSpace(JSON.parse(draft));
+              if (!result.ok) return setNotice(result.error);
+              if (!window.confirm("Replace the current environment with “" + result.space.name + "”?")) return;
+              commit(result.space);
+              setNotice("Opened the saved environment.");
+            } catch { setNotice("Could not open this draft. Try importing a JSON copy below."); }
+            finally { setBusy(false); }
+          }}>Open Studio draft</button>
+        </div>
+        {notice && <p role="status">{notice}</p>}
+      </fieldset>}
       <label className="block">Start from
         <select className={field} aria-label="Space preset" value="" onChange={(e) => {
           const id = e.target.value as keyof typeof SPACE_PRESETS;
@@ -104,6 +140,8 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
           {TIMES_OF_DAY.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
         {num("Interior lights", space.lighting.interior, 0, 3, 0.1, (interior) => commit({ ...space, lighting: { ...space.lighting, interior } }))}
         {num("Daylight", space.lighting.daylight, 0, 3, 0.1, (daylight) => commit({ ...space, lighting: { ...space.lighting, daylight } }))}
+        {num("Sun direction (degrees)", space.lighting.sunDirection ?? -80, -180, 180, 1, sunDirection => commit({ ...space, lighting: { ...space.lighting, sunDirection } }))}
+        {num("Sun elevation (degrees)", space.lighting.sunElevation ?? 35, 5, 85, 1, sunElevation => commit({ ...space, lighting: { ...space.lighting, sunElevation } }))}
         {num("Exposure", space.lighting.exposure, 0.3, 2.5, 0.05, (exposure) => commit({ ...space, lighting: { ...space.lighting, exposure } }))}
       </fieldset>
 
@@ -118,6 +156,13 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
               <label>{MATERIAL_LABEL[key]} · shine {Math.round((1 - m.roughness) * 100)}%
                 <input className="w-full" type="range" min={0} max={1} step={0.05} value={1 - m.roughness} aria-label={`${MATERIAL_LABEL[key]} shine`} onChange={(e) => set({ roughness: Math.round((1 - Number(e.target.value)) * 100) / 100 })} />
               </label>
+              <div className="col-span-2 grid grid-cols-2 gap-2">
+                <label>Surface<select className={field} aria-label={MATERIAL_LABEL[key] + " surface"} value={m.pattern}
+                  onChange={e => set({pattern: e.target.value as SpaceMaterial["pattern"]})}>
+                  {materialSchema.shape.pattern.removeDefault().options.map(pattern => <option key={pattern}>{pattern}</option>)}
+                </select></label>
+                {num(MATERIAL_LABEL[key] + " metalness", m.metalness, 0, 1, 0.05, metalness => set({metalness}))}
+              </div>
             </div>
           );
         })}
@@ -167,6 +212,27 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
                     onChange={(e) => { const p = [...o.position] as SpaceObject["position"]; p[a] = Number(e.target.value) || 0; set({ position: p }); }} /></label>
                 ))}
               </div>
+              {num("Rotation (degrees)", o.rotationY, -180, 180, 1, rotationY => set({rotationY}))}
+              {o.size && (["Width", "Height", "Depth"] as const).map((name, axis) => {
+                if ((o.type === "sphere" && axis > 0) || (o.type === "cylinder" && axis === 2) ||
+                    (o.type === "plane" && axis === 2) || (o.type === "arch" && axis === 1)) return null;
+                return num(name + " (m)", o.size![axis], 0.05, 5, 0.05, value => {
+                  const size: NonNullable<SpaceObject["size"]> = [...o.size!];
+                  size[axis] = value;
+                  if (o.type === "sphere") size.fill(value);
+                  set({size});
+                });
+              })}
+              {["sphere", "box", "cylinder"].includes(o.type) && <>
+                <label className="flex gap-2"><input type="checkbox" checked={!!o.drop}
+                  onChange={e => set({drop: e.target.checked ? {height: 0.8, restitution: 0.55, delay: 0} : undefined})}/>
+                  Drop onto this position</label>
+                {o.drop && <>
+                  {num("Drop height (m)", o.drop.height, 0.05, space.shell.height, 0.05, height => set({drop:{...o.drop!, height}}))}
+                  {num("Bounce", o.drop.restitution, 0, 0.9, 0.05, restitution => set({drop:{...o.drop!, restitution}}))}
+                  {num("Delay (s)", o.drop.delay, 0, 20, 0.1, delay => set({drop:{...o.drop!, delay}}))}
+                </>}
+              </>}
               <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
                 {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
               <button type="button" className="rounded border px-2 py-1" onClick={() => commit({ ...space, objects: space.objects.filter((_, k) => k !== n) })}>Delete</button>

@@ -6,6 +6,7 @@
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
  */
+import { dropHeight } from "./space-physics";
 import type * as Three from "three";
 import {
   expandSpace,
@@ -26,7 +27,7 @@ export type BuiltSpace = {
   anchors: Map<string, Three.Vector3>;
   /** Screen corners (world space, TL TR BR BL) of every television, for overlaying live content. */
   screens: Map<string, Three.Vector3[]>;
-  /** Animate the sky outside windows; returns true if something changed. */
+  readonly objectsMoved: boolean;
   tick: (seconds: number) => boolean;
   dispose: () => void;
 };
@@ -527,11 +528,25 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(geo, mat, [0, o.type === "plane" || o.type === "arch" ? 0 : h / 2, 0]);
       }
     }
+    if (o.drop && opts.motion) {
+      const drop = o.drop;
+      const rest = g.position.y;
+      movers.push(seconds => {
+        const y = rest + dropHeight(drop.height, seconds - drop.delay, drop.restitution);
+        const delta = y - g.position.y;
+        if (!delta) return false;
+        g.position.y = y;
+        anchors.get(o.id)!.y += delta;
+        anchors.get(`${o.id}@origin`)!.y += delta;
+        return true;
+      });
+    }
     root.add(g);
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
   };
+  const movers: Array<(seconds: number) => boolean> = [];
   const objects = expandSpace(space);
   for (const o of objects) addFixture(o);
   // Stable base positions for hotspots that use an offset from the object origin.
@@ -552,7 +567,14 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   }
   if (daylight > 0.02) {
     const sun = new THREE.DirectionalLight(time === "sunset" ? "#ffb27a" : "#fff6e6", daylight * 1.5);
-    sun.position.set(-W * 1.6, H * 2.2, L * 0.15);
+    const { sunDirection, sunElevation } = space.lighting;
+    if (sunDirection === undefined && sunElevation === undefined) {
+      sun.position.set(-W * 1.6, H * 2.2, L * 0.15);
+    } else {
+      const elevation = THREE.MathUtils.degToRad(sunElevation ?? 35);
+      const azimuth = THREE.MathUtils.degToRad(sunDirection ?? -80);
+      sun.position.setFromSphericalCoords(Math.max(W, L), Math.PI / 2 - elevation, azimuth);
+    }
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -563,15 +585,23 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     root.add(sun, sun.target);
   }
 
+  let objectsMoved = false;
+  let start: number | undefined;
   let last = 0;
   return {
     root,
     anchors,
     screens,
+    get objectsMoved() { return objectsMoved; },
     tick(seconds: number) {
       if (!opts.motion) return false;
+      start ??= Number.isFinite(seconds) ? seconds : 0;
+      let moved = false;
+      for (const update of movers) if (update(seconds - start)) moved = true;
+      objectsMoved = moved;
+      if (!Number.isFinite(seconds)) return moved;
       // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.
-      if (seconds - last < 1 / 15) return false;
+      if (seconds - last < 1 / 15) return moved;
       last = seconds;
       sky.offset.x = (seconds * 0.012) % 1;
       return true;
@@ -580,6 +610,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       root.traverse((o) => {
         const m = o as Three.Mesh;
         if (m.isMesh) m.geometry?.dispose();
+        if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
       });
       for (const d of disposables) d.dispose();
     },

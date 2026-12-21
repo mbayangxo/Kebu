@@ -6,6 +6,12 @@ import {readProductDraft,saveProductDraft} from "@/lib/studio/product-draft"
 import {texture,drawShot} from "../../../lib/studio/product-shot"
 
 import {moves,type Move} from "../../../lib/studio/product-motion"
+const shotFormats = [
+  { label: "Square · 1:1", width: 1080, height: 1080 },
+  { label: "Portrait · 4:5", width: 1080, height: 1350 },
+  { label: "Story · 9:16", width: 1080, height: 1920 },
+  { label: "Widescreen · 16:9", width: 1920, height: 1080 },
+]
 const finishes=["Satin","Matte","Metal"] as const
 const ranges=[["width","Body width",28,90],["neck","Neck width",20,100],["shoulder","Shoulder height",40,76],["cap","Cap height",5,16],["seconds","Seconds per turn",3,12]] as const
 const shades=[["paint","Body"],["lid","Cap"],["ink","Text"],["back","Set"]] as const
@@ -45,6 +51,7 @@ export function ProductStudio({insert,draftScope,cloudDrafts}:StudioOptions={}){
 
 function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & {active:boolean;busy:boolean;lock:(v:boolean)=>void}){
  const [p,set]=useState<Product>({...defaults,move:"Turntable"}),[art,setArt]=useState<HTMLImageElement>()
+ const [format,setFormat] = useState(shotFormats[0])
  const [angle,turn]=useState(0),[play,start]=useState(false),[message,say]=useState("")
  const canvas=useRef<HTMLCanvasElement>(null),drag=useRef(0),rec=useRef<MediaRecorder|null>(null)
  const map=useRef<HTMLCanvasElement|null>(null)
@@ -52,7 +59,7 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
  useEffect(()=>{if(!active){start(false);return}
   map.current=texture(p,art)
  },[p,art,active])
- useEffect(()=>{if(active&&canvas.current&&map.current)drawShot(canvas.current,p,map.current,angle)},[active,p,art,angle])
+ useEffect(()=>{if(active&&canvas.current&&map.current)drawShot(canvas.current,p,map.current,angle)},[active,p,art,angle,format])
  useEffect(()=>{
   if(!play||!active)return
   let last=performance.now(),id=0
@@ -77,7 +84,7 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
   finally{lock(false)}
  }
  function serializeProject(){
-  return JSON.stringify({version:1,p,art:art?.src})
+  return JSON.stringify({version:1,p,art:art?.src,angle,frame:[format.width,format.height]})
  }
  async function openProject(serialized:string){
   if(serialized.length>8100000)throw Error()
@@ -102,7 +109,12 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
     next[key]=data.p[key]
    }
    const logo=data.art?await image(data.art):undefined
-   setArt(logo);set(next);turn(0)
+   const savedAngle = data.angle ?? 0
+   const savedFormat = data.frame === undefined ? shotFormats[0] :
+     shotFormats.find(f => Array.isArray(data.frame) && f.width === data.frame[0] && f.height === data.frame[1])
+   if(!savedFormat || !Number.isFinite(savedAngle) || savedAngle < 0 || savedAngle > 360)throw Error()
+   setFormat(savedFormat)
+   setArt(logo);set(next);turn(savedAngle)
  }
  async function deviceDraft(action:"save"|"restore"){
   if(!draftScope)return
@@ -189,7 +201,7 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
  return <div style={{fontSize:14,paddingTop:18}}>
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,320px),1fr))",gap:24}}>
   <div>
-   <canvas ref={canvas} width={1080} height={1080} aria-label="Product preview" style={{width:"100%",borderRadius:18,touchAction:"pan-y",cursor:"grab"}}
+   <canvas ref={canvas} width={format.width} height={format.height} aria-label="Product preview" style={{width:"100%",borderRadius:18,touchAction:"pan-y",cursor:"grab"}}
     onPointerDown={e=>{if(busy)return;start(false);drag.current=e.clientX-angle;e.currentTarget.setPointerCapture(e.pointerId)}}
     onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId))turn(((e.clientX-drag.current)%360+360)%360)}}/>
    <div style={{display:"flex",gap:10,alignItems:"center",marginTop:8}}>
@@ -200,6 +212,12 @@ function Bench({active,busy,lock,insert,draftScope,cloudDrafts}:StudioOptions & 
   </div>
   <fieldset disabled={busy} style={{minWidth:0,display:"grid",gap:10}}>
    <h2 style={{font:"italic 32px Georgia"}}>Shape the bottle</h2>
+   <label>Photo and video format
+    <select style={{display:"block",width:"100%",padding:8}} value={format.label}
+      onChange={e=>setFormat(shotFormats[e.target.selectedIndex])}>
+      {shotFormats.map(f=><option key={f.label}>{f.label}</option>)}
+    </select>
+   </label>
    <label>Surface finish
     <select style={{display:"block",width:"100%",padding:8}} value={p.finish??"Satin"} onChange={e=>set({...p,finish:e.target.value as typeof finishes[number]})}>
      {finishes.map(f=><option key={f}>{f}</option>)}
