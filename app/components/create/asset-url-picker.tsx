@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProductStudio } from "../studio/product-studio";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
@@ -83,6 +83,80 @@ export function AssetUrlPicker({ projectId, label, value, onChange, placeholder 
   );
 }
 
+type GeneratedModel = { id: string; kind: string; state: string; created_at: string };
+
+function GeneratedModelPicker({ projectId, onImported }: {
+  projectId: string;
+  onImported: (url: string) => void;
+}) {
+  const [models, setModels] = useState<GeneratedModel[] | null>(null);
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const operation = useRef<AbortController | null>(null);
+  const applyModel = useRef(onImported);
+  useEffect(() => { applyModel.current = onImported; }, [onImported]);
+  useEffect(() => () => operation.current?.abort(), []);
+
+  async function transfer(action: "list" | "import") {
+    operation.current?.abort();
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const response = action === "list"
+        ? await fetch("/api/studio/media-generation", { signal: controller.signal })
+        : await fetch(`/api/projects/${projectId}/assets/import-generated-model`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jobId: selected }),
+            signal: controller.signal,
+          });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(data.error ?? "Could not load the generated model.");
+      if (action === "list") {
+        setModels((data.jobs as GeneratedModel[]).filter((job) => job.kind === "model" && job.state === "succeeded"));
+      } else {
+        if (typeof data.url !== "string") throw new Error("The import did not return a model.");
+        applyModel.current(data.url);
+        setModels(null);
+        setSelected("");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Model import failed.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="my-2 space-y-2">
+      <button type="button" className="rounded border px-2 py-1" disabled={busy}
+        onClick={() => void transfer("list")}>Find Studio models</button>
+      {models?.length === 0 && <p>No completed Studio models yet. Check the job in Studio, then refresh here.</p>}
+      {!!models?.length && (
+        <div className="space-y-2">
+          <label className="block">Generated model
+            <select className="block max-w-full rounded border p-2" value={selected}
+              disabled={busy} onChange={(event) => setSelected(event.target.value)}>
+              <option value="">Choose a model</option>
+              {models.map((model) => <option key={model.id} value={model.id}>
+                {new Date(model.created_at).toLocaleString()} · {model.id.slice(0, 8)}
+              </option>)}
+            </select>
+          </label>
+          <button type="button" className="rounded border px-2 py-1" disabled={busy || !selected}
+            onClick={() => void transfer("import")}>Import to this scene</button>
+        </div>
+      )}
+      {busy && <p role="status">{models ? "Working with your Studio models…" : "Loading your Studio models…"}</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
 /**
  * Upload a .glb into the project library and use it as a scene's 3D model.
  * Hidden until the storage rollout (supabase/rollouts/site-assets-glb-models.sql)
@@ -117,6 +191,7 @@ export function ModelUploadButton({ projectId, onUploaded }: { projectId?: strin
         }} />
       </label>
       {generateLink}
+      <GeneratedModelPicker key={"generated:" + projectId} projectId={projectId} onImported={onUploaded} />
       <ProductStudio key={projectId} insert={file=>upload(projectId,file)}/>
       {message ? <p role="alert" className="text-red-700">{message}</p> : null}
     </div>

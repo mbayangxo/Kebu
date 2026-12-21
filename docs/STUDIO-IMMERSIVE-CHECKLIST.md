@@ -180,3 +180,19 @@ Apply the product draft migration in an authorized QA environment and verify wit
 The Studio panel can submit text-to-image, text-to-video and image-to-3D jobs through fal, reopen recent jobs, check their status and copy links for Builder media fields. The database reserves jobs before contacting the provider, matches retried requests by key and fingerprint, and enforces a shared rolling 24-hour submission limit. The server is the only caller allowed to reserve, read or update jobs. An unconfirmed submission preserves the reservation and needs operator reconciliation.
 
 The account allowlist, daily limit, provider key and queue migration must be configured in the authorized hosting environment before paid QA. Keep the provider key in the server environment. Generated links point to provider files. Durable asset ingestion, expiry handling, editor import and production verification still need work. Local provider tests use fixture responses and do not submit a paid generation.
+
+### From the flagship briefs to the release checks
+
+The flagship sites establish three reusable Builder capabilities: cinematic video, layered scroll animation, and interactive 3D. Test each in a native Builder document on desktop, tablet and phone. The manual editor and Build It For Me should use the same editable blocks. The owner must be able to save, reopen, preview, publish and verify a revision on the site's own domain.
+
+| Flagship | What the owner needs to reproduce |
+| --- | --- |
+| May Lècor | Pink cutout editorial choreography, parallax, chapter transitions, a listening room, readable navigation and the approved press desk. |
+| K-Direction | A cinematic cabin, lighting changes, a boarding pass into the artist profile, and a usable lightweight view. |
+| NDAOAN House | A vintage television that plays the original films as channels, with remote controls and a lightweight view. |
+| DKLNS | A draggable campaign wall that opens the actual editorial case studies and films. |
+| For The Mayjor Good | Scroll-led editorial storytelling with program stories, updates, and independent editing and publishing. |
+
+Studio release checks should cover a reusable video export and an editable slide deck and social post. Verify project save and reopen, asset placement, and what the exported media does on a real published site. JAAY supplies the merchant operations layer when a site needs a store. Kebu Code and the product assistant extend Builder with app creation and questions. Their provider integration is a separate journey from editing and publishing a site.
+
+Completed Studio image-to-3D jobs can now be selected in a Builder scene and imported into that site's asset library. The server checks project editor access and job ownership before downloading the provider file, caps the file at 25 MB, and validates the GLB before storage. The same project and job reuse the same asset record on retry. Enable the existing model storage rollout and Studio generation queue on the chosen host, then verify with an actual paid model and an authorized site editor. The local browser check simulates the hosted API responses.

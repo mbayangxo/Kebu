@@ -4682,7 +4682,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     {(field==="camera"?["orbit","rise","push","sweep"]:["still","turn","lift"]).map(v=><option value={v} key={v}>{v}</option>)}</select>:
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
                                   })}
-                                  <ModelUploadButton projectId={projectId} onUploaded={url=>{
+                                  <ModelUploadButton key={`${device}:${section.id}:${idx}:${item.src ?? ""}`} projectId={projectId} onUploaded={url=>{
                                     const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
                                     items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
                                     updateSectionPropsForDevice(section.id,{items});

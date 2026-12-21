@@ -46,4 +46,26 @@ test.describe("GLB model upload control", () => {
     await input.setInputFiles({ name: "photo.glb", mimeType: "model/gltf-binary", buffer: Buffer.from("not a model") });
     await expect(page.getByRole("alert").filter({ hasText: "GLB" })).toHaveText("This isn't a GLB 3D model.");
   });
+
+  test("imports a finished Studio model into the selected scene", async ({ page }) => {
+    test.skip(!ENABLED, "Model storage is disabled");
+    const jobId = "11111111-1111-4111-8111-111111111111";
+    await page.route("**/api/studio/media-generation", async (route) => route.fulfill({ json: {
+      jobs: [
+        { id: jobId, kind: "model", state: "succeeded", created_at: "2026-12-20T15:00:00Z" },
+        { id: "other", kind: "video", state: "succeeded", created_at: "2026-12-20T16:00:00Z" },
+      ],
+    } }));
+    await page.route("**/api/projects/fixture-project/assets/import-generated-model", async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ jobId });
+      await route.fulfill({ json: { url: "https://cdn.example/site-assets/u/p/generated.glb" } });
+    });
+    await page.goto(FIXTURE);
+    await page.getByRole("button", { name: "Find Studio models" }).click();
+    const picker = page.getByLabel("Generated model");
+    await expect(picker.getByRole("option")).toHaveCount(2);
+    await picker.selectOption(jobId);
+    await page.getByRole("button", { name: "Import to this scene" }).click();
+    await expect(page.locator("[data-model-url]")).toHaveText("https://cdn.example/site-assets/u/p/generated.glb");
+  });
 });
