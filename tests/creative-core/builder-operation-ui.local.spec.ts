@@ -76,6 +76,72 @@ async function openInspector(page: Page, deviceLabel = "Desktop") {
   await expect(page.getByRole("textbox", { name: "Hero heading" })).toHaveValue("Original");
 }
 
+test("Builder publishes the site address and SEO edited in the sidebar", async ({ page }) => {
+  await authority(page);
+  let saved = { subdomain: "local-fixture", seo: { metaTitle: "Original SEO title" } };
+  let published: { address: string; savedAddress: string; savedTitle: string } | undefined;
+  await page.route(`**/api/projects/${projectId}/settings`, async (route) => {
+    const patch = route.request().postDataJSON() as Partial<typeof saved>;
+    saved = { subdomain: patch.subdomain ?? saved.subdomain, seo: patch.seo ?? saved.seo };
+    await route.fulfill({ json: { project: { id: projectId, ...saved } } });
+  });
+  await page.route(`**/api/projects/${projectId}/publish`, async (route) => {
+    const { subdomain } = route.request().postDataJSON() as { subdomain: string };
+    published = { address: subdomain, savedAddress: saved.subdomain, savedTitle: saved.seo.metaTitle };
+    await route.fulfill({ json: { deployment: { status: "live", subdomain, public_path: `/sites/${subdomain}` } } });
+  });
+
+  await page.goto(`/create/${projectId}`);
+  await page.getByRole("button", { name: "SEO", exact: true }).click();
+  await page.getByRole("textbox", { name: "Subdomain slug" }).fill("cinematic-catalogue");
+  await page.getByRole("textbox", { name: "SEO title", exact: true }).fill("Cinematic catalogue");
+  await page.getByRole("button", { name: "Build", exact: true }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).first().click();
+
+  await expect.poll(() => published).toEqual({
+    address: "cinematic-catalogue",
+    savedAddress: "cinematic-catalogue",
+    savedTitle: "Cinematic catalogue",
+  });
+});
+
+test("Builder retries unconfirmed SEO without submitting an address change", async ({ page }) => {
+  await authority(page);
+  const writes: Array<Record<string, unknown>> = [];
+  let allowSave = false;
+  let publishes = 0;
+  await page.route(`**/api/projects/${projectId}/settings`, async (route) => {
+    const patch = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(patch);
+    await route.fulfill({ json: { project: {
+      id: allowSave ? projectId : "wrong-project",
+      subdomain: allowSave ? "local-fixture" : "wrong-project",
+    } } });
+  });
+  await page.route(`**/api/projects/${projectId}/publish`, async (route) => {
+    publishes++;
+    await route.fulfill({ json: { deployment: { status: "live", subdomain: "local-fixture", public_path: "/sites/local-fixture" } } });
+  });
+
+  await page.goto(`/create/${projectId}`);
+  await page.getByRole("button", { name: "SEO", exact: true }).click();
+  await page.getByRole("textbox", { name: "SEO title", exact: true }).fill("Retained SEO");
+  await page.getByRole("button", { name: "Publish", exact: true }).first().click();
+  await expect(page.getByText("Site settings are not confirmed saved. Retry Save draft before continuing.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Subdomain slug" })).toHaveValue("local-fixture");
+  await expect(page.getByRole("textbox", { name: "SEO title", exact: true })).toHaveValue("Retained SEO");
+  expect(publishes).toBe(0);
+
+  allowSave = true;
+  await page.getByRole("button", { name: "Publish", exact: true }).first().click();
+  await expect.poll(() => publishes).toBe(1);
+  expect(writes.length).toBeGreaterThanOrEqual(2);
+  for (const write of writes) {
+    expect(write).not.toHaveProperty("subdomain");
+    expect(write.seo).toMatchObject({ metaTitle: "Retained SEO" });
+  }
+});
+
 test("property save → operation Undo/Redo → reload uses canonical storage and no legacy writes", async ({ page }) => {
   const server = await authority(page); const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   await openInspector(page);

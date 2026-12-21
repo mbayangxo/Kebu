@@ -1,5 +1,11 @@
 # Kebu — Implementation Status
 
+## December 21 — Builder site settings and publishing
+
+Builder now uses the same draft save for Domain & SEO and Publish. Publishing flushes the edited address and SEO before requesting a live snapshot. An unconfirmed settings save keeps the draft editable and blocks the publish request. SEO-only changes omit the owner-only address field.
+
+Local browser coverage reproduced publishing the old address and title before the change, then verified the edited settings reached Publish, including after leaving the sidebar. It also verified that a bad save receipt blocks Publish and that a retry uses the retained edits.
+
 ## December 20 — Studio presentations and manual authoring
 
 Studio now opens the native presentation editor from **New presentation**. Presentation downloads wait for the latest content save, and the export route rejects a link if its saved revision has changed. A failed database read or invalid saved slide returns an error instead of a misleading download.

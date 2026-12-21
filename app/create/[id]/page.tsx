@@ -229,6 +229,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const settingsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingThemeRef = useRef<ThemeTokens | null>(null);
   const settingsVersionRef = useRef(0);
+  const savedSubdomainRef = useRef("");
   const pendingSettingsRef = useRef<{ subdomain?: string; seo?: SiteSeo; theme?: Partial<ThemeTokens> } | null>(null);
   // Ref to the iframe used for mobile/tablet device preview (see below)
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
@@ -432,6 +433,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
         return firstPage?.slug ?? "home";
       });
       const sub = typeof data.project?.subdomain === "string" ? data.project.subdomain : "";
+      savedSubdomainRef.current = sub;
       setSubdomainInput(sub);
       setPublishUrl(sub ? `/sites/${sub}` : null);
       setSeoSettings(defaultSiteSeo(data.project?.title ?? "My website"));
@@ -488,7 +490,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       const pending = pendingSettingsRef.current;
       if (pending) {
         try {
-          enqueueSaveSettings({ projectId, ...pending });
+          enqueueSaveSettings({ projectId, ...pending, theme: pendingThemeRef.current ?? pending.theme });
         } catch {
           /* best-effort — queue may be full */
         }
@@ -553,7 +555,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     await legacySaveDraftNow();
     const pendingSettings = pendingSettingsRef.current;
     if (pendingSettings) {
-      await persistSiteSettings(pendingSettings.subdomain ?? subdomainInput, pendingSettings.seo ?? seoSettings, pendingThemeRef.current ?? pendingSettings.theme);
+      await persistSiteSettings(pendingSettings.subdomain, pendingSettings.seo ?? seoSettings, pendingThemeRef.current ?? pendingSettings.theme);
     }
   }
   function canPublishNow(): BuilderSaveReadiness {
@@ -1071,24 +1073,28 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     }
   }
 
-  function persistSiteSettings(nextSubdomain: string, nextSeo: SiteSeo, themePatch?: Partial<ThemeTokens>) {
+  function persistSiteSettings(nextSubdomain: string | undefined, nextSeo: SiteSeo, themePatch?: Partial<ThemeTokens>) {
     const version = settingsVersionRef.current;
     return writeStructure(() => sendSiteSettings(nextSubdomain, nextSeo, themePatch, version));
   }
 
-  async function sendSiteSettings(nextSubdomain: string, nextSeo: SiteSeo, themePatch: Partial<ThemeTokens> | undefined, version: number) {
+  function validSiteAddress(value = "") {
+    const address = value.trim().toLowerCase();
+    return address.length >= 3 && address.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address) ? address : null;
+  }
+
+  async function sendSiteSettings(nextSubdomain: string | undefined, nextSeo: SiteSeo, themePatch: Partial<ThemeTokens> | undefined, version: number) {
     if (version !== settingsVersionRef.current) return false;
     setSettingsState("saving");
     setSettingsNote(null);
     try {
-      const subdomainValid =
-        nextSubdomain.trim().length >= 3 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nextSubdomain.trim());
+      const address = validSiteAddress(nextSubdomain);
       const res = await fetch(`/api/projects/${projectId}/settings`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(subdomainValid ? { subdomain: nextSubdomain.trim().toLowerCase() } : {}),
+          ...(address ? { subdomain: address } : {}),
           seo: nextSeo,
           ...(themePatch ? { theme: themePatch } : {}),
         }),
@@ -1100,18 +1106,19 @@ function ProjectEditor({ projectId }: { projectId: string }) {
         setError(typeof data.error === "string" ? data.error : "Could not save site settings.");
         return false;
       }
+      if (!builderSettingsReceipt(data, projectId) || (address && data.project?.subdomain !== address)) {
+        setSettingsState("error");
+        setError("Settings save response was incomplete. Retry Save draft before continuing.");
+        return false;
+      }
       if (typeof data.httpsUrl === "string" && data.httpsUrl.startsWith("http")) {
         setPublishUrl(data.httpsUrl);
       } else if (data.project?.subdomain) {
         setPublishUrl(`/sites/${data.project.subdomain}`);
       }
-      if (data.project?.subdomain) {
-        setSubdomainInput(String(data.project.subdomain));
-      }
-      if (!builderSettingsReceipt(data, projectId)) {
-        setSettingsState("error");
-        setError("Settings save response was incomplete. Retry Save draft before continuing.");
-        return false;
+      if (typeof data.project?.subdomain === "string") {
+        savedSubdomainRef.current = data.project.subdomain;
+        if (address !== null) setSubdomainInput(data.project.subdomain);
       }
       pendingSettingsRef.current = null;
       pendingThemeRef.current = null;
@@ -1135,7 +1142,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     settingsVersionRef.current++;
     setSettingsState("unsaved");
     setSettingsNote(null);
-    const nextSubdomain = patch.subdomain ?? subdomainInput;
+    const nextSubdomain = patch.subdomain ?? pendingSettingsRef.current?.subdomain;
     // Base the merge on the FULL current commerce object (not just two cherry-picked fields) — a
     // save triggered by an unrelated change (favicon, meta title, subdomain) must never drop payment
     // settings (COD, mobile money, card, PayPal, Wave link, etc.) that were already configured
@@ -1169,7 +1176,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
 
     // Track pending settings so unmount can flush them to the offline queue.
     pendingSettingsRef.current = {
-      subdomain: nextSubdomain.trim() || undefined,
+      subdomain: nextSubdomain,
       seo: nextSeo,
       theme: patch.theme,
     };
@@ -1180,32 +1187,32 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       // Clearing it here creates a race: if unmount fires between the timer
       // callback clearing the ref and the cleanup running, the edit is silently dropped.
       settingsTimer.current = null;
-      const subdomainValid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nextSubdomain.trim()) && nextSubdomain.trim().length >= 3;
       const themeToSave = pendingThemeRef.current ?? undefined;
-      void persistSiteSettings(
-        subdomainValid ? nextSubdomain.trim().toLowerCase() : subdomainInput.trim().toLowerCase(),
-        nextSeo,
-        themeToSave,
-      );
+      void persistSiteSettings(nextSubdomain, nextSeo, themeToSave);
     }, 600);
   }
 
   async function publish() {
     if (publishing || draftActionGate.busy) return;
-    if (!subdomainInput.trim()) {
-      setError("Set your Kebu site address under Domain & SEO before publishing.");
+    const requestedSubdomain = validSiteAddress(subdomainInput);
+    if (!requestedSubdomain) {
+      setError("Set a valid Kebu site address under Domain & SEO before publishing. Use 3–48 letters or numbers, with hyphens between words.");
       return;
     }
     setPublishing(true);
     setError(null);
     try {
       const outcome = await draftActionGate.run({ save: saveDraftNow, readiness: canPublishNow, action: async () => {
-        if (!await persistSiteSettings(subdomainInput.trim(), seoSettings)) return;
+        const savedSubdomain = savedSubdomainRef.current;
+        if (savedSubdomain !== requestedSubdomain) {
+          setError("The site address changed while saving. Review it under Domain & SEO, then publish again.");
+          return;
+        }
         const res = await fetch(`/api/projects/${projectId}/publish`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ subdomain: subdomainInput.trim().toLowerCase() }),
+          body: JSON.stringify({ subdomain: savedSubdomain }),
         });
         const data = await res.json().catch(() => ({}));
         if (typeof data.migrationHint === "string" && data.migrationHint.length > 0) {
@@ -1227,7 +1234,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
           setError(typeof data.error === "string" ? data.error : "Publish failed.");
           return;
         }
-        const path = builderPublishReceipt(data, subdomainInput.trim().toLowerCase());
+        const path = builderPublishReceipt(data, savedSubdomain);
         if (!path) {
           setDraftReloadRequired(true);
           setError("Publish response was incomplete. Reload the draft to check its live status before retrying.");
@@ -2179,7 +2186,12 @@ function ProjectEditor({ projectId }: { projectId: string }) {
               )}
 
               {sidebarTab === "seo" && (
-                <SiteDomainSeoPanel projectId={projectId} embedded />
+                <SiteDomainSeoPanel projectId={projectId} embedded draftSettings={{
+                  subdomain: subdomainInput,
+                  seo: seoSettings,
+                  queueSave: queueSiteSettingsSave,
+                  saveMessage: settingsState === "idle" ? "Autosaves" : settingsNote ?? saveStatusLabel,
+                }} />
               )}
 
               {sidebarTab === "nav" && (

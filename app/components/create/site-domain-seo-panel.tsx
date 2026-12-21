@@ -18,10 +18,19 @@ type DomainRow = {
   last_error?: string | null;
 };
 
-export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain = "" }: { projectId: string; embedded?: boolean; initialDomain?: string }) {
+type DraftSettings = {
+  subdomain: string;
+  seo: SiteSeo;
+  queueSave: (patch: { subdomain?: string; seo?: Partial<SiteSeo> }) => void;
+  saveMessage: string;
+};
+
+export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain = "", draftSettings }: { projectId: string; embedded?: boolean; initialDomain?: string; draftSettings?: DraftSettings }) {
   const [title, setTitle] = useState("");
-  const [subdomain, setSubdomain] = useState("");
-  const [seo, setSeo] = useState<SiteSeo>(defaultSiteSeo());
+  const [localSubdomain, setSubdomain] = useState("");
+  const [localSeo, setSeo] = useState<SiteSeo>(defaultSiteSeo());
+  const subdomain = draftSettings?.subdomain ?? localSubdomain;
+  const seo = draftSettings?.seo ?? localSeo;
   const [customDomains, setCustomDomains] = useState<DomainRow[]>([]);
   const [customDomainInput, setCustomDomainInput] = useState(initialDomain);
   const [domainBusy, setDomainBusy] = useState(false);
@@ -128,6 +137,10 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
   }
 
   function queueSave(patch: { subdomain?: string; seo?: Partial<SiteSeo> }) {
+    if (draftSettings) {
+      draftSettings.queueSave(patch);
+      return;
+    }
     const nextSub = patch.subdomain ?? subdomain;
     const nextSeo = { ...seo, ...(patch.seo ?? {}) };
     if (patch.subdomain !== undefined) setSubdomain(patch.subdomain);
@@ -520,7 +533,7 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
           submit the sitemap in Google Search Console. Re-publish after SEO edits so the live site updates.
         </p>
         <p className="text-[10px]" style={{ color: KEBU.muted }}>
-          {settingsState === "saving" ? "Saving…" : settingsState === "saved" ? settingsNote : settingsNote ?? "Autosaves"}
+          {draftSettings?.saveMessage ?? (settingsState === "saving" ? "Saving…" : settingsNote ?? "Autosaves")}
         </p>
       </section>
 
