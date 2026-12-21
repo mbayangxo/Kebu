@@ -10,13 +10,11 @@
  *
  * Honest v1 scope (documented, not hidden):
  *  - Media transforms, opacity, transitions and audio gain support animation.
- *  - designLayer shapes "rect" render as real drawn boxes. "ellipse", "line",
- *    "icon" and "frame" designLayer kinds are not yet drawn by the server
- *    renderer — such clips are skipped and reported back in `warnings` rather
- *    than silently misrendered as the wrong shape.
+ *  - Vector graphics are rasterized once per clip, then composited with alpha.
  *  - Embedded audio on video/image clips sitting on a "video"/"overlay" track
  *    IS probed and mixed in (not only dedicated "audio"/"music" tracks).
  */
+import { isGraphic, writeGraphic } from "./video-shape";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -202,12 +200,16 @@ function trackKindFor(composition: StudioComposition, clip: CompositionClip) {
   return composition.tracks.find((t) => t.id === clip.trackId)?.kind ?? null;
 }
 
-const UNSUPPORTED_SHAPE_KINDS = new Set(["ellipse", "line", "icon", "frame"]);
+
 
 export async function renderCompositionToVideoFile(
   composition: StudioComposition,
   opts: RenderOptions,
 ): Promise<RenderResult> {
+  return withTempDir("studio-art-", dir => renderTimeline(composition, opts, dir));
+}
+
+async function renderTimeline(composition: StudioComposition, opts: RenderOptions, dir: string): Promise<RenderResult> {
   const ffmpegPath = opts.ffmpegPath ?? FFMPEG_PATH;
   const ffprobePath = opts.ffprobePath ?? FFPROBE_PATH;
   const warnings: string[] = [];
@@ -215,7 +217,7 @@ export async function renderCompositionToVideoFile(
   if (!composition.clips.length) return { ok: false, error: "Nothing to render — add clips to the timeline first." };
 
   // Say so instead of silently dropping motion the owner can see in the editor.
-  const positioned = new Set(composition.clips.filter(c => c.sourceUrl &&
+  const positioned = new Set(composition.clips.filter(c => isGraphic(c) || c.sourceUrl &&
     (!c.designLayer || ["image", "video"].includes(c.designLayer.type))).map(c => c.id));
   const unsupported = composition.transitions.filter(t => t.kind !== "cut" && t.durationMs > 0 &&
     (!positioned.has(t.fromClipId) || !positioned.has(t.toClipId)));
@@ -245,7 +247,7 @@ export async function renderCompositionToVideoFile(
   const fps = Math.max(8, Math.min(60, Math.round(composition.frameRate)));
 
   // --- Resolve media for clips that need it, probing each real file. ---
-  const mediaByClip = new Map<string, { path: string; probe: ProbeInfo; isImageExt: boolean }>();
+  const mediaByClip = new Map<string, { path: string; probe: ProbeInfo; still: boolean }>();
   for (const clip of active) {
     const kind = trackKindFor(composition, clip);
     const needsMedia =
@@ -255,8 +257,10 @@ export async function renderCompositionToVideoFile(
     const resolved = await opts.resolveSource(clip);
     if ("error" in resolved) return { ok: false, error: resolved.error };
     const info = await probe(ffprobePath, resolved.path);
-    const isImageExt = !info.hasVideo && !info.durationSec; // still image probes with no video/audio stream duration semantics we use
-    mediaByClip.set(clip.id, { path: resolved.path, probe: info, isImageExt: isImageExt && info.width > 0 ? isImageExt : isImageExt });
+    // FFprobe reports PNG and JPEG files as single video streams.
+    const still = info.hasVideo && !info.hasAudio && info.durationSec === null &&
+      (clip.designLayer?.type === "image" || /\.(png|jpe?g|webp|bmp)$/i.test(resolved.path));
+    mediaByClip.set(clip.id, { path: resolved.path, probe: info, still });
   }
 
   // --- Build ffmpeg input list + per-clip video/audio filter chains. ---
@@ -290,11 +294,6 @@ export async function renderCompositionToVideoFile(
     const localDurSec = Math.max(0.01, endSec - startSec);
     const enable = `between(t,${startSec.toFixed(3)},${endSec.toFixed(3)})`;
 
-    if (clip.designLayer && UNSUPPORTED_SHAPE_KINDS.has(clip.designLayer.type)) {
-      warnings.push(`"${clip.name || clip.designLayer.type}" (${clip.designLayer.type}) is not yet drawn by the server renderer and was skipped.`);
-      continue;
-    }
-
     if (clip.designLayer?.type === "text") {
       const layer = clip.designLayer;
       const fontSize = Math.max(8, Math.round(layer.fontSize ?? 48));
@@ -306,19 +305,6 @@ export async function renderCompositionToVideoFile(
       const label = nextLabel();
       filterParts.push(
         `${current}drawtext=text='${text}':${align}:y=${y}:fontsize=${fontSize}:fontcolor=${color}@${clamp(clip.opacity, 0, 1)}:enable='${enable}'[${label}]`,
-      );
-      current = `[${label}]`;
-      continue;
-    }
-
-    if (clip.designLayer?.type === "rect") {
-      const layer = clip.designLayer;
-      const color = (layer.fill ?? "#FFFFFF").replace("#", "0x");
-      const w = Math.max(1, Math.round(clip.designWidth ?? 200));
-      const h = Math.max(1, Math.round(clip.designHeight ?? 100));
-      const label = nextLabel();
-      filterParts.push(
-        `${current}drawbox=x=${Math.round(clip.x)}:y=${Math.round(clip.y)}:w=${w}:h=${h}:color=${color}@${clamp(clip.opacity, 0, 1)}:t=fill:enable='${enable}'[${label}]`,
       );
       current = `[${label}]`;
       continue;
@@ -337,23 +323,38 @@ export async function renderCompositionToVideoFile(
     }
 
     // Plain or semantic image/video media clip.
-    const media = mediaByClip.get(clip.id);
+    let media = mediaByClip.get(clip.id);
+    let inset = 0;
+    if (isGraphic(clip)) {
+      const path = join(dir, "art-" + inputIndex + ".png");
+      try {
+        const { width, height, pad } = await writeGraphic(clip, path);
+        inset = pad;
+        media = { path, still: true, probe: { hasAudio: false, hasVideo: false, width, height, durationSec: null } };
+        const layer = clip.designLayer!;
+        if (layer.shadowBlur || layer.shadowX || layer.shadowY || (layer.blendMode && layer.blendMode !== "normal")) {
+          warnings.push("Graphic shadows and blend modes require Export video in the editor.");
+        }
+      } catch {
+        return { ok: false, error: "Could not draw graphic " + clip.id + ". Check the colors and dimensions." };
+      }
+    }
     if (!media) {
       warnings.push(`"${clip.name || clip.id}" has no usable media and was skipped.`);
       continue;
     }
-    const isImage = !media.probe.hasVideo;
+    const isImage = media.still;
     const idx = inputIndex;
     inputIndex += 1;
     if (isImage) {
-      inputArgs.push("-loop", "1", "-t", localDurSec.toFixed(3), "-i", media.path);
+      inputArgs.push("-loop", "1", "-framerate", String(fps), "-t", localDurSec.toFixed(3), "-i", media.path);
     } else {
       const sourceInSec = clip.sourceInMs / 1000;
       inputArgs.push("-ss", sourceInSec.toFixed(3), "-t", (localDurSec * clip.speed).toFixed(3), "-i", media.path);
     }
 
-    const boxW = Math.max(1, Math.round(clip.designWidth ?? W));
-    const boxH = Math.max(1, Math.round(clip.designHeight ?? H));
+    const boxW = isGraphic(clip) ? media.probe.width : Math.max(1, Math.round(clip.designWidth ?? W));
+    const boxH = isGraphic(clip) ? media.probe.height : Math.max(1, Math.round(clip.designHeight ?? H));
     const chain: string[] = [];
     if (!isImage && clip.speed !== 1) chain.push(`setpts=(PTS-STARTPTS)/${clip.speed}`);
     else chain.push(`setpts=PTS-STARTPTS`);
@@ -400,8 +401,8 @@ export async function renderCompositionToVideoFile(
     filterParts.push(`[${idx}:v]${chain.join(",")}[${srcLabel}]`);
 
     const x = curve(composition, clip, "x"), y = curve(composition, clip, "y");
-    const overlayX = clip.designLayer ? x : `(W/2+(${x})-w/2)`;
-    const overlayY = clip.designLayer ? y : `(H/2+(${y})-h/2)`;
+    const overlayX = clip.designLayer ? `((${x})-${inset})` : `(W/2+(${x})-w/2)`;
+    const overlayY = clip.designLayer ? `((${y})-${inset})` : `(H/2+(${y})-h/2)`;
     const label = nextLabel();
     filterParts.push(`${current}[${srcLabel}]overlay=x='(${overlayX})+${transition.offset}':y='${overlayY}':enable='${enable}'[${label}]`);
     current = `[${label}]`;

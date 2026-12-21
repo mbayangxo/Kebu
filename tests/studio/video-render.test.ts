@@ -118,6 +118,37 @@ function ffprobeJson(file: string): { streams: { codec_type: string; width?: num
 }
 
 describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
+  test("a still image fades over its full duration and a gradient remains visible above it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "studio-still-"));
+    try {
+      const c = emptyStudioComposition({ width: 320, height: 240 });
+      const path = join(process.cwd(), "public/demo/studio/red-160x90.png");
+      const clip = {
+        id: "photo", trackId: c.tracks.find(t => t.kind === "video")!.id, name: "Photo",
+        sourceUrl: "file://" + path, startMs: 0, durationMs: 1600, fadeInMs: 1000,
+        sourceInMs: 0, speed: 1, volume: 0, opacity: 1, fadeOutMs: 0,
+        x: 0, y: 0, scale: 1, rotation: 0,
+      } as CompositionClip;
+      c.clips = [clip, { ...clip, id: "bar", sourceUrl: undefined, fadeInMs: 0,
+        designLayer: { type: "rect", fillType: "linear_gradient", gradientFrom: "#00FF00", gradientTo: "#0000FF", gradientAngle: 0 },
+        designWidth: 300, designHeight: 20, x: 10, y: 10 }];
+      const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: "still", resolveSource: async () => ({ path }) });
+      if (!result.ok) throw new Error(result.error);
+      const pixel = (at: string, x: number, y: number) => {
+        const data = spawnSync(FFMPEG_PATH, ["-ss", at, "-i", result.outputPath, "-frames:v", "1",
+          "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+        expect(data.status).toBe(0);
+        return data.stdout;
+      };
+      expect(pixel("0.1", 160, 120)[0]).toBeLessThan(70);
+      expect(pixel("1.2", 160, 120)[0]).toBeGreaterThan(150);
+      expect(pixel("1.2", 30, 20)[1]).toBeGreaterThan(180);
+      expect(pixel("1.2", 280, 20)[2]).toBeGreaterThan(180);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test("decodes scaled, rotated and translucent camera frames", async () => {
     const dir = await mkdtemp(join(tmpdir(), "kebu-camera-"));
     try {
@@ -426,7 +457,7 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
     }
   }, 60_000);
 
-  test("renders with an unsupported designLayer shape skipped and reported as a warning, never silently misdrawn", async () => {
+  test.each(["ellipse", "line", "icon", "frame", "rect"] as const)("renders %s artwork with a transparent surround", async type => {
     const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-ellipse-"));
     try {
       const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-ellipse-out-"));
@@ -456,7 +487,7 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
             brightness: 0,
             contrast: 0,
             saturation: 0,
-            designLayer: { type: "ellipse", fill: "#FFFFFF" },
+            designLayer: { type, fill: "#FFFFFF", strokeWidth: type === "line" ? 6 : 0, cornerRadius: 16, text: "I", color: "#000000", fontSize: 28 },
             designWidth: 40,
             designHeight: 40,
           } as CompositionClip,
@@ -464,12 +495,22 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
 
         const result = await renderCompositionToVideoFile(composition, {
           outputDir: outDir,
-          outputName: "ellipse-skip",
+          outputName: type,
           resolveSource: async () => ({ error: "should not be called" }),
         });
         expect(result.ok).toBe(true);
         if (!result.ok) return;
-        expect(result.warnings.some((w) => w.includes("ellipse"))).toBe(true);
+        expect(result.warnings).toEqual([]);
+        const pixel = (x: number, y: number) => {
+          const data = spawnSync(FFMPEG_PATH, ["-ss", "0.5", "-i", result.outputPath, "-frames:v", "1",
+            "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+          expect(data.status).toBe(0);
+          return data.stdout[0];
+        };
+        expect(pixel(20, 30)).toBeGreaterThan(190);
+        expect(pixel(10, 10)).toBeLessThan(55);
+        if (type === "icon") expect(pixel(30, 30)).toBeLessThan(100);
+        if (type === "line") expect(pixel(30, 20)).toBeLessThan(55);
         const info = ffprobeJson(result.outputPath);
         expect(info.streams.some((s) => s.codec_type === "video")).toBe(true);
       } finally {
@@ -489,7 +530,7 @@ describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not rende
       const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
       const base = { trackId: overlayTrack.id, sourceInMs: 0, speed: 1, volume: 1, opacity: 1, fadeInMs: 0, fadeOutMs: 0, x: 0, y: 0, scale: 1, rotation: 0,
         chromaEnabled: false, chromaColor: "#00FF00", chromaSimilarity: 0.4, brightness: 0, contrast: 0, saturation: 0,
-        designLayer: { type: "rect" as const, fill: "#FF0000" }, designWidth: 60, designHeight: 40 };
+        designLayer: { type: "text" as const, text: "Title", color: "#FF0000" }, designWidth: 60, designHeight: 40 };
       const a = { ...base, id: "cl_a", name: "A", startMs: 0, durationMs: 600 } as CompositionClip;
       const b = { ...base, id: "cl_b", name: "B", startMs: 600, durationMs: 600 } as CompositionClip;
       composition.clips = [a, b];
