@@ -383,5 +383,10 @@ describe.skipIf(SKIP)("builder section RLS — local role simulation [PostgreSQL
   // ── BLOCKED CASES (documented, not tested) ────────────────────────────────
   it.skip("[BLOCKED] service_role bypasses RLS — requires real Supabase service key", () => {});
   it.skip("[BLOCKED] SECURITY DEFINER privilege elevation with real JWT — requires Supabase Auth", () => {});
-  it.skip("[BLOCKED] anon role has no access — requires SET ROLE + REVOKE to be production-accurate", () => {});
+  it("anonymous users cannot read project, page or section data", async () => {
+    for (const table of ["projects", "project_pages", "project_sections"]) {
+      await expect(asAnon(pool, client => client.query(`SELECT * FROM public.${table} LIMIT 1`)))
+        .rejects.toMatchObject({ code: "42501" });
+    }
+  });
 });

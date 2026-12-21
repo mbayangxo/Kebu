@@ -47,7 +47,7 @@ try {
   // map, so resolve `vitest/package.json` (which is) and derive the sibling entry file from it.
   const vitestEntry = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
   const testArgs = ci ? ["run", "ci"] : [vitestEntry, "run", ...(args.length ? args : ["tests/creative-core/experience-concurrency.local.test.ts", "tests/creative-core/kcd-publish-concurrency.local.test.ts"])];
-  tests = spawn(command, testArgs, { cwd: process.cwd(), stdio: "inherit", env: { ...process.env, KEBU_PUBLISH_CONCURRENCY_DATABASE_URL: url } });
+  tests = spawn(command, testArgs, { cwd: process.cwd(), stdio: "inherit", env: { ...process.env, KEBU_KCD_LOCAL_CLUSTER: url, DATABASE_URL: url, KEBU_PUBLISH_CONCURRENCY_DATABASE_URL: url } });
   const interrupt = () => { tests.kill("SIGTERM"); server.kill("SIGTERM"); };
   process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
   process.exitCode = (await finished(tests)) ?? 1;
