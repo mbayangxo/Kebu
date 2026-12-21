@@ -8,13 +8,16 @@ const owner = "00000000-0000-4000-8000-000000000001";
 const teammate = "00000000-0000-4000-8000-000000000002";
 const business = "00000000-0000-4000-8000-000000000003";
 
-it.skipIf(!root)("stores private artwork and settings, rejects stale saves, and enforces workspace membership", async () => {
+for (const [table, migration] of [
+  ["studio_product_cloud_drafts", "20261220050000_studio_product_cloud_drafts.sql"],
+  ["studio_space_cloud_drafts", "20261221020000_studio_space_cloud_drafts.sql"],
+]) it.skipIf(!root)(table + " rejects stale saves and enforces workspace membership", async () => {
   const { PGlite } = await import(pathToFileURL(resolve(root!, "dist/index.js")).href);
   const db = new PGlite();
   const as = (user: string) => db.exec(`reset role; set request.jwt.claim.sub = '${user}'; set role authenticated;`);
-  const read = () => db.query("select scope_key, draft, revision from studio_product_cloud_drafts order by scope_key");
+  const read = () => db.query(`select scope_key, draft, revision from ${table} order by scope_key`);
   const insert = (user: string, workspace: string | null, key: string, draft: string) => db.query(
-    "insert into studio_product_cloud_drafts(user_id,business_id,scope_key,draft) values($1,$2,$3,$4)",
+    `insert into ${table}(user_id,business_id,scope_key,draft) values($1,$2,$3,$4)`,
     [user, workspace, key, draft],
   );
   const artwork = JSON.stringify({ version: 1, p: { name: "Launch" }, art: "data:image/png;base64,aGVsbG8=" });
@@ -29,13 +32,13 @@ it.skipIf(!root)("stores private artwork and settings, rejects stale saves, and 
       insert into auth.users values ('${owner}'),('${teammate}');
       insert into public.businesses values ('${business}');
       insert into public.business_members values ('${business}','${owner}','active'),('${business}','${teammate}','active');`);
-    await db.exec(readFileSync("supabase/migrations/20261220050000_studio_product_cloud_drafts.sql", "utf8"));
+    await db.exec(readFileSync(`supabase/migrations/${migration}`, "utf8"));
     await as(owner);
     await insert(owner, null, "personal", artwork);
     await insert(owner, business, business, "business draft");
     await expect(insert(owner, business, "personal", artwork)).rejects.toThrow();
     await expect(insert(owner, null, "personal", artwork)).rejects.toMatchObject({ code: "23505" });
-    const update = () => db.query("update studio_product_cloud_drafts set revision=2,draft=$1 where scope_key='personal' and revision=1 returning revision", [artwork]);
+    const update = () => db.query(`update ${table} set revision=2,draft=$1 where scope_key='personal' and revision=1 returning revision`, [artwork]);
     expect((await update()).rows).toEqual([{ revision: 2 }]);
     expect((await update()).rows).toEqual([]);
 
@@ -46,7 +49,7 @@ it.skipIf(!root)("stores private artwork and settings, rejects stale saves, and 
     await db.exec("reset role; update business_members set status='inactive' where user_id='" + owner + "'");
     await as(owner);
     expect((await read()).rows).toEqual([{ scope_key: "personal", draft: artwork, revision: 2 }]);
-    expect((await db.query("update studio_product_cloud_drafts set draft='forbidden' where scope_key=$1 returning revision", [business])).rows).toEqual([]);
+    expect((await db.query(`update ${table} set draft='forbidden' where scope_key=$1 returning revision`, [business])).rows).toEqual([]);
 
     await db.exec("reset role; set role anon");
     await expect(read()).rejects.toMatchObject({ code: "42501" });

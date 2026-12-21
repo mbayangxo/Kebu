@@ -6,6 +6,8 @@
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
  */
+import { validateGlb } from "./glb-validate";
+import { fetchModel } from "./fetch-model";
 import { dropHeight } from "./space-physics";
 import type * as Three from "three";
 import {
@@ -196,8 +198,48 @@ function skyTexture(THREE: T, time: TimeOfDay): Three.CanvasTexture {
 
 /* ---------------- builder ---------------- */
 
-export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean }): Promise<BuiltSpace> {
+export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean; signal?: AbortSignal }): Promise<BuiltSpace> {
   const { RoundedBoxGeometry } = await import("three/examples/jsm/geometries/RoundedBoxGeometry.js");
+  const models = new Map<string, Three.Group>();
+  const importedMaterials = new Set<Three.Material>();
+  const importedTextures = new Set<Three.Texture>();
+  const disposeModels = () => {
+    for (const material of importedMaterials) material.dispose();
+    for (const texture of importedTextures) texture.dispose();
+  };
+  try {
+    for (const object of space.objects) {
+      if (object.type !== "model" || !object.modelUrl) continue;
+      const data = await fetchModel(object.modelUrl, opts.signal ?? new AbortController().signal);
+      const check = validateGlb(new Uint8Array(data));
+      if (!check.ok) throw new Error(check.error);
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(data, "");
+      models.set(object.id, scene);
+      scene.traverse(child => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = child.receiveShadow = true;
+        child.userData.objectId = object.id;
+        for (const material of [child.material].flat()) {
+          importedMaterials.add(material);
+          for (const value of Object.values(material)) if (value instanceof THREE.Texture) importedTextures.add(value);
+        }
+      });
+      const bounds = new THREE.Box3().setFromObject(scene);
+      const height = bounds.max.y - bounds.min.y;
+      if (!Number.isFinite(height) || height <= 0) throw new Error("Model has no measurable height.");
+      const scale = object.size![1] / height;
+      const center = bounds.getCenter(new THREE.Vector3());
+      scene.scale.setScalar(scale);
+      scene.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    }
+  } catch (error) {
+    for (const model of models.values()) model.traverse(child => {
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    });
+    disposeModels();
+    throw error;
+  }
   const disposables: { dispose: () => void }[] = [];
   const keep = <D extends { dispose: () => void }>(d: D) => (disposables.push(d), d);
   const root = new THREE.Group();
@@ -362,6 +404,10 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     };
     const up = material("upholstery", [0.8, 0.8]);
     switch (o.type) {
+      case "model": {
+        g.add(models.get(o.id)!);
+        break;
+      }
       case "seat": {
         part(box(0.66, 0.1, 0.62, 0.03), material("metal"), [0, 0.05, 0]);
         part(box(0.6, 0.2, 0.6, 0.07), up, [0, 0.36, 0.02]);
@@ -528,29 +574,43 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(geo, mat, [0, o.type === "plane" || o.type === "arch" ? 0 : h / 2, 0]);
       }
     }
-    if (o.drop && opts.motion) {
-      const drop = o.drop;
-      const rest = g.position.y;
-      movers.push(seconds => {
-        const y = rest + dropHeight(drop.height, seconds - drop.delay, drop.restitution);
-        const delta = y - g.position.y;
-        if (!delta) return false;
-        g.position.y = y;
-        anchors.get(o.id)!.y += delta;
-        anchors.get(`${o.id}@origin`)!.y += delta;
-        return true;
-      });
-    }
+    if (o.drop) drops.push({group:g, object:o, drop:o.drop});
+    else surfaces.push(g);
     root.add(g);
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
   };
+  const drops: Array<{group:Three.Group; object:SpaceObject; drop: NonNullable<SpaceObject["drop"]>}> = [];
+  const surfaces: Three.Group[] = [];
   const movers: Array<(seconds: number) => boolean> = [];
   const objects = expandSpace(space);
   for (const o of objects) addFixture(o);
   // Stable base positions for hotspots that use an offset from the object origin.
   for (const o of objects) anchors.set(`${o.id}@origin`, new THREE.Vector3(...o.position));
+
+  // Static support test uses the actual triangles of the furniture and imported meshes.
+  for (const {group, object, drop} of drops) {
+    const release = group.position.y + drop.height;
+    let rest = group.position.y;
+    if (drop.collide) {
+      const origin = new THREE.Vector3(group.position.x, release, group.position.z);
+      const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, drop.height);
+      const hit = ray.intersectObjects(surfaces, true)[0];
+      if (hit) rest = Math.max(rest, hit.point.y);
+    }
+    const move = (y: number) => {
+      const delta = y - group.position.y;
+      if (!delta) return false;
+      group.position.y = y;
+      anchors.get(object.id)!.y += delta;
+      anchors.get(`${object.id}@origin`)!.y += delta;
+      return true;
+    };
+    move(rest);
+    if (opts.motion) movers.push(seconds =>
+      move(rest + dropHeight(release - rest, seconds - drop.delay, drop.restitution)));
+  }
 
   /* lights */
   const time = space.time;
@@ -612,6 +672,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         if (m.isMesh) m.geometry?.dispose();
         if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
       });
+      disposeModels();
       for (const d of disposables) d.dispose();
     },
   };

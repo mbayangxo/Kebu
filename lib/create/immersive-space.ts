@@ -59,8 +59,9 @@ export const PRIMITIVE_TYPES = ["box", "cylinder", "sphere", "plane", "arch"] as
 
 export const spaceObjectSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
-  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", ...PRIMITIVE_TYPES]),
+  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "model", ...PRIMITIVE_TYPES]),
   position: vec3,
+  modelUrl: z.string().url().max(2048).regex(/^https:\/\/[^\s\\]+\.glb(?:[?#].*)?$/i).optional(),
   /** Rotation around the vertical axis, in degrees. */
   rotationY: z.number().finite().default(0),
   /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
@@ -69,6 +70,7 @@ export const spaceObjectSchema = z.object({
     height: z.number().min(0.05).max(8),
     restitution: z.number().min(0).max(0.9),
     delay: z.number().min(0).max(20),
+    collide: z.boolean().optional(),
   }).optional(),
   material: z.enum(MATERIAL_KEYS).optional(),
   /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
@@ -77,13 +79,17 @@ export const spaceObjectSchema = z.object({
 });
 export type SpaceObject = z.infer<typeof spaceObjectSchema>;
 
+const cameraSchema = z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) });
+
 export const spaceStopSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
   title: z.string().min(1).max(40),
   heading: z.string().min(1).max(80),
   body: z.string().max(400),
   link: z.object({ label: z.string().min(1).max(60), href: z.string().url().refine((u) => u.startsWith("https://"), "Links must be https") }).optional(),
-  camera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }),
+  camera: cameraSchema,
+  flightSeconds: z.number().min(0).max(30).optional(),
+  waypoints: z.array(cameraSchema).max(12).optional(),
   /** Optional framing for tall screens (phones in portrait); falls back to `camera`. */
   portraitCamera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }).optional(),
   /** Clickable marker pinned to an object (by id) with an optional offset. */
@@ -215,10 +221,14 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
   const objects = expandSpace(space);
   const ids = new Set(objects.map((o) => o.id));
   if (ids.size !== objects.length) return { ok: false, error: "Objects need unique names." };
+  if (space.objects.filter(o => o.type === "model").length > 6) return {ok:false, error:"Use up to six imported models per room."};
   for (const object of space.objects) {
+    if (object.type === "model" && (!object.modelUrl || !object.size || object.size[1] <= 0 || object.size[1] > 20)) {
+      return {ok:false, error:"Choose an HTTPS .glb file and a model height up to 20 metres."};
+    }
     if (!object.drop) continue;
     const height = object.size?.[object.type === "sphere" ? 0 : 1] ?? 0.5;
-    if (!["sphere", "box", "cylinder"].includes(object.type) || object.position[1] < 0 ||
+    if (!["sphere", "box", "cylinder", "model"].includes(object.type) || object.position[1] < 0 ||
         object.position[1] + height + object.drop.height > space.shell.height + 1e-6) {
       return { ok: false, error: "Keep the drop between the floor and ceiling." };
     }
@@ -245,6 +255,29 @@ export function cameraBetween(from: CameraPose, to: CameraPose, t: number): Came
   const position = lerp3(from.position, to.position, e);
   position[1] += Math.sin(Math.PI * e) * Math.min(0.35, Math.hypot(to.position[2] - from.position[2], to.position[0] - from.position[0]) * 0.06);
   return { position, target: lerp3(from.target, to.target, e), fov: lerp(from.fov, to.fov, e) };
+}
+
+/** Smoothly pass through authored camera positions and aim points without stopping at each key. */
+export function cameraFlight(from: CameraPose, to: CameraPose, points: CameraPose[], progress: number): CameraPose {
+  if (progress <= 0) return from;
+  if (progress >= 1) return to;
+  if (!points.length) return cameraBetween(from, to, progress);
+  const path = [from, ...points, to];
+  const at = easeInOutCubic(progress) * (path.length - 1);
+  const i = Math.min(path.length - 2, Math.floor(at));
+  const t = at - i;
+  const a = path[Math.max(0, i - 1)], b = path[i], c = path[i + 1], d = path[Math.min(i + 2, path.length - 1)];
+  function sample(key: "position" | "target", axis: number) {
+    const start = b[key][axis], end = c[key][axis];
+    const tangentIn = (end - a[key][axis]) / 2;
+    const tangentOut = (d[key][axis] - start) / 2;
+    return lerp(start, end, t*t*(3-2*t)) + tangentIn*t*(1-t)**2 - tangentOut*t*t*(1-t);
+  }
+  return {
+    position: [sample("position",0), sample("position",1), sample("position",2)],
+    target: [sample("target",0), sample("target",1), sample("target",2)],
+    fov: lerp(b.fov, c.fov, t*t*(3-2*t)),
+  };
 }
 
 /** Look-around: rotate the target around the camera by a normalised offset (-1..1). */

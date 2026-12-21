@@ -1,5 +1,6 @@
 "use client";
 
+import { mediaFilterCss } from "@/lib/studio/media-adjustments";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
 import Link from "next/link";
@@ -1666,14 +1667,6 @@ export default function StudioVideoEditorPage() {
   );
 }
 
-function semanticMediaFilter(layer: NonNullable<CompositionClip["designLayer"]>) {
-  const brightness = 1 + (layer.brightness ?? 0);
-  const contrast = 1 + (layer.contrast ?? 0);
-  const saturation = 1 + (layer.saturation ?? 0);
-  const grayscale = Math.max(0, Math.min(1, layer.grayscale ?? 0));
-  const blur = Math.max(0, layer.blur ?? 0);
-  return `brightness(${brightness}) contrast(${contrast}) saturate(${saturation}) grayscale(${grayscale}) blur(${blur}px)`;
-}
 
 function SemanticDesignVideoLayer({
   composition,
@@ -1713,6 +1706,7 @@ function SemanticDesignVideoLayer({
     };
     if (video.readyState >= 1) apply();
     else video.addEventListener("loadedmetadata", apply, { once: true });
+    return () => video.removeEventListener("loadedmetadata", apply);
   }, [clip.sourceInMs, clip.speed, clip.startMs, layer.type, playheadMs]);
 
   const outer: React.CSSProperties = {
@@ -1722,6 +1716,7 @@ function SemanticDesignVideoLayer({
     width,
     height,
     opacity: xf.opacity * effect.opacity,
+    mixBlendMode: layer.blendMode,
     zIndex: Math.max(0, zIndex),
     transform: `scale(${xf.scale}) rotate(${xf.rotation}deg)`,
     transformOrigin: "top left",
@@ -1772,7 +1767,7 @@ function SemanticDesignVideoLayer({
             marginTop: `${(-cropY / cropH) * 100}%`,
             objectFit: "fill",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: semanticMediaFilter(layer),
+            filter: mediaFilterCss(layer) ?? "none",
           }}
         />
       </div>
@@ -1793,7 +1788,7 @@ function SemanticDesignVideoLayer({
             height: "100%",
             objectFit: layer.objectFit ?? "cover",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: semanticMediaFilter(layer),
+            filter: mediaFilterCss(layer) ?? "none",
           }}
         />
       </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cameraBetween,
+  cameraFlight,
   expandSpace,
   fuselageSection,
   kdirectionAircraft,
@@ -154,4 +155,18 @@ describe("campaign board layout", () => {
     }
     expect(boardLayout(9, { columns: 2 }).width).toBeLessThan(boardLayout(9).width);
   });
+});
+
+it("camera rails hit their endpoints and midpoint, with legacy motion preserved", () => {
+  const [a,b,c] = kdirectionAircraft().stops.map(stop => stop.camera);
+  expect(cameraFlight(a,c,[],0.4)).toEqual(cameraBetween(a,c,0.4));
+  expect(cameraFlight(a,c,[b],0)).toEqual(a);
+  expect(cameraFlight(a,c,[b],0.5)).toEqual(b);
+  expect(cameraFlight(a,c,[b],1)).toEqual(c);
+  const room = restaurantRoom();
+  room.stops[0].waypoints = [a,b,c];
+  room.stops[0].flightSeconds = 4;
+  expect(parseImmersiveSpace(JSON.parse(JSON.stringify(room)))).toEqual({ok:true,space:room});
+  room.stops[0].waypoints = Array(13).fill(a);
+  expect(parseImmersiveSpace(room).ok).toBe(false);
 });

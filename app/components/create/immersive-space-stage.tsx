@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import type * as Three from "three";
 import "./immersive-space.css";
 import {
-  cameraBetween,
+  cameraFlight,
   lookAround,
   quadMatrix3d,
   type CameraPose,
@@ -88,6 +88,9 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     from: null as CameraPose | null,
     to: null as CameraPose | null,
     startedAt: 0,
+    duration: 1400,
+    chapter: "",
+    waypoints: [] as CameraPose[],
     look: { x: 0, y: 0 },
     wantLook: look,
     frame: 0,
@@ -107,6 +110,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   // Build (and rebuild when the spec changes — Studio edits stream in here).
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const el = canvas.current;
     if (!el) return;
     (async () => {
@@ -115,6 +119,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
         const { buildSpace } = await import("@/lib/create/immersive-space-three");
         if (cancelled) return;
+        const parsedSpace = JSON.parse(spaceKey) as ImmersiveSpace;
+        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion, signal: controller.signal });
+        if (cancelled) {
+          built.dispose();
+          return;
+        }
         let rt = runtime.current;
         if (!rt) {
           const renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
@@ -136,12 +146,6 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
           rt.scene.remove(rt.built.root);
           rt.built.dispose();
         }
-        const parsedSpace = JSON.parse(spaceKey) as ImmersiveSpace;
-        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion });
-        if (cancelled) {
-          built.dispose();
-          return;
-        }
         rt.built = built;
         rt.scene.add(built.root);
         rt.renderer.shadowMap.needsUpdate = true;
@@ -158,6 +162,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [spaceKey, reducedMotion]);
 
@@ -190,10 +195,14 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     const portrait = el ? el.clientHeight > el.clientWidth * 1.15 : false;
     const target = (portrait && chosen.portraitCamera) || chosen.camera;
     const to: CameraPose = { position: [...target.position] as Vec3, target: [...target.target] as Vec3, fov: target.fov };
-    s.from = s.pose ?? to;
+    const entering = s.chapter !== chosen.id && !!s.pose;
+    s.chapter = chosen.id;
+    s.waypoints = entering ? chosen.waypoints ?? [] : [];
+    s.duration = entering ? (chosen.flightSeconds ?? 1.4) * 1000 : 0;
+    s.from = s.duration && !reducedMotion ? s.pose : null;
     s.to = to;
     s.startedAt = performance.now();
-    if (reducedMotion || !s.pose) s.pose = to;
+    if (!s.from) s.pose = to;
     s.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, spaceKey, reducedMotion]);
@@ -231,8 +240,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       if (!rt || !visible || !s.to) return;
       let moving = false;
       if (s.from && !reducedMotion) {
-        const t = Math.min(1, (now - s.startedAt) / 1400);
-        s.pose = cameraBetween(s.from, s.to, t);
+        const t = Math.min(1, (now - s.startedAt) / s.duration);
+        s.pose = cameraFlight(s.from, s.to, s.waypoints, t);
         if (t < 1) moving = true; else s.from = null;
       } else s.pose = s.to;
       const k = reducedMotion ? 1 : 0.14;

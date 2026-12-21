@@ -1,3 +1,4 @@
+import { mediaFilterCss } from "@/lib/studio/media-adjustments";
 import { effectiveClipVolume } from "@/lib/studio/audio-engine";
 import {
   compositionDurationMs,
@@ -40,14 +41,6 @@ function trackKindForClip(composition: StudioComposition, clip: CompositionClip)
   return composition.tracks.find((track) => track.id === clip.trackId)?.kind ?? null;
 }
 
-function mediaFilter(layer: NonNullable<CompositionClip["designLayer"]>) {
-  const brightness = 1 + (layer.brightness ?? 0);
-  const contrast = 1 + (layer.contrast ?? 0);
-  const saturation = 1 + (layer.saturation ?? 0);
-  const grayscale = Math.max(0, Math.min(1, layer.grayscale ?? 0));
-  const blur = Math.max(0, layer.blur ?? 0);
-  return `brightness(${brightness}) contrast(${contrast}) saturate(${saturation}) grayscale(${grayscale}) blur(${blur}px)`;
-}
 
 function mediaDimensions(media: PreparedVisual) {
   return media.kind === "image"
@@ -136,7 +129,7 @@ function drawSemanticLayer(
 
   ctx.save();
   ctx.globalAlpha = opacity;
-    ctx.globalCompositeOperation = studioCanvasCompositeOperation(undefined);
+  ctx.globalCompositeOperation = studioCanvasCompositeOperation(layer.blendMode);
   ctx.translate(xf.x + effect.offsetX * composition.width, xf.y);
   ctx.rotate((xf.rotation * Math.PI) / 180);
   ctx.scale(xf.scale, xf.scale);
@@ -159,7 +152,7 @@ function drawSemanticLayer(
     const lines = (layer.text ?? "").split(/\n/).slice(0, 40);
     lines.forEach((line, index) => ctx.fillText(line, x, index * lineHeight, width));
   } else if ((layer.type === "image" || layer.type === "video") && media) {
-    ctx.filter = mediaFilter(layer);
+    ctx.filter = mediaFilterCss(layer) ?? "none";
     ctx.save();
     if (layer.flipX || layer.flipY) {
       ctx.translate(layer.flipX ? width : 0, layer.flipY ? height : 0);

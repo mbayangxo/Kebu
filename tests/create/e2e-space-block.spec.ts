@@ -206,3 +206,74 @@ test("Studio saves a bouncing object, exports a still and reopens it in Builder"
   expect(saved.lighting).toMatchObject({sunDirection:54, sunElevation:29});
   expect(saved.materials.floor).toMatchObject({pattern:"terrazzo", metalness:0.2});
 });
+
+test("camera paths travel between independent browser contexts through the workspace API", async ({browser}) => {
+  test.skip(process.env.KEBU_TEST_SPACE_CLOUD !== "1", "Uses the isolated Supabase API fixture");
+  let draft = "";
+  let revision = 0;
+  async function editor() {
+    const page = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true});
+    await page.route("**/rest/v1/studio_space_cloud_drafts**", async route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const headers = {"access-control-allow-origin":"*"};
+      if (req.method() === "GET") return route.fulfill({headers,json: [{draft,revision}]});
+      if (req.method() === "PATCH" && url.searchParams.get("revision") !== "eq."+revision)
+        return route.fulfill({headers,json:[]});
+      draft = req.postDataJSON().draft;
+      revision++;
+      return route.fulfill({headers,json:req.method()==="POST"?{revision}:[{revision}]});
+    });
+    await page.goto(FIXTURE+"?mode=ultra");
+    return page;
+  }
+  const first = await editor();
+  const second = await editor();
+  try {
+    await first.getByText("Camera path", {exact:true}).first().tap();
+    await first.getByRole("button",{name:"Add waypoint"}).first().tap();
+    await first.getByLabel("Waypoint 1 position X").fill("2.1");
+    await first.getByLabel("Travel time (seconds)").first().fill("3.5");
+    await first.getByRole("button",{name:"Save environment to cloud"}).tap();
+    await expect(first.getByText("Environment saved to your Kebu workspace.")).toBeVisible();
+    second.once("dialog",dialog=>dialog.accept());
+    await second.getByRole("button",{name:"Open cloud environment"}).tap();
+    await expect(second.getByText("Opened the workspace environment.")).toBeVisible();
+    expect((await json(second)).stops[0].waypoints[0].position[0]).toBe(2.1);
+    expect((await json(second)).stops[0].flightSeconds).toBe(3.5);
+    await second.getByLabel("Space name").fill("New revision");
+    await second.getByRole("button",{name:"Save environment to cloud"}).tap();
+    await expect.poll(()=>revision).toBe(2);
+    await first.getByRole("button",{name:"Save environment to cloud"}).tap();
+    await expect(first.getByText(/A cloud draft already exists/)).toBeVisible();
+    expect(JSON.parse(draft).name).toBe("New revision");
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+test("imported 3D model lands on a raised platform and exports at its contact height", async ({page}) => {
+  test.slow();
+  await page.route("https://models.example.test/room.glb", route => route.fulfill({
+    path:"public/demo/3d/textured-box.glb", contentType:"model/gltf-binary",
+    headers:{"access-control-allow-origin":"*"},
+  }));
+  await page.goto(FIXTURE + "?mode=ultra");
+  await page.getByRole("button",{name:"+ box"}).click();
+  await page.getByText("Place a 3D model",{exact:true}).click();
+  await page.getByLabel("Public GLB link").fill("https://models.example.test/room.glb");
+  await page.getByRole("button",{name:"Add model to room"}).click();
+  await page.getByLabel("Model height (m)").fill("0.4");
+  await page.getByLabel("Drop onto this position").last().check();
+  await page.getByLabel(/Land on the first solid/).check();
+  const model = (await json(page)).objects.at(-1);
+  expect(model.size[1]).toBe(0.4);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Download GLB (Blender)"}).click();
+  const bytes = await (await import("node:fs/promises")).readFile(await (await download).path());
+  const gltf = JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
+  const node = gltf.nodes.find((item:{name:string}) => item.name===model.id);
+  expect(node.children.length).toBeGreaterThan(0);
+  expect(node.translation?.[1] ?? node.matrix[13]).toBeCloseTo(0.6,2);
+});

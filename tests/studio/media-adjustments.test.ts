@@ -41,3 +41,18 @@ describe("Studio media adjustments", () => {
     expect(layer.blur).toBe(3);
   });
 });
+
+it("retains photo grading and blend mode when converted to an editable video", async () => {
+  const { defaultCanvasDocument } = await import("@/lib/studio/canvas-document");
+  const { designDocumentToComposition } = await import("@/lib/studio/design-to-composition");
+  const doc = defaultCanvasDocument("instagram_post", {businessName:"Studio"});
+  const layer = canvasLayerSchema.parse({
+    id:"ly_grade", name:"Campaign", type:"image", imageUrl:"https://example.com/campaign.jpg",
+    x:0, y:0, width:400, height:400, locked:false, opacity:1, rotation:0,
+    brightness:0.9, contrast:1.15, saturation:1.3, blendMode:"multiply",
+  });
+  doc.pages[0].layers = [layer];
+  const converted = designDocumentToComposition(doc).clips[0].designLayer!;
+  expect(mediaFilterCss(converted)).toBe("brightness(0.9) contrast(1.15) saturate(1.3)");
+  expect(converted.blendMode).toBe("multiply");
+});
