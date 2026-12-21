@@ -105,6 +105,35 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
         "same missingTableMessage() helper as above, called for the businesses table lookup — never returns the raw message",
     },
   ],
+  "app/api/studio/sticker-collections/route.ts": [
+    {
+      line: 31,
+      reason:
+        "passed only to the local tableMissing() helper (same shape as missingTableMessage() above), which maps known schema-missing errors to a boolean used to pick one of a few fixed safe strings — never returns the raw message",
+    },
+    {
+      line: 68,
+      reason:
+        "same local tableMissing() helper as above, called for the sticker-collection insert — never returns the raw message",
+    },
+  ],
+  "app/api/studio/sticker-collections/[id]/route.ts": [
+    {
+      line: 29,
+      reason:
+        "passed only to the local tableMissing() helper (same shape as missingTableMessage() in app/api/businesses/route.ts), which maps known schema-missing errors to a boolean used to pick one of a few fixed safe strings — never returns the raw message",
+    },
+    {
+      line: 67,
+      reason:
+        "same local tableMissing() helper as above, called for the sticker-collection update — never returns the raw message",
+    },
+    {
+      line: 83,
+      reason:
+        "same local tableMissing() helper as above, called for the sticker-collection delete — never returns the raw message",
+    },
+  ],
   "app/api/projects/[id]/assets/upload/route.ts": [
     {
       line: 157,
