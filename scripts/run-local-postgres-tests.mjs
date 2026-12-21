@@ -25,7 +25,8 @@ try {
   if (await finished(init) !== 0) throw Error("Disposable PostgreSQL initialization failed; see native-postgres.log");
   const socket = createServer(); await new Promise((resolve, reject) => { socket.once("error", reject); socket.listen(0, "127.0.0.1", resolve); });
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve));
-  server = spawn(join(nativeRoot, "bin/postgres"), ["-D", data, "-h", "127.0.0.1", "-p", String(port), "-k", directory], childOptions);
+  // The harness uses loopback TCP only. Sandboxes can disallow Unix socket creation.
+  server = spawn(join(nativeRoot, "bin/postgres"), ["-D", data, "-h", "127.0.0.1", "-p", String(port), "-k", ""], childOptions);
   server.stdout.pipe(log, { end: false }); server.stderr.pipe(log, { end: false });
   const url = `postgresql://postgres@127.0.0.1:${port}/postgres`;
   let ready = false;
