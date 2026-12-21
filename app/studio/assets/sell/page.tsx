@@ -7,12 +7,15 @@ import { KEBU } from "@/lib/kebu-brand";
 
 type DeveloperAsset = {
   id: string;
-  kind: "photo" | "font" | "pattern" | "texture";
+  kind: "photo" | "font" | "pattern" | "texture" | "model" | "environment" | "animation" | "transition" | "template" | "sticker" | "effect";
   name: string;
-  status: "draft" | "published" | "archived";
+  status: "draft" | "pending_review" | "published" | "rejected" | "archived";
   acquireCount: number;
   priceCents: number;
 };
+
+/** model/environment/template go to a human reviewer instead of publishing instantly — see lib/studio/creative-assets-marketplace.ts. */
+const REVIEWED_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["model", "environment", "template"]);
 
 type DeveloperProfile = { id: string; displayName: string; status: string } | null;
 
@@ -190,6 +193,8 @@ export default function StudioAssetSellPage() {
       setFileUrl("");
       setPreviewUrl("");
       setPriceXof("");
+      const notes = [typeof data.message === "string" ? data.message : null, typeof data.warning === "string" ? data.warning : null].filter(Boolean);
+      if (notes.length) setNote(notes.join(" "));
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not publish this asset.");
@@ -357,7 +362,19 @@ export default function StudioAssetSellPage() {
                 <option value="texture">Texture</option>
                 <option value="photo">Photo</option>
                 <option value="font">Font</option>
+                <option value="sticker">Sticker</option>
+                <option value="effect">Effect</option>
+                <option value="transition">Transition</option>
+                <option value="animation">Animation</option>
+                <option value="model">3D model — reviewed before going live</option>
+                <option value="environment">3D environment — reviewed before going live</option>
+                <option value="template">Template — reviewed before going live</option>
               </select>
+              {REVIEWED_KINDS.has(kind) ? (
+                <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>
+                  A Kebu reviewer checks this kind before it's visible in the marketplace.
+                </span>
+              ) : null}
             </label>
             <label className="block">
               <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Name</span>

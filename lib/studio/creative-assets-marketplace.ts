@@ -11,8 +11,49 @@ export { getOrCreateDeveloperProfile, type DeveloperProfileRow };
 export const CREATIVE_ASSETS_TABLE_MISSING =
   "Creative assets tables missing. Apply the studio_creative_assets_marketplace migration.";
 
-export const CREATIVE_ASSET_KINDS = ["photo", "font", "pattern", "texture"] as const;
+export const CREATIVE_ASSET_KINDS = [
+  "photo", "font", "pattern", "texture",
+  "model", "environment", "animation", "transition", "template", "sticker", "effect",
+] as const;
 export type CreativeAssetKind = (typeof CREATIVE_ASSET_KINDS)[number];
+
+/**
+ * Kinds whose files carry more risk of being broken, oversized or misleading than a
+ * photo/font/pattern/texture (a malformed 3D model, a template that silently fails to
+ * open, an environment spec that doesn't render). These go through a real human
+ * quality-review step (supabase/rollouts/creative-assets-marketplace-review.sql)
+ * instead of instant self-publish. Every other kind keeps today's existing behavior
+ * unchanged.
+ */
+export const REVIEWED_CREATIVE_ASSET_KINDS = ["model", "environment", "template"] as const;
+
+export const CREATIVE_ASSET_LICENSE_TYPES = ["free-use", "attribution-required", "kebu-exclusive"] as const;
+export type CreativeAssetLicenseType = (typeof CREATIVE_ASSET_LICENSE_TYPES)[number];
+
+/**
+ * Shallow, name-based sanity check for a kind's expected file shape — this is not a
+ * substitute for the real byte-level validator (lib/create/glb-validate.ts for a GLB
+ * model). It exists only to catch an obviously wrong file before it ever reaches a
+ * human reviewer's queue. The actual, trusted GLB structural check already runs at
+ * upload time in the Builder's own upload route (app/api/projects/[id]/assets/upload);
+ * a model-kind asset is expected to reuse that same validated upload rather than have
+ * this marketplace layer fetch and re-decode an arbitrary developer-submitted URL
+ * itself, which would be a server-side request forgery risk this slice does not take on.
+ */
+export function creativeAssetFileUrlHint(kind: CreativeAssetKind, fileUrl: string): string | null {
+  const lower = fileUrl.toLowerCase().split(/[?#]/)[0];
+  const expected: Partial<Record<CreativeAssetKind, readonly string[]>> = {
+    model: [".glb", ".gltf"],
+    font: [".woff2", ".woff", ".ttf", ".otf"],
+    photo: [".png", ".jpg", ".jpeg", ".webp"],
+    texture: [".png", ".jpg", ".jpeg", ".webp"],
+    sticker: [".png", ".svg"],
+  };
+  const extensions = expected[kind];
+  if (!extensions) return null;
+  if (extensions.some((ext) => lower.endsWith(ext))) return null;
+  return `A ${kind} listing's file is usually one of: ${extensions.join(", ")}. Double-check the file before submitting.`;
+}
 
 function tableMissing(message: string | undefined): boolean {
   return Boolean(message?.includes("does not exist") || message?.includes("schema cache"));
@@ -45,10 +86,24 @@ export type CreativeAssetRow = {
   license_note: string;
   price_cents: number;
   acquire_count: number;
-  status: "draft" | "published" | "archived";
+  status: "draft" | "pending_review" | "published" | "rejected" | "archived";
   created_at: string;
   updated_at: string;
   developer_name?: string;
+  /**
+   * Only populated by listPendingCreativeAssetReviews/the review functions below — the
+   * base ASSET_COLUMNS list deliberately does not select these, so every existing read
+   * path (listing/publishing a photo/font/pattern/texture) keeps working unchanged
+   * whether or not supabase/rollouts/creative-assets-marketplace-review.sql has been
+   * applied yet. Querying these columns before that rollout runs would 503 (the same
+   * "apply the migration" path CREATIVE_ASSETS_TABLE_MISSING already uses for a missing
+   * column, not only a missing table) — which is correct for the new reviewer queue,
+   * but would be a real regression if it ever applied to the existing listing calls.
+   */
+  license_type?: CreativeAssetLicenseType;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
 };
 
 export type CreativeAssetLibraryRow = {
@@ -158,7 +213,7 @@ export async function createCreativeAsset(
     priceCents?: number;
     publish?: boolean;
   },
-): Promise<{ ok: true; item: CreativeAssetRow } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; item: CreativeAssetRow; fileHint?: string } | { ok: false; status: number; error: string }> {
   const profileRes = await getOrCreateDeveloperProfile(supabase, userId, {
     displayName: input.name.slice(0, 40) || "Developer",
   });
@@ -183,7 +238,12 @@ export async function createCreativeAsset(
 
   const baseSlug = slugify(name) || `asset-${Date.now().toString(36)}`;
   const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 8)}`;
-  const status = input.publish ? "published" : "draft";
+  // Model/environment/template submissions go to a human reviewer instead of publishing
+  // instantly — see REVIEWED_CREATIVE_ASSET_KINDS. Every other kind keeps today's
+  // existing instant self-publish, unchanged.
+  const reviewed = (REVIEWED_CREATIVE_ASSET_KINDS as readonly string[]).includes(input.kind);
+  const status = input.publish ? (reviewed ? "pending_review" : "published") : "draft";
+  const fileHint = input.publish ? creativeAssetFileUrlHint(input.kind, input.fileUrl) : null;
 
   const { data, error } = await supabase
     .from("marketplace_creative_assets")
@@ -210,7 +270,7 @@ export async function createCreativeAsset(
   if (error || !data) {
     return { ok: false, status: 500, error: error?.message ?? "Could not publish this asset." };
   }
-  return { ok: true, item: data as CreativeAssetRow };
+  return { ok: true, item: data as CreativeAssetRow, ...(fileHint ? { fileHint } : {}) };
 }
 
 export async function setCreativeAssetStatus(
@@ -218,19 +278,26 @@ export async function setCreativeAssetStatus(
   userId: string,
   assetId: string,
   status: "draft" | "published" | "archived",
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; status: "draft" | "pending_review" | "published" | "archived" } | { ok: false; status: number; error: string }> {
   const mine = await listDeveloperCreativeAssets(supabase, userId);
   if (!mine.ok) return mine;
   if (!mine.profile) return { ok: false, status: 403, error: "Create a developer account first." };
   const row = mine.items.find((i) => i.id === assetId);
   if (!row) return { ok: false, status: 404, error: "Asset not found." };
 
+  // A model/environment/template listing can never go straight from here to 'published' —
+  // that would let a developer self-approve their own submission and skip the reviewer
+  // entirely (public.review_creative_asset is the only path that may set 'published' for
+  // these kinds). Resubmitting instead routes back into the same review queue.
+  const reviewed = (REVIEWED_CREATIVE_ASSET_KINDS as readonly string[]).includes(row.kind);
+  const effectiveStatus = reviewed && status === "published" ? "pending_review" : status;
+
   const { error } = await supabase
     .from("marketplace_creative_assets")
-    .update({ status })
+    .update({ status: effectiveStatus })
     .eq("id", assetId);
   if (error) return { ok: false, status: 500, error: error.message };
-  return { ok: true };
+  return { ok: true, status: effectiveStatus };
 }
 
 /** Free assets unlock immediately; priced ones start a real Joko checkout (mirrors acquireMarketplaceAesthetic). */
@@ -402,3 +469,53 @@ export async function listMyCreativeAssetLibrary(
   });
   return { ok: true, items };
 }
+
+const ROLLOUT_NOT_APPLIED_ERROR =
+  "The creative-assets quality-review rollout hasn't been applied yet (supabase/rollouts/creative-assets-marketplace-review.sql). Nothing to review.";
+
+/**
+ * The reviewer's queue (public.review_creative_asset's companion read). Calling
+ * `select public.list_pending_creative_asset_reviews()` directly would return a bare
+ * rowset without our own column list/error handling, so this selects the function's
+ * result the same way any other table-returning RPC is read in this codebase.
+ */
+export async function listPendingCreativeAssetReviews(
+  supabase: SupabaseClient,
+): Promise<{ ok: true; items: CreativeAssetRow[] } | { ok: false; status: number; error: string }> {
+  const { data, error } = await supabase.rpc("list_pending_creative_asset_reviews");
+  if (error) {
+    if (tableMissing(error.message) || /list_pending_creative_asset_reviews/.test(error.message ?? "")) {
+      return { ok: false, status: 503, error: ROLLOUT_NOT_APPLIED_ERROR };
+    }
+    return { ok: false, status: 500, error: error.message };
+  }
+  return { ok: true, items: (data ?? []) as CreativeAssetRow[] };
+}
+
+/**
+ * Approve or reject a pending_review submission. Authorization is enforced inside the
+ * database function itself (private.is_creative_asset_reviewer), not just here — this
+ * wrapper only shapes the error for the route, it is not the security boundary.
+ */
+export async function reviewCreativeAsset(
+  supabase: SupabaseClient,
+  assetId: string,
+  action: "approve" | "reject",
+  reason?: string,
+): Promise<{ ok: true; item: CreativeAssetRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await supabase.rpc("review_creative_asset", {
+    p_id: assetId,
+    p_action: action,
+    p_reason: reason?.trim() || null,
+  });
+  if (error) {
+    if (tableMissing(error.message) || /review_creative_asset/.test(error.message ?? "")) {
+      return { ok: false, status: 503, error: ROLLOUT_NOT_APPLIED_ERROR };
+    }
+    if (error.code === "42501") return { ok: false, status: 403, error: "You're not authorized to review creative assets." };
+    if (error.code === "40001") return { ok: false, status: 409, error: "Only a submission awaiting review can be reviewed." };
+    return { ok: false, status: 400, error: error.message };
+  }
+  return { ok: true, item: data as CreativeAssetRow };
+}
+
