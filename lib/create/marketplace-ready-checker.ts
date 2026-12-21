@@ -4,7 +4,8 @@
  * marketplace policy copied in: this walks the site's own saved structure for
  * concrete defects (broken internal links, missing media, dangling responsive
  * references, missing alt text, missing SEO/social metadata, oversized inline
- * assets, possible leaked secrets) and reports them with a plain-language fix.
+ * assets, possible leaked secrets, a 3D camera/motion or video-trim setting with
+ * nothing attached to it) and reports them with a plain-language fix.
  *
  * This never changes the customer's project. The customer reviews and fixes
  * manually, or can ask Kebu AI to resolve `aiFixable` issues — never silently.
@@ -24,7 +25,8 @@ export type MarketplaceReadyCategory =
   | "responsive"
   | "performance"
   | "seo"
-  | "security";
+  | "security"
+  | "animation";
 
 export type MarketplaceReadySeverity = "blocker" | "warning";
 
@@ -84,6 +86,7 @@ function categoryBucket(): Record<MarketplaceReadyCategory, { blockers: number; 
     performance: { blockers: 0, warnings: 0 },
     seo: { blockers: 0, warnings: 0 },
     security: { blockers: 0, warnings: 0 },
+    animation: { blockers: 0, warnings: 0 },
   };
 }
 
@@ -240,7 +243,9 @@ export function checkMarketplaceReadiness(definition: WebsiteDefinition): Market
       // generic key walk above, so "no alt" is only raised when there's an actual image to
       // describe (an empty item already gets the "missing image" issue on its own).
       if (sectionType === "gallery") {
-        const items = (section.props as { items?: { src?: unknown; alt?: unknown }[] } | undefined)?.items;
+        const items = (section.props as {
+          items?: { src?: unknown; alt?: unknown; modelUrl?: unknown; camera?: unknown; objectMotion?: unknown; videoSrc?: unknown; clipIn?: unknown; clipOut?: unknown }[];
+        } | undefined)?.items;
         if (Array.isArray(items)) {
           items.forEach((item, i) => {
             const src = typeof item?.src === "string" ? item.src.trim() : "";
@@ -255,6 +260,40 @@ export function checkMarketplaceReadiness(definition: WebsiteDefinition): Market
                 sectionType,
                 message: `Image ${i + 1} in the ${sectionType} section has no alt text, so screen reader visitors can't tell what it shows.`,
                 fix: "Describe the image in a few words — what it shows, not \"image of\".",
+                aiFixable: true,
+              });
+            }
+
+            // ANIMATION — a 3D camera path or object motion only does anything once a
+            // model is attached (see lib/create/model-camera.ts, read by both the OBJ and
+            // glTF stages); without one it's a setting that silently does nothing.
+            const modelUrl = typeof item?.modelUrl === "string" ? item.modelUrl.trim() : "";
+            if (!modelUrl && (typeof item?.camera === "string" || typeof item?.objectMotion === "string")) {
+              issues.push({
+                id: newIssueId(["animation", page.slug, sectionId, `items[${i}].camera`]),
+                category: "animation",
+                severity: "blocker",
+                pageSlug: page.slug,
+                sectionId,
+                sectionType,
+                message: `Image ${i + 1} in the ${sectionType} section has a 3D camera move or object motion set, but no 3D model — the motion never plays.`,
+                fix: "Add a 3D model (.glb/.gltf/.obj) to this item, or remove the camera/motion setting.",
+                aiFixable: true,
+              });
+            }
+
+            // A clip trim only means something once there's a video to trim.
+            const videoSrc = typeof item?.videoSrc === "string" ? item.videoSrc.trim() : "";
+            if (!videoSrc && (typeof item?.clipIn === "number" || typeof item?.clipOut === "number")) {
+              issues.push({
+                id: newIssueId(["animation", page.slug, sectionId, `items[${i}].clip`]),
+                category: "animation",
+                severity: "warning",
+                pageSlug: page.slug,
+                sectionId,
+                sectionType,
+                message: `Image ${i + 1} in the ${sectionType} section has a video trim set, but no video — it has no effect.`,
+                fix: "Add a video to this item, or remove the trim setting.",
                 aiFixable: true,
               });
             }
@@ -273,6 +312,28 @@ export function checkMarketplaceReadiness(definition: WebsiteDefinition): Market
               aiFixable: false,
             });
           }
+        }
+      }
+
+      // Plain "image" sections have the same src/alt pairing as a gallery item, but
+      // aren't nested in an items array, so the generic key walk above (which flags a
+      // missing image) needs this separate, precise check for a present-but-undescribed one.
+      if (sectionType === "image") {
+        const props = section.props as { src?: unknown; alt?: unknown } | undefined;
+        const src = typeof props?.src === "string" ? props.src.trim() : "";
+        const alt = typeof props?.alt === "string" ? props.alt.trim() : "";
+        if (src && !alt) {
+          issues.push({
+            id: newIssueId(["accessibility", page.slug, sectionId, "alt"]),
+            category: "accessibility",
+            severity: "warning",
+            pageSlug: page.slug,
+            sectionId,
+            sectionType,
+            message: `The image in this ${sectionType} section has no alt text, so screen reader visitors can't tell what it shows.`,
+            fix: "Describe the image in a few words — what it shows, not \"image of\".",
+            aiFixable: true,
+          });
         }
       }
     }

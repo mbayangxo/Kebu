@@ -237,4 +237,59 @@ describe("checkMarketplaceReadiness", () => {
     checkMarketplaceReadiness(def);
     expect(JSON.stringify(def)).toBe(before);
   });
+
+  it("flags a plain image section with a photo but no alt text", () => {
+    const def = define(baseSite([page("home", [{ id: "a", type: "image", props: { src: "https://example.com/a.jpg", alt: "" } }])]));
+    const report = checkMarketplaceReadiness(def);
+    const issue = report.issues.find((i) => i.category === "accessibility");
+    expect(issue?.severity).toBe("warning");
+    expect(issue?.message).toContain("no alt text");
+  });
+
+  it("does not flag a plain image section that has alt text", () => {
+    const def = define(baseSite([page("home", [{ id: "a", type: "image", props: { src: "https://example.com/a.jpg", alt: "A woven basket" } }])]));
+    const report = checkMarketplaceReadiness(def);
+    expect(report.issues.filter((i) => i.category === "accessibility")).toHaveLength(0);
+  });
+
+  it("flags a 3D camera move or object motion set on a gallery item with no model as a broken-animation blocker", () => {
+    const def = define(
+      baseSite([page("home", [{ id: "g1", type: "gallery", props: { items: [{ src: "https://example.com/a.jpg", alt: "A stall", camera: "orbit" }] } }])]),
+    );
+    const report = checkMarketplaceReadiness(def);
+    const issue = report.issues.find((i) => i.category === "animation" && i.message.includes("camera move"));
+    expect(issue?.severity).toBe("blocker");
+    expect(issue?.aiFixable).toBe(true);
+  });
+
+  it("does not flag a camera move when a 3D model is actually attached", () => {
+    const def = define(
+      baseSite([page("home", [{
+        id: "g1", type: "gallery",
+        props: { items: [{ src: "https://example.com/a.jpg", alt: "A stall", camera: "orbit", modelUrl: "https://example.com/stall.glb" }] },
+      }])]),
+    );
+    const report = checkMarketplaceReadiness(def);
+    expect(report.issues.filter((i) => i.category === "animation")).toHaveLength(0);
+  });
+
+  it("flags a video trim set on a gallery item with no video as a warning", () => {
+    const def = define(
+      baseSite([page("home", [{ id: "g1", type: "gallery", props: { items: [{ src: "https://example.com/a.jpg", alt: "A stall", clipIn: 10, clipOut: 80 }] } }])]),
+    );
+    const report = checkMarketplaceReadiness(def);
+    const issue = report.issues.find((i) => i.category === "animation" && i.message.includes("video trim"));
+    expect(issue?.severity).toBe("warning");
+  });
+
+  it("does not flag a video trim when a video is actually attached", () => {
+    const def = define(
+      baseSite([page("home", [{
+        id: "g1", type: "gallery",
+        props: { items: [{ src: "https://example.com/a.jpg", alt: "A stall", clipIn: 10, clipOut: 80, videoSrc: "https://example.com/stall.mp4" }] },
+      }])]),
+    );
+    const report = checkMarketplaceReadiness(def);
+    expect(report.issues.filter((i) => i.category === "animation")).toHaveLength(0);
+  });
 });

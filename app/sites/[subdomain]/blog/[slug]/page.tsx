@@ -5,6 +5,15 @@ import { mapBlogPostRow, type BlogPostRow } from "@/lib/create/site-blog";
 
 type Params = { params: Promise<{ subdomain: string; slug: string }> };
 
+/**
+ * Sets its own openGraph/twitter (not just title/description) because a shared blog
+ * post must unfurl with the post's own title/excerpt/cover image, not the site's
+ * generic home-page preview it would otherwise inherit unchanged from layout.tsx for
+ * those two fields specifically — see app/sites/[subdomain]/page.tsx's comment on how
+ * Next.js metadata merging works (a key this segment doesn't set is inherited as-is;
+ * a key it does set entirely replaces the outer one, so this must set a complete
+ * openGraph/twitter here rather than only title/description).
+ */
 export async function generateMetadata({ params }: Params) {
   const { subdomain, slug } = await params;
   const admin = createServiceClient();
@@ -15,15 +24,31 @@ export async function generateMetadata({ params }: Params) {
 
   const { data: post } = await admin
     .from("project_blog_posts")
-    .select("title, excerpt")
+    .select("title, excerpt, cover_url")
     .eq("project_id", project.id)
     .eq("slug", slug)
     .eq("status", "published")
     .maybeSingle();
 
+  const title = post?.title ? `${post.title} · ${project.title}` : `Blog · ${project.title}`;
+  const description = post?.excerpt || undefined;
+  const coverUrl = post?.cover_url?.trim() || undefined;
+
   return {
-    title: post?.title ? `${post.title} · ${project.title}` : `Blog · ${project.title}`,
-    description: post?.excerpt || undefined,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "article" as const,
+      ...(coverUrl ? { images: [{ url: coverUrl, alt: title }] } : {}),
+    },
+    twitter: {
+      card: coverUrl ? ("summary_large_image" as const) : ("summary" as const),
+      title,
+      description,
+      ...(coverUrl ? { images: [coverUrl] } : {}),
+    },
   };
 }
 
