@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## December 20 — Studio presentations and manual authoring (ported forward from `release/kebu-builder-studio-2026-12-20`, Dec 22)
+
+Studio now opens the native presentation editor from **New presentation**. Presentation downloads wait for the latest content save, and the export route rejects a link if its saved revision has changed. A failed database read or invalid saved slide returns an error instead of a misleading download.
+
+The browser checks exercised the Studio entry point, editing and reopening, PDF and PPTX contents, stale export rejection, keyboard presentation controls, and access isolation against local Postgres. Separate Studio browser checks passed for social post image export, saved page order, and trimming and exporting video with audio. These checks used test accounts and assets.
+
+## December 18 — daily sweep: clean gate, no code bugs found, no new dormant code
+
 ## December 18 — NDAOAN House 3D screening room (IMPLEMENTED, locally TESTED)
 
 Original vintage-TV screening room on the 3D space engine; the gallery plays as channels on the 3D glass (live HTML, perspective-mapped) with remote-style controls, power, guide, static and a flat fallback. Reusable as Builder layout "3D television room" and via Build It For Me. `/ndaoan-house` and NDAOAN's template home use it. Evidence: unit (`immersive-space.test.ts` 13), Chrome e2e `e2e-television-room.spec.ts` 5 at 1440/820/390 (original test-card channels; real stills not reachable here), screenshots `evidence/ndaoan-tv-2026-12-18/`. Not verified: hosted page with real film stills; NDAOAN's saved project unchanged.

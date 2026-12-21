@@ -22,7 +22,9 @@ export async function GET(req: Request, { params }: Params) {
   if (!z.string().uuid().safeParse(id).success) {
     return NextResponse.json({ error: "Invalid deck id." }, { status: 400 });
   }
-  const format = new URL(req.url).searchParams.get("format") === "pptx" ? "pptx" : "pdf";
+  const query = new URL(req.url).searchParams;
+  const format = query.get("format") === "pptx" ? "pptx" : "pdf";
+  const revision = query.get("revision");
 
   const { data: node, error: nodeError } = await supabase
     .from("library_nodes")
@@ -34,17 +36,21 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Deck not found." }, { status: 404 });
   }
 
-  const { data: body } = await supabase
+  const { data: body, error: bodyError } = await supabase
     .from("slide_bodies")
-    .select("slides, width, height")
+    .select("slides, width, height, updated_at")
     .eq("id", id)
     .maybeSingle();
 
-  const rawSlides = Array.isArray(body?.slides) && body.slides.length ? body.slides : [blankSlide(newSlideId())];
-  const slides = rawSlides
-    .map((s: unknown) => slideSchema.safeParse(s))
-    .filter((r): r is { success: true; data: ReturnType<typeof slideSchema.parse> } => r.success)
-    .map((r) => r.data);
+  if (bodyError) return NextResponse.json({ error: "Could not load saved slides for export." }, { status: 503 });
+  if (revision !== null && revision !== (body?.updated_at ?? "initial")) {
+    return NextResponse.json({ error: "This deck changed. Reopen it before exporting." }, { status: 409 });
+  }
+  const savedSlides = body?.slides ?? [];
+  const emptyDeck = Array.isArray(savedSlides) && savedSlides.length === 0;
+  const parsed = z.array(slideSchema).min(1).safeParse(emptyDeck ? [blankSlide(newSlideId())] : savedSlides);
+  if (!parsed.success) return NextResponse.json({ error: "Saved slides could not be exported." }, { status: 422 });
+  const slides = parsed.data;
   const width = body?.width ?? 1920;
   const height = body?.height ?? 1080;
 
@@ -56,6 +62,7 @@ export async function GET(req: Request, { params }: Params) {
       return new NextResponse(Buffer.from(bytes), {
         status: 200,
         headers: {
+          "Cache-Control": "private, no-store",
           "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
           "Content-Disposition": `attachment; filename="${filename}.pptx"`,
         },
@@ -65,6 +72,7 @@ export async function GET(req: Request, { params }: Params) {
     return new NextResponse(Buffer.from(bytes), {
       status: 200,
       headers: {
+        "Cache-Control": "private, no-store",
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}.pdf"`,
       },
