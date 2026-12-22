@@ -13,7 +13,8 @@ export async function GET(request: Request) {
 
   if (!code) {
     if (isPasswordReset) {
-      return NextResponse.redirect(`${origin}/forgot-password?error=link_expired`);
+      const issue = searchParams.get("error_code") === "otp_expired" ? "link_expired" : "missing_code";
+      return NextResponse.redirect(`${origin}/forgot-password?error=${issue}`);
     }
     return NextResponse.redirect(`${origin}/login?error=missing_code`);
   }
@@ -23,7 +24,10 @@ export async function GET(request: Request) {
 
   if (error) {
     if (isPasswordReset) {
-      return NextResponse.redirect(`${origin}/forgot-password?error=link_expired`);
+      const issue = error.code === "pkce_code_verifier_not_found" ? "browser_mismatch"
+        : error.code === "flow_state_expired" || error.code === "otp_expired" ? "link_expired"
+        : "exchange_failed";
+      return NextResponse.redirect(`${origin}/forgot-password?error=${issue}`);
     }
     const login = new URL("/login", origin);
     login.searchParams.set("error", "confirm_failed");

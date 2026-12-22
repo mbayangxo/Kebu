@@ -8,6 +8,7 @@ import {
   PORTFOLIO_SITES,
 } from "@/lib/create/portfolio-sites";
 import { isPortfolioOwnerEmail } from "@/lib/create/portfolio-owner";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { builderRateLimit } from "@/lib/api-guard";
 import { kebuAfricaSiteUrl, kebuSitePreviewPath } from "@/lib/create/site-urls";
 
@@ -104,7 +105,7 @@ export async function GET(req: Request) {
     const biz = await ensurePortfolioOwnerBusiness(supabase, user.id);
     if ("error" in biz) {
       return NextResponse.json(
-        { allowed: true, sites: [], error: biz.error, detail: biz.detail },
+        { allowed: true, sites: [], error: biz.error, detail: sanitizeApiError(biz.detail) },
         { status: 500 },
       );
     }
@@ -137,7 +138,7 @@ export async function POST(req: Request) {
 
   const biz = await ensurePortfolioOwnerBusiness(supabase, user.id);
   if ("error" in biz) {
-    return NextResponse.json({ error: biz.error, detail: biz.detail }, { status: 500 });
+    return NextResponse.json({ error: biz.error, detail: sanitizeApiError(biz.detail) }, { status: 500 });
   }
 
   let businessId = biz.businessId;

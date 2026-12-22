@@ -72,9 +72,9 @@ export async function syncCatalogToProductsSections(
     const addressed: Op[] = sections.map((section) => ({ op: "setProp", id: section.id, path: "items", value: [] }));
     const doc = kcd ? await loadKcdDocument(supabase, project, addressed) : null;
     let productResult: { data: ProjectProductRow[] | null; error: PostgrestError | null } = await supabase.from("project_products").select(
-      "id,project_id,business_id,name,description,price_label,image_url,whatsapp_order_message,sort_order,is_active,has_variants,is_subscription,subscription_interval,created_at,updated_at",
+      "id,project_id,business_id,name,description,price_label,image_url,whatsapp_order_message,sort_order,is_active,has_variants,is_subscription,subscription_interval,category,is_available,created_at,updated_at",
     ).eq("project_id", projectId).eq("is_active", true).order("sort_order", { ascending: true });
-    if (productResult.error && /has_variants|is_subscription|subscription_interval/.test(productResult.error.message ?? "") &&
+    if (productResult.error && /has_variants|is_subscription|subscription_interval|\bcategory\b|is_available/.test(productResult.error.message ?? "") &&
         (productResult.error.code === "42703" || productResult.error.code === "PGRST204")) {
       productResult = await supabase.from("project_products").select(
         "id,project_id,business_id,name,description,price_label,image_url,whatsapp_order_message,sort_order,is_active,created_at,updated_at",

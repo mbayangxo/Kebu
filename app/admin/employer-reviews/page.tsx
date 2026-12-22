@@ -12,11 +12,22 @@ type Review = {
   status: string;
   updated_at: string;
 };
+type ReviewEvent = {
+  id: string;
+  business_id: string;
+  decision: string;
+  note: string;
+  registry_checked: boolean;
+  recruiter_checked: boolean;
+  office_checked: boolean;
+  created_at: string;
+};
 export default function Page() {
   const [reports, setReports] = useState<
     { id: string; business_id: string; message: string; created_at: string }[]
   >([]);
   const [rows, setRows] = useState<Review[]>([]),
+    [history, setHistory] = useState<ReviewEvent[]>([]),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -27,6 +38,7 @@ export default function Page() {
       if (!r.ok) throw Error(d.error);
       setRows(d.reviews);
       setReports(d.reports);
+      setHistory(d.history ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load reviews.");
     }
@@ -148,6 +160,30 @@ export default function Page() {
               </button>
             </fieldset>
           </form>
+          {history.filter((e) => e.business_id === row.business_id).length ? (
+            <details>
+              <summary className="min-h-11 cursor-pointer font-semibold">
+                Review history (
+                {history.filter((e) => e.business_id === row.business_id).length})
+              </summary>
+              <ul className="space-y-2">
+                {history
+                  .filter((e) => e.business_id === row.business_id)
+                  .map((e) => (
+                    <li key={e.id} className="rounded border p-2 text-sm">
+                      <p>
+                        <strong>{e.decision}</strong> ·{" "}
+                        {new Date(e.created_at).toLocaleString()} · registry{" "}
+                        {e.registry_checked ? "checked" : "not checked"},
+                        recruiter {e.recruiter_checked ? "checked" : "not checked"},
+                        office {e.office_checked ? "checked" : "not checked"}
+                      </p>
+                      <p className="whitespace-pre-wrap">{e.note}</p>
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
       ))}
       {!rows.length && !error && <p>No reviews loaded.</p>}

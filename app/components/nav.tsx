@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { KebuMark, KebuWordmark } from "./kebu-mark";
 import { KEBU } from "@/lib/kebu-brand";
 import { createClient } from "@/lib/supabase/client";
 import { useKebuUser } from "@/app/hooks/use-kebu-user";
+import { useKebuSignOut } from "@/app/hooks/use-kebu-sign-out";
 import { displayFirstName } from "@/lib/account/user-profile";
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 
@@ -27,10 +28,8 @@ export function Nav({ transparent = false }: { transparent?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const { signOut: handleSignOutShared, signingOut, error: signOutError } = useKebuSignOut();
   const pathname = usePathname();
-  const router = useRouter();
   const supabase = useMemo(() => {
     try { return createClient(); } catch { return null; }
   }, []);
@@ -66,21 +65,8 @@ export function Nav({ transparent = false }: { transparent?: boolean }) {
   }, [supabase]);
 
   async function handleSignOut() {
-    if (!supabase) return;
-    setSigningOut(true);
     setMenuOpen(false);
-    setSignOutError(null);
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      setUser(null);
-      router.push("/");
-      router.refresh();
-    } catch {
-      setSignOutError("Could not sign out. Please retry.");
-    } finally {
-      setSigningOut(false);
-    }
+    await handleSignOutShared();
   }
 
   function isActive(href: string) {

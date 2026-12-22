@@ -1,6 +1,6 @@
 /** Actual local component/SQL journeys. No remote credentials or hosted writes. */
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, cpSync, constants, readdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync, createWriteStream } from "node:fs";
+import { realpathSync, mkdtempSync, mkdirSync, cpSync, constants, readdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync, createWriteStream } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ for (const path of ["app/s5-local-probe", "app/s7-local-probe", "app/spatial-loc
 }
 const root = mkdtempSync(join(tmpdir(), "kebu-native-source-"));
 for (const directory of ["app", "lib", "public", "scripts", "supabase", "tests", "node_modules"]) {
-  cpSync(join(sourceRoot, directory), join(root, directory), { recursive: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(realpathSync(join(sourceRoot, directory)), join(root, directory), { recursive: true, mode: constants.COPYFILE_FICLONE });
 }
 for (const entry of readdirSync(sourceRoot, { withFileTypes: true })) {
   if (entry.isFile() && !entry.name.startsWith(".") && /\.(?:[cm]?[jt]sx?|json)$/.test(entry.name)) copyFileSync(join(sourceRoot, entry.name), join(root, entry.name));
@@ -25,6 +25,8 @@ for (const entry of readdirSync(sourceRoot, { withFileTypes: true })) {
 mkdirSync(join(root, "evidence/3c/s5"), { recursive: true });
 
 const routes = ["app/s5-local-probe", "app/s7-local-probe", "app/spatial-local-probe", "app/collage-local-probe", "app/world-local-probe", "app/video-scene-local-probe", "app/locale-local-probe"];
+const boardFixture = "app/studio-board-local-probe";
+if (process.env.KEBU_CONTENT_BOARD_FIXTURE === "1") routes.push(boardFixture);
 for (const route of routes) if (existsSync(join(root, route))) throw Error("Refusing to overwrite an existing fixture route: " + route);
 const temporaryConfig = join(root, "scripts/native-ui-temporary.config.mjs");
 if (existsSync(temporaryConfig)) throw Error("Existing temporary browser config");
@@ -64,6 +66,10 @@ try {
   copyFileSync(join(root, "tests/creative-core/fixtures/collage-video-ui-page.tsx"), join(root, routes[5], "page.tsx"));
   copyFileSync(join(root, "tests/creative-core/fixtures/collage-video-ui-page.tsx"), join(root, routes[5], "[slug]/page.tsx"));
   mkdirSync(join(root, routes[6])); copyFileSync(join(root, "tests/creative-core/fixtures/locale-state-ui-page.tsx"), join(root, routes[6], "page.tsx"));
+  if (routes.includes(boardFixture)) {
+    mkdirSync(join(root, boardFixture));
+    copyFileSync(join(root, "tests/studio/content-board-fixture.tsx"), join(root, boardFixture, "page.tsx"));
+  }
   writeFileSync(nextConfigPath, originalConfig.replace("const nextConfig: NextConfig = {", "const nextConfig: NextConfig = {\n  devIndicators: false,"));
   writeFileSync(temporaryConfig, `import {defineConfig} from "playwright/test"; export default defineConfig({testDir:${JSON.stringify(join(root,"tests"))},testMatch:"**/*.spec.ts",timeout:120000,maxFailures:1,workers:1,retries:0,reporter:[["list"],["json",{outputFile:${JSON.stringify(join(output,"results.json"))}}]],outputDir:${JSON.stringify(join(output,"traces"))},use:{actionTimeout:10000,baseURL:"http://127.0.0.1:38415",launchOptions:{executablePath:${JSON.stringify(executablePath)},args:["--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--no-zygote","--disable-software-rasterizer"]}}});`);
   log = createWriteStream(join(output, "server.log"));

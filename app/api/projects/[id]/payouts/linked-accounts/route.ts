@@ -19,6 +19,8 @@ const postSchema = z.object({
   accountHolderName: z.string().trim().min(1).max(120),
   accountNumber: z.string().trim().min(4).max(34),
   providerLabel: z.string().trim().max(80).optional(),
+  /** Paystack bank code — optional. Only required to enable the automated Paystack Transfers payout path for this account (see lib/shop/automated-payouts.ts); the manual mark-paid flow never reads it. */
+  bankCode: z.string().trim().min(1).max(20).optional(),
 });
 
 /** This Shop's saved, reusable bank/mobile-money payout destinations. */
@@ -45,6 +47,7 @@ export async function GET(_req: Request, { params }: Params) {
       accountHolderName: a.account_holder_name,
       accountNumber: a.account_number,
       providerLabel: a.provider_label,
+      bankCode: a.bank_code,
       createdAt: a.created_at,
     })),
   });
@@ -87,6 +90,7 @@ export async function POST(req: Request, { params }: Params) {
     accountHolderName: parsed.data.accountHolderName,
     accountNumber: parsed.data.accountNumber,
     providerLabel: parsed.data.providerLabel,
+    bankCode: parsed.data.bankCode,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
@@ -98,6 +102,7 @@ export async function POST(req: Request, { params }: Params) {
         accountHolderName: result.account.account_holder_name,
         accountNumber: result.account.account_number,
         providerLabel: result.account.provider_label,
+        bankCode: result.account.bank_code,
       },
     },
     { status: 201 },

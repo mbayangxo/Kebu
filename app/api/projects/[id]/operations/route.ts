@@ -10,6 +10,7 @@ import { loadKcdChanges, loadKcdDocument } from "@/lib/create/kcd-project-docume
 import { prepareBuilderTransaction } from "@/lib/create/kcd-write-boundary";
 import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 import type { ProjectRow } from "@/lib/create/kcd-adapter";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
@@ -83,12 +84,18 @@ export async function POST(req: Request, { params }: Params) {
       const doc = await loadKcdDocument(gate.db, gate.project, tx.ops);
       const prepared = prepareBuilderTransaction(doc, tx);
       if (!prepared.ok) {
-        if (prepared.error.code !== "KCD_CONFLICT") return NextResponse.json({ error: prepared.error.message, ...prepared.error }, { status: 400 });
+        if (prepared.error.code !== "KCD_CONFLICT") {
+          const safeMessage = sanitizeApiError(prepared.error.message);
+          return NextResponse.json({ ...prepared.error, message: safeMessage, error: safeMessage }, { status: 400 });
+        }
         // Another request with this txId may have committed after the first replay lookup.
         const committed = await gate.db.from("creative_op_journal").select("tx_id")
           .eq("project_id", gate.project.id).eq("tx_id", tx.txId).eq("status", "committed").maybeSingle();
         if (committed.error) throw new Error("Could not check concurrent replay");
-        if (!committed.data) return NextResponse.json({ error: prepared.error.message, ...prepared.error }, { status: 409 });
+        if (!committed.data) {
+          const safeMessage = sanitizeApiError(prepared.error.message);
+          return NextResponse.json({ ...prepared.error, message: safeMessage, error: safeMessage }, { status: 409 });
+        }
       } else preparedTx = prepared.transaction;
     }
     const proposal = tx.origin === "ai" ? await gate.db.from("project_experience_proposals").select("id").eq("id", tx.txId).eq("project_id", gate.project.id).eq("kind", "plan").maybeSingle() : null;

@@ -8,6 +8,7 @@ import { Skeleton } from "@/app/components/kebu-skeleton";
 import { displayFirstName } from "@/lib/account/user-profile";
 import type { HomeSummary } from "@/lib/account/home-summary";
 import type { WorkItemRow } from "@/lib/work/items";
+import type { KebuTodaySummary } from "@/lib/home/kebu-today";
 import { KebuIcon, type KebuIconName } from "@/app/components/kebu/kebu-icon";
 import { KEBU } from "@/lib/kebu-brand";
 import { useKebuAccountContext } from "@/app/hooks/use-kebu-account-context";
@@ -37,6 +38,7 @@ export default function KebuHomePage(){
   const [summary,setSummary]=useState<HomeSummary|null>(null);
   const [tasks,setTasks]=useState<WorkItemRow[]>([]);
   const [events,setEvents]=useState<WorkItemRow[]>([]);
+  const [trending,setTrending]=useState<KebuTodaySummary|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null);
 
@@ -64,6 +66,10 @@ export default function KebuHomePage(){
       const [taskData,eventData]=await Promise.all([taskRes.json().catch(()=>({})),eventRes.json().catch(()=>({}))]);
       if(taskRes.ok)setTasks(Array.isArray(taskData.items)?taskData.items:[]);
       if(eventRes.ok)setEvents(Array.isArray(eventData.items)?eventData.items:[]);
+
+      const trendingRes=await fetch("/api/home/trending",{credentials:"include"});
+      const trendingData=await trendingRes.json().catch(()=>({}));
+      if(trendingRes.ok&&trendingData.trending)setTrending(trendingData.trending);
     }catch{setError("Network error. Retry.");}
     finally{setLoading(false);}
   },[router]);
@@ -106,6 +112,36 @@ export default function KebuHomePage(){
           </section>
 
           {!hasWork?<section className="mt-3 rounded-[14px] border border-dashed bg-white px-5 py-8 text-center" style={{borderColor:KEBU.border}}><p className="text-[11px] font-semibold">Nothing is filled with demo activity.</p><p className="mt-1 text-[9px] text-black/35">Your real work will appear here automatically as you create, save, join spaces, or schedule things.</p></section>:null}
+
+          {trending&&(trending.shops.length>0||trending.jobs.length>0||trending.opportunities.length>0)?
+          <section className="mt-3 rounded-[14px] border bg-white p-3.5" style={{borderColor:KEBU.border}}>
+            <div className="flex items-center justify-between">
+              <div><p className="text-[11px] font-semibold">New on Kebu today</p><p className="mt-0.5 text-[8px] text-black/35">Real activity across Kebu Shop, Liguey and Opportunity OS — not a demo feed.</p></div>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div>
+                <div className="flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.08em] text-black/40">New Kebu Shop stores</p><Link href="/shop/browse" className="text-[8px] text-black/35">Browse →</Link></div>
+                <div className="mt-2 space-y-2">
+                  {trending.shops.map(shop=><Link key={shop.id} href={shop.href} className="block rounded-[10px] border p-2.5" style={{borderColor:KEBU.border}}><p className="truncate text-[9px] font-semibold">{shop.title}</p><p className="mt-0.5 text-[8px] text-black/35">{shop.category?shop.category:"Kebu Shop"}{shop.publishedAt?` · ${formatWhen(shop.publishedAt)}`:""}</p></Link>)}
+                  {!trending.shops.length?<p className="text-[8px] text-black/35">No new stores yet — check back soon.</p>:null}
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.08em] text-black/40">{trending.jobsBasis==="applications"?"Trending on Liguey":"New on Liguey"}</p><Link href="/liguey/discover" className="text-[8px] text-black/35">Discover →</Link></div>
+                <div className="mt-2 space-y-2">
+                  {trending.jobs.map(job=><Link key={job.id} href={job.href} className="block rounded-[10px] border p-2.5" style={{borderColor:KEBU.border}}><p className="truncate text-[9px] font-semibold">{job.title}</p><p className="mt-0.5 truncate text-[8px] text-black/35">{job.employerName}{job.location?` · ${job.location}`:""}{trending.jobsBasis==="applications"?` · ${job.applicationCount} application${job.applicationCount===1?"":"s"}`:""}</p></Link>)}
+                  {!trending.jobs.length?<p className="text-[8px] text-black/35">No published job listings yet.</p>:null}
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.08em] text-black/40">New on Opportunity OS</p><Link href="/opportunity/listings" className="text-[8px] text-black/35">Explore →</Link></div>
+                <div className="mt-2 space-y-2">
+                  {trending.opportunities.map(opp=><Link key={opp.id} href={opp.href} className="block rounded-[10px] border p-2.5" style={{borderColor:KEBU.border}}><p className="truncate text-[9px] font-semibold">{opp.title}</p><p className="mt-0.5 text-[8px] text-black/35">{opp.type} · {opp.country}</p></Link>)}
+                  {!trending.opportunities.length?<p className="text-[8px] text-black/35">No new opportunities yet.</p>:null}
+                </div>
+              </div>
+            </div>
+          </section>:null}
 
           <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
             <main className="min-w-0 space-y-3">

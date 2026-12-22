@@ -3,11 +3,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Rails whose money actually lands in a Kebu-controlled account (lib/payments/registry.ts). */
 export const SHOP_KEBU_CONTROLLED_RAILS = ["paystack", "wave", "orange_money", "paypal", "joko"] as const;
 
-export const SHOP_PAYOUT_METHODS = ["wave", "orange_money", "bank_transfer", "manual", "agent_cash_pickup"] as const;
+export const SHOP_PAYOUT_METHODS = [
+  "wave",
+  "orange_money",
+  "bank_transfer",
+  "manual",
+  "agent_cash_pickup",
+  /** Cash out through JOKO's own, already-built wallet + physical agent network — see lib/shop/joko-wallet-payout.ts. */
+  "joko_wallet",
+] as const;
 export type ShopPayoutMethod = (typeof SHOP_PAYOUT_METHODS)[number];
 
 /** Methods a merchant can save a reusable destination account for (not agent pickup — no account). */
-export const LINKED_PAYOUT_ACCOUNT_METHODS = ["wave", "orange_money", "bank_transfer"] as const;
+export const LINKED_PAYOUT_ACCOUNT_METHODS = ["wave", "orange_money", "bank_transfer", "joko_wallet"] as const;
 export type LinkedPayoutAccountMethod = (typeof LINKED_PAYOUT_ACCOUNT_METHODS)[number];
 
 export type LinkedPayoutAccountRow = {
@@ -18,6 +26,10 @@ export type LinkedPayoutAccountRow = {
   account_holder_name: string;
   account_number: string;
   provider_label: string | null;
+  /** Paystack bank code — only present when a seller supplied one. Required for automated Paystack Transfers; see migration 20261201002000. */
+  bank_code: string | null;
+  /** Cached Paystack transfer-recipient code — set the first time an automated transfer runs for this account. */
+  paystack_recipient_code: string | null;
   is_default: boolean;
   created_at: string;
   archived_at: string | null;
@@ -179,6 +191,8 @@ export async function createLinkedPayoutAccount(
     accountHolderName: string;
     accountNumber: string;
     providerLabel?: string | null;
+    /** Paystack bank code — optional; only required to enable automated Paystack transfer for this account. */
+    bankCode?: string | null;
   },
 ): Promise<{ ok: true; account: LinkedPayoutAccountRow } | { ok: false; status: number; error: string }> {
   const { data, error } = await db
@@ -190,6 +204,7 @@ export async function createLinkedPayoutAccount(
       account_holder_name: opts.accountHolderName.trim().slice(0, 120),
       account_number: opts.accountNumber.trim().slice(0, 34),
       provider_label: opts.providerLabel?.trim().slice(0, 80) || null,
+      bank_code: opts.bankCode?.trim().slice(0, 20) || null,
     })
     .select("*")
     .single();
@@ -217,6 +232,34 @@ export async function archiveLinkedPayoutAccount(
   if (error) return { ok: false, status: 500, error: error.message };
   if (!data) return { ok: false, status: 404, error: "Saved account not found." };
   return { ok: true };
+}
+
+/** Service-role read of one saved account by id — used by the automated-transfer path, which runs under the admin client with no requesting user session. */
+export async function getLinkedPayoutAccountById(
+  admin: SupabaseClient,
+  accountId: string,
+): Promise<{ ok: true; account: LinkedPayoutAccountRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin
+    .from("linked_payout_accounts")
+    .select("*")
+    .eq("id", accountId)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (error) {
+    if (tableMissing(error.message)) return { ok: false, status: 503, error: "Linked payout accounts not available yet — apply the latest migration." };
+    return { ok: false, status: 500, error: error.message };
+  }
+  if (!data) return { ok: false, status: 404, error: "Saved payout account not found." };
+  return { ok: true, account: data as LinkedPayoutAccountRow };
+}
+
+/** Cache a Paystack transfer-recipient code on a saved account so it's created once, reused on every later automated payout. */
+export async function cachePaystackRecipientCode(
+  admin: SupabaseClient,
+  accountId: string,
+  recipientCode: string,
+): Promise<void> {
+  await admin.from("linked_payout_accounts").update({ paystack_recipient_code: recipientCode }).eq("id", accountId);
 }
 
 // --- Agent cash-out redemption (honest boundary: an operator confirms the physical
@@ -267,21 +310,30 @@ export async function listPendingShopPayouts(
   return { ok: true, items };
 }
 
-/** Honest manual path: an admin actually sent the money (Wave/Orange Money/bank) outside the app and records it here. */
+/**
+ * Honest manual path: an admin actually sent the money (Wave/Orange Money/bank)
+ * outside the app and records it here. `providerReference` is optional and only
+ * ever passed by the automated transfer path (lib/shop/automated-payouts.ts) to
+ * record the real Paystack transfer_code/reference alongside the same status
+ * transition — the manual flow never passes it, so its behavior is unchanged.
+ */
 export async function markShopPayoutPaid(
   admin: SupabaseClient,
   payoutId: string,
   adminUserId: string | null,
   note?: string,
+  providerReference?: string,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const update: Record<string, unknown> = {
+    status: "paid",
+    processed_at: new Date().toISOString(),
+    processed_by: adminUserId,
+    note: note?.trim().slice(0, 500) || null,
+  };
+  if (providerReference) update.provider_reference = providerReference.trim().slice(0, 200);
   const { data, error } = await admin
     .from("shop_payout_requests")
-    .update({
-      status: "paid",
-      processed_at: new Date().toISOString(),
-      processed_by: adminUserId,
-      note: note?.trim().slice(0, 500) || null,
-    })
+    .update(update)
     .eq("id", payoutId)
     .in("status", ["requested", "processing"])
     .select("id")
@@ -289,6 +341,80 @@ export async function markShopPayoutPaid(
   if (error) return { ok: false, status: 500, error: error.message };
   if (!data) return { ok: false, status: 409, error: "Payout already processed or not found." };
   return { ok: true };
+}
+
+/** Read one payout request by id — admin/service-role only, no project ownership check (same trust boundary as listPendingShopPayouts). */
+export async function getShopPayoutById(
+  admin: SupabaseClient,
+  payoutId: string,
+): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin.from("shop_payout_requests").select("*").eq("id", payoutId).maybeSingle();
+  if (error) return { ok: false, status: 500, error: error.message };
+  if (!data) return { ok: false, status: 404, error: "Payout not found." };
+  return { ok: true, request: data as ShopPayoutRequestRow };
+}
+
+/**
+ * Look up a payout request by its provider_reference — used by the JOKO payout
+ * webhook (app/api/webhooks/joko/route.ts) to match an inbound
+ * `{"type":"payout"}` delivery back to the right row, since JOKO's webhook body
+ * carries ITS OWN reference/payout_id, not Kebu's shop_payout_requests.id. Same
+ * trust boundary as getShopPayoutById (service-role only, no ownership check —
+ * the caller is the signature-verified webhook route itself).
+ */
+export async function getShopPayoutByProviderReference(
+  admin: SupabaseClient,
+  providerReference: string,
+): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin
+    .from("shop_payout_requests")
+    .select("*")
+    .eq("provider_reference", providerReference)
+    .maybeSingle();
+  if (error) return { ok: false, status: 500, error: error.message };
+  if (!data) return { ok: false, status: 404, error: "Payout not found for this provider reference." };
+  return { ok: true, request: data as ShopPayoutRequestRow };
+}
+
+/**
+ * Atomically claim a payout for processing: 'requested' -> 'processing'. A single
+ * conditional UPDATE is one Postgres statement, so two concurrent automated-payout
+ * attempts (or an automated attempt racing a manual mark-paid click) can never both
+ * win this claim — exactly one caller gets back a row.
+ */
+export async function claimShopPayoutForProcessing(
+  admin: SupabaseClient,
+  payoutId: string,
+): Promise<{ ok: true; request: ShopPayoutRequestRow } | { ok: false; status: number; error: string }> {
+  const { data, error } = await admin
+    .from("shop_payout_requests")
+    .update({ status: "processing" })
+    .eq("id", payoutId)
+    .eq("status", "requested")
+    .select("*")
+    .maybeSingle();
+  if (error) return { ok: false, status: 500, error: error.message };
+  if (!data) return { ok: false, status: 409, error: "Payout is not in a claimable state (already processing, paid, failed, or not found)." };
+  return { ok: true, request: data as ShopPayoutRequestRow };
+}
+
+/**
+ * Record that a provider (Paystack or JOKO) accepted a transfer/payout but has not
+ * yet confirmed completion — the payout stays 'processing' with the provider
+ * reference attached, for a human to confirm (via the provider's dashboard, a
+ * later webhook, or a mark-paid/mark-failed call) rather than being silently
+ * reported as paid.
+ */
+export async function recordShopPayoutProcessingReference(
+  admin: SupabaseClient,
+  payoutId: string,
+  providerReference: string,
+): Promise<void> {
+  await admin
+    .from("shop_payout_requests")
+    .update({ provider_reference: providerReference.trim().slice(0, 200) })
+    .eq("id", payoutId)
+    .eq("status", "processing");
 }
 
 export async function markShopPayoutFailed(

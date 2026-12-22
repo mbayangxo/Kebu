@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { projectShopOpened, withShopOpened } from "@/lib/create/site-shop";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -24,16 +25,19 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, title, seo")
-    .eq("id", id)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId: id,
+    select: "id, owner_id, title, seo",
+    action: "shop-open",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const project = access.project;
+  const db = dbForProjectAccess(supabase, access.via);
 
   if (projectShopOpened(project.seo)) {
     return NextResponse.json({
@@ -45,11 +49,10 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const nextSeo = withShopOpened(project.seo, String(project.title ?? "My website"));
-  const { error } = await supabase
+  const { error } = await db
     .from("projects")
     .update({ seo: nextSeo, updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("owner_id", user.id);
+    .eq("id", id);
 
   if (error) {
     logCreate("shop.open_failed", { userId: user.id, projectId: id, message: error.message });
@@ -76,19 +79,21 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid project id." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, seo")
-    .eq("id", id)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId: id,
+    select: "id, seo",
+    action: "shop-open-status",
+    minimumRole: "viewer",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 
   return NextResponse.json({
-    shopOpened: projectShopOpened(project.seo),
+    shopOpened: projectShopOpened(access.project.seo),
     shopUrl: `/shop/${id}`,
   });
 }

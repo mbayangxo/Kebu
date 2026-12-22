@@ -3,6 +3,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { createServiceClient } from "@/lib/opportunity/admin";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
   const path = `${user.id}/mail/${message.mailbox_id}/${messageId}/${crypto.randomUUID()}-${safeName}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { error: uploadError } = await service.storage.from("digital-files").upload(path, bytes, { contentType: mime, upsert: false });
-  if (uploadError) return NextResponse.json({ error: uploadError.message || "Attachment upload failed." }, { status: 500 });
+  if (uploadError) return NextResponse.json({ error: sanitizeApiError(uploadError.message, "Attachment upload failed.") }, { status: 500 });
 
   const { data, error } = await supabase
     .from("mail_attachments")

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
+import { sendShopOrderReceiptEmail } from "@/lib/shop/receipt";
 import { verifyWaveWebhookSignature } from "@/lib/payments/wave-webhook";
 
 export const dynamic="force-dynamic";
@@ -47,6 +48,7 @@ export async function POST(req:Request) {
     if (typeof receipt.order_id!=="string" || !receipt.order_id || typeof receipt.project_id!=="string" || !receipt.project_id) return NextResponse.json({error:"Invalid payment receipt."},{status:503});
     try {await fulfillPaidDigitalOrderDurable(admin,receipt.order_id);}
     catch {return NextResponse.json({error:"Payment recorded; delivery must be retried."},{status:503});}
+    void sendShopOrderReceiptEmail(admin,receipt.order_id);
     return NextResponse.json({ok:true,kind:receipt.kind,orderId:receipt.order_id});
   }
   if (typeof receipt.library_id!=="string" || !receipt.library_id) return NextResponse.json({error:"Invalid payment receipt."},{status:503});

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { buildCommerceAnalytics, type CommerceOrderInput } from "@/lib/shop/commerce-insights";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export async function GET(req: Request, { params }: Params) {
         error: orderErr.message?.includes("does not exist")
           ? "Shop orders missing. Apply APPLY_SHOP_ORDERS.sql."
           : "Could not load orders for analytics.",
-        detail: orderErr.message,
+        detail: sanitizeApiError(orderErr.message),
       },
       { status: 500 },
     );

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,14 +16,16 @@ export async function GET(req: Request, { params }: Params) {
 
   if (!z.string().uuid().safeParse(projectId).success) return NextResponse.json({ error: "Invalid project." }, { status: 400 });
 
-  const { data: project, error: projectError } = await supabase
-    .from("projects")
-    .select("id, title")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (projectError) return NextResponse.json({ error: "Could not load project." }, { status: 503 });
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, title",
+    action: "form-submissions-list",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const project = access.project;
+  const db = dbForProjectAccess(supabase, access.via);
 
   const url = new URL(req.url);
   const sectionId = url.searchParams.get("sectionId");
@@ -30,7 +33,7 @@ export async function GET(req: Request, { params }: Params) {
   if (!paging.success || (sectionId && !z.string().uuid().safeParse(sectionId).success)) return NextResponse.json({ error: "Invalid message filters." }, { status: 400 });
   const { limit, offset } = paging.data;
 
-  let query = supabase
+  let query = db
     .from("project_form_submissions")
     .select("id, section_id, form_name, payload, submitter_email, submitter_name, submitter_phone, created_at")
     .eq("project_id", projectId)

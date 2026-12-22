@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { publicSiteRateLimit } from "@/lib/api-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { mergeSiteCommerce } from "@/lib/create/site-commerce";
-import { effectiveSiteVisibility, type SiteVisibilityMode } from "@/lib/create/site-visibility";
+import type { SiteVisibilityMode } from "@/lib/create/site-visibility";
+import { isPublicMarketplaceShop } from "@/lib/shop/marketplace-visibility";
 import { kebuSitePreviewPath } from "@/lib/create/site-urls";
 
 export const dynamic = "force-dynamic";
@@ -69,15 +69,7 @@ export async function GET(req: NextRequest) {
   }
 
   const rows = (data ?? []) as ProjectRow[];
-  const openShops = rows.filter((row) => {
-    if (effectiveSiteVisibility({
-      site_visibility: row.site_visibility,
-      site_password_enabled: row.site_password_enabled,
-      site_launch_at: row.site_launch_at,
-    }) !== "public") return false;
-    const commerce = mergeSiteCommerce((row.seo as { commerce?: unknown } | null)?.commerce);
-    return commerce.shopOpened === true;
-  });
+  const openShops = rows.filter(isPublicMarketplaceShop);
 
   // Real categories in actual use among open shops — never an invented taxonomy.
   const categories = [...new Set(openShops.map((s) => s.category?.trim()).filter((c): c is string => Boolean(c)))].sort(
@@ -94,14 +86,22 @@ export async function GET(req: NextRequest) {
 
   let productsByProject = new Map<string, ProductRow[]>();
   if (projectIds.length) {
-    const { data: products } = await admin
+    const availableProducts = await admin
       .from("project_products")
       .select("id, project_id, name, price_label, image_url, sort_order")
       .in("project_id", projectIds)
       .eq("is_active", true)
+      .eq("is_available", true)
       .order("sort_order", { ascending: true });
+    // Older databases predate the sold-out switch. Preserve existing listings
+    // only when the database explicitly says that column does not exist.
+    const result = availableProducts.error?.code === "42703" && /\bis_available\b/.test(availableProducts.error.message)
+      ? await admin.from("project_products").select("id, project_id, name, price_label, image_url, sort_order")
+        .in("project_id", projectIds).eq("is_active", true).order("sort_order", { ascending: true })
+      : availableProducts;
+    if (result.error) return NextResponse.json({ error: "Could not load shop products." }, { status: 503 });
     productsByProject = new Map();
-    for (const product of (products ?? []) as ProductRow[]) {
+    for (const product of (result.data ?? []) as ProductRow[]) {
       const list = productsByProject.get(product.project_id) ?? [];
       if (list.length < 4) list.push(product);
       productsByProject.set(product.project_id, list);

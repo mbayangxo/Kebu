@@ -31,6 +31,16 @@ const MAYLECOR_FIGURE_KEYS = [
   "heroPhoto",
 ] as const;
 
+/**
+ * Russian/Cyrillic text in title/subtitle/brandLabel is always leaked reference
+ * copy from the original ksendrdesign.ru Tilda scrape — never an intentional
+ * edit on an English-market Kebu site. Any founder-authored text here is Latin
+ * script (English, French, Wolof, …), so this is a safe, unambiguous signal.
+ */
+function hasLeakedCyrillicText(value: unknown): boolean {
+  return typeof value === "string" && /[Ѐ-ӿ]/.test(value);
+}
+
 /** User-uploaded assets must not be overwritten by Russian restore. */
 export function isUserUploadedSiteAsset(url: string): boolean {
   const u = url.trim();
@@ -71,9 +81,19 @@ export function normalizeMaylecorRussianHeroProps(
   const merged = {
     ...base,
     ...props,
-    title: String(props.title ?? props.brandLabel ?? base.title),
-    brandLabel: String(props.brandLabel ?? props.title ?? base.brandLabel ?? artistName),
-    subtitle: String(props.subtitle ?? base.subtitle),
+    title: (() => {
+      const v = String(props.title ?? props.brandLabel ?? base.title);
+      // Never keep leaked Russian reference copy — restore the real artist name.
+      return hasLeakedCyrillicText(v) ? String(artistName) : v;
+    })(),
+    brandLabel: (() => {
+      const v = String(props.brandLabel ?? props.title ?? base.brandLabel ?? artistName);
+      return hasLeakedCyrillicText(v) ? String(artistName) : v;
+    })(),
+    subtitle: (() => {
+      const v = String(props.subtitle ?? base.subtitle);
+      return hasLeakedCyrillicText(v) ? String(base.subtitle) : v;
+    })(),
     socialLinks: Array.isArray(props.socialLinks) ? props.socialLinks : base.socialLinks,
     navLinks: sanitizeMaylecorNavLinks(
       (Array.isArray(props.navLinks) ? props.navLinks : base.navLinks) as {
@@ -226,5 +246,16 @@ export function projectUsesMaylecorRussianLayout(
   sectionTypes: string[],
 ): boolean {
   if (description?.includes("portfolio:maylecor")) return true;
-  return sectionTypes.some((t) => t === "legally-blonde-hero" || t === "maylecor-home");
+  /**
+   * "legally-blonde-hero" is NOT exclusive to May Lecor's own portfolio: it is
+   * also the generic "Cutout collage" section in BUILDER_SECTION_CATALOG that
+   * any founder can add to their own unrelated site, and the internal
+   * "showcase-legally-blonde" demo. Gating the May-specific flagship chrome,
+   * pink canvas and the /upgrade-maylecor repair (which injects May's own
+   * brand/content) on that shared section type alone would misfire for any
+   * other project that merely uses the same collage engine. Only section
+   * types that are truly May-exclusive (seeded only by her own portfolio
+   * template) may trigger this on their own.
+   */
+  return sectionTypes.some((t) => t === "maylecor-home" || t === "maylecor-music");
 }

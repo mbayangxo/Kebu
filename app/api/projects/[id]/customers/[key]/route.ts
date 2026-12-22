@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { getShopCustomerProfile } from "@/lib/shop/customer-profiles";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -13,16 +14,17 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, key: rawKey } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "customer-profile",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
   const customerKey = decodeURIComponent(rawKey || "");
   // Allow e%3Aemail or e:email
@@ -30,7 +32,7 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid customer key." }, { status: 400 });
   }
 
-  const result = await getShopCustomerProfile(supabase, {
+  const result = await getShopCustomerProfile(db, {
     projectId,
     customerKey,
   });

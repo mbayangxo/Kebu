@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertAdminCookie } from "@/lib/admin/assert-admin-cookie";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function GET(req: Request, { params }: Params) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("help_request_replies") ? "Apply migration 20261103150000_help_request_replies.sql." : error.message },
+      { error: error.message.includes("help_request_replies") ? "Apply migration 20261103150000_help_request_replies.sql." : sanitizeApiError(error.message) },
       { status: 500 },
     );
   }

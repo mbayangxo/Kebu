@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { platformLog } from "@/lib/platform/observability";
 import { extractDeploymentZip } from "@/lib/cloud/zip-extract";
 import { CLOUD_DEPLOYMENTS_BUCKET } from "@/lib/cloud/constants";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export async function POST(req: Request, { params }: Params) {
       .upload(objectPath, asset.buffer, { contentType: asset.mimeType, upsert: false });
     if (uploadErr) {
       if (uploadedPaths.length) await supabase.storage.from(CLOUD_DEPLOYMENTS_BUCKET).remove(uploadedPaths);
-      return NextResponse.json({ error: "Upload failed partway through.", detail: uploadErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Upload failed partway through.", detail: sanitizeApiError(uploadErr.message) }, { status: 500 });
     }
     uploadedPaths.push(objectPath);
   }

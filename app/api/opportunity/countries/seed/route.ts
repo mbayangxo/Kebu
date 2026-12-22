@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertAdminPassword, createServiceClient } from "@/lib/opportunity/admin";
 import { profileToDbRow } from "@/lib/opportunity/country-schema";
 import { COUNTRY_PROFILES } from "@/lib/data/country-profiles";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
     const { error } = await service.from("country_profiles").upsert(row, {
       onConflict: "country_code",
     });
-    if (error) errors.push(`${profile.country_code}: ${error.message}`);
+    if (error) errors.push(`${profile.country_code}: ${sanitizeApiError(error.message)}`);
     else upserted += 1;
   }
 

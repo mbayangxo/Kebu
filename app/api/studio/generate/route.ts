@@ -7,6 +7,7 @@ import {
   studioGenerateBriefSchema,
 } from "@/lib/studio/ai-generate";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
 
   if (insertError || !designs?.length) {
     return NextResponse.json(
-      { error: insertError?.message ?? "Could not save generated designs." },
+      { error: sanitizeApiError(insertError?.message, "Could not save generated designs.") },
       { status: 500 },
     );
   }

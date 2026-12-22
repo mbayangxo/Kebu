@@ -8,7 +8,7 @@
 import { compositionProps, compositionProperties, groupCompositionProps, groupCompositionProperties } from "./composition";
 import { richRunsSchema } from "./rich-text";
 import { z } from "zod";
-import { BUILDER_FONT_OPTIONS, BUILDER_FONT_WEIGHT_OPTIONS } from "../create/builder-fonts";
+import { BUILDER_FONT_OPTIONS, BUILDER_FONT_WEIGHT_OPTIONS } from "./font-catalog";
 import { visualEffectProps, visualEffectProperties } from "./visual-effects";
 import { validateNativeMotion } from "./motion";
 import type { Capability, NodeTypeDefinition, PropertyDescriptor } from "./registry";

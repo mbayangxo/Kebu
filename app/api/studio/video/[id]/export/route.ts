@@ -9,8 +9,18 @@ import { resolveTrustedStudioMedia } from "@/lib/studio/trusted-media";
 import { renderCompositionToVideoFile, withTempDir } from "@/lib/studio/video-render";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
+// 300s is not just this route's chosen limit — it is Vercel Hobby's absolute
+// ceiling (default *and* maximum on Hobby; Pro/Enterprise can go to 800s, or
+// 1800s beta). Raising this number does nothing on Hobby. A long/complex
+// composition (many clips — each clip's source media is fetched serially
+// before encoding — plus a heavier filter_complex graph: overlays, drawtext,
+// per-clip audio mixing) can still exceed 300s of real wall-clock time even
+// with the ffmpeg binary itself now fixed, and Vercel kills the function with
+// a 504 (FUNCTION_INVOCATION_TIMEOUT) when it does — that is a platform
+// ceiling this route cannot work around on the current plan, not a bug here.
 export const maxDuration = 300;
 
 type Params = { params: Promise<{ id: string }> };
@@ -79,9 +89,12 @@ export async function POST(req: Request, { params }: Params) {
   const exportId = exportRow.id as string;
 
   const markFailed = async (message: string) => {
+    // Sanitize before it ever reaches the DB: this `error` column is read back
+    // raw by GET below, so a raw ffmpeg stderr line or filesystem path stored
+    // here would leak straight through to the owner's render-history view.
     await supabase
       .from("studio_video_exports")
-      .update({ status: "failed", error: message.slice(0, 2000), completed_at: new Date().toISOString() })
+      .update({ status: "failed", error: sanitizeApiError(message, "Render failed.").slice(0, 2000), completed_at: new Date().toISOString() })
       .eq("id", exportId);
   };
 
@@ -104,7 +117,14 @@ export async function POST(req: Request, { params }: Params) {
 
   let tempFiles: string[] = [];
   async function writeTemp(bytes: Uint8Array, ext: string): Promise<string> {
-    const path = join(scratchDir, `${crypto.randomUUID()}.${ext}`);
+    // scratchDir is always an OS temp dir from mkdtemp(tmpdir()) (see withTempDir
+    // below) — never anything under the project tree — but Turbopack's build-time
+    // tracer can't prove that for a plain local variable, and its own diagnostic
+    // confirms it falls back to tracing (and bundling into this function) the
+    // entire project when it can't: "Dynamic filesystem access causes tracing of
+    // the whole project". turbopackIgnore tells it this call is provably outside
+    // the project and safe to skip tracing for.
+    const path = join(/*turbopackIgnore: true*/ scratchDir, `${crypto.randomUUID()}.${ext}`);
     await writeFile(path, bytes);
     tempFiles.push(path);
     return path;
@@ -123,8 +143,12 @@ export async function POST(req: Request, { params }: Params) {
     });
 
     if (!outcome.ok) {
-      await markFailed(outcome.error);
-      return NextResponse.json({ error: outcome.error }, { status: 400 });
+      // outcome.error can be a raw ffmpeg stderr tail (lib/studio/video-render.ts),
+      // which can include the render's scratch-directory path — never show that
+      // to the client raw.
+      const safeError = sanitizeApiError(outcome.error, "Render failed.");
+      await markFailed(safeError);
+      return NextResponse.json({ error: safeError }, { status: 400 });
     }
 
     const { readFile } = await import("node:fs/promises");
@@ -144,7 +168,7 @@ export async function POST(req: Request, { params }: Params) {
       upsert: true,
     });
     if (upErr) {
-      await markFailed(`Render succeeded but upload failed: ${upErr.message}`);
+      await markFailed(`Render succeeded but upload failed: ${sanitizeApiError(upErr.message)}`);
       return NextResponse.json({ error: "Render succeeded but the file could not be stored." }, { status: 500 });
     }
 
@@ -183,9 +207,7 @@ export async function POST(req: Request, { params }: Params) {
   } catch (err) {
     const message = untrusted.size
       ? "Render only uses media already uploaded to this Kebu workspace."
-      : err instanceof Error
-        ? err.message
-        : "Render failed unexpectedly.";
+      : sanitizeApiError(err instanceof Error ? err.message : undefined, "Render failed unexpectedly.");
     await markFailed(message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
@@ -206,7 +228,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("does not exist") ? "Video render tracking missing. Apply the latest migration." : error.message },
+      { error: error.message.includes("does not exist") ? "Video render tracking missing. Apply the latest migration." : sanitizeApiError(error.message) },
       { status: error.message.includes("does not exist") ? 503 : 500 },
     );
   }

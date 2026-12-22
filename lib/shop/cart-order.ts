@@ -18,6 +18,13 @@ import {
   shopGiftFieldsSchema,
   type ShopGiftFields,
 } from "@/lib/shop/gift-order";
+import { orderTypeColumnsForInsert, orderTypeFieldsSchema, type OrderTypeFields } from "@/lib/shop/order-type";
+import {
+  deliveryAddressColumnsForInsert,
+  deliveryAddressRequiredError,
+  shopDeliveryAddressSchema,
+  type ShopDeliveryAddress,
+} from "@/lib/shop/delivery-address";
 
 export const cartLineSchema = z.object({
   productId: z.string().uuid(),
@@ -70,8 +77,11 @@ export const shopCartCheckoutSchema = z
       .optional(),
     /** Id only — the real price is always looked up server-side, never trusted from the client. */
     shippingOptionId: z.string().trim().uuid().optional(),
+    /** Required server-side only once resolved cart lines contain a physical item. */
+    deliveryAddress: shopDeliveryAddressSchema.optional(),
   })
-  .and(shopGiftFieldsSchema);
+  .and(shopGiftFieldsSchema)
+  .and(orderTypeFieldsSchema);
 
 export const shopCartCheckoutRequestSchema = shopCartCheckoutSchema.and(z.object({attemptId:z.string().uuid()}));
 
@@ -88,6 +98,8 @@ export type ResolvedCartLine = {
   sku: string | null;
   quantity: number;
   lineAmountXof: number | null;
+  /** False/unknown defaults to "needs physical delivery" — the safe default. */
+  isDigital: boolean;
 };
 
 type CartLineInput = { productId: string; variantId?: string | null; quantity: number };
@@ -120,12 +132,12 @@ export async function resolveCartLines(
   const ids = [...new Set(linesIn.map((l) => l.productId))];
   let { data: products, error } = await admin
     .from("project_products")
-    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants")
+    .select("id, name, price_label, price_xof, upc, sku, is_active, has_variants, is_digital")
     .eq("project_id", projectId)
     .eq("is_active", true)
     .in("id", ids);
 
-  if (error && /upc|sku|price_xof|has_variants/i.test(error.message ?? "")) {
+  if (error && /upc|sku|price_xof|has_variants|is_digital/i.test(error.message ?? "")) {
     const fallback = await admin
       .from("project_products")
       .select("id, name, price_label, is_active")
@@ -138,6 +150,10 @@ export async function resolveCartLines(
       upc: null,
       sku: null,
       has_variants: false,
+      // Column may be missing on an unmigrated DB — default to "physical"
+      // (the safe default: never silently skip a real delivery-address
+      // requirement because a column could not be read).
+      is_digital: false,
     }));
     error = fallback.error;
   }
@@ -205,6 +221,7 @@ export async function resolveCartLines(
       sku: typeof variant?.sku === "string" ? variant.sku : typeof p.sku === "string" ? p.sku : null,
       quantity: qty,
       lineAmountXof: unitXof != null ? unitXof * qty : null,
+      isDigital: (p as { is_digital?: boolean | null }).is_digital === true,
     });
   }
   return { ok: true, lines };
@@ -250,6 +267,7 @@ export async function createCartOrder(opts: {
   admin: SupabaseClient;
   projectId: string;
   attemptId: string;
+  walletCauris?: number;
   fingerprint: string;
   lines: ResolvedCartLine[];
   customerName: string;
@@ -262,9 +280,20 @@ export async function createCartOrder(opts: {
   giftCardCode?: string | null;
   customerUserId?: string | null;
   gift?: ShopGiftFields;
+  /**
+   * Digital ordering (pickup/delivery/dine-in). Omitted or orderType unset =
+   * no change from today — the order never enters the kitchen/fulfillment
+   * queue. NOT supported together with a Joko Fulfillment shippingOptionId
+   * (that commission path uses a separate insert function — see
+   * create_shop_order_with_fulfillment — which this does not touch); a
+   * caller passing both gets the shipping/commission path and this is
+   * silently ignored.
+   */
+  orderType?: OrderTypeFields;
   buyerCountry?: string | null;
   sellerCountry?: string | null;
   shippingOptionId?: string | null;
+  deliveryAddress?: ShopDeliveryAddress | null;
   /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
   channel?: string;
 }): Promise<
@@ -272,6 +301,7 @@ export async function createCartOrder(opts: {
       ok: true;
       orderId: string;
       replayed: boolean;
+      wallet?: { paid: number; balance: number };
       orderNumber: string;
       amountXof: number | null;
       discountPercent: number | null;
@@ -282,8 +312,23 @@ export async function createCartOrder(opts: {
       shippingAmountXof: number | null;
       shippingLabel: string | null;
     }
-  | { ok: false; error: string; conflict?: boolean }
+  | { ok: false; error: string; insufficient?: boolean; conflict?: boolean; validation?: boolean }
 > {
+  // A delivery address is required once ANY line in the cart is a physical
+  // (non-digital) product — a mixed cart still needs somewhere to ship the
+  // physical items. Validated before any lookup below has a side effect.
+  // Exceptions: a Kebu POS sale (channel "pos") is an in-person register
+  // transaction — the buyer is standing at the counter — and a digital-
+  // ordering order_type of "pickup" or "dine_in" (lib/shop/order-type.ts)
+  // is, by definition, collected or eaten in person. Only an explicit
+  // "delivery" order_type, or no order_type at all (ordinary web/WhatsApp
+  // checkout), needs an address.
+  const noAddressNeeded =
+    opts.channel === "pos" || opts.orderType?.orderType === "pickup" || opts.orderType?.orderType === "dine_in";
+  const needsPhysicalDelivery = !noAddressNeeded && opts.lines.some((l) => !l.isDigital);
+  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, opts.deliveryAddress);
+  if (addressError) return { ok: false, error: addressError, validation: true };
+
   const discountResult = await resolveActiveDiscount(
     opts.admin,
     opts.projectId,
@@ -389,6 +434,12 @@ export async function createCartOrder(opts: {
     insertOrder.discount_code = discount.code;
     insertOrder.discount_percent = discount.percent_off;
   }
+  // Only on the plain insert path — not alongside a Joko Fulfillment
+  // shippingOption, which is inserted by a different function below
+  // (create_shop_order_with_fulfillment) that this does not extend.
+  if (opts.orderType && shippingOption?.fulfillmentType !== "joko_fulfillment") {
+    Object.assign(insertOrder, orderTypeColumnsForInsert(opts.orderType));
+  }
   if (affiliateCode) insertOrder.affiliate_code = affiliateCode;
   if (giftCard && giftCardAmount > 0) {
     insertOrder.gift_card_code = giftCard.code;
@@ -409,6 +460,16 @@ export async function createCartOrder(opts: {
     insertOrder.shipping_trust_label = shippingQuote.trustLabel;
     insertOrder.shipping_quote_version = shippingQuote.quoteVersion;
   }
+  // Delivery recipient defaults to whoever actually receives the parcel —
+  // the gift recipient for a gift order, the buyer otherwise.
+  Object.assign(
+    insertOrder,
+    deliveryAddressColumnsForInsert(opts.deliveryAddress, {
+      countryCode: opts.buyerCountry,
+      recipientName: gift.isGift && gift.recipientName ? gift.recipientName : opts.customerName,
+      recipientPhone: gift.isGift && gift.recipientPhone ? gift.recipientPhone : opts.customerPhone,
+    }),
+  );
 
   const itemRows = opts.lines.map((l, i) => ({
     product_id: l.productId,
@@ -426,11 +487,16 @@ export async function createCartOrder(opts: {
 
   const commission = shippingOption?.fulfillmentType === "joko_fulfillment"
     ? computeJokoFulfillmentCommissionXof(subtotalBeforeShippingXof ?? 0, shippingOption.commissionBps) : null;
-  const response = await opts.admin.rpc("create_shop_cart_atomic", {
-    p_attempt:opts.attemptId, p_fingerprint:opts.fingerprint, p_order:insertOrder, p_items:itemRows,
-    p_discount:discount?.id??null, p_gift_card:giftCard?.id??null, p_gift_balance:giftCard?.balance_xof??null,
-    p_commission:commission,
-  }).then(result=>result,()=>({data:null,error:null}));
+  const common = {p_attempt:opts.attemptId, p_fingerprint:opts.fingerprint, p_order:insertOrder, p_items:itemRows};
+  const response = await (opts.walletCauris !== undefined
+    ? opts.admin.rpc("buy_shop_cart_with_wallet", {...common, p_cauris:opts.walletCauris})
+    : opts.admin.rpc("create_shop_cart_atomic", {
+        ...common, p_discount:discount?.id??null, p_gift_card:giftCard?.id??null,
+        p_gift_balance:giftCard?.balance_xof??null, p_commission:commission,
+      })).then(result=>result,()=>({data:null,error:null}));
+  if (opts.walletCauris !== undefined && response.error?.code === "P4004") {
+    return {ok:false, insufficient:true, error:"Insufficient JOKKO wallet balance."};
+  }
   const order=response.data;
   if(response.error||typeof order?.id!=="string"||typeof order.replayed!=="boolean"){
     const conflict=["P4001","P4002","P4003"].includes(response.error?.code??"");
@@ -464,6 +530,7 @@ export async function createCartOrder(opts: {
     ok: true,
     orderId: order.id,
     replayed: order.replayed,
+    ...(opts.walletCauris !== undefined ? {wallet:{paid:Number(order.paid_cauris),balance:Number(order.balance_cauris)}} : {}),
     orderNumber: order.order_number ?? orderNumber,
     amountXof: totalXof,
     discountPercent: discount?.percent_off ?? null,

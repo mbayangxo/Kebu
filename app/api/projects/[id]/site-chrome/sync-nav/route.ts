@@ -7,6 +7,7 @@ import {
 } from "@/lib/create/project-access";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { syncProjectChromeNavFromPages } from "@/lib/create/site-chrome";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json(
       {
         error: "Nav sync failed.",
-        detail: err instanceof Error ? err.message : "unknown error",
+        detail: sanitizeApiError(err instanceof Error ? err.message : undefined, "unknown error"),
       },
       { status: 500 },
     );

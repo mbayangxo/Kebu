@@ -17,6 +17,10 @@ import { PublicShippingQuote } from "@/app/components/create/public-shipping-quo
 import type { ShippingQuote } from "@/lib/shop/shipping-corridors";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { dispatchCartChanged } from "@/app/components/create/public-shop-cart";
+import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
+import type { ShopOrderType } from "@/lib/create/site-commerce";
+import { orderTypeLabel } from "@/lib/create/site-commerce";
 
 /** Live-site order form. Saves to shop_orders then opens WhatsApp. Never marks paid. */
 export type ShopOrderFormStyle = "inline" | "sheet" | "card" | "minimal";
@@ -49,6 +53,7 @@ export function PublicShopOrder({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
   const [discountCode, setDiscountCode] = useState("");
   const [note, setNote] = useState("");
   const [isGift, setIsGift] = useState(false);
@@ -60,9 +65,17 @@ export function PublicShopOrder({
   const [pay, setPay] = useState<ShopPaymentPreference>(() => defaultPaymentPreference(commerce));
   const [buyerCountry, setBuyerCountry] = useState("SN");
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
+  const orderTypesEnabled = merged.orderTypesEnabled;
+  const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  const [tableNumber, setTableNumber] = useState("");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
+  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
   const [syncingNote, setSyncingNote] = useState<string | null>(null);
   // Stable for this form's lifetime (not regenerated per click) so that a
   // lost response followed by the buyer clicking "Place order" again is a
@@ -145,7 +158,25 @@ export function PublicShopOrder({
       return;
     }
 
+    if (email.trim() && !emailVerificationToken) {
+      setError("Confirm your email with the code we sent before placing the order.");
+      setBusy(false);
+      return;
+    }
+
+    if (orderType === "dine_in" && !tableNumber.trim()) {
+      setError("Enter your table number for a dine-in order.");
+      setBusy(false);
+      return;
+    }
+
     const clientChannel = resolveClientChannel();
+    const deliveryAddress = {
+      city: deliveryCity,
+      addressLine: deliveryAddressLine,
+      landmark: deliveryLandmark,
+      instructions: deliveryInstructions,
+    };
     const payload = {
       subdomain,
       attemptId,
@@ -156,11 +187,15 @@ export function PublicShopOrder({
       customerPhone: phone,
       customerNote: note,
       customerEmail: email.trim() || undefined,
+      emailVerificationToken: emailVerificationToken ?? undefined,
       quantity: qty,
       paymentPreference: pay,
       clientChannel,
       buyerCountry,
       discountCode: discountCode.trim() || undefined,
+      orderType: orderType || undefined,
+      tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+      deliveryAddress,
       isGift,
       recipientName: isGift ? recipientName : undefined,
       recipientPhone: isGift ? recipientPhone : undefined,
@@ -199,11 +234,15 @@ export function PublicShopOrder({
           customerPhone: phone,
           customerNote: note,
           customerEmail: email.trim() || undefined,
+          emailVerificationToken: emailVerificationToken ?? undefined,
           quantity: qty,
           paymentPreference: pay,
           clientChannel,
           buyerCountry,
           discountCode: discountCode.trim() || undefined,
+          orderType: orderType || undefined,
+          tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+          deliveryAddress,
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -223,6 +262,7 @@ export function PublicShopOrder({
           ? ` Share with recipient: ${typeof window !== "undefined" ? window.location.origin : ""}${data.giftPath}`
           : "";
       setDone((typeof data.message === "string" ? data.message : "Order saved.") + giftExtra);
+      if (typeof data.orderId === "string") setPlacedOrderId(data.orderId);
       if (typeof data.paymentUrl === "string" && data.paymentUrl.startsWith("http")) {
         window.location.href = data.paymentUrl;
         return;
@@ -260,6 +300,7 @@ export function PublicShopOrder({
           </p>
         ) : null}
         <p className="text-[10px] text-green-600">The seller will contact you on WhatsApp to confirm.</p>
+        {placedOrderId && orderType ? <OrderStatusTracker subdomain={subdomain} orderId={placedOrderId} /> : null}
       </div>
     );
   }
@@ -328,16 +369,13 @@ export function PublicShopOrder({
         className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
       />
       {orderStyle !== "minimal" || emailRequired ? (
-        <input
-          type="email"
+        <ShopCheckoutEmailVerify
+          subdomain={subdomain}
+          email={email}
+          onEmailChange={setEmail}
+          verifiedToken={emailVerificationToken}
+          onVerified={setEmailVerificationToken}
           required={emailRequired}
-          maxLength={254}
-          placeholder={
-            emailRequired ? "Email (required for card / PayPal)" : "Email (optional)"
-          }
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
         />
       ) : null}
       {orderStyle !== "minimal" ? (
@@ -366,6 +404,40 @@ export function PublicShopOrder({
         >+</button>
         <span className="text-[10px] opacity-50">qty</span>
       </div>
+      {orderTypesEnabled.length > 0 ? (
+        <fieldset className="space-y-1.5">
+          <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">How you&apos;ll get it</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {orderTypesEnabled.map((t) => (
+              <label
+                key={t}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  orderType === t ? "border-black/40 bg-black/[0.03]" : "border-black/10"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="kebu-order-type"
+                  className="sr-only"
+                  checked={orderType === t}
+                  onChange={() => setOrderType(t)}
+                />
+                {orderTypeLabel(t)}
+              </label>
+            ))}
+          </div>
+          {orderType === "dine_in" ? (
+            <input
+              required
+              maxLength={20}
+              placeholder="Table number"
+              value={tableNumber}
+              onChange={(e) => setTableNumber(e.target.value)}
+              className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+            />
+          ) : null}
+        </fieldset>
+      ) : null}
       {orderStyle !== "minimal" ? (
         <PublicShippingQuote
           subdomain={subdomain}
@@ -378,6 +450,44 @@ export function PublicShopOrder({
       ) : null}
       {shippingQuote ? (
         <p className="text-[10px] opacity-70">Quoted shipping will be saved with your order.</p>
+      ) : null}
+      {orderStyle !== "minimal" && orderType !== "pickup" && orderType !== "dine_in" ? (
+        <fieldset className="space-y-1.5 rounded-lg border border-black/10 p-2">
+          <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-1">
+            Delivery address (for physical items)
+          </legend>
+          <input
+            maxLength={80}
+            placeholder="City / town"
+            value={deliveryCity}
+            onChange={(e) => setDeliveryCity(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={240}
+            placeholder="Street / neighborhood / landmark description"
+            value={deliveryAddressLine}
+            onChange={(e) => setDeliveryAddressLine(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={160}
+            placeholder="Nearby landmark (optional)"
+            value={deliveryLandmark}
+            onChange={(e) => setDeliveryLandmark(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <input
+            maxLength={400}
+            placeholder="Delivery instructions (optional)"
+            value={deliveryInstructions}
+            onChange={(e) => setDeliveryInstructions(e.target.value)}
+            className="w-full rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs text-black"
+          />
+          <p className="text-[9px] opacity-50">
+            Required for a physical product — a digital-only order can skip this.
+          </p>
+        </fieldset>
       ) : null}
       {methods.length > 1 ? (
         <fieldset className="space-y-1.5">

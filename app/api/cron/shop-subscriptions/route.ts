@@ -7,6 +7,7 @@ import {
   subscriptionOrderNote,
 } from "@/lib/shop/subscriptions";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
       {
         error: error.message?.includes("does not exist")
           ? "Apply migration 066_remaining_slices.sql."
-          : error.message,
+          : sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -89,7 +90,7 @@ export async function GET(req: NextRequest) {
 
     if (orderError) {
       failed += 1;
-      errors.push(`${row.id}: ${orderError.message}`);
+      errors.push(`${row.id}: ${sanitizeApiError(orderError.message)}`);
       continue;
     }
 
@@ -102,7 +103,7 @@ export async function GET(req: NextRequest) {
 
     if (advError) {
       failed += 1;
-      errors.push(`${row.id}: advance ${advError.message}`);
+      errors.push(`${row.id}: advance ${sanitizeApiError(advError.message)}`);
       continue;
     }
 

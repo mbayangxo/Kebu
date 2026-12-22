@@ -10,6 +10,7 @@ import {
   renameProjectTheme,
 } from "@/lib/create/project-themes";
 import { serializeKebuTemplateFile } from "@/lib/create/kebu-template-file";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -43,18 +44,18 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   if (parsed.data.action === "rename") {
-    const result = await renameProjectTheme(auth.supabase, auth.user.id, projectId, themeId, parsed.data.name);
+    const result = await renameProjectTheme(auth.supabase, auth.user.id, projectId, themeId, parsed.data.name, auth.user.email);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true });
   }
 
   if (parsed.data.action === "edit") {
-    const result = await editProjectTheme(auth.supabase, auth.user.id, projectId, themeId);
+    const result = await editProjectTheme(auth.supabase, auth.user.id, projectId, themeId, auth.user.email);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true, editorPath: `/create/${projectId}` });
   }
 
-  const result = await publishProjectTheme(auth.supabase, auth.user.id, projectId, themeId);
+  const result = await publishProjectTheme(auth.supabase, auth.user.id, projectId, themeId, auth.user.email);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({
     ok: true,
@@ -75,7 +76,7 @@ export async function DELETE(req: Request, { params }: Params) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const { id: projectId, themeId } = await params;
-  const result = await deleteProjectTheme(auth.supabase, auth.user.id, projectId, themeId);
+  const result = await deleteProjectTheme(auth.supabase, auth.user.id, projectId, themeId, auth.user.email);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true });
 }
@@ -86,7 +87,18 @@ export async function GET(_req: Request, { params }: Params) {
   if ("error" in auth) return auth.error;
   const { id: projectId, themeId } = await params;
 
-  const { data: theme, error } = await auth.supabase
+  const access = await assertProjectEditorAccess(auth.supabase, {
+    userId: auth.user.id,
+    email: auth.user.email,
+    projectId,
+    select: "id",
+    action: "theme-download",
+    minimumRole: "viewer",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = dbForProjectAccess(auth.supabase, access.via);
+
+  const { data: theme, error } = await db
     .from("project_themes")
     .select("name, definition, project_id")
     .eq("id", themeId)
@@ -100,14 +112,6 @@ export async function GET(_req: Request, { params }: Params) {
     );
   }
   if (!theme) return NextResponse.json({ error: "Template not found." }, { status: 404 });
-
-  const { data: project } = await auth.supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", auth.user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
 
   const file = serializeKebuTemplateFile(theme.name, theme.definition);
   return NextResponse.json(file);

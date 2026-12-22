@@ -6,6 +6,7 @@ import { AppShell } from "@/app/components/app-shell";
 import { BusinessReadinessCard, type ReadinessSummary } from "@/app/components/business/business-readiness-card";
 import { KEBU } from "@/lib/kebu-brand";
 import { useKebuUser } from "@/app/hooks/use-kebu-user";
+import { useKebuSignOut } from "@/app/hooks/use-kebu-sign-out";
 import { AfriqueIdCard } from "@/app/components/account/afrique-id-card";
 import { AccountHostingBilling } from "@/app/components/account/account-hosting-billing";
 import { DataModeControls } from "@/app/components/create/data-mode-provider";
@@ -57,6 +58,7 @@ function ListRow({
 
 export default function AccountPage() {
   const { profile, loading, refresh } = useKebuUser();
+  const { signOut, signingOut, error: signOutError } = useKebuSignOut();
   const [name, setName] = useState("");
   const [country, setCountry] = useState("");
   const [businesses, setBusinesses] = useState<BusinessRow[]>([]);
@@ -179,6 +181,11 @@ export default function AccountPage() {
   return (
     <AppShell title="My Account">
       <div className="mx-auto max-w-[1180px] px-5 py-8 sm:px-7 lg:py-10">
+        {signOutError ? (
+          <p role="status" className="mb-4 rounded-lg bg-orange-50 px-4 py-2 text-sm text-orange-950">
+            {signOutError}
+          </p>
+        ) : null}
         <div className="mb-5 flex items-center gap-4 border-b pb-5" style={{ borderColor: KEBU.border }}>
           <button
             type="button"
@@ -214,15 +221,24 @@ export default function AccountPage() {
               </span>
             )}
           </button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-[18px] font-semibold" style={{ fontFamily: "var(--font-fraunces)" }}>
               {first}
             </h1>
             <p className="text-xs truncate" style={{ color: KEBU.muted }}>
               {profile.email}
             </p>
-            
           </div>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            disabled={signingOut}
+            className="shrink-0 rounded-full px-4 py-2 text-[11px] font-bold uppercase tracking-wider transition-colors hover:bg-black/[0.04] disabled:opacity-60"
+            style={{ border: `1px solid ${KEBU.border}`, color: KEBU.muted }}
+            data-testid="account-sign-out"
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">

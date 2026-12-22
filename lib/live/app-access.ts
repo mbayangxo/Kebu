@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 
-export const appKeys = ["live-rooms", "friends", "liguey", "palaver"] as const;
+export const appKeys = ["live-rooms", "friends", "liguey", "halat"] as const;
 export type AppKey = (typeof appKeys)[number];
 export const qaOrigin = "https://skqnxyaeimvbyrmdfzvk.supabase.co";
 
@@ -76,17 +76,18 @@ export function ligueyEnabled() {
 }
 
 /**
- * Palaver can be added independently of Live Rooms and Friends. Same
- * reasoning as above: the pilot-site flag plus `isMigratedLiveOrigin` is
- * the real gate, not a blanket "never in production" check.
+ * Halat (formerly Palaver) can be added independently of Live Rooms and
+ * Friends. Same reasoning as above: the pilot-site flag plus
+ * `isMigratedLiveOrigin` is the real gate, not a blanket "never in
+ * production" check.
  */
-export function palaverEnabled() {
+export function halatEnabled() {
   return Boolean(
     isMigratedLiveOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
-    process.env.KEBU_PALAVER_PILOT_SITE?.trim()
+    process.env.KEBU_HALAT_PILOT_SITE?.trim()
   );
 }
 
 export function builtinAppEnabled(key: AppKey) {
-  return key === "palaver" ? palaverEnabled() : key === "liguey" ? ligueyEnabled() : builtinsEnabled();
+  return key === "halat" ? halatEnabled() : key === "liguey" ? ligueyEnabled() : builtinsEnabled();
 }

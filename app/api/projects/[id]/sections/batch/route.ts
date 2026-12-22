@@ -10,6 +10,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { sectionPropsForSave } from "@/lib/create/section-props-boundary";
 import { sectionTypeSchema } from "@/lib/create/website-schema";
 import { z } from "zod";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +101,7 @@ export async function POST(req: Request, { params }: Params) {
 
   // Rows are only read and written within this project's pages.
   const { data: pages, error: pagesErr } = await db.from("project_pages").select("id").eq("project_id", projectId);
-  if (pagesErr) return NextResponse.json({ error: "Batch update failed.", detail: pagesErr.message }, { status: 500 });
+  if (pagesErr) return NextResponse.json({ error: "Batch update failed.", detail: sanitizeApiError(pagesErr.message) }, { status: 500 });
   const pageIds = new Set((pages ?? []).map((p: { id: string }) => p.id));
   const ids = [...new Set([...entries.map((u) => u.id), ...deletes])];
   const { data: rows, error: rowsErr } = await db
@@ -108,7 +109,7 @@ export async function POST(req: Request, { params }: Params) {
     .select("id, page_id, section_type, sort_order")
     .is("parent_id", null) // 3C: 3B readers see page-root sections only
     .in("id", ids);
-  if (rowsErr) return NextResponse.json({ error: "Batch update failed.", detail: rowsErr.message }, { status: 500 });
+  if (rowsErr) return NextResponse.json({ error: "Batch update failed.", detail: sanitizeApiError(rowsErr.message) }, { status: 500 });
   type Row = { id: string; page_id: string; section_type: string; sort_order: number };
   const found = new Map((rows ?? []).map((r: Row) => [r.id, r]));
   const ownRow = (id: string) => {
@@ -153,25 +154,25 @@ export async function POST(req: Request, { params }: Params) {
   const toDelete = deletes.filter((id) => ownRow(id));
 
   const failed = (step: string, message: string) =>
-    NextResponse.json({ error: "Undo/redo could not be saved.", step, detail: message }, { status: 500 });
+    NextResponse.json({ error: "Undo/redo could not be saved.", step, detail: sanitizeApiError(message) }, { status: 500 });
 
   if (inserts.length > 0) {
     const { error } = await db.from("project_sections").insert(inserts);
-    if (error) return failed("restore", error.message);
+    if (error) return failed("restore", sanitizeApiError(error.message));
   }
   let updated = 0;
   if (updates.length > 0) {
     const { data, error } = await db.rpc("batch_update_section_props", { p_project_id: projectId, p_updates: updates });
-    if (error) return failed("update", error.message);
+    if (error) return failed("update", sanitizeApiError(error.message));
     updated = data ?? 0;
   }
   for (const m of moves) {
     const { error } = await db.from("project_sections").update({ sort_order: m.sort_order }).eq("id", m.id);
-    if (error) return failed("move", error.message);
+    if (error) return failed("move", sanitizeApiError(error.message));
   }
   if (toDelete.length > 0) {
     const { error } = await db.from("project_sections").delete().in("id", toDelete);
-    if (error) return failed("delete", error.message);
+    if (error) return failed("delete", sanitizeApiError(error.message));
   }
 
   return NextResponse.json({ updated, restored: inserts.length, moved: moves.length, deleted: toDelete.length });

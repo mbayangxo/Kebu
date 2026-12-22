@@ -2,6 +2,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { mapReview, type ReviewRow } from "@/lib/shop/product-reviews";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -13,15 +14,16 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "reviews-list",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("product_reviews")
     .select("*")
     .eq("project_id", projectId)
@@ -43,13 +45,14 @@ export async function PATCH(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "reviews-patch",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
   let body: unknown;
   try {
@@ -65,7 +68,7 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "reviewId and status required." }, { status: 400 });
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("product_reviews")
     .update({ status })
     .eq("id", reviewId)

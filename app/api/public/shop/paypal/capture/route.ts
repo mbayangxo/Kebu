@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { markShopOrderPaidByProviderRef } from "@/lib/shop/adapter-checkout";
 import { paypalCaptureOrder, paypalConfigured } from "@/lib/payments/paypal-adapter";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq("id", order.id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
       return NextResponse.json({ ok: true, orderId: order.id, paid: true });
     }
     return NextResponse.json({ ok: true, orderId: paid.orderId, paid: true });

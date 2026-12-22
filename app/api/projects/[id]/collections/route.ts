@@ -6,6 +6,7 @@ import {
   collectionSchema,
   slugifyCollectionName,
 } from "@/lib/shop/product-collections";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +18,16 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "collections-list",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
 
-  const { data: collections, error } = await supabase
+  const { data: collections, error } = await db
     .from("project_product_collections")
     .select(COLLECTION_SELECT)
     .eq("project_id", projectId)
@@ -41,7 +43,7 @@ export async function GET(_req: Request, { params }: Params) {
   const ids = (collections ?? []).map((c) => c.id);
   let items: { collection_id: string; product_id: string; sort_order: number }[] = [];
   if (ids.length) {
-    const { data: rows } = await supabase
+    const { data: rows } = await db
       .from("project_collection_items")
       .select("collection_id, product_id, sort_order")
       .in("collection_id", ids)
@@ -73,13 +75,15 @@ export async function POST(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId } = await params;
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, business_id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "collections-create",
+  });
+  if (!access) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const db = access.db;
+  const project = access.project;
 
   let body: unknown;
   try {
@@ -98,7 +102,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Collection slug is required." }, { status: 400 });
   }
 
-  const { data: last } = await supabase
+  const { data: last } = await db
     .from("project_product_collections")
     .select("sort_order")
     .eq("project_id", projectId)
@@ -106,7 +110,7 @@ export async function POST(req: Request, { params }: Params) {
     .limit(1)
     .maybeSingle();
 
-  const { data: collection, error } = await supabase
+  const { data: collection, error } = await db
     .from("project_product_collections")
     .insert({
       project_id: projectId,
@@ -134,7 +138,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const productIds = parsed.data.productIds ?? [];
   if (productIds.length) {
-    await supabase.from("project_collection_items").insert(
+    await db.from("project_collection_items").insert(
       productIds.map((productId, i) => ({
         collection_id: collection.id,
         product_id: productId,

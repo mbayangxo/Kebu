@@ -10,6 +10,9 @@ vi.mock("@/lib/studio/creative-assets-marketplace", () => ({
 vi.mock("@/lib/create/aesthetics-marketplace", () => ({
   markAestheticPurchasePaid: vi.fn().mockResolvedValue({ ok: true, libraryId: "lib-2", marketplaceId: "mkt-1" }),
 }));
+vi.mock("@/lib/marketplace/exchange-software", () => ({
+  markSoftwareOfferPaid: vi.fn().mockResolvedValue({ ok: true, offerId: "offer-1", alreadyPaid: false }),
+}));
 
 function chain(data: unknown) {
   const builder: Record<string, unknown> = {};
@@ -40,10 +43,22 @@ describe("markKebuPurchasePaid — dispatches a confirmed payment to the right p
     expect(result).toEqual({ ok: true, kind: "aesthetic_purchase", libraryId: "lib-2", marketplaceId: "mkt-1" });
   });
 
-  it("falls through to the unchanged Shop order path when neither marketplace matches", async () => {
+  it("falls through to exchange_software_offers when neither prior marketplace matches", async () => {
     const from = vi.fn((table: string) => {
       if (table === "creative_asset_library") return chain(null);
       if (table === "aesthetic_library") return chain(null);
+      if (table === "exchange_software_offers") return chain({ id: "offer-1" });
+      throw new Error("should not query " + table);
+    });
+    const result = await markKebuPurchasePaid({ from } as never, { reference: "exsw-x" });
+    expect(result).toEqual({ ok: true, kind: "exchange_software_offer", offerId: "offer-1", alreadyPaid: false });
+  });
+
+  it("falls through to the unchanged Shop order path when no marketplace matches", async () => {
+    const from = vi.fn((table: string) => {
+      if (table === "creative_asset_library") return chain(null);
+      if (table === "aesthetic_library") return chain(null);
+      if (table === "exchange_software_offers") return chain(null);
       throw new Error("should not query " + table);
     });
     const result = await markKebuPurchasePaid({ from } as never, { reference: "shop_wave_x" });

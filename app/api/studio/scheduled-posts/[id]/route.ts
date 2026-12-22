@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { requireUser } from "@/lib/create/auth";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function PATCH(req: Request, { params }: Params) {
   query = workspace.activeBusinessId ? query.eq("business_id", workspace.activeBusinessId) : query.is("business_id", null);
   const { data, error } = await query.select("id, status").maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Not found, or it is already due/sent and can no longer be cancelled." }, { status: 409 });
 
   return NextResponse.json({ post: { id: data.id, status: data.status } });
@@ -54,7 +55,7 @@ export async function DELETE(req: Request, { params }: Params) {
   query = workspace.activeBusinessId ? query.eq("business_id", workspace.activeBusinessId) : query.is("business_id", null);
   const { data, error } = await query.select("id").maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Not found, or it is currently being sent and cannot be removed." }, { status: 409 });
 
   return NextResponse.json({ ok: true });

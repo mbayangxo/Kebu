@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import { builderRateLimit } from "@/lib/api-guard";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/lib/create/persist-site";
 import { validateWebsiteDefinition } from "@/lib/create/website-schema";
 import { recordProjectFlow } from "@/lib/platform/flow-events";
+import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -46,18 +48,21 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "versionId required." }, { status: 400 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const access = await assertProjectEditorAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    select: "id, owner_id",
+    action: "version-restore",
+  });
 
-  if (!project) {
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = dbForProjectAccess(supabase, access.via);
+  const ownerId = String(access.project.owner_id);
 
-  const { data: version, error: versionError } = await supabase
+  const { data: version, error: versionError } = await db
     .from("website_versions")
     .select("id, version_number, snapshot")
     .eq("id", parsed.data.versionId)
@@ -76,12 +81,12 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  const current = await buildSnapshotFromDb(supabase, projectId);
+  const current = await buildSnapshotFromDb(db, projectId);
   if (!current) {
     return NextResponse.json({ error: "Could not checkpoint current draft." }, { status: 500 });
   }
 
-  const { data: lastVersion } = await supabase
+  const { data: lastVersion } = await db
     .from("website_versions")
     .select("version_number")
     .eq("project_id", projectId)
@@ -90,7 +95,7 @@ export async function POST(req: Request, { params }: Params) {
     .maybeSingle();
 
   const checkpointNumber = (lastVersion?.version_number ?? 0) + 1;
-  const { error: checkpointError } = await supabase.from("website_versions").insert({
+  const { error: checkpointError } = await db.from("website_versions").insert({
     project_id: projectId,
     version_number: checkpointNumber,
     label: "Before restore",
@@ -106,16 +111,17 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const restored = await replaceWebsiteDefinition({
-    supabase,
+    supabase: db,
     user,
     projectId,
     definition: validated.data,
     versionLabel: `Restored version ${version.version_number}`,
+    expectedOwnerId: ownerId,
   });
 
   if (!restored.ok) {
     return NextResponse.json(
-      { error: restored.error, detail: restored.detail },
+      { error: restored.error, detail: sanitizeApiError(restored.detail) },
       { status: restored.status },
     );
   }

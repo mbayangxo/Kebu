@@ -1,44 +1,12 @@
-// New font choices require a supplied web font or a system font. Previously saved
-// Satoshi values remain valid in theme/content schemas and retain CSS fallback.
-export const BUILDER_FONT_OPTIONS = [
-  "Inter",
-  "DM Sans",
-  "Space Grotesk",
-  "Manrope",
-  "IBM Plex Sans",
-  "Helvetica Neue",
-  "Arial",
-  "Georgia",
-  "Playfair Display",
-  "Cormorant Garamond",
-  "Libre Baskerville",
-  "Fraunces",
-  "Oswald",
-  "Bebas Neue",
-  "Syne",
-  "Abril Fatface",
-  "Lobster",
-  "Dancing Script",
-  "Great Vibes",
-  "Pacifico",
-  "Steelfish",
-] as const;
-
-export type BuilderFontFamily = (typeof BUILDER_FONT_OPTIONS)[number];
-
-export const BUILDER_FONT_WEIGHT_OPTIONS = [
-  { value: 300, label: "Light" },
-  { value: 400, label: "Regular" },
-  { value: 500, label: "Medium" },
-  { value: 600, label: "Semibold" },
-  { value: 700, label: "Bold" },
-  { value: 800, label: "Extra bold" },
-  { value: 900, label: "Black" },
-] as const;
-
-export const BUILDER_FONT_GROUPS = [
-  { label: "Clean", fonts: ["Inter","DM Sans","Space Grotesk","Manrope","IBM Plex Sans","Helvetica Neue","Arial"] },
-  { label: "Editorial", fonts: ["Georgia","Playfair Display","Cormorant Garamond","Libre Baskerville","Fraunces"] },
-  { label: "Display", fonts: ["Oswald","Bebas Neue","Syne","Abril Fatface","Steelfish"] },
-  { label: "Script", fonts: ["Lobster","Dancing Script","Great Vibes","Pacifico"] },
-] as const;
+// This file exists for its existing lib/create / app/components/create call sites. The
+// canonical data now lives in lib/creative-core/font-catalog.ts: the Creative Core's `text`
+// primitive (lib/creative-core/primitives.ts) needs the same font list for its fontFamily/
+// fontWeight props, and Creative Core must never import outward from lib/create (3C DESIGN
+// FREEZE §13, enforced by tests/creative-core/import-boundary.test.ts). Re-exporting here
+// keeps every existing import (`@/lib/create/builder-fonts`) working unchanged.
+export {
+  BUILDER_FONT_OPTIONS,
+  BUILDER_FONT_WEIGHT_OPTIONS,
+  BUILDER_FONT_GROUPS,
+  type BuilderFontFamily,
+} from "@/lib/creative-core/font-catalog";

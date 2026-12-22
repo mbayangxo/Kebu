@@ -14,6 +14,7 @@ import {
   type RegistrationDocumentType,
 } from "@/lib/kebu-id/business-documents";
 import { z } from "zod";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Apply migration 017 for business documents."
           : "Could not load documents.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -169,7 +170,7 @@ export async function POST(req: Request, { params }: Params) {
 
   if (uploadErr) {
     return NextResponse.json(
-      { error: "Upload failed.", detail: uploadErr.message },
+      { error: "Upload failed.", detail: sanitizeApiError(uploadErr.message) },
       { status: 500 },
     );
   }
@@ -192,7 +193,7 @@ export async function POST(req: Request, { params }: Params) {
   if (insertErr || !row) {
     await supabase.storage.from(BUSINESS_DOCUMENTS_BUCKET).remove([storagePath]);
     return NextResponse.json(
-      { error: "Could not save document record.", detail: insertErr?.message },
+      { error: "Could not save document record.", detail: sanitizeApiError(insertErr?.message) },
       { status: 500 },
     );
   }

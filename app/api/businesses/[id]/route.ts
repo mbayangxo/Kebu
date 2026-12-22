@@ -7,6 +7,7 @@ import { safeWebsiteUrlSchema } from "@/lib/kebu-id/schemas";
 import { z } from "zod";
 
 import { isValidLegalStructure } from "@/lib/kebu-id/countries";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -243,7 +244,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     .single();
 
   if (error || !business) {
-    return NextResponse.json({ error: "Could not update business.", detail: error?.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update business.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
   await supabase.from("business_audit_logs").insert({

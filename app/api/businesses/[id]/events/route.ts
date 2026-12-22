@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { createBusinessEventSchema, newEventPublicId, eventPublicPath } from "@/lib/events/schema";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export async function GET(_req: Request, { params }: Params) {
         error: error.message.includes("does not exist")
           ? "Events missing. Apply migration 052_business_events.sql."
           : "Could not load events.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -135,7 +136,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message.includes("does not exist")
           ? "Events missing. Apply migration 052_business_events.sql."
-          : error?.message ?? "Could not create event.",
+          : sanitizeApiError(error?.message, "Could not create event."),
       },
       { status: 500 },
     );

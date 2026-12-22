@@ -89,6 +89,13 @@ describe("assertProjectEditorAccess", () => {
       error: null,
     });
 
+    // project_members has no row for this caller in these scenarios — a distinct table
+    // from business_members so a stray match on one can never leak into the other.
+    const projectMembersQuery: Record<string, unknown> = {};
+    projectMembersQuery.select = vi.fn().mockReturnValue(projectMembersQuery);
+    projectMembersQuery.eq = vi.fn().mockReturnValue(projectMembersQuery);
+    projectMembersQuery.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+
     const membershipQuery: Record<string, unknown> = {};
     membershipQuery.select = vi.fn().mockReturnValue(membershipQuery);
     membershipQuery.eq = vi.fn().mockReturnValue(membershipQuery);
@@ -96,7 +103,11 @@ describe("assertProjectEditorAccess", () => {
 
     const service = {
       from: vi.fn((table: string) =>
-        table === "projects" ? projectQuery : membershipQuery,
+        table === "projects"
+          ? projectQuery
+          : table === "project_members"
+            ? projectMembersQuery
+            : membershipQuery,
       ),
     } as unknown as SupabaseClient;
     createServiceClient.mockReturnValueOnce(service);
@@ -110,5 +121,106 @@ describe("assertProjectEditorAccess", () => {
       }),
     ).resolves.toBeNull();
     expect(resolveSupportAuthorization).toHaveBeenCalled();
+  });
+
+  function makeServiceWithMember(opts: {
+    project?: { id: string; owner_id: string; business_id?: string | null };
+    member: { role: string } | null;
+  }) {
+    const projectQuery: Record<string, unknown> = {};
+    projectQuery.select = vi.fn().mockReturnValue(projectQuery);
+    projectQuery.eq = vi.fn().mockReturnValue(projectQuery);
+    projectQuery.maybeSingle = vi.fn().mockResolvedValue({
+      data: opts.project ?? { id: "project-1", owner_id: "owner-1", business_id: null },
+      error: null,
+    });
+
+    const projectMembersQuery: Record<string, unknown> = {};
+    projectMembersQuery.select = vi.fn().mockReturnValue(projectMembersQuery);
+    projectMembersQuery.eq = vi.fn().mockReturnValue(projectMembersQuery);
+    projectMembersQuery.maybeSingle = vi.fn().mockResolvedValue({
+      data: opts.member,
+      error: null,
+    });
+
+    const businessMembersQuery: Record<string, unknown> = {};
+    businessMembersQuery.select = vi.fn().mockReturnValue(businessMembersQuery);
+    businessMembersQuery.eq = vi.fn().mockReturnValue(businessMembersQuery);
+    businessMembersQuery.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+
+    return {
+      from: vi.fn((table: string) =>
+        table === "projects"
+          ? projectQuery
+          : table === "project_members"
+            ? projectMembersQuery
+            : businessMembersQuery,
+      ),
+    } as unknown as SupabaseClient;
+  }
+
+  it("grants access via project_members for an active admin collaborator", async () => {
+    const service = makeServiceWithMember({ member: { role: "admin" } });
+    createServiceClient.mockReturnValueOnce(service);
+    const client = makeOwnerLookup({ data: null, error: null });
+
+    await expect(
+      assertProjectEditorAccess(client, { userId: "collaborator-1", projectId: "project-1" }),
+    ).resolves.toEqual({
+      project: { id: "project-1", owner_id: "owner-1", business_id: null },
+      via: "member",
+      role: "admin",
+    });
+  });
+
+  it("grants access via project_members for an active editor collaborator", async () => {
+    const service = makeServiceWithMember({ member: { role: "editor" } });
+    createServiceClient.mockReturnValueOnce(service);
+    const client = makeOwnerLookup({ data: null, error: null });
+
+    await expect(
+      assertProjectEditorAccess(client, { userId: "collaborator-1", projectId: "project-1" }),
+    ).resolves.toMatchObject({ via: "member", role: "editor" });
+  });
+
+  it("denies a plain viewer collaborator the default editor-level access", async () => {
+    const service = makeServiceWithMember({ member: { role: "viewer" } });
+    createServiceClient.mockReturnValueOnce(service);
+    resolveSupportAuthorization.mockResolvedValueOnce(null);
+    const client = makeOwnerLookup({ data: null, error: null });
+
+    await expect(
+      assertProjectEditorAccess(client, { userId: "collaborator-1", projectId: "project-1" }),
+    ).resolves.toBeNull();
+  });
+
+  it("grants a viewer collaborator read access when minimumRole is explicitly 'viewer'", async () => {
+    const service = makeServiceWithMember({ member: { role: "viewer" } });
+    createServiceClient.mockReturnValueOnce(service);
+    const client = makeOwnerLookup({ data: null, error: null });
+
+    await expect(
+      assertProjectEditorAccess(client, {
+        userId: "collaborator-1",
+        projectId: "project-1",
+        minimumRole: "viewer",
+      }),
+    ).resolves.toMatchObject({ via: "member", role: "viewer" });
+  });
+
+  it("removing a project_members row denies access on the next check (no stale grant)", async () => {
+    const serviceStillMember = makeServiceWithMember({ member: { role: "editor" } });
+    createServiceClient.mockReturnValueOnce(serviceStillMember);
+    const client = makeOwnerLookup({ data: null, error: null });
+    await expect(
+      assertProjectEditorAccess(client, { userId: "collaborator-1", projectId: "project-1" }),
+    ).resolves.toMatchObject({ via: "member" });
+
+    const serviceRemoved = makeServiceWithMember({ member: null });
+    createServiceClient.mockReturnValueOnce(serviceRemoved);
+    resolveSupportAuthorization.mockResolvedValueOnce(null);
+    await expect(
+      assertProjectEditorAccess(client, { userId: "collaborator-1", projectId: "project-1" }),
+    ).resolves.toBeNull();
   });
 });

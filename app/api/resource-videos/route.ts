@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const PEXELS_API_KEY = process.env.PEXELS_API_KEY;
 
@@ -62,6 +63,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ videos, query: searchQuery });
   } catch (err) {
-    return NextResponse.json({ error: String(err), videos: [] }, { status: 500 });
+    return NextResponse.json(
+      { error: sanitizeApiError(err instanceof Error ? err.message : undefined, "Could not load videos."), videos: [] },
+      { status: 500 },
+    );
   }
 }

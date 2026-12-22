@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest } from "next/server";
 import { aiRateLimit } from "@/lib/api-guard";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
         } catch (e) {
           const ms = Date.now() - t0;
           pageResults.push({ ...route, status: 0, ok: false, ms });
-          send(`❌ \`${route.path}\` — ${route.name} (TIMEOUT/ERROR: ${String(e).slice(0, 60)})\n`);
+          send(`❌ \`${route.path}\` — ${route.name} (TIMEOUT/ERROR: ${sanitizeApiError(e instanceof Error ? e.message : undefined, "unknown").slice(0, 60)})\n`);
         }
       }
 
@@ -122,7 +123,7 @@ export async function POST(req: NextRequest) {
         } catch (e) {
           const ms = Date.now() - t0;
           apiResults.push({ name: api.name, status: 0, ok: false, ms });
-          send(`❌ ${api.name} (TIMEOUT/ERROR: ${String(e).slice(0, 60)})\n`);
+          send(`❌ ${api.name} (TIMEOUT/ERROR: ${sanitizeApiError(e instanceof Error ? e.message : undefined, "unknown").slice(0, 60)})\n`);
         }
       }
 

@@ -52,4 +52,61 @@ describe("government registration links", () => {
     expect(getGovernmentRegistrationLink("ZZ")).toBeNull();
     expect(getGovernmentRegistrationLink("")).toBeNull();
   });
+
+  it("covers every African country Kebu could ever store on a business record — none silently missing", () => {
+    // /register/[country] and GovernmentRegistrationCard both key off this
+    // file; a missing row means a legitimate African country code would
+    // silently 404 or fall through to a blank card.
+    expect(Object.keys(GOVERNMENT_REGISTRATION_LINKS).length).toBe(AFRICAN_COUNTRY_CODES.length);
+    for (const code of AFRICAN_COUNTRY_CODES) {
+      expect(getGovernmentRegistrationLink(code)).not.toBeNull();
+    }
+  });
+
+  it("verifies the 2026-12-01 expansion pass's newly confirmed countries with a real https URL", () => {
+    const newlyVerified: Record<string, string> = {
+      BW: "https://www.cipa.co.bw",
+      NA: "https://www.bipa.na",
+      MW: "https://mbrs.gov.mw",
+      LR: "https://www.lbr.gov.lr",
+      MG: "https://www.edbm.mg",
+      SS: "https://brs.eservices.gov.ss",
+      SO: "https://moci.gov.so",
+    };
+    for (const [code, url] of Object.entries(newlyVerified)) {
+      const entry = getGovernmentRegistrationLink(code);
+      expect(entry?.verified).toBe(true);
+      expect(entry?.url).toBe(url);
+    }
+  });
+
+  it("honestly leaves the 2026-12-01 expansion pass's unconfirmable countries unverified, not guessed", () => {
+    for (const code of [
+      "MU", "GM", "SL", "MR", "NE", "GA", "BI", "CG", "TD", "CV", "DJ", "SD",
+      "GQ", "GW", "CF", "KM", "LY", "ER", "LS", "SZ", "SC", "ST",
+    ]) {
+      const entry = getGovernmentRegistrationLink(code);
+      expect(entry?.verified).toBe(false);
+      expect(entry?.url).toBeNull();
+      expect(entry?.authorityName.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("re-checked the 4 originally flagged countries on 2026-12-01 and still found no confirmable portal — honest, not fabricated", () => {
+    for (const code of ["CM", "CD", "MZ", "ZW"]) {
+      const entry = getGovernmentRegistrationLink(code);
+      expect(entry?.verified).toBe(false);
+      expect(entry?.url).toBeNull();
+      expect(entry?.verifiedOn).toBe("2026-12-01");
+      expect(entry?.sourceNote).toContain("Re-checked 2026-12-01");
+    }
+  });
+
+  it("populates processSummary only for verified entries — never fabricated for an unverified one", () => {
+    for (const entry of Object.values(GOVERNMENT_REGISTRATION_LINKS)) {
+      if (entry.processSummary) {
+        expect(entry.verified).toBe(true);
+      }
+    }
+  });
 });

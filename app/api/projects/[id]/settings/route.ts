@@ -13,6 +13,7 @@ import {
   assertProjectEditorAccess,
   dbForProjectAccess,
 } from "@/lib/create/project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -234,7 +235,7 @@ export async function PATCH(req: Request, { params }: Params) {
         error: error?.message?.includes("does not exist")
           ? "SEO settings column missing. Apply migration 013."
           : "Could not save settings.",
-        detail: error?.message,
+        detail: sanitizeApiError(error?.message),
       },
       { status: 500 },
     );

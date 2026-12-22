@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireCronSecret } from "@/lib/api-guard";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
 import { attemptPlatformDelivery, summarizePlatformResults, type PlatformAttemptResult, type ScheduledPostPlatform } from "@/lib/studio/scheduled-posts";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,10 +34,13 @@ export async function GET(req: NextRequest) {
   let claimed: { id: string; caption: string; platforms: ScheduledPostPlatform[] }[] = [];
   try {
     const { data, error } = await supabase.rpc("claim_due_scheduled_posts", { p_limit: 25 });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sanitizeApiError(error.message));
     claimed = (data ?? []) as typeof claimed;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Could not claim due scheduled posts.";
+    const message = sanitizeApiError(
+      err instanceof Error ? err.message : undefined,
+      "Could not claim due scheduled posts.",
+    );
     await recordPlatformCronRun(supabase, { jobName: "scheduled-posts", status: "error", startedAt, errorMessage: message });
     return NextResponse.json({ error: message }, { status: 500 });
   }

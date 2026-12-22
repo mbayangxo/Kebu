@@ -53,6 +53,7 @@ describe("shop cart checkout", () => {
         sku: null,
         quantity: 2,
         lineAmountXof: 16000,
+        isDigital: false,
       },
       {
         productId: parsed.items[1]!.productId,
@@ -65,6 +66,7 @@ describe("shop cart checkout", () => {
         sku: "CAP-1",
         quantity: 1,
         lineAmountXof: 5000,
+        isDigital: false,
       },
     ];
     const message = cartWhatsAppMessage({

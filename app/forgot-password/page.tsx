@@ -17,23 +17,57 @@ function ForgotPasswordForm() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const supabase = createClient();
-  const linkExpired = searchParams.get("error") === "link_expired";
+  const [code, setCode] = useState("");
+  const [enterCode, setEnterCode] = useState(false);
+  const issue = searchParams.get("error");
+  const notice = issue === "browser_mismatch"
+    ? "This browser couldn’t match the link to your request. Request a new email and use its code here instead."
+    : issue === "link_expired"
+      ? "That reset link expired or was already used. Request a new email."
+      : issue ? "We couldn’t finish checking the link. Request a new email and use its code here if available." : "";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError("");
-    const trimmed = email.trim();
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmed, {
-      redirectTo: authCallbackUrl("/reset-password"),
-    });
-    setLoading(false);
-    if (resetError) {
-      setError(resetError.message);
-      return;
+    const address = email.trim();
+    try {
+      if (enterCode) {
+        const { data, error: failure } = await supabase.auth.verifyOtp({
+          email: address, token: code.trim(), type: "recovery",
+        });
+        if (failure || !data.session) {
+          setCode("");
+          setError(failure?.status === 429 ? "Too many attempts. Wait before trying again."
+            : "We couldn’t verify that code. Check the email address and newest code, or request a new email.");
+          return;
+        }
+        window.location.replace("/reset-password");
+        return;
+      }
+      const { error: failure } = await supabase.auth.resetPasswordForEmail(address, {
+        redirectTo: authCallbackUrl("/reset-password"),
+      });
+      if (failure) {
+        setError(failure.status === 429 ? "Please wait before requesting another email."
+          : "We couldn’t request a reset. Please try again later.");
+        return;
+      }
+      setSent(true);
+      setEnterCode(true);
+    } catch {
+      setError("Couldn’t reach the sign-in service. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-    // Always show success — do not reveal whether the email exists.
-    setSent(true);
+  }
+
+  function switchMode() {
+    setCode("");
+    setError("");
+    setSent(false);
+    setEnterCode(!enterCode);
   }
 
   return (
@@ -58,17 +92,17 @@ function ForgotPasswordForm() {
           Forgot password
         </h1>
         <p className="text-sm mb-8" style={{ color: KEBU.muted }}>
-          Enter your email. If an account exists, we send a link to choose a new password.
+          {enterCode ? "Enter the code from your newest reset email. If it only contains a link, open it in the browser where you requested it." : "Enter your email to request a password reset."}
         </p>
 
-        {linkExpired ? (
-          <div className="rounded-xl px-4 py-3 text-sm mb-6" style={{ background: KEBU.errorBg, color: KEBU.errorText }}>
-            That reset link expired or was already used. Request a new one below.
+        {notice && !enterCode ? (
+          <div role="alert" className="rounded-xl px-4 py-3 text-sm mb-6" style={{ background: KEBU.errorBg, color: KEBU.errorText }}>
+            {notice}
           </div>
         ) : null}
 
         {error ? (
-          <div className="rounded-xl px-4 py-3 text-sm mb-6" style={{ background: KEBU.errorBg, color: KEBU.errorText }}>
+          <div role="alert" className="rounded-xl px-4 py-3 text-sm mb-6" style={{ background: KEBU.errorBg, color: KEBU.errorText }}>
             {error}
           </div>
         ) : null}
@@ -79,16 +113,16 @@ function ForgotPasswordForm() {
             style={{ background: "rgba(255,85,0,0.1)", color: KEBU.black }}
             role="status"
           >
-            Check your inbox for a reset link. It may take a minute. Then open the link and set a new password.
+            If an account exists, check your inbox. Keep this page open.
           </div>
-        ) : (
+        ) : null}
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
+              <label htmlFor="recovery-email" className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
                 Email
               </label>
               <input
-                type="email"
+                id="recovery-email" disabled={loading} type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -98,16 +132,29 @@ function ForgotPasswordForm() {
                 style={{ border: `1px solid ${KEBU.border}`, color: KEBU.black }}
               />
             </div>
+            {enterCode && (
+              <div>
+                <label htmlFor="recovery-code" className="block text-sm font-semibold mb-2">Email code</label>
+                <input id="recovery-code" inputMode="numeric" autoComplete="one-time-code"
+                  pattern="[0-9]{6,10}" required maxLength={10} disabled={loading}
+                  title="Enter the digits from your reset email" value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
+                  className="w-full rounded-xl px-4 py-3 bg-white tracking-widest"
+                  style={{ border: `1px solid ${KEBU.border}`, color: KEBU.black }} />
+              </div>
+            )}
             <button
               type="submit"
               disabled={loading}
               className="w-full font-bold py-3.5 rounded-xl transition-all hover:brightness-110 disabled:opacity-60"
               style={{ background: KEBU.orange, color: KEBU.white }}
             >
-              {loading ? "Sending…" : "Send reset link"}
+              {enterCode ? (loading ? "Checking…" : "Verify code") : (loading ? "Sending…" : "Send reset email")}
+            </button>
+            <button type="button" disabled={loading} onClick={switchMode} className="w-full text-sm font-semibold py-2">
+              {enterCode ? "Request another email" : "I already have a code"}
             </button>
           </form>
-        )}
 
         <p className="text-center text-sm mt-6" style={{ color: KEBU.muted }}>
           <Link href="/login" className="font-semibold" style={{ color: KEBU.orange }}>

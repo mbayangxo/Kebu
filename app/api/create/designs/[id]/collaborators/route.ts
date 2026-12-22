@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -163,7 +164,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message?.includes("does not exist")
           ? "Collaborators table missing. Apply migration 071."
-          : error?.message ?? "Could not invite.",
+          : sanitizeApiError(error?.message, "Could not invite."),
       },
       { status: 500 },
     );

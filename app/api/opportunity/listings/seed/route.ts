@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertAdminPassword, createServiceClient } from "@/lib/opportunity/admin";
 import { CURATED_OPPORTUNITY_SEED } from "@/lib/opportunity/curated-listings";
 import { opportunityToDbRow } from "@/lib/opportunity/listings";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   for (const opp of CURATED_OPPORTUNITY_SEED) {
     const row = opportunityToDbRow(opp);
     const { error } = await service.from("opportunities").upsert(row, { onConflict: "id" });
-    if (error) errors.push(`${opp.id}: ${error.message}`);
+    if (error) errors.push(`${opp.id}: ${sanitizeApiError(error.message)}`);
     else upserted += 1;
   }
 

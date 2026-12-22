@@ -1,23 +1,31 @@
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import {
   VARIANT_SELECT,
   productVariantSchema,
 } from "@/lib/shop/product-variants";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string; productId: string }> };
 
-async function assertProductOwner(
-  supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
+async function assertProductAccess(
+  supabase: SupabaseClient,
   userId: string,
+  email: string | null | undefined,
   projectId: string,
   productId: string,
+  action: string,
 ) {
-  const { data: product } = await supabase
+  const access = await assertShopProjectAccess(supabase, { userId, email, projectId, action });
+  if (!access) return null;
+  const db = access.db;
+
+  const { data: product } = await db
     .from("project_products")
     .select("id, project_id")
     .eq("id", productId)
@@ -25,16 +33,7 @@ async function assertProductOwner(
     .maybeSingle();
 
   if (!product) return null;
-
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", userId)
-    .maybeSingle();
-
-  if (!project) return null;
-  return product;
+  return { product, db };
 }
 
 export async function GET(_req: Request, { params }: Params) {
@@ -43,12 +42,13 @@ export async function GET(_req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId } = await params;
 
-  const product = await assertProductOwner(supabase, user.id, projectId, productId);
-  if (!product) {
+  const resolved = await assertProductAccess(supabase, user.id, user.email, projectId, productId, "variants-list");
+  if (!resolved) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
+  const { db } = resolved;
 
-  const { data: variants, error } = await supabase
+  const { data: variants, error } = await db
     .from("project_product_variants")
     .select(VARIANT_SELECT)
     .eq("product_id", productId)
@@ -79,10 +79,11 @@ export async function POST(req: Request, { params }: Params) {
   const { supabase, user } = auth;
   const { id: projectId, productId } = await params;
 
-  const product = await assertProductOwner(supabase, user.id, projectId, productId);
-  if (!product) {
+  const resolved = await assertProductAccess(supabase, user.id, user.email, projectId, productId, "variants-create");
+  if (!resolved) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
+  const { db } = resolved;
 
   let body: unknown;
   try {
@@ -96,7 +97,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid input.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { data: last } = await supabase
+  const { data: last } = await db
     .from("project_product_variants")
     .select("sort_order")
     .eq("product_id", productId)
@@ -106,7 +107,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const sortOrder = parsed.data.sortOrder ?? (last?.sort_order ?? 0) + 1;
 
-  const { data: variant, error } = await supabase
+  const { data: variant, error } = await db
     .from("project_product_variants")
     .insert({
       product_id: productId,
@@ -133,13 +134,13 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  await supabase
+  await db
     .from("project_products")
     .update({ has_variants: true, updated_at: new Date().toISOString() })
     .eq("id", productId);
 
   const { syncCatalogToProductsSections } = await import("@/lib/create/sync-catalog-to-sections");
-  await syncCatalogToProductsSections(supabase, projectId);
+  await syncCatalogToProductsSections(db, projectId);
 
   return NextResponse.json({ variant });
 }

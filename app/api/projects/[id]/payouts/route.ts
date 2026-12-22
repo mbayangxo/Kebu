@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/create/auth";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 import { getShopSellerBalance, SHOP_KEBU_CONTROLLED_RAILS, type ShopSellerBalance } from "@/lib/shop/seller-payouts";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export async function GET(req: Request, { params }: Params) {
     .limit(500);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   const rows = (orders ?? []) as {

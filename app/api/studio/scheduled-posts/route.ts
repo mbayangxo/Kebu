@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { createScheduledPostSchema } from "@/lib/studio/scheduled-posts";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
   const { data, error } = await query;
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("does not exist") ? "Content scheduling missing. Apply the latest migration." : error.message },
+      { error: error.message.includes("does not exist") ? "Content scheduling missing. Apply the latest migration." : sanitizeApiError(error.message) },
       { status: error.message.includes("does not exist") ? 503 : 500 },
     );
   }
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("does not exist") ? "Content scheduling missing. Apply the latest migration." : error.message },
+      { error: error.message.includes("does not exist") ? "Content scheduling missing. Apply the latest migration." : sanitizeApiError(error.message) },
       { status: error.message.includes("does not exist") ? 503 : 400 },
     );
   }

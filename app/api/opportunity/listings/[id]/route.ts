@@ -5,6 +5,7 @@ import {
   loadAfricanOpportunityEntitlement,
 } from "@/lib/entitlements/african-opportunity-access";
 import { getOpportunityListingById } from "@/lib/opportunity/listings";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json(
       {
         error: missingTable ? "Opportunity listings table missing." : "Could not load listing.",
-        detail: error,
+        detail: sanitizeApiError(error),
       },
       { status: missingTable ? 503 : 500 },
     );

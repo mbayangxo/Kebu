@@ -15,6 +15,9 @@ import { trackShopEvent } from "@/lib/shop/shop-analytics-events";
 import { xofToCauris, parseXofFromLabel } from "@/lib/shop/cauris";
 import { readPendingCheckout, rememberCheckout, forgetCheckout } from "@/lib/create/shop-checkout-recovery";
 import type { ShippingOptionRow } from "@/lib/shop/shipping-options";
+import { ShopCheckoutEmailVerify } from "@/app/components/create/shop-checkout-email-verify";
+import { OrderStatusTracker } from "@/app/components/create/order-status-tracker";
+import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
 
 /** Floating cart + checkout for live multi-item orders. */
 export function PublicShopCart({
@@ -36,6 +39,7 @@ export function PublicShopCart({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
   const [discountCode, setDiscountCode] = useState("");
   const [giftCardCode, setGiftCardCode] = useState("");
   const [note, setNote] = useState("");
@@ -46,11 +50,19 @@ export function PublicShopCart({
   const [giftMessage, setGiftMessage] = useState("");
   const [pay, setPay] = useState<ShopPaymentPreference>(() => defaultPaymentPreference(commerce));
   const [buyerCountry, setBuyerCountry] = useState("SN");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
+  const [deliveryLandmark, setDeliveryLandmark] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [shippingOptions, setShippingOptions] = useState<ShippingOptionRow[]>([]);
   const [shippingOptionId, setShippingOptionId] = useState<string | null>(null);
+  const orderTypesEnabled = commerce?.orderTypesEnabled ?? [];
+  const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
+  const [tableNumber, setTableNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
 
   const amountXof = useMemo(() => {
     let total = 0;
@@ -234,8 +246,16 @@ export function PublicShopCart({
       setError("Email is required for card or PayPal checkout.");
       return;
     }
+    if (email.trim() && !emailVerificationToken) {
+      setError("Confirm your email with the code we sent before placing the order.");
+      return;
+    }
     if (isGift && (!recipientName.trim() || recipientPhone.trim().length < 8)) {
       setError("For a gift, add the recipient’s name and phone.");
+      return;
+    }
+    if (orderType === "dine_in" && !tableNumber.trim()) {
+      setError("Enter your table number for a dine-in order.");
       return;
     }
     if(checkoutInFlight.current)return;
@@ -254,12 +274,21 @@ export function PublicShopCart({
           customerPhone: phone,
           customerNote: note,
           customerEmail: email.trim() || undefined,
+          emailVerificationToken: emailVerificationToken ?? undefined,
           paymentPreference: pay,
           discountCode: discountCode.trim() || undefined,
           giftCardCode: giftCardCode.trim() || undefined,
           sessionKey: cartSessionKey(subdomain),
           buyerCountry,
           shippingOptionId: shippingOptionId ?? undefined,
+          orderType: orderType || undefined,
+          tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
+          deliveryAddress: {
+            city: deliveryCity,
+            addressLine: deliveryAddressLine,
+            landmark: deliveryLandmark,
+            instructions: deliveryInstructions,
+          },
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,
@@ -299,6 +328,7 @@ export function PublicShopCart({
           ? ` Share: ${typeof window !== "undefined" ? window.location.origin : ""}${data.giftPath}`
           : "";
       setDone((typeof data.message === "string" ? data.message : "Order saved.") + giftExtra);
+      if (typeof data.orderId === "string") setPlacedOrderId(data.orderId);
       if (typeof data.paymentUrl === "string" && data.paymentUrl.startsWith("http")) {
         window.location.href = data.paymentUrl;
         return;
@@ -342,6 +372,7 @@ export function PublicShopCart({
                 {recoveredSaved ? <button type="button" className="kebu-cta rounded-full px-4 py-2 text-xs font-bold" onClick={finishRecoveredCheckout}>
                   Clear cart and finish
                 </button> : null}
+                {placedOrderId && orderType ? <OrderStatusTracker subdomain={subdomain} orderId={placedOrderId} /> : null}
               </div>
             ) : pendingAttempt ? (
               <div className="mt-3 space-y-3 text-sm" role="status">
@@ -397,18 +428,14 @@ export function PublicShopCart({
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full rounded-lg border px-2 py-1.5 text-xs"
                 />
-                <input
-                  type="email"
+                <ShopCheckoutEmailVerify
+                  subdomain={subdomain}
+                  email={email}
+                  onEmailChange={setEmail}
+                  sessionKey={cartSessionKey(subdomain)}
+                  verifiedToken={emailVerificationToken}
+                  onVerified={setEmailVerificationToken}
                   required={pay === "card" || pay === "paypal"}
-                  maxLength={254}
-                  placeholder={
-                    pay === "card" || pay === "paypal"
-                      ? "Email (required for card / PayPal)"
-                      : "Email (optional)"
-                  }
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border px-2 py-1.5 text-xs"
                 />
                 <input
                   maxLength={32}
@@ -425,6 +452,40 @@ export function PublicShopCart({
                   className="w-full rounded-lg border px-2 py-1.5 text-xs font-mono"
                   autoComplete="off"
                 />
+                {orderTypesEnabled.length > 0 ? (
+                  <fieldset className="space-y-1.5">
+                    <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">How you&apos;ll get it</legend>
+                    <div className="flex flex-wrap gap-1.5">
+                      {orderTypesEnabled.map((t) => (
+                        <label
+                          key={t}
+                          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                            orderType === t ? "border-black/40 bg-black/[0.03]" : "border-black/10"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="kebu-cart-order-type"
+                            className="sr-only"
+                            checked={orderType === t}
+                            onChange={() => setOrderType(t)}
+                          />
+                          {orderTypeLabel(t)}
+                        </label>
+                      ))}
+                    </div>
+                    {orderType === "dine_in" ? (
+                      <input
+                        required
+                        maxLength={20}
+                        placeholder="Table number"
+                        value={tableNumber}
+                        onChange={(e) => setTableNumber(e.target.value)}
+                        className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                      />
+                    ) : null}
+                  </fieldset>
+                ) : null}
                 {methods.length > 1 ? (
                   <fieldset className="space-y-1.5">
                     <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60">
@@ -499,6 +560,44 @@ export function PublicShopCart({
                     onChange={({ buyerCountry: c }) => setBuyerCountry(c)}
                   />
                 )}
+                {orderType !== "pickup" && orderType !== "dine_in" ? (
+                  <fieldset className="space-y-1.5 rounded-lg border border-black/10 p-2">
+                    <legend className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-1">
+                      Delivery address (for physical items)
+                    </legend>
+                    <input
+                      maxLength={80}
+                      placeholder="City / town"
+                      value={deliveryCity}
+                      onChange={(e) => setDeliveryCity(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={240}
+                      placeholder="Street / neighborhood / landmark description"
+                      value={deliveryAddressLine}
+                      onChange={(e) => setDeliveryAddressLine(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={160}
+                      placeholder="Nearby landmark (optional)"
+                      value={deliveryLandmark}
+                      onChange={(e) => setDeliveryLandmark(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      maxLength={400}
+                      placeholder="Delivery instructions (optional)"
+                      value={deliveryInstructions}
+                      onChange={(e) => setDeliveryInstructions(e.target.value)}
+                      className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    />
+                    <p className="text-[9px] opacity-50">
+                      Required for physical products in this order — digital-only orders can skip this.
+                    </p>
+                  </fieldset>
+                ) : null}
                 {displayTotalXof != null ? (
                   <p className="text-xs font-bold">
                     Total: {displayTotalXof.toLocaleString("fr-FR")} XOF

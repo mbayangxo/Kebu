@@ -13,6 +13,7 @@ import {
   projectHasLiveHosting,
   subscriptionTierId,
 } from "@/lib/billing/subscriptions";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function GET() {
     .limit(50);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   const sites = [];

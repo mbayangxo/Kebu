@@ -8,7 +8,11 @@
  *                      SiteRenderer on 3B's published snapshot (buildSnapshotFromDb composition →
  *                      validateWebsiteDefinition → loadPublicDeployment's parse), for every site 3B can
  *                      publish, excluding the reported chrome-conflict state (it differs by design, see
- *                      site-chrome-parity.test.ts)
+ *                      site-chrome-parity.test.ts). Previously also excluded every multi-page site with
+ *                      site chrome, which 3B's go-live refused outright ("Duplicate section id:
+ *                      kebu-chrome-header") — a real bug (found and fixed via end-to-end verification;
+ *                      see lib/create/website-schema.ts's CHROME_SECTION_IDS), so those sites are now
+ *                      compared like any other.
  *
  * Each case renders whole multi-page sites, so cases get an explicit time budget (30 s).
  * Catalog products merged into snapshots at publish (project_products) are a publish-time data
@@ -21,7 +25,7 @@ import { DEVICES } from "@/lib/creative-core";
 import { canonicalSiteChrome, kcdRenderDefinition, rowsToDocument, type ProjectRows } from "@/lib/create/kcd-adapter";
 import { SiteRenderer } from "@/app/components/create/site-renderer";
 import { buildDefinitionFromProjectParts, buildEditorPreviewDefinition } from "@/lib/create/editor-definition";
-import { CHROME_HEADER_ID, applySiteChromeToDefinition, parseSiteChrome } from "@/lib/create/site-chrome";
+import { applySiteChromeToDefinition, parseSiteChrome } from "@/lib/create/site-chrome";
 import { validateWebsiteDefinition, websiteDefinitionSchema, type WebsiteDefinition } from "@/lib/create/website-schema";
 import { rowsCorpus } from "./adapter-fixtures";
 
@@ -38,23 +42,19 @@ const liveHtml = (definition: WebsiteDefinition, pageSlug: string) =>
 
 /**
  * 3B's published definition as live renders it (buildSnapshotFromDb composition → schema parse, as
- * validateWebsiteDefinition and loadPublicDeployment do). 3B's go-live additionally refuses every
- * multi-page site with site chrome ("Duplicate section id: kebu-chrome-header" — a 3B defect, see
- * the characterization §12); those are compared against what 3B would have published. Null when the
- * snapshot is invalid for any other reason (adversarial mutations 3B cannot publish).
+ * validateWebsiteDefinition and loadPublicDeployment do). Null when the snapshot is invalid
+ * (adversarial mutations 3B cannot publish).
  */
-function threeBLive(rows: ProjectRows): { definition: WebsiteDefinition; goLiveRefuses: boolean } | null {
+function threeBLive(rows: ProjectRows): { definition: WebsiteDefinition } | null {
   const base = buildDefinitionFromProjectParts(rows.project as Parts[0], rows.pages as Parts[1], rows.sections as Parts[2]);
   const snapshot = applySiteChromeToDefinition(
     { ...base, theme: (rows.project.theme ?? {}) as WebsiteDefinition["theme"], seo: (rows.project.seo ?? undefined) as WebsiteDefinition["seo"] },
     parseSiteChrome(rows.project.site_chrome),
   );
   const validated = validateWebsiteDefinition(snapshot);
-  const goLiveRefuses = !validated.ok && validated.error === `Duplicate section id: ${CHROME_HEADER_ID}`;
-  if (!validated.ok && !goLiveRefuses) return null;
-  const stored = validated.ok ? validated.data : websiteDefinitionSchema.parse(snapshot);
-  const live = websiteDefinitionSchema.safeParse(JSON.parse(JSON.stringify(stored)));
-  return live.success ? { definition: live.data, goLiveRefuses } : null;
+  if (!validated.ok) return null;
+  const live = websiteDefinitionSchema.safeParse(JSON.parse(JSON.stringify(validated.data)));
+  return live.success ? { definition: live.data } : null;
 }
 
 describe("byte-identical HTML — Editor/Preview (every page × Desktop/Tablet/Phone)", { timeout: 30_000 }, () => {
@@ -70,7 +70,7 @@ describe("byte-identical HTML — Editor/Preview (every page × Desktop/Tablet/P
 });
 
 describe("byte-identical HTML — Published/Live (every page)", { timeout: 30_000 }, () => {
-  const counts = { compared: 0, goLiveRefuses: 0, normalized: 0 };
+  const counts = { compared: 0, normalized: 0 };
   it.each(CORPUS.map((c) => [c.name, c.rows] as const))("%s", (name, rows) => {
     const { document } = rowsToDocument(rows);
     const theirs = threeBLive(rows);
@@ -79,13 +79,14 @@ describe("byte-identical HTML — Published/Live (every page)", { timeout: 30_00
     for (const page of theirs.definition.pages) expect(liveHtml(view, page.slug), page.slug).toBe(liveHtml(theirs.definition, page.slug));
     counts.compared++;
     if (name.endsWith("(normalized)")) counts.normalized++;
-    if (theirs.goLiveRefuses) counts.goLiveRefuses++;
   });
   it("compared every template as 3B stores it, and every other snapshot 3B's schema accepts", () => {
     if (SHARDS === 1) {
       expect(counts.normalized, "every schema-normalized template").toBe(128);
+      // Includes every multi-page site with site chrome, now that go-live no longer
+      // refuses them (see CHROME_SECTION_IDS fix) — previously only the sites 3B's
+      // go-live actually accepted were compared this directly.
       expect(counts.compared).toBeGreaterThan(250);
-      expect(counts.goLiveRefuses, "multi-page chrome sites 3B's go-live refuses").toBeGreaterThan(200);
     }
   });
 });

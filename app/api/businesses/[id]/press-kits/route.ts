@@ -10,6 +10,7 @@ import {
   updatePressKitSchema,
   upsertPressKitSchema,
 } from "@/lib/business/press-kit";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -124,7 +125,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message?.includes("does not exist")
           ? "Apply 056_business_artists_press_kits.sql."
-          : error?.message || "Could not create press kit.",
+          : sanitizeApiError(error?.message, "Could not create press kit."),
       },
       { status: 500 },
     );
@@ -196,7 +197,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (error || !data) {
     return NextResponse.json(
-      { error: error?.message || "Could not update press kit." },
+      { error: sanitizeApiError(error?.message, "Could not update press kit.") },
       { status: 500 },
     );
   }

@@ -1,0 +1,59 @@
+# ALKEBULAN master register
+
+**Purpose of this file:** a front door, not a rewrite. ALKEBULAN already has an extensive, meticulous documentation history (see the index below) going back to September 2026. This file does not re-derive or duplicate that work — it exists so a future session (human or agent) finds the right register in one step instead of re-auditing everything from scratch, which this directive itself asks us to stop doing.
+
+**Do not mark anything complete here.** This file states *where things are tracked* and *what the current priority order is*, not a scorecard of its own. The individual registers below remain the source of truth for status.
+
+## 1. Corporate structure
+
+ALKEBULAN is the parent ecosystem of three independent companies:
+
+- **KEBU** — software, productivity, creative tools, business software, independent applications. This repository (`mbayangxo/Kebu`).
+- **JOKO** — payments, wallets, financial services, merchant infrastructure. Separate repo (`mbayangxo/JOKO`), integrated via the Partner API (`docs/decisions/2026-09-08-joko-partner-api-align.md`, `docs/decisions/2026-12-16-joko-live-activation-plan.md`). Live payments remain explicitly gated — do not activate without the founder's direct approval.
+- **TAKK** — hosting, compute, deployment, domains, repos, AI infrastructure, cloud computing. **Separate from Kebu Cloud** (Kebu Cloud is a KEBU product, a storage/static-hosting slice; TAKK is ALKEBULAN's own infrastructure company, one layer down). Existing TAKK source: `infra/takk/`, `docs/KEBU-MAPS-AND-INFRASTRUCTURE.md`'s infra sections, and the TAKK video/HLS/tenant-reporting work landed via `work/kebu-creative-integration-candidate` (commits `d6367150`/`eb12e31e`, Dec 18). Long-term goal: reduce dependence on Vercel. Not yet reconciled into one standalone TAKK register — flagged as real follow-up work, not done here.
+
+## 2. Existing registers and roadmaps (read these, don't duplicate them)
+
+| Document | Scope | Notes |
+|---|---|---|
+| `docs/ROADMAP.md` | Phase-based KEBU roadmap (Account core → Builder → AI generation → Commerce → Analytics → Search → Opportunity OS → Cloud → Mail/Reach → Property) | High-level phase status |
+| `docs/IMPLEMENTATION_STATUS.md` | Per-slice IMPLEMENTED/TESTED log, updated continuously | The most actively-maintained day-to-day register on the audit branch |
+| `docs/KEBU_CLOSEOUT_REGISTER.md` | Dated historical closeout log since early November; tracks the 99 recovered requirement groups and 25 Creative OS acceptance groups | Explicitly "open; not a launch certificate" |
+| `docs/KEBU-RECOVERED-REQUEST-AUDIT.md` | The 99 recovered requirement groups themselves | Binding detailed requirements |
+| `docs/product/KEBU-STUDIO-CREATIVE-OS-ACCEPTANCE.md` | The 25 Creative OS acceptance groups | Binding detailed requirements |
+| `docs/product/KEBU-CREATIVE-CORE-ROADMAP.md` | Creative Document Core phases 3C→3J (document model, motion engine, Brand Brain, Generative Experience Engine, real-world torture gate) | 3J (adversarial quality gate) is the active phase |
+| `docs/product/KEBU-CREATION-STACK-ROADMAP.md` | The fuller creation-stack roadmap | |
+| `docs/KEBU-COMPLETION-QUEUE.md` | Oldest/densest historical log (since Oct 11); superseded day-to-day by IMPLEMENTATION_STATUS.md but retains evidence/run-ID history | Points to `KEBU_CURRENT_STATE.md` as its own "current" pointer |
+| `docs/STUDIO-IMMERSIVE-CHECKLIST.md` | Studio/Builder immersive-motion/3D/flagship-sites checklist, actively maintained on `work/studio-immersive-native` (PR #33) | GREEN/YELLOW/RED + (as of Dec 21) Functional/Integrated/Professional |
+| `docs/IMPLEMENTATION_STATUS.md` on `work/kebu-creative-integration-candidate` | Parallel, untracked-by-PR branch covering fal-queue generation infra, 3D product modeling/GLB export, Product Studio drafts, touch-screen Studio presentations | No PR exists for this branch — see §4 |
+| `docs/ALKEBULAN-COMPLETION.md` | Referenced by the "Work"/Codex tool's own commits on the branch above | Exists on that branch; not yet cross-linked here |
+| `audits/*.md` | Dated point-in-time audit receipts (e.g. `KEBU_FULL_COMPLETION_AUDIT_2026-11-05.md`, `KEBU_OFFLINE_LAUNCH_AUDIT_2026-11-14.md`) | Historical evidence, not current state |
+
+**Rule for future sessions:** check this file first for orientation, then go to the specific register for the product/area you're touching, then (if genuinely needed) the audits directory for historical evidence. Do not re-run a full-repo audit "from scratch" without first checking whether `docs/IMPLEMENTATION_STATUS.md` or the relevant product register already answers the question.
+
+## 3. Current reconciled priority order (as of 2026-12-22)
+
+Per the founder's master directive, in order:
+
+1. **Builder Core** → 2. **Advanced 3D environments and physics** → 3. **Advanced animation engine** → 4. **Professional Studio** → 5. **Builder–Studio integration** → 6. **Mobile and tablet editing** → 7. **Yande AI Creative Engine** → 8. **Final security, performance, saving, publishing and regression verification.**
+
+Then: the original 90 outstanding tests (see §4 — independently reconstructed and currently verified at 64/90, with the remaining 26 genuinely blocked, not miscategorized). Then: essential JAAY, Analytics, JOKO, Mail and publishing integrations. Then: the five flagship websites (May Lècor, K-Direction, NDAOAN House, DKLNS, For The Mayjor Good) — **built using actual Kebu Builder/Studio capabilities (reusable Builder blocks, Build-It-For-Me options), not one-off custom implementations that bypass them.** The 3D-space work already shipped (K-Direction's aircraft, NDAOAN's screening room, DKLNS's campaign board) satisfies this constraint — each shipped as a real, reusable Builder gallery layout / BIFM key, not hidden page-specific code; confirm this holds for whatever ships next.
+
+Only after the above: return to the remaining ALKEBULAN roadmap (Kebu account experiences, Kebu Business/JAAY, the full software portfolio, independent applications, MBOLO consolidation, Kebu Exchange, Developer Center, TAKK AI Hub, low-data engineering, infrastructure controls). **Do not build the entire ecosystem simultaneously** — this is the founder's own explicit instruction.
+
+## 4. Current branch state (verify freshly before acting — this drifts fast)
+
+- **`work/studio-immersive-native`** (PR #33, draft, base `work/prod-merge-dec15`): the active flagship/Studio-creative-mandate effort, coordinated between two Claude background agents and Codex via PR comments (claim-files-before-touching protocol). Checklist: `docs/STUDIO-IMMERSIVE-CHECKLIST.md`.
+- **`work/kebu-creative-integration-candidate`**: a separate, untracked-by-PR line of work (the "Work"/Codex tool, run directly by the founder) covering fal-queue generation wiring, 3D product modeling/GLB export, Product Studio drafts. Independently re-verified Dec 21: 64/90 tests genuinely pass, 26 genuinely blocked (22+2 need the paused Kebu-QA project specifically; 2 need a real `ANTHROPIC_API_KEY`). 3D/animation/Builder parity is Functional and mostly Integrated, but explicitly **not Professional** — no real-device performance verification, no hosted save/reopen/publish acceptance anywhere in this branch's history.
+- **`release/kebu-builder-studio-2026-12-20`**: based on `work/prod-merge-dec15` + one "Release the verified Builder and Studio checkpoint to Kebu" commit. **Its relationship to production is unclear from source alone and has not been clarified by the founder yet.** Do not merge, deploy, or build on top of it until that's resolved.
+- **`work/kebu-completion-audit-oct13`**: this session's own long-running daily-sweep/bug-fix audit branch (separate from the Studio effort). Current tip tracked in `docs/IMPLEMENTATION_STATUS.md`.
+- **`main`**: frozen; receives only hand-picked, reviewed fixes (e.g. the JOKO webhook amount-validation security fix, Dec 17).
+
+## 5. Open items needing the founder directly (not decidable by an agent)
+
+- What `release/kebu-builder-studio-2026-12-20` is for and its relationship to production (§4).
+- Which business roles beyond the owner get write access to a shared Brand Kit.
+- Where creator-uploaded Asset Marketplace files should be stored (gates real "publish to marketplace").
+- Whether to build a public, no-login creative-approval review-link system (real anonymous-access/token-design security implications).
+- The Vercel account block ("Account is blocked" on every new deployment since ~Dec 18) remains unresolved — likely a billing or abuse-flag issue requiring the founder's own Vercel dashboard. The exact driver of "exhausting 1M requests" could not be determined via the available Vercel API (no cost/usage-breakdown endpoint accessible on this plan) — recommend checking the Vercel dashboard's own Usage tab directly for the request-type breakdown.
+- TAKK's own standalone completion register does not yet exist — §1 only points to scattered existing TAKK source; a real TAKK register is still open follow-up work.

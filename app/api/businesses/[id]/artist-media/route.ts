@@ -8,6 +8,7 @@ import {
   newMediaPublicId,
   updateArtistMediaSchema,
 } from "@/lib/business/artist-media";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -157,7 +158,7 @@ export async function POST(req: Request, { params }: Params) {
       {
         error: error?.message?.includes("does not exist")
           ? "Apply 058_business_artist_media.sql."
-          : error?.message || "Could not create media.",
+          : sanitizeApiError(error?.message, "Could not create media."),
       },
       { status: 500 },
     );
@@ -262,7 +263,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (error || !data) {
     return NextResponse.json(
-      { error: error?.message || "Could not update media." },
+      { error: sanitizeApiError(error?.message, "Could not update media.") },
       { status: 500 },
     );
   }

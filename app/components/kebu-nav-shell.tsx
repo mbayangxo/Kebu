@@ -6,6 +6,7 @@ import { useState } from "react";
 import { KebuMark } from "@/app/components/kebu-mark";
 import { KebuIcon, type KebuIconName } from "@/app/components/kebu/kebu-icon";
 import { useKebuAccountContext } from "@/app/hooks/use-kebu-account-context";
+import { useKebuSignOut } from "@/app/hooks/use-kebu-sign-out";
 import { KEBU } from "@/lib/kebu-brand";
 import { isMarketingPath } from "@/lib/navigation/marketing-nav";
 
@@ -110,7 +111,9 @@ function AppIcon({
 export function KebuNavShell() {
   const path = usePathname();
   const { context } = useKebuAccountContext();
+  const { signOut, signingOut, error: signOutError } = useKebuSignOut();
   const [launcherOpen, setLauncherOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (
     path === "/" ||
@@ -175,8 +178,28 @@ export function KebuNavShell() {
           >
             ME
           </Link>
+          <button
+            type="button"
+            title={signingOut ? "Signing out…" : "Sign out"}
+            aria-label={signingOut ? "Signing out…" : "Sign out"}
+            disabled={signingOut}
+            onClick={() => void signOut()}
+            className="flex h-9 w-9 items-center justify-center rounded-[11px] text-black/45 transition hover:bg-black/[.035] disabled:opacity-50"
+            data-testid="nav-rail-sign-out"
+          >
+            <KebuIcon name="signOut" size={17} />
+          </button>
         </div>
       </aside>
+
+      {signOutError ? (
+        <p
+          role="status"
+          className="fixed bottom-[72px] left-1/2 z-[90] -translate-x-1/2 rounded-full border border-orange-200 bg-orange-50 px-4 py-2 text-[11px] font-semibold text-orange-900 shadow-sm md:bottom-4"
+        >
+          {signOutError}
+        </p>
+      ) : null}
 
       {launcherOpen ? (
         <>
@@ -205,14 +228,72 @@ export function KebuNavShell() {
                   </div>
                 </section>
               ))}
-              <div className="grid grid-cols-2 gap-2 pt-3">
+              <div className="grid grid-cols-3 gap-2 pt-3">
                 <Link onClick={() => setLauncherOpen(false)} href="/settings" className="flex items-center gap-2 rounded-[12px] border px-3 py-3 text-[9px] font-semibold" style={{ borderColor: KEBU.borders.default }}>
                   <KebuIcon name="settings" size={16} /> Settings
                 </Link>
                 <Link onClick={() => setLauncherOpen(false)} href="/account" className="flex items-center gap-2 rounded-[12px] border px-3 py-3 text-[9px] font-semibold" style={{ borderColor: KEBU.borders.default }}>
                   <KebuIcon name="people" size={16} /> Account
                 </Link>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void signOut()}
+                  className="flex items-center gap-2 rounded-[12px] border px-3 py-3 text-[9px] font-semibold disabled:opacity-60"
+                  style={{ borderColor: KEBU.borders.default }}
+                >
+                  <KebuIcon name="signOut" size={16} /> {signingOut ? "Signing out…" : "Sign out"}
+                </button>
               </div>
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {mobileMenuOpen ? (
+        <>
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="fixed inset-0 z-[70] bg-black/30 md:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <section
+            className="fixed inset-x-0 bottom-0 z-[80] rounded-t-[22px] border-t bg-[#FFFCF8] pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(10,10,10,.18)] md:hidden"
+            style={{ borderColor: KEBU.borders.default }}
+            aria-label="More"
+          >
+            <header className="flex items-center justify-between border-b px-4 py-4" style={{ borderColor: KEBU.borders.default }}>
+              <div>
+                <p className="text-[15px] font-semibold tracking-[-.025em]">Kebu</p>
+                <p className="mt-0.5 max-w-[220px] truncate text-[9px] text-black/38">{spaceLabel}</p>
+              </div>
+              <button type="button" onClick={() => setMobileMenuOpen(false)} className="text-lg text-black/30" aria-label="Close">×</button>
+            </header>
+            <div className="divide-y px-2 py-2" style={{ borderColor: KEBU.borders.subtle }}>
+              <Link
+                href="/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3 py-3.5 text-[12px] font-semibold"
+              >
+                <KebuIcon name="settings" size={17} /> Settings
+              </Link>
+              <Link
+                href="/account"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3 py-3.5 text-[12px] font-semibold"
+              >
+                <KebuIcon name="people" size={17} /> Account
+              </Link>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void signOut()}
+                className="flex w-full items-center gap-3 px-3 py-3.5 text-left text-[12px] font-semibold disabled:opacity-60"
+                data-testid="nav-mobile-sign-out"
+              >
+                <KebuIcon name="signOut" size={17} /> {signingOut ? "Signing out…" : "Sign out"}
+              </button>
             </div>
           </section>
         </>
@@ -231,7 +312,7 @@ export function KebuNavShell() {
             </Link>
           );
         })}
-        <button type="button" onClick={() => setLauncherOpen(true)} className="flex min-w-14 flex-col items-center gap-1 text-[8px] font-semibold" style={{ color: KEBU.muted }}>
+        <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex min-w-14 flex-col items-center gap-1 text-[8px] font-semibold" style={{ color: KEBU.muted }}>
           <KebuIcon name="more" size={18} /><span>More</span>
         </button>
       </nav>

@@ -11,7 +11,11 @@ export async function GET(_req:Request,context:Context) {
   const auth=await requireUser();if("error" in auth)return auth.error;
   const {id}=await context.params;
   if(!z.string().uuid().safeParse(id).success)return NextResponse.json({error:"Invalid site."},{status:400});
-  // Private direction is owner-only; never use the support/team service client.
+  // Private direction is owner-only — deliberately, not an oversight: the attached
+  // business_brand_kits profile is itself personally owned (`.eq("owner_id", auth.user.id)`
+  // below), so even a project_members admin collaborator could only pick from the OWNER's
+  // private brand kits, never their own, if this were opened up — the resource model does
+  // not extend to collaborators. Never use the support/team service client here either.
   const project=await auth.supabase.from("projects").select("id").eq("id",id).eq("owner_id",auth.user.id).maybeSingle();
   if(project.error)return NextResponse.json({error:"Could not load site direction. Retry."},{status:503});
   if(!project.data)return NextResponse.json({error:"Only the site owner can manage private Brand Brain direction."},{status:404});

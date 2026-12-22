@@ -7,11 +7,27 @@ import {
 } from "@/lib/create/maylecor-russian-hero";
 
 describe("maylecor-russian-hero", () => {
-  it("detects May Lecor layout from hero sections or portfolio tag", () => {
+  it("detects May Lecor layout from May-exclusive sections or portfolio tag", () => {
     expect(projectUsesMaylecorRussianLayout("portfolio:maylecor", [])).toBe(true);
-    expect(projectUsesMaylecorRussianLayout(null, ["legally-blonde-hero"])).toBe(true);
     expect(projectUsesMaylecorRussianLayout(null, ["maylecor-home"])).toBe(true);
+    expect(projectUsesMaylecorRussianLayout(null, ["maylecor-music"])).toBe(true);
     expect(projectUsesMaylecorRussianLayout(null, ["hero"])).toBe(false);
+  });
+
+  it("does NOT misfire on the shared 'Cutout collage' catalog section", () => {
+    // legally-blonde-hero is also BUILDER_SECTION_CATALOG's generic "Cutout
+    // collage" section, addable by any founder, and the owner-only
+    // "showcase-legally-blonde" demo. Neither is May Lecor's own portfolio,
+    // so neither may get her flagship pink canvas, suppressed publish chrome,
+    // or the /upgrade-maylecor repair that would inject her brand/content.
+    expect(projectUsesMaylecorRussianLayout(null, ["legally-blonde-hero"])).toBe(false);
+    expect(
+      projectUsesMaylecorRussianLayout(undefined, ["navigation", "legally-blonde-hero", "gallery"]),
+    ).toBe(false);
+    // An unrelated project's own description must not be misread as May's tag.
+    expect(projectUsesMaylecorRussianLayout("A client's own portfolio site", ["legally-blonde-hero"])).toBe(
+      false,
+    );
   });
 
   it("remaps Tilda CDN URLs to local Kebu assets", () => {
@@ -57,5 +73,32 @@ describe("maylecor-russian-hero", () => {
 
   it("treats stock /templates/maylecor paths as refreshable (not user uploads)", () => {
     expect(isUserUploadedSiteAsset("/templates/maylecor/may-cutout-full.jpg")).toBe(false);
+  });
+
+  it("strips leaked Russian reference text from title/subtitle/brandLabel on normalize", () => {
+    // Real strings scraped from the ksendrdesign.ru Tilda source (see
+    // legally-blonde-layers.generated.json) — the kind of leaked reference
+    // copy a never-upgraded saved project row can still carry.
+    const normalized = normalizeMaylecorRussianHeroProps(
+      {
+        title: "В ЗАКОНЕ",
+        brandLabel: "БЛОНДИНКА",
+        subtitle: "преобразилась в умную и успешную юристку,",
+      },
+      "MAY LECOR",
+    );
+    expect(normalized.title).toBe("MAY LECOR");
+    expect(normalized.brandLabel).toBe("MAY LECOR");
+    expect(String(normalized.subtitle)).not.toMatch(/[Ѐ-ӿ]/);
+    expect(String(normalized.subtitle).length).toBeGreaterThan(0);
+  });
+
+  it("preserves a founder's real English/Latin-script title and subtitle", () => {
+    const normalized = normalizeMaylecorRussianHeroProps(
+      { title: "MAY LÈCOR", subtitle: "Pop artist from Dakar — new single out now." },
+      "MAY LECOR",
+    );
+    expect(normalized.title).toBe("MAY LÈCOR");
+    expect(normalized.subtitle).toBe("Pop artist from Dakar — new single out now.");
   });
 });

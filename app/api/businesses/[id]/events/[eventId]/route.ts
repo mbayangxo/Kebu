@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { updateBusinessEventSchema, eventPublicPath } from "@/lib/events/schema";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .maybeSingle();
 
   if (error || !event) {
-    return NextResponse.json({ error: error?.message ?? "Event not found." }, { status: 404 });
+    return NextResponse.json({ error: sanitizeApiError(error?.message, "Event not found.") }, { status: 404 });
   }
 
   logCreate("events.updated", { businessId, eventId, status: event.status });

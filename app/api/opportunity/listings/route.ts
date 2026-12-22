@@ -6,6 +6,7 @@ import {
 } from "@/lib/entitlements/african-opportunity-access";
 import { listOpportunityListings } from "@/lib/opportunity/listings";
 import { OPPORTUNITY_TRUST_LABELS } from "@/lib/opportunity/trust-labels";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import type { FundingType, Sector } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
         error: missingTable
           ? "Opportunity listings table missing. Apply migration 001 and seed listings."
           : "Could not load listings.",
-        detail: error,
+        detail: sanitizeApiError(error),
         listings: [],
       },
       { status: missingTable ? 503 : 500 },

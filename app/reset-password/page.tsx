@@ -96,7 +96,7 @@ export default function ResetPasswordPage() {
 
           {checking ? (
             <p className="text-sm" style={{ color: KEBU.muted }}>
-              Checking your reset link…
+              Checking your session…
             </p>
           ) : !hasSession ? (
             <div>
@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
                 className="rounded-xl px-4 py-3 text-sm mb-6"
                 style={{ background: KEBU.errorBg, color: KEBU.errorText }}
               >
-                This page needs a valid reset link from your email. Request a new one.
+                Your recovery session is missing or expired. Request a new reset email.
               </div>
               <Link
                 href="/forgot-password"
@@ -133,10 +133,11 @@ export default function ResetPasswordPage() {
                 </div>
               ) : null}
               <div>
-                <label className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
+                <label htmlFor="new-password" className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
                   New password
                 </label>
                 <input
+                  id="new-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -148,10 +149,11 @@ export default function ResetPasswordPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
+                <label htmlFor="confirm-password" className="block text-sm font-semibold mb-2" style={{ color: KEBU.black }}>
                   Confirm password
                 </label>
                 <input
+                  id="confirm-password"
                   type="password"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}

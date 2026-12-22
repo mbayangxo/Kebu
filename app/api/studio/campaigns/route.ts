@@ -8,6 +8,7 @@ import {
   campaignProjectSchema,
   rowToCampaign,
 } from "@/lib/studio/campaign-project";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET() {
         error: error.message?.includes("does not exist")
           ? "Apply migration 076_brand_dna_campaign_projects.sql."
           : "Could not load campaigns.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 },
     );
@@ -117,7 +118,7 @@ export async function POST(req: Request) {
         error: error?.message?.includes("does not exist")
           ? "Apply migration 076_brand_dna_campaign_projects.sql."
           : "Could not create campaign.",
-        detail: error?.message,
+        detail: sanitizeApiError(error?.message),
       },
       { status: 500 },
     );

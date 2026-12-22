@@ -123,6 +123,11 @@ export function LigueyEmployerPanel({
   const [insightByApplication, setInsightByApplication] = useState<
     Record<string, ApplicantInsight>
   >({});
+  const [aiUsage, setAiUsage] = useState<{
+    generationCount: number;
+    monthStart: string;
+    monthlyLimit: number;
+  } | null>(null);
   const [insightBusyApplicationId, setInsightBusyApplicationId] = useState<
     string | null
   >(null);
@@ -288,6 +293,7 @@ export function LigueyEmployerPanel({
             next[insight.application_id] = insight;
           return next;
         });
+        if (body.aiUsage) setAiUsage(body.aiUsage);
       } catch {
         setError("Could not load applicants. Retry when connected.");
       }
@@ -351,6 +357,11 @@ export function LigueyEmployerPanel({
         ...prev,
         [applicationId]: body.insight,
       }));
+      // The route itself incremented liguey_ai_usage on success; reflect
+      // that immediately instead of waiting for the next listing reload.
+      setAiUsage((prev) =>
+        prev ? { ...prev, generationCount: prev.generationCount + 1 } : prev,
+      );
     } catch {
       setInsightErrorByApplication((prev) => ({
         ...prev,
@@ -381,6 +392,13 @@ export function LigueyEmployerPanel({
         </div>
         <LanguageBar variant="builder" />
       </header>
+
+      {aiUsage ? (
+        <p className="mt-2 text-[9px]" style={{ color: KEBU.faint }}>
+          {t("employer_yande_usage")}: {aiUsage.generationCount} /{" "}
+          {aiUsage.monthlyLimit}
+        </p>
+      ) : null}
 
       {error ? (
         <div

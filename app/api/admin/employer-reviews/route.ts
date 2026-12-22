@@ -42,12 +42,24 @@ export async function GET(req: Request) {
     .select("*")
     .order("updated_at", { ascending: false })
     .limit(100);
-  return r.error
-    ? NextResponse.json({ error: "Could not load reviews." }, { status: 503 })
-    : NextResponse.json(
-        { reviews: r.data, reports: reports.data },
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
+  if (r.error)
+    return NextResponse.json({ error: "Could not load reviews." }, { status: 503 });
+  // Every past decision `liguey_review_employer` has recorded (immutable audit
+  // trail — see migration 20261116015814). Only service_role can read this
+  // table (no grant to authenticated at all), so this admin route is the only
+  // place in the app that may ever surface it; reviewers need the history to
+  // see what changed since a prior decision, not only the current snapshot.
+  const history = await db
+    .from("employer_review_events")
+    .select("id,business_id,decision,note,registry_checked,recruiter_checked,office_checked,created_at")
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (history.error)
+    return NextResponse.json({ error: "Could not load review history." }, { status: 503 });
+  return NextResponse.json(
+    { reviews: r.data, reports: reports.data, history: history.data },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 export async function POST(req: Request) {
   const blocked = assertSameOriginMutation(req);

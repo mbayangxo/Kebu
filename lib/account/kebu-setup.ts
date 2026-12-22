@@ -6,6 +6,7 @@ export const KEBU_INTENTS = [
   { id: "build_online", label: "Build online", description: "Sites, stores, portfolios and landing pages." },
   { id: "communicate", label: "Communicate & grow", description: "Mail, messages, audience and people." },
   { id: "organize", label: "Work & organize", description: "Spaces, files, docs, calendar and tasks." },
+  { id: "find_work", label: "Find work or hire", description: "Liguey — get hired for gigs, or find people to hire." },
   { id: "opportunities", label: "Find opportunities", description: "Search, Opportunity OS and research." },
   { id: "technology", label: "Build technology", description: "Developer tools, sites and apps." },
   { id: "explore", label: "Just explore Kebu", description: "Open a workspace and discover what you need." },
@@ -15,6 +16,7 @@ export const KEBU_TOOLS = [
   { id: "browser", label: "Browser", href: "/browser", icon: "search", group: "Discover" },
   { id: "search", label: "Search", href: "/search", icon: "search", group: "Discover" },
   { id: "opportunities", label: "Opportunity OS", href: "/opportunity", icon: "opportunity", group: "Discover" },
+  { id: "liguey", label: "Liguey", href: "/liguey", icon: "work", group: "Discover" },
   { id: "studio", label: "Studio", href: "/studio", icon: "studio", group: "Create" },
   { id: "sites", label: "Sites", href: "/my-sites", icon: "builder", group: "Create" },
   { id: "shop", label: "Shop", href: "/shop", icon: "commerce", group: "Business" },
@@ -79,6 +81,7 @@ export function recommendedToolsForIntents(intents: readonly KebuIntentId[]): Ke
     if (intent === "communicate") add("mail", "chat");
     if (intent === "organize") add("spaces", "rooms", "library", "docs", "tasks", "calendar", "chat");
     if (intent === "communicate") add("people");
+    if (intent === "find_work") add("liguey", "opportunities");
     if (intent === "opportunities") add("opportunities", "search", "browser");
     if (intent === "technology") add("sites", "search", "browser");
     if (intent === "explore") add("browser", "search", "opportunities", "spaces");

@@ -73,7 +73,7 @@ export type LigueyKey =
   | "employer_no_listings" | "employer_profile_skills" | "employer_profile_languages" | "employer_no_profile" | "employer_profile_evidence"
   | "employer_public_link_label" | "employer_field_photo_upload" | "employer_photo_uploading"
   | "employer_yande_ask" | "employer_yande_regenerate" | "employer_yande_thinking" | "employer_yande_label"
-  | "employer_yande_questions" | "employer_yande_disclaimer"
+  | "employer_yande_questions" | "employer_yande_disclaimer" | "employer_yande_usage"
 
   | "public_about_title" | "public_reviews_title" | "public_reviews_empty"
   | "public_review_title" | "public_review_rating_label" | "public_review_body_placeholder" | "public_review_anonymous_label"
@@ -209,6 +209,7 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_yande_label: "Yande's notes",
     employer_yande_questions: "Questions to ask",
     employer_yande_disclaimer: "AI-generated from this applicant's own profile. Not a score — read the application yourself.",
+    employer_yande_usage: "Yande insights used this month",
 
     public_about_title: "About the company",
     public_reviews_title: "Company reviews",
@@ -352,6 +353,7 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_yande_label: "Notes de Yande",
     employer_yande_questions: "Questions à poser",
     employer_yande_disclaimer: "Généré par IA à partir du profil de ce candidat. Pas un score — lisez la candidature vous-même.",
+    employer_yande_usage: "Analyses Yande utilisées ce mois-ci",
 
     public_about_title: "À propos de l'entreprise",
     public_reviews_title: "Avis sur l'entreprise",
@@ -495,6 +497,7 @@ export const LIGUEY_STRINGS: Record<LigueyLang, Record<LigueyKey, string>> = {
     employer_yande_label: "Natte yu Yande",
     employer_yande_questions: "Laaj yi war a def",
     employer_yande_disclaimer: "AI bind ko ci profil liggéeykat. Du number — jàngal bind-bi sa bopp.",
+    employer_yande_usage: "Natte Yande yu jëfandikukat weer wii",
 
     public_about_title: "Ci business bi",
     public_reviews_title: "Natte business bi",

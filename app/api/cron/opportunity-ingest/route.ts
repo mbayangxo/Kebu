@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireCronSecret } from "@/lib/api-guard";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
 import { buildDailyIngestRows, selectDailyIngestCandidates } from "@/lib/opportunity/daily-ingest";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
     for (let i = 0; i < rows.length; i += BATCH) {
       const batch = rows.slice(i, i + BATCH);
       const { error } = await supabase.from("opportunities").upsert(batch, { onConflict: "id" });
-      if (error) errors.push(error.message);
+      if (error) errors.push(sanitizeApiError(error.message));
       else upserted += batch.length;
     }
 
@@ -57,7 +58,10 @@ export async function GET(req: NextRequest) {
       errorMessage: errors[0] ?? null,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = sanitizeApiError(
+      err instanceof Error ? err.message : String(err),
+      "Opportunity ingest cron failed.",
+    );
     await recordPlatformCronRun(supabase, {
       jobName: "opportunity-ingest",
       status: "error",

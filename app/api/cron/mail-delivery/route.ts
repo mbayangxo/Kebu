@@ -9,6 +9,7 @@ import {
 } from "@/lib/mail/delivery";
 import { sendInternetMail, type MailProviderName } from "@/lib/mail/provider";
 import { canonicalAddress } from "@/lib/mail/threading";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -185,7 +186,7 @@ async function processJob(
     return retryOrFail(
       service,
       job,
-      error instanceof Error ? error.message : "Could not prepare attachments.",
+      sanitizeApiError(error instanceof Error ? error.message : undefined, "Could not prepare attachments."),
       false,
     );
   }

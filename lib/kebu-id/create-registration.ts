@@ -64,7 +64,21 @@ export async function createRegisteredBusiness(opts: {
         website: input.website ?? null,
         legal_structure: input.legalStructure,
         registration_status: "draft",
-        lifecycle_status: "draft",
+        // lifecycle_status is the separate, live-queried visibility/
+        // discoverability gate (public business profile API, search index,
+        // the name-uniqueness check, and Liguey's employer_can_recruit()
+        // all require lifecycle_status='active'). registration_status
+        // already tracks this business's own draft/preparing government-ID
+        // maturity — nothing in the codebase ever promotes lifecycle_status
+        // away from "draft" afterward (confirmed: no PATCH, RPC, cron or
+        // admin action anywhere sets it to "active"; the ordinary business
+        // PATCH route explicitly forbids a client from ever changing it).
+        // A business created here was therefore permanently invisible to
+        // search, to its own public profile, and could never publish a
+        // Liguey job — root-caused via a real signup -> register -> post-job
+        // browser journey that an isolated, always-preseeded-active fixture
+        // had never exercised.
+        lifecycle_status: "active",
         verification_level: 1,
         created_by: user.id,
       })

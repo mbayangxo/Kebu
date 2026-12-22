@@ -1,19 +1,21 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { shopOrderRateLimit } from "@/lib/api-guard";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { createCartOrder, resolveCartLines } from "@/lib/shop/cart-order";
-import { markShopOrderPaid } from "@/lib/shop/joko-order";
 import { xofToCauris } from "@/lib/shop/cauris";
-import { applyJokoWalletLedger, getJokoWalletBalance } from "@/lib/joko/wallet";
+import { getJokoWalletBalance } from "@/lib/joko/wallet";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
 import { kebuSitePreviewPath } from "@/lib/create/site-urls";
+import { isPublicMarketplaceShop } from "@/lib/shop/marketplace-visibility";
+import { shopDeliveryAddressSchema } from "@/lib/shop/delivery-address";
 
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
+  attemptId: z.string().uuid(),
   productId: z.string().uuid(),
   variantId: z.string().uuid().optional(),
   quantity: z.number().int().min(1).max(20).default(1),
@@ -21,10 +23,11 @@ const bodySchema = z.object({
   customerPhone: z.string().trim().min(8).max(24),
   customerEmail: z.string().trim().email().max(160).optional(),
   buyerCountry: z.string().trim().toUpperCase().length(2).optional(),
+  deliveryAddress: shopDeliveryAddressSchema.optional(),
 });
 
 /**
- * Quick buy with JOKO wallet — skip the site's external checkout and pay
+ * Quick buy with JOKKO wallet — skip the site's external checkout and pay
  * instantly from the buyer's own Kebu-held JOKO/Cauris wallet balance.
  * Real balance check + atomic deduction + real ledger entry + real order,
  * reusing the exact same atomic order-creation and payment-completion paths
@@ -54,23 +57,42 @@ export async function POST(req: Request) {
   const admin = createServiceClient();
   if (!admin) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
-  const { data: product } = await admin
+  const { attemptId } = parsed.data;
+  const fingerprint = createHash("sha256").update(JSON.stringify([user.id, parsed.data])).digest("hex");
+  // A retry must find the receipt even when the first request bought the last item.
+  const receipt = await admin.rpc("shop_wallet_receipt", {
+    p_attempt:attemptId, p_buyer:user.id, p_fingerprint:fingerprint,
+  });
+  if (receipt.error) return NextResponse.json({error:"Cannot check your payment. Retry the same purchase."},{status:503});
+  if (receipt.data) {
+    const r = receipt.data;
+    return NextResponse.json({ok:true, replayed:true, orderId:r.id, orderNumber:r.order_number,
+      amountXof:r.amount_xof, paidCauris:r.paid_cauris, balanceCauris:r.balance_cauris,
+      redirectPath:`/sites/order-thanks?order=${r.id}`});
+  }
+
+  const availableProduct = await admin
     .from("project_products")
     .select("id, project_id, is_active")
     .eq("id", parsed.data.productId)
     .eq("is_active", true)
+    .eq("is_available", true)
     .maybeSingle();
+  const { data: product, error: productError } = availableProduct.error?.code === "42703" && /\bis_available\b/.test(availableProduct.error.message)
+    ? await admin.from("project_products").select("id, project_id, is_active").eq("id", parsed.data.productId).eq("is_active", true).maybeSingle()
+    : availableProduct;
+  if (productError) return NextResponse.json({ error: "Could not verify product availability." }, { status: 503 });
   if (!product) {
     return NextResponse.json({ error: "This product is no longer for sale." }, { status: 404 });
   }
 
   const { data: project } = await admin
     .from("projects")
-    .select("id, owner_id, status, subdomain")
+    .select("id, owner_id, status, subdomain, site_visibility, site_password_enabled, site_launch_at, seo")
     .eq("id", product.project_id)
     .eq("status", "published")
     .maybeSingle();
-  if (!project?.subdomain) {
+  if (!project?.subdomain || !isPublicMarketplaceShop(project)) {
     return NextResponse.json({ error: "This shop is not live." }, { status: 404 });
   }
 
@@ -98,23 +120,7 @@ export async function POST(req: Request) {
   const cauris = xofToCauris(amountXof);
   const requiredCauris = cauris.cauris;
 
-  const balance = await getJokoWalletBalance(admin, user.id);
-  if (balance < requiredCauris) {
-    return NextResponse.json({
-      ok: false,
-      fallback: true,
-      reason: "insufficient_balance",
-      requiredCauris,
-      balanceCauris: balance,
-      sitePath,
-      message: `Your JOKO wallet has ${balance.toLocaleString("en-US")} Cauris — this needs ${requiredCauris.toLocaleString("en-US")}. Continue on the shop's normal checkout.`,
-    });
-  }
-
-  const attemptId = randomUUID();
-  const fingerprint = createHash("sha256")
-    .update(JSON.stringify([user.id, parsed.data, attemptId]))
-    .digest("hex");
+  if (requiredCauris <= 0) return NextResponse.json({error:"Price cannot be represented in Cauris."},{status:409});
 
   const created = await createCartOrder({
     admin,
@@ -124,66 +130,27 @@ export async function POST(req: Request) {
     lines: resolved.lines,
     customerName: parsed.data.customerName,
     customerPhone: parsed.data.customerPhone,
-    customerNote: "Quick buy — paid instantly from JOKO wallet.",
+    customerNote: "Quick buy — paid instantly from JOKKO wallet.",
     customerEmail: parsed.data.customerEmail ?? null,
-    paymentPreference: "joko_wallet",
+    paymentPreference: "joko",
+    channel: "web",
+    walletCauris: requiredCauris,
     customerUserId: user.id,
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
+    deliveryAddress: parsed.data.deliveryAddress ?? null,
   });
   if (!created.ok) {
+    if (created.insufficient) return NextResponse.json({
+      ok:false, fallback:true, reason:"insufficient_balance", requiredCauris,
+      balanceCauris:await getJokoWalletBalance(admin,user.id), sitePath, message:created.error,
+    });
+    if (created.validation) {
+      return NextResponse.json({ error: created.error, fallback: true, sitePath }, { status: 400 });
+    }
     return NextResponse.json({ error: created.error }, { status: created.conflict ? 409 : 503 });
   }
-
-  const reference = `shop_order_${created.orderId.replace(/-/g, "").slice(0, 24)}`;
-  await admin
-    .from("shop_orders")
-    .update({ joko_reference: reference, channel: "joko", updated_at: new Date().toISOString() })
-    .eq("id", created.orderId);
-
-  const debit = await applyJokoWalletLedger(admin, {
-    ownerId: user.id,
-    amountCauris: -requiredCauris,
-    reason: "shop_quick_buy",
-    orderId: created.orderId,
-    idempotencyKey: `quick-buy:${created.orderId}`,
-  });
-
-  if (!debit.ok || !debit.result.applied) {
-    // Balance changed between the read above and the lock (race) — release the
-    // reservation and let the buyer fall back to normal checkout. Never leaves
-    // a charged buyer with an unpaid order, and never leaves stock held for a
-    // quick-buy that didn't actually pay.
-    await admin.rpc("cancel_shop_order_atomic", { p_order_id: created.orderId, p_project_id: project.id });
-    const currentBalance = debit.ok ? debit.result.balanceCauris : await getJokoWalletBalance(admin, user.id);
-    return NextResponse.json({
-      ok: false,
-      fallback: true,
-      reason: "insufficient_balance",
-      requiredCauris,
-      balanceCauris: currentBalance,
-      sitePath,
-      message: "Your JOKO balance changed before this could complete. Continue on the shop's normal checkout.",
-    });
-  }
-
-  const paid = await markShopOrderPaid(admin, reference, null);
-  if (!paid.ok) {
-    // The money has already left the buyer's wallet and been recorded — do not
-    // double-refund here; this now needs a human to reconcile, same as any other
-    // payment-completion failure after a successful charge.
-    logCreate("shop.quick_buy_payment_completion_failed", {
-      userId: user.id,
-      projectId: project.id,
-      orderId: created.orderId,
-      reference,
-      message: paid.error,
-    });
-    return NextResponse.json(
-      { error: "Payment was taken but the order could not be marked paid. Contact Kebu support with this reference.", reference },
-      { status: 500 },
-    );
-  }
+  if (!created.wallet) return NextResponse.json({error:"Missing receipt. Retry the same purchase."},{status:503});
 
   logCreate("shop.quick_buy", { userId: user.id, projectId: project.id, orderId: created.orderId, amountXof, requiredCauris });
 
@@ -192,8 +159,8 @@ export async function POST(req: Request) {
     orderId: created.orderId,
     orderNumber: created.orderNumber,
     amountXof,
-    paidCauris: requiredCauris,
-    balanceCauris: debit.result.balanceCauris,
+    paidCauris: created.wallet.paid,
+    balanceCauris: created.wallet.balance,
     redirectPath: `/sites/order-thanks?order=${created.orderId}`,
   });
 }

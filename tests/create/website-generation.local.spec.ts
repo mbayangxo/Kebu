@@ -15,9 +15,12 @@ for (const width of [1440, 390]) {
       }
       return route.fulfill({ json: {} });
     });
-    const loaded = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/businesses");
-    await page.goto("/create/new?mode=ai");
-    await loaded;
+    // A cold local Next compile can take longer than the normal action timeout.
+    // Subscribe before navigation, and handle both promises immediately.
+    await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/businesses", { timeout: 45_000 }),
+      page.goto("/create/new?mode=ai", { timeout: 45_000 }),
+    ]);
     await page.getByRole("textbox", { name: "Site name", exact: true }).fill("May Lècor");
     await expect(page.getByRole("textbox", { name: "Site name", exact: true })).toHaveValue("May Lècor");
     await page.getByRole("textbox", { name: /Site address/ }).fill("may-lecor-qa");

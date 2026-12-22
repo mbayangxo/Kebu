@@ -6,6 +6,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { resolveSupportAuthorization } from "@/lib/create/support-access";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { registerMailDomain, verifyMailDomain } from "@/lib/mail/provider-domains";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,10 @@ export async function POST(req: Request) {
     try {
       provider = await registerMailDomain(parsed.data.domain);
     } catch (error) {
-      return NextResponse.json({ error: error instanceof Error ? error.message : "Could not register mail domain." }, { status: 502 });
+      return NextResponse.json(
+        { error: sanitizeApiError(error instanceof Error ? error.message : undefined, "Could not register mail domain.") },
+        { status: 502 },
+      );
     }
     if (!provider.id) return NextResponse.json({ error: "Mail provider did not return a domain id." }, { status: 502 });
 
@@ -151,11 +155,15 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ platformDomain: updated });
   } catch (error) {
+    const safeMessage = sanitizeApiError(
+      error instanceof Error ? error.message : undefined,
+      "Domain verification failed.",
+    );
     await service.from("mail_platform_domains").update({
       status: "failed",
-      last_error: error instanceof Error ? error.message.slice(0, 500) : "Provider verification failed.",
+      last_error: safeMessage,
       updated_at: new Date().toISOString(),
     }).eq("domain", parsed.data.domain);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Domain verification failed." }, { status: 502 });
+    return NextResponse.json({ error: safeMessage }, { status: 502 });
   }
 }

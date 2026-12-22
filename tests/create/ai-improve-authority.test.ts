@@ -8,6 +8,14 @@ vi.mock("@/lib/api-guard", () => ({ aiRateLimit: () => null }));
 vi.mock("@/lib/billing/ai-metering", () => ({ assertAiGenerationAllowance: h.meter }));
 vi.mock("@/lib/create/ai-improve", () => ({ improveWebsiteWithAi: h.generate }));
 vi.mock("@/lib/create/persist-site", () => ({ buildSnapshotFromDb: h.snapshot, replaceWebsiteDefinition: h.replace }));
+// assertProjectEditorAccess falls back to a real service-role client (project_members /
+// business_members / support-session lookups) once the direct owner match misses. Without this
+// mock, that fallback is only null in environments with no Supabase credentials configured —
+// anywhere real credentials exist (even without network reachability) it attempts live queries
+// against the hosted project, which previously hung until this suite's 5s test timeout instead of
+// exercising the "no service role, so no match" branch the "another owner's project" cases below
+// are meant to cover. Mocking it keeps this unit test hermetic and deterministic everywhere.
+vi.mock("@/lib/opportunity/admin", () => ({ createServiceClient: () => null }));
 import { POST as legacyPreview } from "@/app/api/projects/[id]/ai-improve/route";
 import { POST as preview } from "@/app/api/projects/[id]/ai-improve/preview/route";
 import { POST as apply } from "@/app/api/projects/[id]/ai-improve/apply/route";
@@ -16,7 +24,24 @@ const owner = "11111111-1111-4111-8111-111111111111";
 const projectId = "22222222-2222-4222-8222-222222222222";
 const definition = buildStructuredSiteFromBrief(createWebsiteBriefSchema.parse({ mode: "blank", businessName: "Test artist", category: "music", countryCode: "SN", locale: "en", description: "A portfolio for approved work and supplied artist facts.", desiredPages: ["home"] }));
 const supabase = { from: () => {
-  const query = { select: () => query, eq: () => query, maybeSingle: h.project };
+  // Real Supabase/Postgres actually applies every chained .eq() filter; honor that here too,
+  // so a mismatched owner_id (as in the "another owner's project" tests below) correctly
+  // yields no row, instead of the mock always returning the fixture's data regardless of
+  // the filters assertProjectEditorAccess's owner-path query applies.
+  const filters: Record<string, unknown> = {};
+  const query = {
+    select: () => query,
+    eq: (col: string, val: unknown) => { filters[col] = val; return query; },
+    maybeSingle: async () => {
+      const result = await h.project();
+      const row = result?.data as Record<string, unknown> | null | undefined;
+      if (!row) return result;
+      for (const [col, val] of Object.entries(filters)) {
+        if (row[col] !== val) return { data: null, error: null };
+      }
+      return result;
+    },
+  };
   return query;
 } };
 const params = () => ({ params: Promise.resolve({ id: projectId }) });

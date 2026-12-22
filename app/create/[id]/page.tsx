@@ -135,6 +135,10 @@ const BuilderConnectionsPanel = dynamic(
   () => import("@/app/components/create/builder-connections-panel").then((m) => m.BuilderConnectionsPanel),
   { ssr: false },
 );
+const BuilderCollaboratorsPanel = dynamic(
+  () => import("@/app/components/create/builder-collaborators-panel").then((m) => m.BuilderCollaboratorsPanel),
+  { ssr: false },
+);
 const YandePanelBody = dynamic(
   () => import("@/app/components/create/yande-panel-body").then((m) => m.YandePanelBody),
   { ssr: false },
@@ -2159,6 +2163,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
 
               {sidebarTab === "connections" && (
                 <BuilderConnectionsPanel projectId={projectId} />
+              )}
+
+              {sidebarTab === "team" && (
+                <BuilderCollaboratorsPanel projectId={projectId} />
               )}
 
               {sidebarTab === "seo" && (

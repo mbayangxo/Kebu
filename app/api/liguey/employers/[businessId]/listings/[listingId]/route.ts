@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/create/auth";
 import { assertEmployerManager } from "@/lib/liguey/assert-employer-manager";
 import { updateJobListingSchema } from "@/lib/liguey/job-listing";
+import { LIGUEY_AI_MONTHLY_LIMIT } from "@/lib/liguey/ai-usage";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,31 @@ export async function GET(_req: Request, { params }: Params) {
     insights = data ?? [];
   }
 
-  return NextResponse.json({ listing, applications: applications ?? [], applicantProfiles: profiles, applicantEvidence: evidence, evidenceNodes, applicantInsights: insights });
+  // Yande's monthly applicant-insight cap (liguey_reserve_ai_generation /
+  // migration 20261020002000) is enforced on generation but was never
+  // surfaced anywhere, so a manager only discovered the limit by hitting a
+  // 429. `liguey_ai_usage` already grants SELECT to any active business
+  // member via its own RLS policy, so this is a plain read, not a new
+  // capability.
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  const monthStartIso = monthStart.toISOString().slice(0, 10);
+  const { data: usage } = await supabase
+    .from("liguey_ai_usage")
+    .select("generation_count")
+    .eq("business_id", businessId)
+    .eq("month_start", monthStartIso)
+    .maybeSingle();
+
+  return NextResponse.json({
+    listing,
+    applications: applications ?? [],
+    applicantProfiles: profiles,
+    applicantEvidence: evidence,
+    evidenceNodes,
+    applicantInsights: insights,
+    aiUsage: { generationCount: usage?.generation_count ?? 0, monthStart: monthStartIso, monthlyLimit: LIGUEY_AI_MONTHLY_LIMIT },
+  });
 }
 
 /** Update a listing (including publishing/closing/archiving it) — manager-gated. */

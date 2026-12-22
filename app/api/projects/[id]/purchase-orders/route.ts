@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function GET(_req: Request, { params }: Params) {
     if (/relation.*does not exist/i.test(error.message) || error.code === "42P01") {
       return NextResponse.json({ purchaseOrders: [], tableReady: false });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ purchaseOrders: rows ?? [], tableReady: true });
@@ -118,7 +119,7 @@ export async function POST(req: Request, { params }: Params) {
     if (/relation.*does not exist/i.test(error.message) || error.code === "42P01") {
       return NextResponse.json({ error: "Purchase orders table not ready. Ask Kebu support to run migration 088_shop_purchase_orders." }, { status: 503 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, purchaseOrder: row });
@@ -175,7 +176,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .eq("project_id", projectId);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });

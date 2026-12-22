@@ -4,6 +4,7 @@ import { aiRateLimit } from "@/lib/api-guard";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { mergeSiteCommerce } from "@/lib/create/site-commerce";
 import { yandeChat, yandeConfigured } from "@/lib/yande/gateway";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 import {
   assistantWhatsAppHref,
   deliverAssistantMessageToMailbox,
@@ -141,7 +142,7 @@ If the customer wants something only the owner can do (a refund, a custom order,
     reply = result.reply || "Sorry, I couldn't put together an answer just now — try rephrasing, or ask to speak with the owner.";
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Yande could not answer right now." },
+      { error: sanitizeApiError(error instanceof Error ? error.message : undefined, "Yande could not answer right now.") },
       { status: 503 },
     );
   }

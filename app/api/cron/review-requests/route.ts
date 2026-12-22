@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireCronSecret } from "@/lib/api-guard";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
 import { sendCampaignEmail } from "@/lib/email/send-campaign";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
       .not("seo", "is", null)
       .limit(500);
 
-    if (projErr) throw new Error(projErr.message);
+    if (projErr) throw new Error(sanitizeApiError(projErr.message));
 
     type ReviewSettings = {
       enabled?: boolean;
@@ -89,7 +90,7 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false })
       .limit(500);
 
-    if (ordersErr) throw new Error(ordersErr.message);
+    if (ordersErr) throw new Error(sanitizeApiError(ordersErr.message));
     if (!orders || orders.length === 0) {
       await recordPlatformCronRun(supabase, {
         jobName: "review-requests",
@@ -215,7 +216,10 @@ export async function GET(req: NextRequest) {
       summary: { sent, skipped },
     });
   } catch (err) {
-    errorMessage = err instanceof Error ? err.message : String(err);
+    errorMessage = sanitizeApiError(
+      err instanceof Error ? err.message : String(err),
+      "Review requests cron failed.",
+    );
     const supabase2 = createClient(supabaseUrl, serviceKey);
     await recordPlatformCronRun(supabase2, {
       jobName: "review-requests",

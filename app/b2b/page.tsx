@@ -181,6 +181,17 @@ function ListingCard({ item }: { item: Listing }) {
             <span className="text-xs" style={{ color: KEBU.faint }}>No contact listed</span>
           )}
         </div>
+
+        {/* Request a quote — opens a real Askaan RFQ negotiation thread */}
+        {biz?.public_kebu_id && (
+          <Link
+            href={`/b2b/rfq/new?seller=${encodeURIComponent(biz.public_kebu_id)}&name=${encodeURIComponent(name)}`}
+            className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold"
+            style={{ background: KEBU.black, color: KEBU.white }}
+          >
+            Request a quote
+          </Link>
+        )}
       </div>
     </article>
   );
@@ -259,6 +270,13 @@ export default function B2bDirectoryPage() {
               style={{ background: "transparent", color: KEBU.black, border: `1px solid ${KEBU.border}` }}
             >
               List your business
+            </Link>
+            <Link
+              href="/b2b/rfq"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold"
+              style={{ background: "transparent", color: KEBU.black, border: `1px solid ${KEBU.border}` }}
+            >
+              My negotiations
             </Link>
             <Link
               href="/business"

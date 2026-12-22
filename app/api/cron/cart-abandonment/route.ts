@@ -4,6 +4,7 @@ import { requireCronSecret } from "@/lib/api-guard";
 import { recordPlatformCronRun } from "@/lib/platform/cron-runs";
 import { enrollInFlows } from "@/lib/email/automation-flows";
 import { mergeSiteCommerce } from "@/lib/create/site-commerce";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
       .limit(100);
 
     if (cartsErr) {
-      throw new Error(cartsErr.message);
+      throw new Error(sanitizeApiError(cartsErr.message));
     }
 
     if (!carts || carts.length === 0) {
@@ -129,7 +130,10 @@ export async function GET(req: NextRequest) {
       summary: { enrolled, skipped },
     });
   } catch (err) {
-    errorMessage = err instanceof Error ? err.message : String(err);
+    errorMessage = sanitizeApiError(
+      err instanceof Error ? err.message : String(err),
+      "Cart abandonment cron failed.",
+    );
     const supabase2 = createClient(supabaseUrl, serviceKey);
     await recordPlatformCronRun(supabase2, {
       jobName: "cart-abandonment",

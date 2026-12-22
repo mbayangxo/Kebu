@@ -3,6 +3,7 @@ import { requireUser, logCreate } from "@/lib/create/auth";
 import { createProjectSchema, DEFAULT_HERO_PROPS } from "@/lib/create/schemas";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { SHOP_TEAM_ROLES } from "@/lib/create/project-access";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export async function GET() {
           error.message.includes("does not exist") || error.code === "42P01"
             ? "Projects table missing. Apply supabase/migrations/004_create_projects.sql in Supabase."
             : "Could not load projects.",
-        detail: error.message,
+        detail: sanitizeApiError(error.message),
       },
       { status: 500 }
     );
@@ -123,7 +124,7 @@ export async function POST(req: Request) {
           projectError?.message?.includes("does not exist") || projectError?.code === "42P01"
             ? "Projects table missing. Apply supabase/migrations/004_create_projects.sql in Supabase."
             : "Could not create project.",
-        detail: projectError?.message,
+        detail: sanitizeApiError(projectError?.message),
       },
       { status: 500 }
     );
@@ -144,7 +145,7 @@ export async function POST(req: Request) {
     await supabase.from("projects").delete().eq("id", project.id);
     logCreate("projects.page_failed", { userId: user.id, projectId: project.id, message: pageError?.message });
     return NextResponse.json(
-      { error: "Could not create home page.", detail: pageError?.message },
+      { error: "Could not create home page.", detail: sanitizeApiError(pageError?.message) },
       { status: 500 }
     );
   }

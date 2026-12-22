@@ -22,6 +22,9 @@ import { PublicShopCart } from "@/app/components/create/public-shop-cart";
 import { PublicShopAssistantWidget } from "@/app/components/create/public-shop-assistant-widget";
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
+import { SiteCountdown } from "@/app/components/create/site-countdown";
+import { SiteSocialProof } from "@/app/components/create/site-social-proof";
+import { SiteProductReviews } from "@/app/components/create/site-product-reviews";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
 import { readDeviceOverride, applyDeviceAwarePatch, mergeDeviceAwareSectionProps } from "@/lib/create/device-overrides";
 import { heroContentPaddingClass, heroMinHeightCss, normalizeLegacyHeroProps, resolveHeroHeight } from "@/lib/create/hero-section";
@@ -135,6 +138,10 @@ function sectionAnchor(section: { id?: string; type: string }): string | undefin
       return "blog";
     case "whatsapp":
       return "whatsapp";
+    case "countdown":
+      return "countdown";
+    case "reviews":
+      return "reviews";
     default:
       return undefined;
   }
@@ -1659,6 +1666,8 @@ const LegacySectionView = memo(function LegacySectionView({
                 productId?: string;
                 isSubscription?: boolean;
                 subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly";
+                category?: string;
+                isAvailable?: boolean;
                 hasVariants?: boolean;
                 variants?: {
                   id: string;
@@ -1735,7 +1744,20 @@ const LegacySectionView = memo(function LegacySectionView({
                     </div>
                   )}
                   <div className={`p-4 ${isList ? "flex-1" : ""}`}>
-                    <h3 className={`font-semibold ${isFeatured ? "text-xl" : ""}`}>{item.name}</h3>
+                    {item.category ? (
+                      <p className="text-[10px] font-bold uppercase tracking-wider opacity-50">{item.category}</p>
+                    ) : null}
+                    <h3 className={`font-semibold ${isFeatured ? "text-xl" : ""}`}>
+                      {item.name}
+                      {item.isAvailable === false ? (
+                        <span
+                          className="ml-2 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider align-middle"
+                          style={{ background: "#FEE2E2", color: "#991B1B" }}
+                        >
+                          Sold out
+                        </span>
+                      ) : null}
+                    </h3>
                     {item.priceLabel ? (
                       <p className="text-sm font-bold mt-1" style={{ color: theme.accent }}>
                         {item.priceLabel}
@@ -1746,31 +1768,35 @@ const LegacySectionView = memo(function LegacySectionView({
                         {item.description}
                       </p>
                     ) : null}
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {liveSub && item.productId && !editor ? (
-                        <PublicProductActions
-                          subdomain={liveSub}
-                          productId={item.productId}
-                          productName={item.name}
-                          priceLabel={item.priceLabel ?? ""}
-                          variants={item.variants as import("@/app/components/create/public-product-variant-picker").ProductVariantOption[] | undefined}
-                          commerce={shopCommerce}
-                          orderStyle={p.orderStyle ?? "inline"}
-                          ctaLabel={p.orderCtaLabel ?? "Place order"}
-                          isSubscription={Boolean(item.isSubscription)}
-                          subscriptionInterval={item.subscriptionInterval}
-                        />
-                      ) : null}
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block rounded-full px-4 py-2 text-xs font-bold"
-                        style={{ background: "#25D366", color: "#fff" }}
-                      >
-                        WhatsApp
-                      </a>
-                    </div>
+                    {item.isAvailable === false ? (
+                      <p className="mt-3 text-xs opacity-60">Not available right now — check back soon.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        {liveSub && item.productId && !editor ? (
+                          <PublicProductActions
+                            subdomain={liveSub}
+                            productId={item.productId}
+                            productName={item.name}
+                            priceLabel={item.priceLabel ?? ""}
+                            variants={item.variants as import("@/app/components/create/public-product-variant-picker").ProductVariantOption[] | undefined}
+                            commerce={shopCommerce}
+                            orderStyle={p.orderStyle ?? "inline"}
+                            ctaLabel={p.orderCtaLabel ?? "Place order"}
+                            isSubscription={Boolean(item.isSubscription)}
+                            subscriptionInterval={item.subscriptionInterval}
+                          />
+                        ) : null}
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block rounded-full px-4 py-2 text-xs font-bold"
+                          style={{ background: "#25D366", color: "#fff" }}
+                        >
+                          WhatsApp
+                        </a>
+                      </div>
+                    )}
                     {!merchantPhone ? (
                       <p className="text-[10px] mt-2 opacity-50">
                         Add your WhatsApp number in Shop → Payments so orders reach you.
@@ -1975,6 +2001,76 @@ const LegacySectionView = memo(function LegacySectionView({
                 >
                   {p.label || "WhatsApp"}
                 </a>
+              </section>,
+            );
+          }
+          case "countdown": {
+            const p = _ep as {
+              heading?: string; subheading?: string; target?: string; expiredMessage?: string; expiredHref?: string;
+              background?: string; color?: string; accentColor?: string;
+              layout?: "hero" | "strip" | "card"; showDays?: boolean;
+              labelDays?: string; labelHours?: string; labelMinutes?: string; labelSeconds?: string;
+            };
+            return wrap(
+              <section key={key} id={anchor} className="kebu-section scroll-mt-20">
+                <SiteCountdown
+                  target={p.target || new Date(Date.now() + 30 * 86400000).toISOString()}
+                  heading={p.heading}
+                  subheading={p.subheading}
+                  expiredMessage={p.expiredMessage}
+                  expiredHref={p.expiredHref}
+                  background={p.background}
+                  color={p.color}
+                  accent={p.accentColor}
+                  layout={p.layout}
+                  showDays={p.showDays}
+                  labelDays={p.labelDays}
+                  labelHours={p.labelHours}
+                  labelMinutes={p.labelMinutes}
+                  labelSeconds={p.labelSeconds}
+                />
+              </section>,
+            );
+          }
+          case "social-proof": {
+            const p = _ep as {
+              items?: { name: string; location?: string; product?: string; minutesAgo?: number }[];
+              interval?: number;
+              position?: "bottom-left" | "bottom-right";
+            };
+            const items = p.items?.length
+              ? p.items
+              : [
+                  { name: "Fatou", location: "Dakar", product: "Sérum Éclat", minutesAgo: 3 },
+                  { name: "Aminata", location: "Abidjan", product: "Kit Rituel", minutesAgo: 7 },
+                  { name: "Rokhaya", location: "Thiès", product: "Crème Nuit", minutesAgo: 12 },
+                ];
+            return wrap(
+              <SiteSocialProof
+                key={key}
+                items={items}
+                interval={p.interval}
+                position={p.position}
+                isPreview={mode === "preview"}
+              />,
+            );
+          }
+          case "reviews": {
+            const p = _ep as {
+              heading?: string; productId?: string; showForm?: boolean; maxVisible?: number; layout?: "list" | "grid";
+            };
+            return wrap(
+              <section key={key} id={anchor} className="kebu-section px-5 max-w-4xl mx-auto scroll-mt-20">
+                <SiteProductReviews
+                  productId={p.productId}
+                  subdomain={liveSubdomain}
+                  heading={p.heading}
+                  showForm={p.showForm}
+                  maxVisible={p.maxVisible}
+                  layout={p.layout}
+                  accent={theme.accent || theme.primary}
+                  preview={mode === "preview"}
+                />
               </section>,
             );
           }

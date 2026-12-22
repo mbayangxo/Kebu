@@ -3,24 +3,11 @@ import { z } from "zod";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { shopMessageBodySchema } from "@/lib/shop/messaging";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
-
-async function assertOwner(
-  supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
-  userId: string,
-  projectId: string,
-) {
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("id", projectId)
-    .eq("owner_id", userId)
-    .maybeSingle();
-  return Boolean(project);
-}
 
 /** Merchant: list threads, or messages for ?threadId= */
 export async function GET(req: Request, { params }: Params) {
@@ -29,16 +16,23 @@ export async function GET(req: Request, { params }: Params) {
   const { user, supabase } = auth;
   const { id: projectId } = await params;
 
-  if (!(await assertOwner(supabase, user.id, projectId))) {
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "messages-list",
+  });
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
   const threadId = new URL(req.url).searchParams.get("threadId");
   if (threadId) {
     if (!/^[0-9a-f-]{36}$/i.test(threadId)) {
       return NextResponse.json({ error: "Invalid thread." }, { status: 400 });
     }
-    const { data: thread } = await supabase
+    const { data: thread } = await db
       .from("shop_message_threads")
       .select("id")
       .eq("id", threadId)
@@ -47,7 +41,7 @@ export async function GET(req: Request, { params }: Params) {
     if (!thread) {
       return NextResponse.json({ error: "Thread not found." }, { status: 404 });
     }
-    const { data: messages } = await supabase
+    const { data: messages } = await db
       .from("shop_messages")
       .select("id, sender_role, body, created_at")
       .eq("thread_id", threadId)
@@ -56,7 +50,7 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ messages: messages ?? [] });
   }
 
-  const { data: threads, error } = await supabase
+  const { data: threads, error } = await db
     .from("shop_message_threads")
     .select("id, customer_user_id, subject, status, last_message_at, created_at")
     .eq("project_id", projectId)
@@ -92,9 +86,16 @@ export async function POST(req: Request, { params }: Params) {
   const { user, supabase } = auth;
   const { id: projectId } = await params;
 
-  if (!(await assertOwner(supabase, user.id, projectId))) {
+  const access = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId,
+    action: "messages-reply",
+  });
+  if (!access) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const db = access.db;
 
   let body: unknown;
   try {
@@ -107,7 +108,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid reply." }, { status: 400 });
   }
 
-  const { data: thread } = await supabase
+  const { data: thread } = await db
     .from("shop_message_threads")
     .select("id")
     .eq("id", parsed.data.threadId)
@@ -117,7 +118,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Thread not found." }, { status: 404 });
   }
 
-  const { data: msg, error } = await supabase
+  const { data: msg, error } = await db
     .from("shop_messages")
     .insert({
       thread_id: thread.id,
@@ -133,7 +134,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Could not send reply." }, { status: 500 });
   }
 
-  await supabase
+  await db
     .from("shop_message_threads")
     .update({ last_message_at: new Date().toISOString(), status: "open" })
     .eq("id", thread.id);

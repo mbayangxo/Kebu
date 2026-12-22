@@ -6,6 +6,8 @@ import { parseKebuPlanId } from "@/lib/billing/pricing";
 import { verifyJokoWebhookSignature, sendJokoPartnerMessage } from "@/lib/joko/payments";
 import { normalizeWhatsAppPhone } from "@/lib/create/site-commerce";
 import { fulfillPaidDigitalOrderDurable } from "@/lib/shop/digital-downloads";
+import { sanitizeApiError } from "@/lib/sanitize-error";
+import { sendShopOrderReceiptEmail } from "@/lib/shop/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +100,11 @@ async function sendShopOrderPaidMessages(
 type JokoWebhookPayload = {
   reference?: string;
   payment_id?: string;
+  /** Payout-type webhooks (see Mode 3 in docs/JOKO-PARTNER-API.md) carry payout_id instead of/alongside payment_id. */
+  payout_id?: string;
   status?: string;
+  /** Top-level discriminator JOKO sets on payout webhooks ("payout") — distinct from metadata.kind, which checkout/billing webhooks use. */
+  type?: string;
   metadata?: Record<string, string>;
 };
 
@@ -156,6 +162,25 @@ export async function POST(req: NextRequest) {
   const kind = payload.metadata?.kind;
   const reference = payload.reference;
   const paymentId = payload.payment_id;
+
+  // JOKO Partner API Mode 3 payout confirmation — a Shop seller payout through
+  // lib/shop/joko-wallet-payout.ts is marked paid ONLY here, never from the
+  // synchronous POST /v1/payouts response (see that file's header comment for
+  // why). JOKO's own webhook shape (lib/partner-payouts-service.js on the JOKO
+  // side) sets a top-level "type":"payout", not metadata.kind — fall back to the
+  // deterministic reference prefix (jokoWalletPayoutReference) in case a future
+  // JOKO version omits `type`.
+  if ((payload.type === "payout" || reference?.startsWith("shop-wallet-payout-")) && reference) {
+    const { markShopWalletPayoutPaid } = await import("@/lib/shop/joko-wallet-payout");
+    const paid = await markShopWalletPayoutPaid(supabase, reference, paymentId ?? payload.payout_id ?? null);
+    if (!paid.ok) {
+      return NextResponse.json({ error: paid.error }, { status: paid.status });
+    }
+    console.info(
+      JSON.stringify({ event: "shop.payout_paid_joko_wallet", payoutId: paid.payoutId, reference }),
+    );
+    return NextResponse.json({ ok: true, kind: "payout", payoutId: paid.payoutId });
+  }
 
   if (kind === "site_subscription" && reference) {
     const plan = parseHostingPlan(payload.metadata?.plan);
@@ -295,6 +320,7 @@ export async function POST(req: NextRequest) {
     );
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    void sendShopOrderReceiptEmail(supabase, paid.orderId);
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 
@@ -309,7 +335,7 @@ export async function POST(req: NextRequest) {
       p_payment_id: paymentId ?? null,
     });
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 404 });
+      return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 404 });
     }
     const receipt = Array.isArray(data) ? data[0] : data;
     if (!receipt?.order_id) {
@@ -343,6 +369,7 @@ export async function POST(req: NextRequest) {
     }
     void sendShopOrderPaidMessages(supabase, paid.orderId, paid.projectId);
     await fulfillPaidDigitalOrderDurable(supabase, paid.orderId);
+    void sendShopOrderReceiptEmail(supabase, paid.orderId);
     return NextResponse.json({ ok: true, kind: "shop_order", orderId: paid.orderId });
   }
 

@@ -66,6 +66,26 @@ export async function loadActiveBusinessMailContext(
   };
 }
 
+/**
+ * JS mirror of public.can_send_mailbox() — see that function's own
+ * comments in supabase/migrations for the authoritative, RLS-enforced
+ * version. This mirror exists only so app/api/mail/send/route.ts (and
+ * others) can produce an honest, diagnosable error message before ever
+ * touching the database; RLS is what actually enforces it.
+ *
+ * Fixed here, not just extended: before this, the 'shared' branch below
+ * never existed at all — every non-personal mailbox fell through to the
+ * generic "must hold a business-mail-admin role" check at the bottom,
+ * which is correct for 'business' mailboxes but defeats a 'shared'
+ * mailbox's entire point (ordinary teammates, not just admins, sharing one
+ * address with no shared password). can_send_mailbox() in Postgres has
+ * allowed a plain mail_shared_access member to send since
+ * 20261027030000_kebu_mail_shared_access.sql shipped; this JS mirror was
+ * never updated to match, so every such member's send request has always
+ * been rejected by this function with a 403 before RLS was ever consulted.
+ * Confirmed by direct code reading: app/api/mail/shared/route.ts and its
+ * migration were the only files that commit touched; this file was not.
+ */
 export async function assertMailboxSendAccess(
   supabase: SupabaseClient,
   userId: string,
@@ -94,5 +114,26 @@ export async function assertMailboxSendAccess(
     .eq("status", "active")
     .maybeSingle();
 
-  return canManageBusinessMailRole(membership?.role) ? mailbox : null;
+  if (canManageBusinessMailRole(membership?.role)) return mailbox;
+
+  if (mailbox.mailbox_type === "employee") {
+    // Owner keeps send access only while still an active member of the
+    // owning business — an offboarded employee's former address stops
+    // working for them the next request, same freshness rule as 'business'.
+    return membership && mailbox.owner_user_id === userId ? mailbox : null;
+  }
+
+  if (mailbox.mailbox_type === "shared") {
+    const { data: access } = await supabase
+      .from("mail_shared_access")
+      .select("user_id")
+      .eq("mailbox_id", mailbox.id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    return access ? mailbox : null;
+  }
+
+  // 'business' mailboxes (hello@, orders@): admin-tier role only, already
+  // checked above — no other branch grants send access to them.
+  return null;
 }
