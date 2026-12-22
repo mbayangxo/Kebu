@@ -18,6 +18,32 @@ const MATERIAL_LABEL: Record<MaterialKey, string> = {
 };
 const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV" };
 
+/**
+ * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
+ * path an ordinary user has to real object motion, without hand-authoring
+ * keyframe JSON (the same shape "preset bakes real keyframes" approach as
+ * `applyCameraMove`/`applyAudioReactivePreset` for video, before either had
+ * a full keyframe-by-keyframe editor). A swing/drift needs the loop's last
+ * keyframe to match its first so it repeats without a snap; a full spin
+ * doesn't (0° and 360° are the same angle already).
+ */
+const OBJECT_ANIMATION_PRESETS: Record<string, (o: SpaceObject) => NonNullable<SpaceObject["animation"]>> = {
+  Swing: (o) => [
+    { timeMs: 0, rotationY: o.rotationY - 15, easing: "ease_in_out" },
+    { timeMs: 1000, rotationY: o.rotationY + 15, easing: "ease_in_out" },
+    { timeMs: 2000, rotationY: o.rotationY - 15, easing: "ease_in_out" },
+  ],
+  Spin: (o) => [
+    { timeMs: 0, rotationY: o.rotationY, easing: "linear" },
+    { timeMs: 4000, rotationY: o.rotationY + 360, easing: "linear" },
+  ],
+  Drift: (o) => [
+    { timeMs: 0, position: o.position, easing: "ease_in_out" },
+    { timeMs: 1500, position: [o.position[0], o.position[1] + 0.12, o.position[2]], easing: "ease_in_out" },
+    { timeMs: 3000, position: o.position, easing: "ease_in_out" },
+  ],
+};
+
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -169,6 +195,14 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
               </div>
               <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
                 {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="opacity-70">Animate:</span>
+                {Object.keys(OBJECT_ANIMATION_PRESETS).map((name) => (
+                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)}
+                    className="rounded border px-2 py-1" onClick={() => set({ animation: OBJECT_ANIMATION_PRESETS[name]!(o) })}>{name}</button>
+                ))}
+                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" onClick={() => set({ animation: undefined })}>Stop</button> : null}
+              </div>
               <button type="button" className="rounded border px-2 py-1" onClick={() => commit({ ...space, objects: space.objects.filter((_, k) => k !== n) })}>Delete</button>
             </div>
           );

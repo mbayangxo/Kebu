@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
 
 /**
  * KEBU immersive space — an editable, JSON-serialisable description of a 3D
@@ -57,6 +58,23 @@ const roomLayout = z.object({
 
 export const PRIMITIVE_TYPES = ["box", "cylinder", "sphere", "plane", "arch"] as const;
 
+/**
+ * An object's authored animation: ordinary position/rotation keyframes on a
+ * loop, the same shape and easing as Studio's video/scene keyframes
+ * (lib/studio/keyframes.ts, lib/create/scene-tracks.ts) — no parallel
+ * interpolation system. A keyframe that omits `position` or `rotationY`
+ * inherits whichever the previous keyframe (or the object's own static
+ * field, for the first one) resolved to, same as those other systems'
+ * "inherit a missing field" convention.
+ */
+export const objectKeyframeSchema = z.object({
+  timeMs: z.number().int().min(0).max(60_000),
+  position: vec3.optional(),
+  rotationY: z.number().finite().optional(),
+  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).default("linear"),
+});
+export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
+
 export const spaceObjectSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
   type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", ...PRIMITIVE_TYPES]),
@@ -69,8 +87,65 @@ export const spaceObjectSchema = z.object({
   /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
   normal: vec3.optional(),
   label: z.string().max(80).optional(),
+  /**
+   * Optional ambient animation: position/rotation keyframes that loop
+   * continuously over the last keyframe's `timeMs` (an authored swing, spin
+   * or drift, not a one-shot triggered by a scene event — there is no
+   * "scene start" in a static space otherwise). Absent or empty = this
+   * object never moves, exactly as before this field existed.
+   */
+  animation: z.array(objectKeyframeSchema).max(32).optional(),
 });
 export type SpaceObject = z.infer<typeof spaceObjectSchema>;
+
+/** `animation`, sorted by time, with every keyframe's position/rotationY fully resolved (missing fields inherited from the previous point or the object's own static field). */
+function resolvedObjectKeyframes(obj: SpaceObject): { timeMs: number; position: Vec3; rotationY: number; easing: ObjectKeyframe["easing"] }[] {
+  const pts = [...(obj.animation ?? [])].sort((a, b) => a.timeMs - b.timeMs);
+  let prevPosition = obj.position;
+  let prevRotationY = obj.rotationY;
+  return pts.map((p) => {
+    const position = p.position ?? prevPosition;
+    const rotationY = p.rotationY ?? prevRotationY;
+    prevPosition = position;
+    prevRotationY = rotationY;
+    return { timeMs: p.timeMs, position, rotationY, easing: p.easing };
+  });
+}
+
+/**
+ * This object's position/rotation at `timeMs`, looping over its own
+ * animation's total duration (the last keyframe's `timeMs`) so an authored
+ * ambient motion repeats indefinitely. An object with no animation always
+ * returns its own static position/rotationY unchanged — this is purely
+ * additive over the pre-existing static behavior.
+ */
+export function objectPoseAtTime(obj: SpaceObject, timeMs: number): { position: Vec3; rotationY: number } {
+  const pts = resolvedObjectKeyframes(obj);
+  if (!pts.length) return { position: obj.position, rotationY: obj.rotationY };
+  const total = pts[pts.length - 1]!.timeMs;
+  // Wrap into [0, total): an exact multiple of `total` (other than literal
+  // 0) is the END of a completed cycle, not the start of the next one — so
+  // it resolves to the LAST keyframe's value, not back to the first. Without
+  // this, a plain non-looping-matched ramp (e.g. 0° to 90°, not a seamless
+  // swing) would snap back to its start value at the exact instant it
+  // should be holding its end value.
+  let local = total > 0 ? ((timeMs % total) + total) % total : 0;
+  if (total > 0 && local === 0 && timeMs !== 0) local = total;
+  if (local <= pts[0]!.timeMs) return { position: pts[0]!.position, rotationY: pts[0]!.rotationY };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    if (local <= b.timeMs) {
+      const span = Math.max(1, b.timeMs - a.timeMs);
+      const t = easeProgress((local - a.timeMs) / span, normalizeEasing(b.easing));
+      const position: Vec3 = [0, 1, 2].map((i) => a.position[i]! + (b.position[i]! - a.position[i]!) * t) as Vec3;
+      const rotationY = a.rotationY + (b.rotationY - a.rotationY) * t;
+      return { position, rotationY };
+    }
+  }
+  const last = pts[pts.length - 1]!;
+  return { position: last.position, rotationY: last.rotationY };
+}
 
 export const spaceStopSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),

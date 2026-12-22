@@ -65,6 +65,36 @@ test.describe("Builder 3D space block", () => {
     expect(errors).toEqual([]);
   });
 
+  test("an animated object actually moves in the live scene, and Stop removes it again", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    const spin = page.getByTestId("space-inspector").getByRole("button", { name: "Spin" });
+    await spin.click();
+    const saved = await json(page);
+    expect(saved.objects[0].animation).toEqual([
+      { timeMs: 0, rotationY: 0, easing: "linear" },
+      { timeMs: 4000, rotationY: 360, easing: "linear" },
+    ]);
+
+    // Hold the camera still (no chapter change) and sample the same still frame
+    // twice, far enough apart to land on a different point of the spin — the
+    // only thing that can change the pixels here is the animated object itself.
+    await page.waitForTimeout(600);
+    const first = await shot(page);
+    await page.waitForTimeout(900);
+    const second = await shot(page);
+    expect(Buffer.compare(first, second)).not.toBe(0);
+
+    await page.getByTestId("space-inspector").getByRole("button", { name: "Stop" }).click();
+    await expect.poll(async () => (await json(page)).objects[0].animation).toBeUndefined();
+  });
+
   test("exports GLB for Blender and JSON; imports JSON back; presets switch the business", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(FIXTURE, { waitUntil: "networkidle" });

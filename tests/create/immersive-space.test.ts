@@ -4,10 +4,12 @@ import {
   expandSpace,
   fuselageSection,
   kdirectionAircraft,
+  objectPoseAtTime,
   lookAround,
   parseImmersiveSpace,
   restaurantRoom,
   type ImmersiveSpace,
+  type SpaceObject,
 } from "@/lib/create/immersive-space";
 
 describe("immersive space spec", () => {
@@ -86,6 +88,71 @@ describe("immersive space spec", () => {
     still.target.forEach((v, i) => expect(v).toBeCloseTo(pose.target[i]!));
     const left = lookAround(pose, { x: -1, y: 0 }), right = lookAround(pose, { x: 1, y: 0 });
     expect(left.target[0] + right.target[0]).toBeCloseTo(2 * pose.target[0], 4);
+  });
+
+  describe("object animation", () => {
+    const base: SpaceObject = { id: "pendant-1", type: "pendant", position: [1, 2, 3], rotationY: 10 };
+
+    it("an object with no animation always returns its own static position/rotation, unchanged", () => {
+      for (const ms of [0, 500, 5000]) {
+        expect(objectPoseAtTime(base, ms)).toEqual({ position: [1, 2, 3], rotationY: 10 });
+      }
+    });
+
+    it("interpolates linearly between two keyframes and holds the value at both ends", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: 0, easing: "linear" },
+        { timeMs: 1000, rotationY: 90, easing: "linear" },
+      ] };
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 500).rotationY).toBeCloseTo(45);
+      expect(objectPoseAtTime(o, 1000).rotationY).toBe(90);
+    });
+
+    it("loops back to the first keyframe's value after the last keyframe's timeMs", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: -15, easing: "ease_in_out" },
+        { timeMs: 1000, rotationY: 15, easing: "ease_in_out" },
+        { timeMs: 2000, rotationY: -15, easing: "ease_in_out" },
+      ] };
+      // One full loop later, the pose is identical — a seamless, repeating swing.
+      expect(objectPoseAtTime(o, 500)).toEqual(objectPoseAtTime(o, 2500));
+      expect(objectPoseAtTime(o, 1800)).toEqual(objectPoseAtTime(o, 3800));
+      // ease_in_out(0.5) == 0.5 exactly, same closed form as the Studio video
+      // keyframe system — the midpoint of each half-swing is the plain average.
+      expect(objectPoseAtTime(o, 500).rotationY).toBeCloseTo(0);
+    });
+
+    it("a keyframe that omits position/rotationY inherits the previous resolved value, not the schema's own defaults", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, position: [0, 0, 0], rotationY: 90, easing: "linear" },
+        // Omits position entirely — must inherit [0,0,0] from the point above,
+        // not silently reset to some other value.
+        { timeMs: 1000, rotationY: 0, easing: "linear" },
+      ] };
+      expect(objectPoseAtTime(o, 1000).position).toEqual([0, 0, 0]);
+    });
+
+    it("a single keyframe produces a constant pose, not a divide-by-zero", () => {
+      const o: SpaceObject = { ...base, animation: [{ timeMs: 0, rotationY: 42, easing: "linear" }] };
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(42);
+      expect(objectPoseAtTime(o, 999).rotationY).toBe(42);
+    });
+
+    it("every preset and both built-in spaces still validate with the new optional `animation` field", () => {
+      for (const make of [kdirectionAircraft, restaurantRoom]) {
+        const r = parseImmersiveSpace(make());
+        expect(r.ok, r.ok ? "" : r.error).toBe(true);
+      }
+      const r = parseImmersiveSpace({
+        ...kdirectionAircraft(),
+        objects: [{ id: "lamp-1", type: "pendant", position: [0, 1, 0], rotationY: 0, animation: [
+          { timeMs: 0, rotationY: 0 },
+          { timeMs: 1000, rotationY: 360 },
+        ] }],
+      });
+      expect(r.ok, r.ok ? "" : r.error).toBe(true);
+    });
   });
 });
 

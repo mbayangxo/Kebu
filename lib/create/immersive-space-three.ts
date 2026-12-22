@@ -10,6 +10,7 @@ import type * as Three from "three";
 import {
   expandSpace,
   fuselageSection,
+  objectPoseAtTime,
   type ImmersiveSpace,
   type MaterialKey,
   type SpaceMaterial,
@@ -203,6 +204,10 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   root.name = space.name;
   const anchors = new Map<string, Three.Vector3>();
   const screens = new Map<string, Three.Vector3[]>();
+  // Objects with an authored `animation` get their group's transform updated
+  // every tick (see tick() below); hotspots pin to `${id}@origin`, the
+  // STATIC authored position, so a moving object never disturbs them.
+  const animatedFixtures: { obj: SpaceObject; group: Three.Group }[] = [];
   const { length: L, width: W, height: H } = space.shell;
 
   const mats = new Map<MaterialKey, Three.MeshStandardMaterial>();
@@ -531,6 +536,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
+    if (o.animation?.length) animatedFixtures.push({ obj: o, group: g });
   };
   const objects = expandSpace(space);
   for (const o of objects) addFixture(o);
@@ -570,11 +576,23 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     screens,
     tick(seconds: number) {
       if (!opts.motion) return false;
+      let changed = false;
       // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.
-      if (seconds - last < 1 / 15) return false;
-      last = seconds;
-      sky.offset.x = (seconds * 0.012) % 1;
-      return true;
+      if (seconds - last >= 1 / 15) {
+        last = seconds;
+        sky.offset.x = (seconds * 0.012) % 1;
+        changed = true;
+      }
+      // Authored object animation (pendant swing, slow spin, drift) is smooth
+      // motion a viewer is meant to actually watch, so — unlike the sky — it
+      // updates every tick, not throttled to 15/s.
+      for (const { obj, group } of animatedFixtures) {
+        const pose = objectPoseAtTime(obj, seconds * 1000);
+        group.position.set(...pose.position);
+        group.rotation.y = (pose.rotationY * Math.PI) / 180;
+        changed = true;
+      }
+      return changed;
     },
     dispose() {
       root.traverse((o) => {
