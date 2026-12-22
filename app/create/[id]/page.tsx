@@ -4264,7 +4264,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             onChange={(e) => updateSectionPropsForDevice(section.id, { heading: e.target.value })}
                             aria-label="FAQ heading"
                           />
-                          {(Array.isArray(section.props.items) ? section.props.items : []).map(
+                          {/* Reads/writes go through the effective per-device items, not the raw
+                              desktop base — see the same fix on "gallery" items for why. */}
+                          {((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? []).map(
                             (item: { question?: string; answer?: string }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: "#F4F2EC" }}>
                                 <input
@@ -4272,7 +4274,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   style={{ border: `1px solid ${BUILDER.border}` }}
                                   value={String(item?.question ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], question: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4284,7 +4286,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   style={{ border: `1px solid ${BUILDER.border}` }}
                                   value={String(item?.answer ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], answer: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4299,7 +4301,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             className="text-[11px] font-semibold underline"
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? []),
                                 { question: "New question?", answer: "Write a clear answer." },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
@@ -5054,7 +5056,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             className="text-[11px] font-semibold underline"
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as { title: string; date: string; location: string; description: string; ticketUrl: string }[] | undefined) ?? []),
                                 { title: "New event", date: "2026-01-01", location: "", description: "", ticketUrl: "#" },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
@@ -5230,7 +5232,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                           <textarea
                             className="w-full text-xs rounded-lg px-2.5 py-2 min-h-[80px]"
                             style={{ border: `1px solid ${BUILDER.border}` }}
-                            value={(Array.isArray(section.props.items) ? section.props.items : []).join("\n")}
+                            value={((readDeviceOverride(section.props, device, "items") as string[] | undefined) ?? []).join("\n")}
                             onChange={(e) => {
                               const items = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean);
                               updateSectionPropsForDevice(section.id, { items });
