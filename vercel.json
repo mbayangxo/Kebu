@@ -37,20 +37,5 @@
       "schedule": "35 9 * * *"
     }
   ],
-  "git": {
-    "deploymentEnabled": {
-      "work/dec11-release-verification": false,
-      "work/yande-chat-dec11": false,
-      "work/codex-kebu-release-dec09": false,
-      "work/kebu-completion-audit-oct13": false,
-      "work/codex-shared-generation-repair-oct26": false,
-      "work/codex-may-behance-motion-nov05": false,
-      "work/kebu-closeout-nov05": false,
-      "work/kebu-private-project-calls-nov06": false,
-      "work/kebu-public-live-app-nov06": false,
-      "work/developer-marketplace-nov08": false,
-      "work/finish-audit-nov12": false,
-      "integration/kebu-six-products-2026-11-09": false
-    }
-  }
+  "ignoreCommand": "node scripts/vercel-ignore-build.mjs"
 }
