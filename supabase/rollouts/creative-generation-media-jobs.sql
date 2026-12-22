@@ -222,6 +222,7 @@ begin
   update public.creative_generation_runs set state = p_state,
     data = jsonb_set(jsonb_set(data, '{outputs}', coalesce(p_outputs, '[]'::jsonb)), '{costCents}', coalesce(to_jsonb(p_cost_cents), 'null'::jsonb))
            || case when p_error is not null then jsonb_build_object('error', p_error) else '{}'::jsonb end,
+    lease_token = null, lease_until = null,
     revision = revision + 1, updated_at = now()
   where id = p_id returning * into r;
   return r;
@@ -229,10 +230,64 @@ end$$;
 revoke all on function public.finish_creative_generation_media(uuid, uuid, text, jsonb, integer, text) from public, anon, authenticated;
 grant execute on function public.finish_creative_generation_media(uuid, uuid, text, jsonb, integer, text) to service_role;
 
+-- Releases a claim's worker-concurrency lease without finishing the job or
+-- touching its state — for when a poll reports the provider is still
+-- working (queued/running): nothing to finish yet, but the next cron tick
+-- should be free to poll again rather than waiting out the full lease
+-- window. A no-op if the job has no lease (already released, or finished).
+create or replace function public.release_creative_generation_media_lease(p_id uuid, p_actor uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update public.creative_generation_runs set lease_token = null, lease_until = null, updated_at = now()
+  where id = p_id and actor_id = p_actor and target_kind = 'media';
+end$$;
+revoke all on function public.release_creative_generation_media_lease(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.release_creative_generation_media_lease(uuid, uuid) to service_role;
+
+-- Picks up the next submitted-but-not-yet-complete media job (state 'queued'
+-- or 'running' — the provider's own reported status, set by
+-- attach_creative_generation_media_receipt, not something this function
+-- changes) for a worker to poll, exactly as claim_creative_generation does
+-- for builder/studio. Unlike that function, this one does NOT change
+-- `state` on claim — state stays the provider's own signal; lease_token/
+-- lease_until are purely the worker-concurrency guard, so two overlapping
+-- cron ticks never poll the same job twice. A stale lease (a worker that
+-- crashed or timed out mid-poll) is released so the next tick can retry —
+-- never left stuck.
+create or replace function public.claim_creative_generation_media(p_id uuid default null) returns public.creative_generation_runs
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare r public.creative_generation_runs;
+begin
+  update public.creative_generation_runs set lease_token = null, lease_until = null, updated_at = now()
+  where target_kind = 'media' and state in ('queued', 'running') and lease_until is not null and lease_until < now()
+    and (p_id is null or id = p_id);
+
+  select * into r from public.creative_generation_runs
+  where target_kind = 'media' and state in ('queued', 'running') and lease_until is null and (p_id is null or id = p_id)
+  order by created_at for update skip locked limit 1;
+  if not found then return null; end if;
+
+  if not private.can_generate_target('media', r.target_id, r.actor_id) then
+    update public.creative_generation_runs set state = 'cancelled',
+      data = jsonb_set(data, '{error}', '"Editing permission is no longer available."'),
+      revision = revision + 1, updated_at = now()
+    where id = r.id;
+    return null;
+  end if;
+
+  update public.creative_generation_runs set lease_token = gen_random_uuid(), lease_until = now() + interval '110 seconds', updated_at = now()
+  where id = r.id returning * into r;
+  return r;
+end$$;
+revoke all on function public.claim_creative_generation_media(uuid) from public, anon, authenticated;
+grant execute on function public.claim_creative_generation_media(uuid) to service_role;
+
 notify pgrst, 'reload schema';
 
 -- Rollback (restores the pre-rollout state exactly):
 --
+-- drop function if exists public.claim_creative_generation_media(uuid);
+-- drop function if exists public.release_creative_generation_media_lease(uuid, uuid);
 -- drop function if exists public.finish_creative_generation_media(uuid, uuid, text, jsonb, integer, text);
 -- drop function if exists public.mark_creative_generation_media_uncertain(uuid, uuid);
 -- drop function if exists public.attach_creative_generation_media_receipt(uuid, uuid, text, text);
