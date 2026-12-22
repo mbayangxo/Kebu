@@ -40,7 +40,7 @@ export async function GET(req: Request, { params }: Params) {
   const { data: orderRows, error: orderErr } = await db
     .from("shop_orders")
     .select(
-      "id, product_name, quantity, payment_status, payment_preference, status, amount_xof, customer_phone, customer_email, customer_user_id, discount_code, channel, sales_segment, created_at",
+      "id, product_name, quantity, payment_status, payment_preference, status, amount_xof, customer_phone, customer_email, customer_user_id, discount_code, channel, sales_segment, created_at, updated_at",
     )
     .eq("project_id", projectId)
     .gte("created_at", since)
@@ -57,6 +57,28 @@ export async function GET(req: Request, { params }: Params) {
       },
       { status: 500 },
     );
+  }
+
+  // Authoritative refund amounts, from the same webhook/RPC-written ledger
+  // complete_shop_payment uses — never guessed, never from a client beacon.
+  // Scoped by order id (not by the ledger event's own created_at) so a refund
+  // posted after the order's creation window still counts against that order.
+  const orderIds = (orderRows ?? []).map((o) => o.id);
+  const refundedByOrder = new Map<string, number>();
+  if (orderIds.length > 0) {
+    const { data: refundRows, error: refundErr } = await db
+      .from("shop_payment_ledger_events")
+      .select("order_id, amount_xof")
+      .eq("project_id", projectId)
+      .eq("event_type", "refunded")
+      .in("order_id", orderIds);
+    if (!refundErr) {
+      for (const row of refundRows ?? []) {
+        const oid = row.order_id as string | null;
+        if (!oid) continue;
+        refundedByOrder.set(oid, (refundedByOrder.get(oid) ?? 0) + (Number(row.amount_xof) || 0));
+      }
+    }
   }
 
   let drafts: {
@@ -114,12 +136,20 @@ export async function GET(req: Request, { params }: Params) {
     return !error && typeof c === "number" ? c : 0;
   }
 
-  const [productViews, addToCart, checkoutStart, purchases] = await Promise.all([
+  // "order_submitted" (formerly, wrongly, "purchase") is a browser beacon —
+  // directional intent only. It is never passed as a payment signal; the
+  // authoritative paid/refunded/failed counts below come only from
+  // shop_orders.payment_status + the ledger. Both the current and legacy event
+  // names are counted so a rollover window (old client bundle still cached in
+  // a browser) does not silently undercount the behavioral funnel.
+  const [productViews, addToCart, checkoutStart, orderSubmittedCurrent, orderSubmittedLegacy] = await Promise.all([
     countEvents("product_view"),
     countEvents("add_to_cart"),
     countEvents("checkout_start"),
+    countEvents("order_submitted"),
     countEvents("purchase"),
   ]);
+  const ordersCreatedClientSide = orderSubmittedCurrent + orderSubmittedLegacy;
 
   const visitorBuckets = {
     countries: {} as Record<string, number>,
@@ -156,13 +186,18 @@ export async function GET(req: Request, { params }: Params) {
     visitorBuckets.referrers[referrer] = (visitorBuckets.referrers[referrer] ?? 0) + 1;
   }
 
+  const ordersWithLedger: CommerceOrderInput[] = (orderRows ?? []).map((o) => ({
+    ...(o as CommerceOrderInput),
+    refunded_xof: refundedByOrder.get(o.id) ?? 0,
+  }));
+
   const summary = buildCommerceAnalytics({
     rangeDays,
     projectId,
-    orders: (orderRows ?? []) as CommerceOrderInput[],
+    orders: ordersWithLedger,
     drafts,
     pageviews,
-    funnel: { productViews, addToCart, checkoutStart, purchases },
+    funnel: { productViews, addToCart, checkoutStart, ordersCreatedClientSide },
     visitorBuckets,
   });
 

@@ -31,12 +31,34 @@ function downloadEarningsCsv(summary: CommerceAnalyticsSummary, title: string | 
     [],
     ["Summary"],
     ["Total orders", String(summary.orders.total)],
-    ["Paid orders", String(summary.orders.paid)],
-    ["Paid revenue (XOF)", String(summary.orders.revenuePaidXof)],
+    ["Paid orders (verified)", String(summary.orders.paid)],
+    ["Pending payment", String(summary.orders.awaitingPayment)],
+    ["Abandoned payment", String(summary.orders.abandonedPayment)],
+    ["Failed payment", String(summary.orders.failed)],
+    ["Unpaid (no attempt)", String(summary.orders.unpaid)],
+    ["Fully refunded", String(summary.orders.refunded)],
+    ["Partially refunded", String(summary.orders.partiallyRefunded)],
+    ["Gross revenue (XOF)", String(summary.orders.grossRevenueXof)],
+    ["Refunded (XOF)", String(summary.orders.totalRefundedXof)],
+    ["Net revenue (XOF)", String(summary.orders.netRevenueXof)],
+    ["Paid revenue, current (XOF)", String(summary.orders.revenuePaidXof)],
     ["B2B paid revenue (XOF)", String(summary.orders.paidBySegmentXof.b2b)],
     ["B2C paid revenue (XOF)", String(summary.orders.paidBySegmentXof.b2c)],
     ["Unclassified paid revenue (XOF)", String(summary.orders.paidBySegmentXof.unclassified)],
-    ["Revenue at risk (XOF)", String(summary.orders.revenueAtRiskXof)],
+    ["Revenue pending (XOF)", String(summary.orders.revenueAtRiskXof)],
+    ["Revenue abandoned (XOF)", String(summary.orders.revenueAbandonedXof)],
+    [
+      "Order-creation rate",
+      summary.traffic.funnel?.orderCreationRate != null
+        ? `${Math.round(summary.traffic.funnel.orderCreationRate * 10000) / 100}%`
+        : "n/a",
+    ],
+    [
+      "Paid-conversion rate",
+      summary.traffic.funnel?.paidConversionRate != null
+        ? `${Math.round(summary.traffic.funnel.paidConversionRate * 10000) / 100}%`
+        : "n/a",
+    ],
     ["Period (days)", String(days)],
     ["Generated", summary.generatedAt],
   ];
@@ -174,10 +196,10 @@ export function ShopAnalyticsPanel({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {(
               [
-                ["Orders", String(summary.orders.total)],
-                ["Paid", String(summary.orders.paid)],
-                ["Paid revenue", formatXof(summary.orders.revenuePaidXof)],
-                ["At risk", formatXof(summary.orders.revenueAtRiskXof)],
+                ["Orders created", String(summary.orders.total)],
+                ["Paid (verified)", String(summary.orders.paid)],
+                ["Net revenue", formatXof(summary.orders.netRevenueXof)],
+                ["Refunded", formatXof(summary.orders.totalRefundedXof)],
               ] as const
             ).map(([label, value]) => (
               <div
@@ -203,6 +225,80 @@ export function ShopAnalyticsPanel({
                 <div key={key}><dt>{label}</dt><dd className="font-semibold">{formatXof(summary.orders.paidBySegmentXof[key])}</dd></div>
               )}
             </dl>
+          </section>
+
+          <section className="rounded-2xl border p-4" style={{ borderColor: KEBU.border }}>
+            <h3 className="font-semibold" style={{ color: KEBU.black }}>
+              Payment funnel — verified, not guessed
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: KEBU.muted }}>
+              Only a webhook-confirmed JOKO/Wave/Paystack/Stripe payment (or your own WhatsApp
+              confirmation) counts as <strong>Paid</strong>. An order being saved is tracked
+              separately and is never shown as a purchase.
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+              {(
+                [
+                  ["Orders created", String(summary.orders.total)],
+                  ["Pending payment", String(summary.orders.awaitingPayment)],
+                  ["Abandoned payment", String(summary.orders.abandonedPayment)],
+                  ["Failed payment", String(summary.orders.failed)],
+                  ["Paid (verified)", String(summary.orders.paid)],
+                  ["Partially refunded", String(summary.orders.partiallyRefunded)],
+                  ["Fully refunded", String(summary.orders.refunded)],
+                  ["Unpaid (no attempt)", String(summary.orders.unpaid)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+                    {label}
+                  </dt>
+                  <dd className="font-semibold tabular-nums" style={{ color: KEBU.black }}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 text-sm sm:grid-cols-3" style={{ borderColor: KEBU.border }}>
+              {(
+                [
+                  ["Gross revenue", formatXof(summary.orders.grossRevenueXof)],
+                  ["Refunded", formatXof(summary.orders.totalRefundedXof)],
+                  ["Net revenue", formatXof(summary.orders.netRevenueXof)],
+                  ["Pending money", formatXof(summary.orders.revenueAtRiskXof)],
+                  ["Abandoned money", formatXof(summary.orders.revenueAbandonedXof)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+                    {label}
+                  </dt>
+                  <dd className="font-semibold tabular-nums" style={{ color: KEBU.black }}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-4 border-t pt-3 text-xs" style={{ borderColor: KEBU.border }}>
+              <p>
+                <span className="font-semibold" style={{ color: KEBU.black }}>
+                  Order-creation rate:{" "}
+                  {summary.traffic.funnel?.orderCreationRate != null
+                    ? `${Math.round(summary.traffic.funnel.orderCreationRate * 10000) / 100}%`
+                    : "—"}
+                </span>{" "}
+                <span style={{ color: KEBU.muted }}>— checkout starts that produced an order record.</span>
+              </p>
+              <p>
+                <span className="font-semibold" style={{ color: KEBU.orange }}>
+                  Paid-conversion rate:{" "}
+                  {summary.traffic.funnel?.paidConversionRate != null
+                    ? `${Math.round(summary.traffic.funnel.paidConversionRate * 10000) / 100}%`
+                    : "—"}
+                </span>{" "}
+                <span style={{ color: KEBU.muted }}>— visits that became a verified paid order. The number that matters.</span>
+              </p>
+            </div>
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -402,10 +498,11 @@ export function ShopAnalyticsPanel({
                 </p>
                 {summary.traffic.funnel ? (
                   <p className="mt-1">
-                    Funnel: {summary.traffic.funnel.productViews} product views →{" "}
+                    Browser funnel (directional): {summary.traffic.funnel.productViews} product views →{" "}
                     {summary.traffic.funnel.addToCart} add to cart →{" "}
                     {summary.traffic.funnel.checkoutStart} checkout →{" "}
-                    {summary.traffic.funnel.purchases} purchase
+                    {summary.traffic.funnel.ordersCreatedClientSide} order confirmed by browser ·{" "}
+                    {summary.traffic.funnel.paidOrders} actually paid (see Payment funnel above)
                   </p>
                 ) : null}
                 <p className="mt-2 text-[10px]">

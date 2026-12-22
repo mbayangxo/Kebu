@@ -322,7 +322,11 @@ export function PublicShopCart({
       setPendingAttempt(null);
       window.dispatchEvent(new Event("kebu-cart-changed"));
       setLines([]);
-      if(!data.alreadySaved)trackShopEvent(subdomain, "purchase", { payment: pay });
+      // Confirms the order record was saved — NOT that it was paid. The
+      // "alreadySaved" guard also stops a client-side checkout retry from
+      // double-firing this beacon; see shop-analytics-events.ts's header
+      // comment for why Analytics never treats this as payment truth.
+      if(!data.alreadySaved)trackShopEvent(subdomain, "order_submitted", { payment: pay });
       const giftExtra =
         typeof data.giftPath === "string"
           ? ` Share: ${typeof window !== "undefined" ? window.location.origin : ""}${data.giftPath}`

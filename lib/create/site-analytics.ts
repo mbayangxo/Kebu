@@ -9,6 +9,17 @@ export const siteAnalyticsEventTypeSchema = z.enum([
   "product_view",
   "add_to_cart",
   "checkout_start",
+  // Fired the moment a browser confirms an order record was saved server-side —
+  // i.e. the shopper reached "Place order", NOT that they paid. Renamed from the
+  // old "purchase" name, which Shop Analytics was (wrongly) trusting as payment
+  // confirmation — see lib/shop/commerce-insights.ts's header comment. This is a
+  // directional top-of-funnel signal only; the one source of truth for "paid" is
+  // shop_orders.payment_status / shop_payment_ledger_events, written only by the
+  // webhook-verified complete_shop_payment path, never by this client beacon.
+  "order_submitted",
+  // Deprecated alias of "order_submitted", accepted so an already-deployed client
+  // bundle or an already-stored row does not 400 / break aggregation during
+  // rollover. Never emitted by current code — see shop-analytics-events.ts.
   "purchase",
 ]);
 
