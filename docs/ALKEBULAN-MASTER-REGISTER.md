@@ -29,6 +29,8 @@ ALKEBULAN is the parent ecosystem of three independent companies:
 | `docs/IMPLEMENTATION_STATUS.md` on `work/kebu-creative-integration-candidate` | Parallel, untracked-by-PR branch covering fal-queue generation infra, 3D product modeling/GLB export, Product Studio drafts, touch-screen Studio presentations | No PR exists for this branch — see §4 |
 | `docs/ALKEBULAN-COMPLETION.md` | Referenced by the "Work"/Codex tool's own commits on the branch above | Exists on that branch; not yet cross-linked here |
 | `audits/*.md` | Dated point-in-time audit receipts (e.g. `KEBU_FULL_COMPLETION_AUDIT_2026-11-05.md`, `KEBU_OFFLINE_LAUNCH_AUDIT_2026-11-14.md`) | Historical evidence, not current state |
+| `docs/JOKO-SECURITY-REMEDIATION-HANDOFF.md` | Live wallet-drain vulnerability + 15 further P0/P1 findings in JOKO's own production, found while reading JOKO's repo for an unrelated boundary check | **OPEN — do not activate live JOKO payments until independently re-verified.** This is JOKO's own workstream; nothing here is Kebu's to fix |
+| `docs/TAKK-RECONCILIATION-NOTE.md` | `work/kebu-creative-integration-candidate`'s unmerged `infra/takk/*` is a self-built video-hosting layer under TAKK's name, not a real TAKK integration | **OPEN decision before that branch merges** — recommends a same-day rename, not a rushed real integration (TAKK itself has no live hosting yet to integrate against) |
 
 **Rule for future sessions:** check this file first for orientation, then go to the specific register for the product/area you're touching, then (if genuinely needed) the audits directory for historical evidence. Do not re-run a full-repo audit "from scratch" without first checking whether `docs/IMPLEMENTATION_STATUS.md` or the relevant product register already answers the question.
 
@@ -52,9 +54,14 @@ Only after the above: return to the remaining ALKEBULAN roadmap (Kebu account ex
 
 ## 5. Open items needing the founder directly (not decidable by an agent)
 
-- What `release/kebu-builder-studio-2026-12-20` is for and its relationship to production (§4).
-- Which business roles beyond the owner get write access to a shared Brand Kit.
+**Resolved since this list was first written** (kept here crossed off rather than silently deleted, so the resolution is visible): ~~What `release/kebu-builder-studio-2026-12-20` is for~~ — resolved Dec 22: it is `work/prod-merge-dec15` plus two founder-authored cherry-picks from `work/kebu-creative-integration-candidate`, both now ported into `work/studio-immersive-native`. ~~Brand Kit write-access roles~~ — resolved Dec 22: owner/administrators/brand managers/explicitly-granted editors can write, enforced at app+DB/RLS level (commit `77c8746b`). ~~The exact driver of "exhausting 1M requests"~~ — the strongest mechanical link is now confirmed: `.github/workflows/e2e-preview.yml` fires on every deployment with no branch filter, running ~114 real Playwright cases (plausibly 1,000–5,000+ real requests) against the hosted preview URL on every green deployment — see §4's deployment-control entry.
+
+Still open:
+
 - Where creator-uploaded Asset Marketplace files should be stored (gates real "publish to marketplace").
 - Whether to build a public, no-login creative-approval review-link system (real anonymous-access/token-design security implications).
-- The Vercel account block ("Account is blocked" on every new deployment since ~Dec 18) remains unresolved — likely a billing or abuse-flag issue requiring the founder's own Vercel dashboard. The exact driver of "exhausting 1M requests" could not be determined via the available Vercel API (no cost/usage-breakdown endpoint accessible on this plan) — recommend checking the Vercel dashboard's own Usage tab directly for the request-type breakdown.
+- **Scope `e2e-preview.yml`'s trigger** (e.g. to production only, or to the allowed branches) vs. accept the request tax by design — not changed unilaterally since it's a deliberate existing design decision.
+- The Vercel account block ("Account is blocked" on every new deployment since ~Dec 18) itself remains unresolved — likely a billing or abuse-flag issue requiring the founder's own Vercel dashboard access; not something fixable from here regardless of the request-volume finding above.
+- **JOKO security findings** — see `docs/JOKO-SECURITY-REMEDIATION-HANDOFF.md`. Do not activate live JOKO payments until independently re-verified.
+- **TAKK naming mismatch** — see `docs/TAKK-RECONCILIATION-NOTE.md`. Needs a decision before `work/kebu-creative-integration-candidate` merges.
 - TAKK's own standalone completion register does not yet exist — §1 only points to scattered existing TAKK source; a real TAKK register is still open follow-up work.
