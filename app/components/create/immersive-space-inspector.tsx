@@ -13,6 +13,7 @@ import {
   type SpaceObject,
 } from "@/lib/create/immersive-space";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
+import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
 
 /** Screen objects customers can place, with a sensible size and height. */
 const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
@@ -72,7 +73,7 @@ function download(name: string, blob: Blob) {
  * in the live preview and pressing "Use this view". Exports GLB for Blender
  * and JSON for reuse in another site.
  */
-export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; onChange: (space: ImmersiveSpace) => void }) {
+export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value: unknown; onChange: (space: ImmersiveSpace) => void; projectId?: string }) {
   const parsed = parseImmersiveSpace(value ?? SPACE_PRESETS.restaurant());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -241,6 +242,7 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
       </fieldset>
 
       <SpaceInteractionEditor space={space} commit={commit} field={field} />
+      <SpaceLibraryPanel space={space} commit={commit} field={field} projectId={projectId} />
 
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Export and import</legend>

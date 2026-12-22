@@ -136,4 +136,35 @@ test.describe("Media surfaces and rules", () => {
     expect(keys.map((k) => k.t)).toEqual([0, 0.5, 1]);
     expect(keys[1]!.value).toBe(120);
   });
+
+  test("objects and animations are saved as packages and added back into a space", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    const lib = page.getByTestId("space-library");
+    await lib.getByRole("radio", { name: "Objects" }).click();
+    await lib.getByLabel(/^Phone/).check();
+    await lib.getByLabel(/^Plinth/).check();
+    await lib.getByLabel("Package name").fill("Phone on a plinth");
+    const [dl] = await Promise.all([page.waitForEvent("download"), lib.getByRole("button", { name: "Download" }).click()]);
+    expect(dl.suggestedFilename()).toBe("phone-on-a-plinth.kebu-space.json");
+    const file = await dl.path();
+    await lib.getByLabel("3D package file").setInputFiles(file);
+    await expect(lib.getByRole("status")).toHaveText("Added “Phone on a plinth”.");
+    const spec = () => page.getByTestId("space-json").textContent().then((t) => JSON.parse(t!) as { objects: { id: string }[]; timelines: { id: string; tracks: { objectId: string }[] }[] });
+    expect((await spec()).objects.map((o) => o.id)).toEqual(expect.arrayContaining(["phone-2", "plinth-2"]));
+    await expect(screenOf(page, "phone-2")).toBeAttached();
+
+    // Save the phone's turn as an animation and apply it to the bench.
+    await lib.getByRole("radio", { name: "Animation" }).click();
+    await lib.getByLabel("Package name").fill("Slow turn");
+    const [anim] = await Promise.all([page.waitForEvent("download"), lib.getByRole("button", { name: "Download" }).click()]);
+    await lib.getByLabel("3D package file").setInputFiles(await anim.path());
+    await lib.getByLabel("Object to animate").selectOption("bench");
+    await lib.getByRole("button", { name: "Apply" }).click();
+    const tl = (await spec()).timelines.at(-1)!;
+    expect(tl.tracks.every((t) => t.objectId === "bench")).toBe(true);
+
+    // Without a saved site, saving to the library and publishing are unavailable (Download still works).
+    await expect(lib.getByRole("button", { name: "Publish to marketplace" })).toBeDisabled();
+  });
 });
