@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AlignMode, CanvasDocument, CanvasLayer } from "@/lib/studio/canvas-document";
 import {
   CANVAS_LAYER_TYPES,
@@ -44,6 +44,9 @@ import { StudioBrandApplyPanel } from "@/app/components/studio/studio-brand-appl
 import { StudioToolsPanel } from "@/app/components/studio/studio-tools-panel";
 import { StudioLiveCursors } from "@/app/components/studio/studio-live-cursors";
 import { StudioMediaAdjustmentsPanel } from "@/app/components/studio/studio-media-adjustments-panel";
+import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { buildStudioCutoutUpload } from "@/lib/studio/cutout-upload";
+import { computeVirtualWindow, sliceForVirtualWindow } from "@/lib/studio/virtualized-list";
 import {
   STUDIO_ELEMENTS_PACK,
   searchStudioElements,
@@ -254,6 +257,10 @@ export function StudioCanvasEditor({
   const [snapDistance, setSnapDistance] = useState(8);
   const snappingPanelId = useId();
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [cutoutLayerId, setCutoutLayerId] = useState<string | null>(null);
+  const [layersScrollTop, setLayersScrollTop] = useState(0);
+  const LAYER_ROW_HEIGHT = 40;
+  const LAYERS_VIEWPORT_HEIGHT = 420;
   const [elementQuery, setElementQuery] = useState("");
   const [elementCategory, setElementCategory] = useState<StudioElementCategory | "all">("all");
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -324,6 +331,7 @@ export function StudioCanvasEditor({
   const selectedSet = new Set(selectedLayerIds);
   const primarySelectedId = selectedLayerIds[selectedLayerIds.length - 1] ?? null;
   const selected = layers.find((l) => l.id === primarySelectedId);
+  const cutoutLayer = cutoutLayerId ? layers.find((l) => l.id === cutoutLayerId && l.type === "image") : undefined;
   const rotationGeometry = selectionRotationGeometry(layers, selectedLayerIds);
 
   useEffect(() => {
@@ -861,6 +869,10 @@ export function StudioCanvasEditor({
     }
   }
 
+  // Shares the same upload route image layers already use (/api/studio/upload),
+  // so a saved cutout lands in this design's normal asset history, not a side path.
+  const cutoutUpload = useMemo(() => buildStudioCutoutUpload(designId), [designId]);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && (marqueeRef.current || drag || pan)) {
@@ -1234,14 +1246,39 @@ export function StudioCanvasEditor({
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between"><div><p className="text-[10px] font-black uppercase tracking-[.18em]">Layers</p><p className="text-[9px] text-white/60">Top layer appears first</p></div><span className="rounded-full bg-white/[.06] px-2 py-1 text-[9px] font-bold">{layers.length}</span></div>
-                <ul className="space-y-1">{[...layers].reverse().map((l) => (
-                  <li key={l.id} className={`group flex items-center rounded-xl border ${selectedSet.has(l.id)?"border-black bg-white text-black":"border-transparent hover:border-white/10 hover:bg-[#17181B]"}`}>
-                    <button type="button" onClick={(e)=>selectLayer(l,e.shiftKey)} className="min-w-0 flex-1 px-2.5 py-2 text-left">
-                      <span className="block truncate text-[10px] font-bold">{l.name}</span><span className="text-[8px] opacity-45">{l.type}{l.groupId?" · grouped":""}</span>
-                    </button>
-                    {!readOnly?<button type="button" title={l.locked?"Unlock layer":"Lock layer"} onClick={()=>updateLayer(l.id,{locked:!l.locked})} className="mr-1 rounded-lg px-2 py-2 text-[10px] opacity-55 hover:bg-[#17181B]/10">{l.locked?"🔒":"○"}</button>:null}
-                  </li>))}
-                </ul>
+                {(() => {
+                  // Virtualized: only the rows actually in view (plus overscan) are
+                  // mounted, so a design with thousands of layers never forces
+                  // thousands of live DOM nodes (COS22).
+                  const reversed = [...layers].reverse();
+                  const win = computeVirtualWindow({
+                    scrollTop: layersScrollTop,
+                    viewportHeight: LAYERS_VIEWPORT_HEIGHT,
+                    itemHeight: LAYER_ROW_HEIGHT,
+                    itemCount: reversed.length,
+                  });
+                  const visible = sliceForVirtualWindow(reversed, win);
+                  return (
+                    <ul
+                      role="list"
+                      aria-label="Layers, top layer first"
+                      className="space-y-1 overflow-y-auto"
+                      style={{ maxHeight: LAYERS_VIEWPORT_HEIGHT }}
+                      onScroll={(e) => setLayersScrollTop(e.currentTarget.scrollTop)}
+                    >
+                      {win.topPadding > 0 ? <li aria-hidden style={{ height: win.topPadding }} /> : null}
+                      {visible.map(({ item: l }) => (
+                        <li key={l.id} style={{ height: LAYER_ROW_HEIGHT }} className={`group flex items-center rounded-xl border ${selectedSet.has(l.id)?"border-black bg-white text-black":"border-transparent hover:border-white/10 hover:bg-[#17181B]"}`}>
+                          <button type="button" onClick={(e)=>selectLayer(l,e.shiftKey)} className="min-w-0 flex-1 px-2.5 py-2 text-left">
+                            <span className="block truncate text-[10px] font-bold">{l.name}</span><span className="text-[8px] opacity-45">{l.type}{l.groupId?" · grouped":""}</span>
+                          </button>
+                          {!readOnly?<button type="button" title={l.locked?"Unlock layer":"Lock layer"} onClick={()=>updateLayer(l.id,{locked:!l.locked})} className="mr-1 rounded-lg px-2 py-2 text-[10px] opacity-55 hover:bg-[#17181B]/10">{l.locked?"🔒":"○"}</button>:null}
+                        </li>
+                      ))}
+                      {win.bottomPadding > 0 ? <li aria-hidden style={{ height: win.bottomPadding }} /> : null}
+                    </ul>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -1956,6 +1993,16 @@ export function StudioCanvasEditor({
                   >
                     Replace image
                   </button>
+                  {selected.imageUrl ? (
+                    <button
+                      type="button"
+                      className="w-full rounded-full py-2 font-bold text-[11px]"
+                      style={{ background: "#F3F2EE", color: "#0F0D33" }}
+                      onClick={() => setCutoutLayerId(selected.id)}
+                    >
+                      Remove background
+                    </button>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -2314,6 +2361,14 @@ export function StudioCanvasEditor({
           Delete page
         </button>
       </div>
+      {cutoutLayer ? (
+        <CutoutStudio
+          src={cutoutLayer.imageUrl ? resolveMediaUrl(cutoutLayer.imageUrl) : undefined}
+          upload={cutoutUpload}
+          onSaved={(url) => { updateLayer(cutoutLayer.id, { imageUrl: url }); setCutoutLayerId(null); }}
+          onClose={() => setCutoutLayerId(null)}
+        />
+      ) : null}
     </div>
   );
 }

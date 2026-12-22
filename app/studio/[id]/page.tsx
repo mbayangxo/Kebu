@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {exportEditableSvg} from "@/lib/studio/vector-export";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudioCanvasEditor } from "@/app/components/studio/studio-canvas-editor";
-import { StudioBrandKitPanel } from "@/app/components/studio/studio-brand-kit-panel";
-import { StudioSharePanel } from "@/app/components/studio/studio-share-panel";
-import { StudioVersionHistoryPanel } from "@/app/components/studio/studio-version-history-panel";
-import { StudioCommentsPanel } from "@/app/components/studio/studio-comments-panel";
-import { StudioReachPromote } from "@/app/components/studio/studio-reach-promote";
-import { StudioResizeDialog } from "@/app/components/studio/studio-resize-dialog";
-import { StudioTimelinePanel } from "@/app/components/studio/studio-timeline-panel";
-import { StudioCoachPanel } from "@/app/components/studio/studio-coach-panel";
+// Lazy-loaded: each of these only renders once its own "show*"/visibility flag is
+// true (opened by the person, not on first paint), so they ship as separate chunks
+// instead of inflating every Studio design's initial bundle (COS22).
+const StudioBrandKitPanel = dynamic(() => import("@/app/components/studio/studio-brand-kit-panel").then(m => m.StudioBrandKitPanel));
+const StudioSharePanel = dynamic(() => import("@/app/components/studio/studio-share-panel").then(m => m.StudioSharePanel));
+const StudioVersionHistoryPanel = dynamic(() => import("@/app/components/studio/studio-version-history-panel").then(m => m.StudioVersionHistoryPanel));
+const StudioCommentsPanel = dynamic(() => import("@/app/components/studio/studio-comments-panel").then(m => m.StudioCommentsPanel));
+const StudioReachPromote = dynamic(() => import("@/app/components/studio/studio-reach-promote").then(m => m.StudioReachPromote));
+const StudioResizeDialog = dynamic(() => import("@/app/components/studio/studio-resize-dialog").then(m => m.StudioResizeDialog));
+const StudioTimelinePanel = dynamic(() => import("@/app/components/studio/studio-timeline-panel").then(m => m.StudioTimelinePanel));
+const StudioCoachPanel = dynamic(() => import("@/app/components/studio/studio-coach-panel").then(m => m.StudioCoachPanel));
 import {
   downloadBlob,
   downloadPngDataUrl,
