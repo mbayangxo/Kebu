@@ -525,8 +525,204 @@ describe.skipIf(!hasFfmpeg)("transitions (fade, dissolve, slide) render for real
   }, 30_000);
 });
 
+describe.skipIf(!hasFfmpeg)("keyframed x/y, opacity and rotation render for real; a clip's own static scale is applied", () => {
+  function makeSolid(dir: string, name: string, color: string, w: number, h: number) {
+    const file = join(dir, `${name}.mp4`);
+    const result = spawnSync(FFMPEG_PATH, ["-y", "-f", "lavfi", "-i", `color=c=${color}:s=${w}x${h}:d=2:r=30`, "-pix_fmt", "yuv420p", file]);
+    if (result.status !== 0) throw new Error(result.stderr.toString());
+    return file;
+  }
+
+  const base = {
+    sourceInMs: 0, speed: 1, volume: 1, opacity: 1, fadeInMs: 0, fadeOutMs: 0,
+    x: 0, y: 0, scale: 1, rotation: 0,
+    chromaEnabled: false, chromaColor: "#00FF00", chromaSimilarity: 0.4,
+    brightness: 0, contrast: 0, saturation: 0,
+  };
+
+  function samplePixel(file: string, seconds: number, x: number, y: number) {
+    const raw = spawnSync(FFMPEG_PATH, [
+      "-ss", String(seconds), "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-vf", `crop=2:2:${x}:${y}`, "-",
+    ]);
+    const buf = Buffer.from(raw.stdout);
+    return { r: buf[0]!, g: buf[1]!, b: buf[2]! };
+  }
+  function isRed(p: { r: number; g: number; b: number }) {
+    return p.r > 150 && p.b < 100;
+  }
+  function isBackground(p: { r: number; g: number; b: number }) {
+    return p.r < 60 && p.g < 60 && p.b < 60;
+  }
+
+  test("keyframed x moves the clip across the frame, matching interpolateKeyframes' own linear blend", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-x-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-x-out-"));
+    try {
+      // A 160x240 source scaled into an identical box keeps exactly w=160 (no
+      // aspect-ratio distortion), so overlayX = W/2+x-w/2 = 80+x is exact.
+      const redClip = makeSolid(dir, "red", "red", 160, 240);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video" && t.order === 0)!;
+      const clip = {
+        ...base, id: "cl_a", trackId: videoTrack.id, name: "Mover", sourceUrl: `file://${redClip}`,
+        startMs: 0, durationMs: 1000, designWidth: 160, designHeight: 240,
+      } as CompositionClip;
+      composition.clips = [clip];
+      composition.keyframes = [
+        { id: "kf_1", clipId: "cl_a", property: "x", timeMs: 0, value: -160, easing: "linear" },
+        { id: "kf_2", clipId: "cl_a", property: "x", timeMs: 1000, value: 0, easing: "linear" },
+      ];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "kf-x",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings).toEqual([]);
+
+      // x=-160 → overlayX=-80, box spans [-80,80]: x=120 uncovered, x=200 uncovered.
+      const start = { a: samplePixel(result.outputPath, 0.03, 119, 119), b: samplePixel(result.outputPath, 0.03, 199, 119) };
+      expect(isBackground(start.a)).toBe(true);
+      expect(isBackground(start.b)).toBe(true);
+      // Midpoint (linear, u=0.5): x=-80 → overlayX=0, box spans [0,160]: x=120 covered, x=200 still not.
+      const mid = { a: samplePixel(result.outputPath, 0.5, 119, 119), b: samplePixel(result.outputPath, 0.5, 199, 119) };
+      expect(isRed(mid.a)).toBe(true);
+      expect(isBackground(mid.b)).toBe(true);
+      // End: x=0 → overlayX=80, box spans [80,240]: both x=120 and x=200 covered.
+      const end = { a: samplePixel(result.outputPath, 0.9, 119, 119), b: samplePixel(result.outputPath, 0.9, 199, 119) };
+      expect(isRed(end.a)).toBe(true);
+      expect(isRed(end.b)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("keyframed opacity ramps a real alpha blend over blue, via geq (colorchannelmixer can't take a per-frame expression)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-opacity-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-opacity-out-"));
+    try {
+      const redClip = makeSolid(dir, "red", "red", 320, 240);
+      const blueClip = makeSolid(dir, "blue", "blue", 320, 240);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video" && t.order === 0)!;
+      const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
+      const bg = { ...base, id: "cl_bg", trackId: videoTrack.id, name: "Blue", sourceUrl: `file://${blueClip}`, startMs: 0, durationMs: 1000 } as CompositionClip;
+      const fg = { ...base, id: "cl_fg", trackId: overlayTrack.id, name: "Red", sourceUrl: `file://${redClip}`, startMs: 0, durationMs: 1000 } as CompositionClip;
+      composition.clips = [bg, fg];
+      composition.keyframes = [
+        { id: "kf_1", clipId: "cl_fg", property: "opacity", timeMs: 0, value: 0, easing: "linear" },
+        { id: "kf_2", clipId: "cl_fg", property: "opacity", timeMs: 1000, value: 1, easing: "ease_in_out" },
+      ];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "kf-opacity",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings).toEqual([]);
+
+      const start = samplePixel(result.outputPath, 0.03, 159, 119);
+      expect(start.b).toBeGreaterThan(150);
+      expect(start.r).toBeLessThan(100);
+      const end = samplePixel(result.outputPath, 0.9, 159, 119);
+      expect(end.r).toBeGreaterThan(150);
+      expect(end.b).toBeLessThan(100);
+      // ease_in_out(0.5) == 0.5 exactly (both of its piecewise branches agree at
+      // the boundary) — the same real, roughly-even blend as the dissolve test.
+      const mid = samplePixel(result.outputPath, 0.5, 159, 119);
+      expect(mid.r).toBeGreaterThan(70);
+      expect(mid.r).toBeLessThan(185);
+      expect(mid.b).toBeGreaterThan(70);
+      expect(mid.b).toBeLessThan(185);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("keyframed rotation actually turns the clip, and its bounding box (ow/oh) follows the same dynamic angle", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-rotate-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-rotate-out-"));
+    try {
+      // A 160x40 source scaled into an identical box keeps exactly w=160,h=40 —
+      // a real rectangle, not a square (whose rotation a solid fill can't reveal).
+      const redClip = makeSolid(dir, "red", "red", 160, 40);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
+      const clip = {
+        ...base, id: "cl_a", trackId: overlayTrack.id, name: "Rotator", sourceUrl: `file://${redClip}`,
+        startMs: 0, durationMs: 1000, designWidth: 160, designHeight: 40,
+      } as CompositionClip;
+      composition.clips = [clip];
+      composition.keyframes = [
+        { id: "kf_1", clipId: "cl_a", property: "rotation", timeMs: 0, value: 0, easing: "linear" },
+        { id: "kf_2", clipId: "cl_a", property: "rotation", timeMs: 1000, value: 90, easing: "linear" },
+      ];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "kf-rotate",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings).toEqual([]);
+
+      // At 0°: bounding box is still 160x40, centered — spans x[80,240], covers x=200.
+      const start = samplePixel(result.outputPath, 0.03, 199, 119);
+      expect(isRed(start)).toBe(true);
+      // At 90°: rotw(90°)=40, roth(90°)=160 — the box has turned vertical and
+      // narrowed to x[140,180], which no longer reaches x=200.
+      const end = samplePixel(result.outputPath, 0.9, 199, 119);
+      expect(isBackground(end)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("a clip's own static scale (no keyframes) now actually sizes its box, instead of being silently ignored", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-static-scale-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-static-scale-out-"));
+    try {
+      // A 100x100 source scaled into an identical 100x100 box stays exactly
+      // 100x100 (square in, square box, no aspect-ratio distortion).
+      const redClip = makeSolid(dir, "red", "red", 100, 100);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video" && t.order === 0)!;
+      const clip = {
+        ...base, id: "cl_a", trackId: videoTrack.id, name: "Scaled", sourceUrl: `file://${redClip}`,
+        startMs: 0, durationMs: 500, designWidth: 50, designHeight: 50, scale: 2,
+      } as CompositionClip;
+      composition.clips = [clip];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "static-scale",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      // designWidth*scale = 50*2 = 100 → box spans x[110,210]. Sample x=200: only
+      // covered when the ×2 static scale is actually applied, not the plain 50×50
+      // box (which would span only x[135,185] and miss x=200 entirely).
+      const sample = samplePixel(result.outputPath, 0.2, 199, 119);
+      expect(isRed(sample)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not render yet", () => {
-  test("transitions and keyframed camera moves produce warnings instead of silently disappearing", async () => {
+  test("uncovered transitions and keyframed scale (zoom) produce warnings instead of silently disappearing", async () => {
     const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-motion-"));
     try {
       const composition = emptyStudioComposition({ width: 320, height: 240 });
@@ -542,8 +738,10 @@ describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not rende
       const result = await renderCompositionToVideoFile(composition, { outputDir: outDir, outputName: "motion-warn", resolveSource: async () => ({ error: "unused" }) });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
+      // These are rect (design-layer) clips, not media clips, so the dissolve stays
+      // uncovered too — covered only when both sides are real image/video clips.
       expect(result.warnings.some((w) => /transition/.test(w) && /Export video/.test(w))).toBe(true);
-      expect(result.warnings.some((w) => /camera moves/.test(w))).toBe(true);
+      expect(result.warnings.some((w) => /scale/.test(w) && /zoom/.test(w))).toBe(true);
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }
