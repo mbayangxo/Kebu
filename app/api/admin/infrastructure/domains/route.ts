@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertAdminCookie } from "@/lib/admin/assert-admin-cookie";
 import { hostingDomainAutoProvisionEnabled } from "@/lib/create/vercel-domains";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("does not exist") ? "Custom domains table missing. Apply migration 015." : "Could not load domains.", detail: error.message },
+      { error: error.message.includes("does not exist") ? "Custom domains table missing. Apply migration 015." : "Could not load domains.", detail: sanitizeApiError(error.message) },
       { status: 500 },
     );
   }

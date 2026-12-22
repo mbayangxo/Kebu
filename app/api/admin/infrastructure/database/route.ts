@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertAdminCookie } from "@/lib/admin/assert-admin-cookie";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
         tableStatus[table] = {
           reachable: !error,
           approxCount: error ? null : (count ?? 0),
-          error: error?.message,
+          error: error ? sanitizeApiError(error.message) : undefined,
         };
       }),
     );

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { assertAdminCookie } from "@/lib/admin/assert-admin-cookie";
+import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
     .limit(200);
 
   if (bizError) {
-    return NextResponse.json({ error: "Could not load businesses.", detail: bizError.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load businesses.", detail: sanitizeApiError(bizError.message) }, { status: 500 });
   }
 
   const bizIds = (businesses ?? []).map((b) => b.id);
