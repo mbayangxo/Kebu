@@ -16,7 +16,7 @@ async function served() {
   } catch { return false; }
 }
 const activeTitle = (page: Page) => page.locator('.vch-chapter[data-active="true"] h3');
-async function scrollTo(page: Page, f: number) {
+async function scrollStoryTo(page: Page, f: number) {
   await page.evaluate((frac) => {
     const el = document.querySelector<HTMLElement>(".vch")!;
     const top = el.getBoundingClientRect().top + scrollY;
@@ -34,9 +34,9 @@ test.describe("Visual chapters", () => {
     await page.goto(PAGE, { waitUntil: "networkidle" });
     const vch = page.locator(".vch");
     await expect(vch).toHaveAttribute("data-pinned", "true");
-    await scrollTo(page, 0);
+    await scrollStoryTo(page, 0);
     await expect(activeTitle(page)).toHaveText("School supplies");
-    await scrollTo(page, 0.8); // 0.8 × (6 − 1) = chapter 5
+    await scrollStoryTo(page, 0.8); // 0.8 × (6 − 1) = chapter 5
     await expect(activeTitle(page)).toHaveText("Monthly groceries");
     // The section stays on screen (pinned) while chapters change.
     const box = await page.locator(".vch-sticky").boundingBox();
