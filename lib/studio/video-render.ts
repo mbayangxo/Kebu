@@ -26,13 +26,29 @@
  *    for a per-frame alpha ramp — `colorchannelmixer`'s `aa` option is a
  *    static double with no per-frame `t` support, so it stays the fast path
  *    for a plain *non*-keyframed opacity, same as before).
- *  - Keyframed scale (zoom) is NOT yet interpolated — changing an overlay
- *    input's own pixel dimensions mid-stream is not something the `scale`
- *    filter supports per frame the way `rotate`/`overlay`/`geq` do, so this is
- *    tracked separately rather than attempting a half-correct workaround under
- *    time pressure. A clip's own *static* `scale` field (no keyframes) IS now
- *    applied to its box dimensions — it was previously silently ignored even
- *    without any keyframes at all, a real, separate bug fixed alongside this.
+ *  - Keyframed scale (zoom) on an image/video clip IS now interpolated too,
+ *    matching the browser preview/export's own `ctx.scale(xf.scale, xf.scale)`
+ *    anchor exactly: centered for a plain media-track clip (it translates to
+ *    the canvas center before scaling), top-left-anchored for a design-layer
+ *    clip (it translates to (x,y) *then* scales, so the box grows down-right
+ *    from that point, never toward a center). Neither ffmpeg's `scale` filter
+ *    nor `crop` re-evaluates width/height per frame in the bundled build
+ *    (confirmed directly — both only accept `t`/`n` at filter-*init* time, not
+ *    per frame), so true dynamic resizing of the overlay's own pixel
+ *    dimensions is not available. Instead: the clip is pre-scaled ONCE to the
+ *    largest box its keyframes ever reach, padded (transparently) to that
+ *    fixed size, and a `geq` stage remaps every output pixel back to the
+ *    correctly-scaled source pixel for the current frame's real scale value
+ *    (sampling outside the currently-visible, smaller box is forced fully
+ *    transparent) — the same "fixed oversized canvas + per-pixel remap"
+ *    technique as a crop-based zoom, expressed through `geq` instead of
+ *    `crop` since `crop`'s own width/height can't take `t`/`n` either. A
+ *    clip's own *static* `scale` field (no keyframes) IS also applied to its
+ *    box dimensions — it was previously silently ignored even without any
+ *    keyframes at all, a real, separate bug fixed alongside the transitions
+ *    batch. Keyframed scale on a text/shape/caption clip (drawn via
+ *    `drawtext`/`drawbox`, never through this overlay path) is a separate,
+ *    still-open gap and still produces an explicit warning.
  *  - Volume is unaffected by this; keyframed audio volume automation is a
  *    separate, still-open item (as before).
  *  - designLayer shapes "rect" render as real drawn boxes. "ellipse", "line",
@@ -298,14 +314,20 @@ export async function renderCompositionToVideoFile(
   if (uncoveredTransitions.length) {
     warnings.push(`${uncoveredTransitions.length} transition${uncoveredTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) touching a text/shape/caption clip are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
   }
-  // x/y position, rotation and opacity keyframes are rendered for real now (see
-  // the module doc comment and keyframeExpr()). Scale (zoom) is the one motion
-  // property still not interpolated — changing an overlay's own pixel size
-  // mid-stream isn't something `scale` supports per frame the way the filters
-  // used for the other properties do.
-  const uncoveredScaleKeyframes = composition.keyframes.filter((k) => k.property === "scale");
+  // x/y position, rotation, opacity AND NOW scale keyframes are rendered for
+  // real (see the module doc comment and keyframeExpr()/the geq-remap section
+  // below) — but only for real image/video media clips, which go through the
+  // `overlay` filter path this all targets. A text/shape/caption clip's scale
+  // keyframes are not covered (it is drawn via `drawtext`/`drawbox`, which
+  // never reads `clip.scale` at all, static or keyframed — a separate,
+  // pre-existing gap, not newly introduced or newly hidden here).
+  const uncoveredScaleKeyframes = composition.keyframes.filter((k) => {
+    if (k.property !== "scale") return false;
+    const clip = composition.clips.find((c) => c.id === k.clipId);
+    return !clip || !isMediaOverlayClip(composition, clip);
+  });
   if (uncoveredScaleKeyframes.length) {
-    warnings.push("Keyframed scale (zoom) is not in the server MP4 yet; the clip keeps its own fixed scale. x/y position, rotation and opacity keyframes do render. Use Export video in the editor to keep scale motion.");
+    warnings.push("Keyframed scale (zoom) on a text/shape/caption clip is not in the server MP4 yet; that clip keeps its own fixed scale. Keyframed scale on an image/video clip now renders, along with x/y position, rotation and opacity keyframes. Use Export video in the editor to keep scale motion on an unsupported clip.");
   }
 
   const solo = composition.tracks.some((t) => t.solo);
@@ -439,21 +461,58 @@ export async function renderCompositionToVideoFile(
       inputArgs.push("-ss", sourceInSec.toFixed(3), "-t", (localDurSec * clip.speed).toFixed(3), "-i", media.path);
     }
 
-    // Scale keyframes aren't interpolated yet (see the module doc comment), so
-    // a keyframed clip's box stays at its own fixed designWidth/designHeight —
-    // the same no-op the server render already had for it. A clip with NO
-    // keyframes but a non-1 `scale` field used to be silently ignored too (a
-    // real, separate bug, fixed here): its static scale now actually sizes
-    // the box, same as the browser preview's own `clipTransformAtTime().scale`.
-    const scaleKeyframed = keyframePointsFor(composition, clip.id, "scale").length > 0;
-    const staticScale = scaleKeyframed || !Number.isFinite(clip.scale) || clip.scale <= 0 ? 1 : clip.scale;
-    const boxW = Math.max(1, Math.round((clip.designWidth ?? W) * staticScale));
-    const boxH = Math.max(1, Math.round((clip.designHeight ?? H) * staticScale));
+    // A clip with NO keyframes but a non-1 `scale` field used to be silently
+    // ignored (a real, separate bug, fixed alongside the transitions batch):
+    // its static scale now actually sizes the box, same as the browser
+    // preview's own `clipTransformAtTime().scale`.
+    const sanitizeScale = (v: number) => (Number.isFinite(v) && v > 0 ? v : 1);
+    const staticScale = sanitizeScale(clip.scale);
+    const scalePts = keyframePointsFor(composition, clip.id, "scale");
+    const scaleKeyframed = scalePts.length > 0;
+    // Keyframed scale: pre-scale to the LARGEST box the clip's keyframes ever
+    // reach (same "compute the bounding box in JS, once" idea as rotation's
+    // ow/oh below — neither `scale` nor `crop`'s own width/height expressions
+    // re-evaluate per frame in this ffmpeg build, confirmed directly), then a
+    // `geq` stage (further down) remaps every pixel back to the real,
+    // currently-smaller size and makes everything outside it transparent.
+    const maxScale = scaleKeyframed ? Math.max(staticScale, ...scalePts.map((p) => sanitizeScale(p.value))) : staticScale;
+    const boxW = Math.max(1, Math.round((clip.designWidth ?? W) * maxScale));
+    const boxH = Math.max(1, Math.round((clip.designHeight ?? H) * maxScale));
     const chain: string[] = [];
     if (!isImage && clip.speed !== 1) chain.push(`setpts=(PTS-STARTPTS)/${clip.speed}`);
     else chain.push(`setpts=PTS-STARTPTS`);
     chain.push(`scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`);
     chain.push("format=rgba");
+    if (scaleKeyframed) {
+      // Anchor matches the browser exactly (see the module doc comment): a
+      // design-layer clip translates to (x,y) and scales from there, so its
+      // box must grow/shrink from the TOP-LEFT corner (0,0) — padding (and
+      // the geq remap's own center point) goes to the bottom-right only. A
+      // plain media-track clip translates to the canvas center first, so it
+      // scales from its own CENTER — padding is symmetric.
+      const anchorTopLeft = Boolean(clip.designLayer);
+      const padX = anchorTopLeft ? "0" : "(ow-iw)/2";
+      const padY = anchorTopLeft ? "0" : "(oh-ih)/2";
+      chain.push(`pad=${boxW}:${boxH}:${padX}:${padY}:color=black@0.0`);
+      const cx = anchorTopLeft ? "0" : (boxW / 2).toFixed(3);
+      const cy = anchorTopLeft ? "0" : (boxH / 2).toFixed(3);
+      // geq has no `t` constant in this ffmpeg build (same finding as the
+      // opacity ramp above) — `N/fps` is the same clip-local elapsed seconds.
+      const scaleExpr = keyframeExpr(scalePts, staticScale, `(N/${fps})`);
+      // ratio = currentScale/maxScale, always in (0,1] since maxScale is the
+      // largest value by construction; clamped away from exactly 0 so the
+      // division below never blows up for a clip authored with scale 0.
+      const ratioExpr = `clip((${scaleExpr})/${maxScale.toFixed(6)},0.001,1)`;
+      // Sample the pre-scaled (max-size) source at the point that, scaled
+      // DOWN by the current ratio around the anchor, would land on (X,Y) —
+      // i.e. the inverse of "shrink toward the anchor by ratio".
+      const ix = `(${cx}+(X-(${cx}))/(${ratioExpr}))`;
+      const iy = `(${cy}+(Y-(${cy}))/(${ratioExpr}))`;
+      const validExpr = `(between(${ix},0,${boxW - 1})*between(${iy},0,${boxH - 1}))`;
+      chain.push(
+        `geq=r='${validExpr}*r(${ix},${iy})':g='${validExpr}*g(${ix},${iy})':b='${validExpr}*b(${ix},${iy})':a='${validExpr}*alpha(${ix},${iy})'`,
+      );
+    }
     // Rotation keyframes: the `rotate` filter's own angle parameter correctly
     // re-evaluates per frame (confirmed by actually running it) — but its
     // `ow`/`oh` (bounding-box) expressions do NOT reliably do the same: tested

@@ -525,7 +525,7 @@ describe.skipIf(!hasFfmpeg)("transitions (fade, dissolve, slide) render for real
   }, 30_000);
 });
 
-describe.skipIf(!hasFfmpeg)("keyframed x/y, opacity and rotation render for real; a clip's own static scale is applied", () => {
+describe.skipIf(!hasFfmpeg)("keyframed x/y, opacity, rotation and scale render for real; a clip's own static scale is applied", () => {
   function makeSolid(dir: string, name: string, color: string, w: number, h: number) {
     const file = join(dir, `${name}.mp4`);
     const result = spawnSync(FFMPEG_PATH, ["-y", "-f", "lavfi", "-i", `color=c=${color}:s=${w}x${h}:d=2:r=30`, "-pix_fmt", "yuv420p", file]);
@@ -714,6 +714,105 @@ describe.skipIf(!hasFfmpeg)("keyframed x/y, opacity and rotation render for real
       // box (which would span only x[135,185] and miss x=200 entirely).
       const sample = samplePixel(result.outputPath, 0.2, 199, 119);
       expect(isRed(sample)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("keyframed scale shrinks a plain media clip toward its own CENTER (matching the browser's translate-to-center-then-scale anchor)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-scale-center-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-scale-center-out-"));
+    try {
+      // A 100x100 source scaled into an identical 100x100 box stays exactly
+      // 100x100 (square in, square box, no aspect-ratio distortion), so the
+      // max box (scale 1) is exactly 100x100 and every offset below is exact.
+      const redClip = makeSolid(dir, "red", "red", 100, 100);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video" && t.order === 0)!;
+      const clip = {
+        ...base, id: "cl_a", trackId: videoTrack.id, name: "Shrinker", sourceUrl: `file://${redClip}`,
+        startMs: 0, durationMs: 1000, designWidth: 100, designHeight: 100,
+      } as CompositionClip;
+      composition.clips = [clip];
+      composition.keyframes = [
+        { id: "kf_1", clipId: "cl_a", property: "scale", timeMs: 0, value: 1, easing: "linear" },
+        { id: "kf_2", clipId: "cl_a", property: "scale", timeMs: 1000, value: 0.2, easing: "linear" },
+      ];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "kf-scale-center",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings).toEqual([]);
+
+      // Centered at (160,120). A point 2px from center is inside the box at
+      // every scale down to 0.2 (half-width 10) — stays red throughout.
+      const innerStart = samplePixel(result.outputPath, 0.03, 161, 121);
+      const innerEnd = samplePixel(result.outputPath, 0.9, 161, 121);
+      expect(isRed(innerStart)).toBe(true);
+      expect(isRed(innerEnd)).toBe(true);
+      // A point 45px from center is inside the box at scale 1 (half-width 50)
+      // but outside it once the box has shrunk toward scale 0.2 (half-width
+      // 10) — proving the shrink is real, not a no-op, and that it is
+      // centered (not anchored at some corner, which this point would not
+      // otherwise distinguish).
+      const outerStart = samplePixel(result.outputPath, 0.03, 205, 121);
+      const outerEnd = samplePixel(result.outputPath, 0.9, 205, 121);
+      expect(isRed(outerStart)).toBe(true);
+      expect(isBackground(outerEnd)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("keyframed scale grows a design-layer clip from its own TOP-LEFT corner (matching the browser's translate-to-(x,y)-then-scale anchor, not the center)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-scale-topleft-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-kf-scale-topleft-out-"));
+    try {
+      const redClip = makeSolid(dir, "red", "red", 100, 100);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
+      const clip = {
+        ...base, id: "cl_a", trackId: overlayTrack.id, name: "Grower", sourceUrl: `file://${redClip}`,
+        startMs: 0, durationMs: 1000, x: 40, y: 40, designWidth: 100, designHeight: 100,
+        designLayer: { type: "image" as const },
+      } as CompositionClip;
+      composition.clips = [clip];
+      composition.keyframes = [
+        { id: "kf_1", clipId: "cl_a", property: "scale", timeMs: 0, value: 1, easing: "linear" },
+        { id: "kf_2", clipId: "cl_a", property: "scale", timeMs: 1000, value: 2, easing: "linear" },
+      ];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "kf-scale-topleft",
+        resolveSource: async (c) => ({ path: c.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings).toEqual([]);
+
+      // Anchor regression guard: (45,45) is 5px inside the clip's own (40,40)
+      // top-left corner. At scale 1 (the box's own un-scaled 100x100 extent,
+      // anchored at (40,40)) this is deep inside, so it must stay red. If the
+      // box were (wrongly) centered instead, at this same moment the visible
+      // box would be centered and HALF the max size — a span this point
+      // would fall entirely outside, turning this into a background pixel.
+      // Catching that distinguishes the two anchors, not just "it's red".
+      const anchorCheck = samplePixel(result.outputPath, 0.03, 45, 45);
+      expect(isRed(anchorCheck)).toBe(true);
+      // A point 150px down-right of the (40,40) anchor — outside the scale-1
+      // box (max extent 100, i.e. absolute [40,140)) but inside the scale-2
+      // box once it has grown to its full 200x200 extent (absolute [40,240)).
+      const growthStart = samplePixel(result.outputPath, 0.03, 190, 190);
+      const growthEnd = samplePixel(result.outputPath, 0.9, 190, 190);
+      expect(isBackground(growthStart)).toBe(true);
+      expect(isRed(growthEnd)).toBe(true);
     } finally {
       await rm(dir, { recursive: true, force: true });
       await rm(outDir, { recursive: true, force: true });
