@@ -20,7 +20,7 @@ async function scrollTo(page: Page, f: number) {
   await page.evaluate((frac) => {
     const el = document.querySelector<HTMLElement>(".vch")!;
     const top = el.getBoundingClientRect().top + scrollY;
-    scrollTo(0, top + (el.offsetHeight - innerHeight) * frac);
+    window.scrollTo(0, top + (el.offsetHeight - innerHeight) * frac);
   }, f);
 }
 
