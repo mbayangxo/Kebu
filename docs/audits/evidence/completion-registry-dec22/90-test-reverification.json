@@ -1,0 +1,56 @@
+{
+  "branch": "work/kebu-completion-audit-oct13",
+  "verifiedAtCommit": "0fd62943f435c8442b98994a0f4a7f09aa84e680",
+  "date": "2026-12-22",
+  "method": "Re-ran each of the six buckets for real against disposable local Postgres 16 (initdb/pg_ctl) and, for the marketplace bucket, real Docker containers running the exact pinned postgres:17.6 and postgrest/postgrest:v16.5 images the repo's own CI workflow uses. No Kebu-QA, no production, no paid provider call.",
+  "buckets": {
+    "builderDatabase": {
+      "claimedOnOtherBranch": "53/53",
+      "verifiedOnThisBranch": "50/53",
+      "files": {
+        "kcd-apply.db.test.ts": "21/21 pass",
+        "kcd-storage.db.test.ts": "17/18 pass - 1 fail: SQL node-type registry missing 5 newer legacy-section types (community, crt-screen, direction-grid, editorial-cover, video) because migration 20261221030000_kcd_creative_section_types.sql (present on work/kebu-creative-integration-candidate) has not been merged onto this branch",
+        "kcd-pages.db.test.ts": "3/4 pass - 1 fail: 'deletes and restores a page forest...' expects layoutVersion 2 after delete+undo, got 3 - reproducible on 2 consecutive runs, not a flake, root cause not yet isolated",
+        "kcd-parity.db.test.ts": "4/4 pass",
+        "kcd-responsive-state.db.test.ts": "5/6 pass - 1 fail: 'commits a device edit atomically, bumps once...' expects version 2, got 3 - same symptom family as kcd-pages failure above, reproducible on 2 consecutive runs"
+      },
+      "note": "Ran each file both together and standalone; failures are deterministic in both arrangements, not scheduler/parallelism artifacts."
+    },
+    "anonymousAccess": {
+      "claimedOnOtherBranch": "1/1",
+      "verifiedOnThisBranch": "0/1 (still a skipped placeholder)",
+      "file": "tests/create/builder-sections-rls.db.test.ts",
+      "detail": "Line 386 is still `it.skip(\"[BLOCKED] anon role has no access — requires SET ROLE + REVOKE to be production-accurate\", () => {})`. Commit a0a35649, which converts this into a real passing assertion on work/kebu-creative-integration-candidate, is reachable via `git log --all` but is NOT an ancestor of this branch's HEAD (confirmed with `git merge-base --is-ancestor a0a35649 HEAD`, exit 1) — it was never merged back onto work/kebu-completion-audit-oct13."
+    },
+    "marketplaceIntegration": {
+      "claimedOnOtherBranch": "10/10",
+      "verifiedOnThisBranch": "10/10 (confirmed, real PostgREST v16.5 + Postgres 17.6 in Docker)",
+      "companionSqlSuite": "14/14 (tests/create/marketplace-template-source.sql.local.test.ts, real PGlite)",
+      "beforeRegressionCheck": "8 failed / 6 passed / 14 total when KEBU_TEMPLATE_SOURCE_BEFORE=1 (reproduces the original canonical SQL access bypass this boundary fixes) - matches the exact counts the repo's own CI assertion (`template-source-boundary.yml`) requires"
+    },
+    "authenticationAndIsolation": {
+      "claimedOnOtherBranch": "0/22 (blocked)",
+      "verifiedOnThisBranch": "0/22 (confirmed still blocked, unchanged)",
+      "files": ["tests/create/builder-qa-rpc.test.ts (5)", "tests/create/builder-qa-isolation.test.ts (9)", "tests/create/builder-qa-authz.test.ts (8)"],
+      "detail": "SUPABASE_QA_DESIGNATED / SUPABASE_QA_URL / SUPABASE_QA_ANON_KEY / SUPABASE_QA_SERVICE_ROLE_KEY are all set in this sandbox, so isQaEnvironment() passes; the real failure is `getaddrinfo ENOTFOUND db.skqnxyaeimvbyrmdfzvk.supabase.co` confirmed independently via `getent hosts` (exit 2, not found) — this sandbox genuinely has no DNS route to the paused Kebu-QA host. Kebu-QA was never resumed/unpaused to check this."
+    },
+    "hostedSecurityPermissions": {
+      "claimedOnOtherBranch": "0/2 (blocked)",
+      "verifiedOnThisBranch": "0/2 (confirmed still blocked, unchanged)",
+      "file": "tests/create/builder-sections-rls.db.test.ts",
+      "detail": "Lines 384-385: `it.skip(\"[BLOCKED] service_role bypasses RLS — requires real Supabase service key\")` and `it.skip(\"[BLOCKED] SECURITY DEFINER privilege elevation with real JWT — requires Supabase Auth\")` - both still explicit skip placeholders, same root cause as authenticationAndIsolation (needs real hosted Supabase Auth/service-role from the paused Kebu-QA project, not a separate or locally-fixable gap)."
+    },
+    "liveAiProviders": {
+      "claimedOnOtherBranch": "0/2 (blocked)",
+      "verifiedOnThisBranch": "0/2 (confirmed still blocked, unchanged)",
+      "files": ["tests/creative-core/3j-provider.local.test.ts", "tests/creative-core/experience-real-provider.local.test.ts"],
+      "detail": "Both gated on describe.skipIf of an explicit opt-in env var (KEBU_VERIFY_3J_PROVIDER / KEBU_VERIFY_EXPERIENCE_PROVIDER) plus experienceModelConfigured() (a real ANTHROPIC_API_KEY). Confirmed neither opt-in var nor ANTHROPIC_API_KEY is set in this sandbox. No key added, no paid call made, no workaround attempted."
+    }
+  },
+  "totals": {
+    "previouslyClaimedPassing": "64/90",
+    "reVerifiedPassingOnThisBranch": "60/90",
+    "delta": "-4 (3 genuine regressions in kcd-pages/kcd-storage/kcd-responsive-state, plus the anon-access fix not yet merged back onto this branch; none of the 4 are newly broken by this pass - they were already in this state, just not previously re-checked against THIS branch specifically)",
+    "externallyBlockedUnchanged": "26/90 (22 Authentication/isolation + 2 Hosted security permissions + 2 Live AI providers - same root causes as every prior sweep, independently reconfirmed, not worked around"
+  }
+}

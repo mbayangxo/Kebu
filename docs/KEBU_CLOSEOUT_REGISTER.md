@@ -2,6 +2,8 @@
 
 Updated November 5, 2026 (America/New_York). **Open; not a launch certificate.**
 
+**December 22 note:** this register's own text states "No completion percentage is inferred from code or test counts" — a deliberate design, kept here unedited. The founder has since asked for a document that *does* state real, calculated (numerator/denominator) completion percentages. That now lives in **[`KEBU_COMPLETION_REGISTRY.md`](KEBU_COMPLETION_REGISTRY.md)**, a structured successor that absorbs this register's workstream list and dated evidence by reference and supersedes it as the place percentages are tracked. This file remains in place, unedited beyond this note, as the historical evidence trail it already describes itself as.
+
 The user explicitly retained the full KEBU scope. This register sequences the work; it does not remove products or requirements to make a smaller release look complete. Preserve the [99 recovered requirement groups](KEBU-RECOVERED-REQUEST-AUDIT.md), all [25 Creative OS acceptance groups](product/KEBU-STUDIO-CREATIVE-OS-ACCEPTANCE.md), and later accepted work. Those detailed requirements remain binding; the workstreams below are not substitutes for their individual acceptance cases. Historical preferences, unapproved suggestions and separate ecosystem companies must not silently become new KEBU commitments.
 
 ## November 14 — offline launch audit follow-up
