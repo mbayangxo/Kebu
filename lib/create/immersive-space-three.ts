@@ -1,7 +1,12 @@
 /**
- * Builds a three.js scene from an ImmersiveSpace spec. Everything is original
- * procedural geometry and canvas-drawn surface patterns — no downloaded
- * models, photos or textures — so KEBU owns every pixel it renders.
+ * Builds a three.js scene from an ImmersiveSpace spec. The shell and every
+ * built-in fixture are original procedural geometry and canvas-drawn surface
+ * patterns — no downloaded models, photos or textures — so KEBU owns every
+ * pixel of the room itself. The one sanctioned exception is an author's OWN
+ * uploaded mesh placed as a "model" object (type "model"): the same
+ * validated, size-capped GLB/glTF pipeline the standalone Model Import
+ * surface already uses, not a new asset concept and not a downloaded
+ * third-party model baked into a built-in fixture.
  *
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
@@ -39,6 +44,8 @@ export type BuiltSpace = {
   /** Animate the sky outside windows; returns true if something changed. */
   tick: (seconds: number) => boolean;
   dispose: () => void;
+  /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
+  warnings: string[];
 };
 
 /* ---------------- procedural canvas textures ---------------- */
@@ -364,6 +371,50 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     });
   }
 
+  /*
+   * Imported meshes: the shell/fixtures above stay fully procedural (see the
+   * module doc comment), but an author can still place their OWN uploaded
+   * model (the same validated "Model import" GLB/glTF pipeline every other
+   * 3D surface already uses) as an object inside a space. Every "model"
+   * object referencing the same modelUrl shares ONE loaded+normalised scene
+   * (fetched once, cloned per placement) — loaded up front, before any
+   * fixture is built, so addFixture can stay synchronous for every type.
+   */
+  const objects = expandSpace(space);
+  const warnings: string[] = [];
+  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3 } | null>();
+  const modelUrls = [...new Set(objects.filter((o) => o.type === "model" && o.modelUrl).map((o) => o.modelUrl!))];
+  if (modelUrls.length) {
+    const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    const { fetchModel } = await import("@/lib/create/model-camera");
+    await Promise.all(
+      modelUrls.map(async (url) => {
+        try {
+          const data = await fetchModel(url, new AbortController().signal);
+          const base = url.split(/[?#]/)[0].replace(/[^/]*$/, "");
+          const gltf = await new GLTFLoader().parseAsync(data, base);
+          const scene = gltf.scene;
+          // Every geometry/material this model owns is disposed exactly
+          // once here, regardless of how many objects place/clone it — the
+          // same `keep()` ledger every procedural fixture above uses.
+          scene.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (m.isMesh) {
+              keep(m.geometry);
+              for (const mat of Array.isArray(m.material) ? m.material : [m.material]) keep(mat);
+            }
+          });
+          const footprint = new THREE.Box3().setFromObject(scene);
+          if (!Number.isFinite(footprint.min.x) || footprint.isEmpty()) throw new Error("empty model");
+          modelCache.set(url, { scene, footprint });
+        } catch (err) {
+          warnings.push(`The imported model "${url}" could not be loaded (${err instanceof Error ? err.message : "unknown error"}) and was replaced with a placeholder box.`);
+          modelCache.set(url, null);
+        }
+      }),
+    );
+  }
+
   /* fixtures */
   const addFixture = (o: SpaceObject) => {
     const g = new THREE.Group();
@@ -592,6 +643,40 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(box(w, h, d, 0.03), material(o.material ?? "wood", [w, 1]), [0, h / 2, 0]);
         break;
       }
+      case "model": {
+        const entry = o.modelUrl ? modelCache.get(o.modelUrl) : undefined;
+        if (!entry) {
+          // No modelUrl, or it failed to load (see the warning pushed above)
+          // — an honest, visible placeholder instead of nothing at all, so a
+          // broken reference is obvious and fixable in the editor.
+          part(box(0.4, 0.4, 0.4, 0.02), material(o.material ?? "accent"), [0, 0.2, 0]);
+          break;
+        }
+        // Floor-anchored, matching every other fixture's own convention: the
+        // model's own footprint is re-centred so its lowest point sits at
+        // y=0 and its horizontal centre sits at x=0,z=0, both relative to
+        // THIS object's `position` — then `scale` (default 1) sizes it,
+        // rendered at its own authored (metres) size otherwise, not forced
+        // into a unit sphere the way the standalone model viewer does for
+        // camera framing (there is no such camera-framing need here).
+        const clone = entry.scene.clone(true);
+        const { footprint } = entry;
+        clone.position.set(-(footprint.min.x + footprint.max.x) / 2, -footprint.min.y, -(footprint.min.z + footprint.max.z) / 2);
+        const holder = new THREE.Group();
+        holder.add(clone);
+        const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+        holder.scale.setScalar(scale);
+        holder.traverse((n) => {
+          n.userData.objectId = o.id;
+          const m = n as Three.Mesh;
+          if (m.isMesh) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+        });
+        g.add(holder);
+        break;
+      }
       default: {
         const [w, h, d] = o.size ?? [0.5, 0.5, 0.5];
         const mat = material(o.material ?? "accent");
@@ -611,7 +696,6 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
     if (o.animation?.length) animatedFixtures.push({ obj: o, group: g });
   };
-  const objects = expandSpace(space);
   for (const o of objects) addFixture(o);
   // Stable base positions for hotspots that use an offset from the object origin.
   for (const o of objects) anchors.set(`${o.id}@origin`, new THREE.Vector3(...o.position));
@@ -661,6 +745,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   return {
     root,
     anchors,
+    warnings,
     screenIds: [...screens.keys()],
     screenCorners(objectId) {
       const sc = screens.get(objectId);

@@ -141,4 +141,59 @@ test.describe("Builder 3D space block", () => {
       await expect(page.getByRole("link", { name: /Contact the team/ })).toHaveAttribute("href", "https://www.k-direction.com/contact");
     });
   }
+
+  test("an author's own uploaded 3D model can be placed in the space and actually loads, with no console warning", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const warnings: string[] = [];
+    page.on("console", (m) => { if (m.type() === "warning" && m.text().includes("immersive-space")) warnings.push(m.text()); });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // A relative, same-origin path — exactly what the schema's "https:// or
+    // /path" rule allows besides an absolute https:// link, and the same
+    // convention `model-fixture`'s own page already uses for this file.
+    const url = "/demo/3d/textured-box.glb";
+    await page.getByLabel("New model URL").fill(url);
+    await page.getByLabel("New model URL").press("Enter");
+    const saved = await json(page);
+    expect(saved.objects).toHaveLength(1);
+    expect(saved.objects[0]).toMatchObject({ type: "model", modelUrl: url, scale: 1 });
+    // The input clears itself once accepted, confirming the add actually
+    // went through rather than silently failing validation.
+    await expect(page.getByLabel("New model URL")).toHaveValue("");
+
+    // Give the real (small, locally-served) GLB time to fetch, parse and
+    // mount before checking for the failure warning this same mechanism
+    // would raise — a real network fetch, not a mock.
+    await page.waitForTimeout(2000);
+    expect(warnings).toEqual([]);
+
+    // Per-object controls switch to the model's own fields (URL + size),
+    // not the generic Material picker every other object type gets.
+    const panel = page.getByTestId("space-inspector");
+    await expect(panel.getByLabel("model-1 model URL")).toHaveValue(url);
+    await expect(panel.getByLabel("model-1 scale")).toHaveValue("1");
+  });
+
+  test("a broken model URL fails honestly: a visible placeholder, a console warning, and the rest of the space keeps working", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const warnings: string[] = [];
+    page.on("console", (m) => { if (m.type() === "warning" && m.text().includes("immersive-space")) warnings.push(m.text()); });
+    const url = "/demo/3d/textured-box.glb";
+    await page.route("**/demo/3d/textured-box.glb", (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByLabel("New model URL").fill(url);
+    await page.getByLabel("New model URL").press("Enter");
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    await expect.poll(() => warnings.length, { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(warnings[0]).toContain("could not be loaded");
+    // The failure is contained to the one broken object — the rest of the
+    // space (its chapters) is still fully usable, not crashed.
+    await expect(page.getByRole("navigation", { name: /stops/ }).getByRole("button")).toHaveCount(5);
+  });
 });

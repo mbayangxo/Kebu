@@ -91,6 +91,42 @@ describe("immersive space spec", () => {
     expect(left.target[0] + right.target[0]).toBeCloseTo(2 * pose.target[0], 4);
   });
 
+  describe("imported mesh objects (type \"model\")", () => {
+    it("requires a modelUrl, and accepts one with an optional scale", () => {
+      const space = kdirectionAircraft();
+      const withoutUrl = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0 }] };
+      const missing = parseImmersiveSpace(withoutUrl);
+      expect(missing.ok).toBe(false);
+      expect(!missing.ok && missing.error).toMatch(/modelUrl/);
+
+      const withUrl = {
+        ...space,
+        objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", scale: 1.5 }],
+      };
+      const ok = parseImmersiveSpace(withUrl);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")).toMatchObject({ modelUrl: "https://example.com/chair.glb", scale: 1.5 });
+    });
+
+    it("rejects a non-https/non-path modelUrl and an out-of-range scale, same as every other bounded field", () => {
+      const space = kdirectionAircraft();
+      const badUrl = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "ftp://example.com/chair.glb" }] };
+      expect(parseImmersiveSpace(badUrl).ok).toBe(false);
+      const badScale = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", scale: 100 }] };
+      expect(parseImmersiveSpace(badScale).ok).toBe(false);
+    });
+
+    it("round-trips through JSON alongside the built-in objects", () => {
+      const space = kdirectionAircraft();
+      space.objects.push({ id: "my-model", type: "model", position: [0.5, 0, -1], rotationY: 45, modelUrl: "/library/chair.glb", scale: 2 });
+      const first = parseImmersiveSpace(space);
+      expect(first.ok).toBe(true);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(first.ok ? first.space : null)));
+      expect(again).toEqual(first);
+      expect(expandSpace(first.ok ? first.space : space).find((o) => o.id === "my-model")).toMatchObject({ type: "model", modelUrl: "/library/chair.glb" });
+    });
+  });
+
   describe("object animation", () => {
     const base: SpaceObject = { id: "pendant-1", type: "pendant", position: [1, 2, 3], rotationY: 10 };
 

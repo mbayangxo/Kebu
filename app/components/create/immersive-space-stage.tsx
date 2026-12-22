@@ -171,6 +171,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
           built.dispose();
           return;
         }
+        // Non-fatal (e.g. an imported model that failed to load, rendered as
+        // a placeholder box instead) — the space still renders, but this
+        // must not be silently invisible to whoever is debugging it.
+        for (const w of built.warnings) console.warn("[immersive-space]", w);
         rt.built = built;
         rt.scene.add(built.root);
         rt.renderer.shadowMap.needsUpdate = true;

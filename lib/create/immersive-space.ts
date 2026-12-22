@@ -76,27 +76,44 @@ export const objectKeyframeSchema = z.object({
 });
 export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
 
-export const spaceObjectSchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
-  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "phone", "laptop", "billboard", "cinema-screen", "frame", ...PRIMITIVE_TYPES]),
-  position: vec3,
-  /** Rotation around the vertical axis, in degrees. */
-  rotationY: z.number().finite().default(0),
-  /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
-  size: vec3.optional(),
-  material: z.enum(MATERIAL_KEYS).optional(),
-  /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
-  normal: vec3.optional(),
-  label: z.string().max(80).optional(),
-  /**
-   * Optional ambient animation: position/rotation keyframes that loop
-   * continuously over the last keyframe's `timeMs` (an authored swing, spin
-   * or drift, not a one-shot triggered by a scene event — there is no
-   * "scene start" in a static space otherwise). Absent or empty = this
-   * object never moves, exactly as before this field existed.
-   */
-  animation: z.array(objectKeyframeSchema).max(32).optional(),
-});
+/**
+ * A GLB/glTF the author uploaded elsewhere in KEBU (the same validated
+ * "Model import" asset pipeline — size-capped, signature-checked at upload —
+ * not a new, separate upload path) and is placing inside this space.
+ */
+const modelUrlSchema = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path link.");
+
+export const spaceObjectSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
+    type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "phone", "laptop", "billboard", "cinema-screen", "frame", "model", ...PRIMITIVE_TYPES]),
+    position: vec3,
+    /** Rotation around the vertical axis, in degrees. */
+    rotationY: z.number().finite().default(0),
+    /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
+    size: vec3.optional(),
+    material: z.enum(MATERIAL_KEYS).optional(),
+    /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
+    normal: vec3.optional(),
+    label: z.string().max(80).optional(),
+    /** Required when `type` is "model": the uploaded GLB/glTF to place. */
+    modelUrl: modelUrlSchema.optional(),
+    /** Uniform size multiplier for an imported model, applied on top of its own authored (metres) scale. Ignored by every other type. */
+    scale: z.number().min(0.05).max(20).optional(),
+    /**
+     * Optional ambient animation: position/rotation keyframes that loop
+     * continuously over the last keyframe's `timeMs` (an authored swing, spin
+     * or drift, not a one-shot triggered by a scene event — there is no
+     * "scene start" in a static space otherwise). Absent or empty = this
+     * object never moves, exactly as before this field existed.
+     */
+    animation: z.array(objectKeyframeSchema).max(32).optional(),
+  })
+  .superRefine((o, ctx) => {
+    if (o.type === "model" && !o.modelUrl) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["modelUrl"], message: "A model object needs a modelUrl." });
+    }
+  });
 export type SpaceObject = z.infer<typeof spaceObjectSchema>;
 
 /** `animation`, sorted by time, with every keyframe's position/rotationY fully resolved (missing fields inherited from the previous point or the object's own static field). */

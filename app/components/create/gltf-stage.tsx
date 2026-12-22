@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type * as Three from "three";
-import { directedPose, type CameraKey, MAX_MODEL_BYTES, type Hotspot } from "@/lib/create/model-camera";
+import { directedPose, type CameraKey, fetchModel, type Hotspot } from "@/lib/create/model-camera";
 
 const noHotspots:Hotspot[]=[];
 type Runtime = {
@@ -13,28 +13,6 @@ type Runtime = {
   setLight: (light: number) => void;
   dispose: () => void;
 };
-
-/** Streams a model with a hard byte cap, so an oversized upload can't stall the page. */
-async function fetchModel(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-  if (!response.ok || !response.body) throw new Error("unavailable");
-  const declared = Number(response.headers.get("content-length") ?? 0);
-  if (declared > MAX_MODEL_BYTES) throw new Error("too-large");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_MODEL_BYTES) { await reader.cancel(); throw new Error("too-large"); }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
-  return out.buffer;
-}
 
 /** Builds the three.js scene: PBR materials as authored, studio environment light, soft ground shadow. */
 async function createRuntime(canvas: HTMLCanvasElement, data: ArrayBuffer, url: string, light: number): Promise<Runtime> {

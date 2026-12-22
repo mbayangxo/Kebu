@@ -25,6 +25,11 @@ const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject
   { type: "cinema-screen", label: "Cinema screen", size: [4.4, 2.2, 0.1], y: 0 },
 ];
 
+/** Mirrors the schema's own modelUrl rule exactly — an https:// link or a same-site path, never a bare relative string. */
+function isValidModelUrl(u: string): boolean {
+  return u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//"));
+}
+
 const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
@@ -208,8 +213,17 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
               </div>
               <label className="block">Turn (°)<input className={field} type="number" step={15} aria-label={`${o.id} turn`} value={o.rotationY}
                 onChange={(e) => set({ rotationY: Number(e.target.value) || 0 })} /></label>
-              <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
-                {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
+              {o.type === "model" ? (
+                <>
+                  <label className="block">3D model URL (.glb/.gltf)<input className={field} type="url" aria-label={`${o.id} model URL`} defaultValue={o.modelUrl ?? ""} placeholder="https://"
+                    onBlur={(e) => { const url = e.target.value.trim(); if (url && isValidModelUrl(url)) set({ modelUrl: url }); else e.target.value = o.modelUrl ?? ""; }} /></label>
+                  <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
+                    onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
+                </>
+              ) : (
+                <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
+                  {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
+              )}
               <div className="flex flex-wrap items-center gap-1">
                 <span className="opacity-70">Animate:</span>
                 {Object.keys(OBJECT_ANIMATION_PRESETS).map((name) => (
@@ -239,6 +253,16 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
             }}>+ {a.label}</button>
           ))}
         </div>
+        <label className="block">Add your own 3D model (.glb/.gltf)<input className={field} type="url" aria-label="New model URL" placeholder="https://…model.glb" disabled={space.objects.length >= 120}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            const url = e.currentTarget.value.trim();
+            if (!isValidModelUrl(url)) return;
+            let k = space.objects.length + 1;
+            while (space.objects.some((o) => o.id === `model-${k}`)) k++;
+            commit({ ...space, objects: [...space.objects, { id: `model-${k}`, type: "model", modelUrl: url, position: [0, 0, 0], rotationY: 0, scale: 1 }] });
+            e.currentTarget.value = "";
+          }} /></label>
       </fieldset>
 
       <SpaceInteractionEditor space={space} commit={commit} field={field} />
