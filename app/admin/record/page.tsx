@@ -236,6 +236,12 @@ export default function KebuRecordPortalPage() {
           >
             Product Gate certificates
           </Link>
+          <Link
+            href="/admin/infrastructure"
+            className="ml-4 inline-block min-h-11 underline font-semibold"
+          >
+            Kebu Infrastructure →
+          </Link>
           <p className="text-ivory/70 text-sm mt-2 max-w-2xl">
             Platform ops — new accounts, help requests, cron / site health,
             businesses and hosted assets.

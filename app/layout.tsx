@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Syne, Plus_Jakarta_Sans } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { PWARegister } from "@/app/components/pwa-register";
 import { LocaleProvider } from "@/app/components/locale-context";
@@ -106,6 +107,18 @@ export default async function RootLayout({
             </EducationProvider>
           </LocaleProvider>
         </ProfileProvider>
+        {/*
+          Vercel Web Analytics client script. Enabled on the Vercel dashboard
+          side does NOT mean "collecting" without this: before this change no
+          @vercel/analytics script existed anywhere in the app, so Request
+          Intelligence's aggregate_pageviews source had nothing feeding it.
+          Real data only starts accumulating from the next live deploy
+          (deployment is currently frozen — see Deployment Control /
+          scripts/deployment-freeze.json) — see
+          lib/platform/request-intelligence.ts's honest
+          "not_yet_accumulating" status for this exact reason.
+        */}
+        <Analytics />
       </body>
     </html>
   );
