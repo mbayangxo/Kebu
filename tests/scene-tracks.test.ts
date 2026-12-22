@@ -1,6 +1,6 @@
 import {test} from "vitest";
 import {strict as assert} from "node:assert";
-import {pose, tracksSchema, maskClipPath, type Frame} from "../lib/create/scene-tracks";
+import {pose, tracksSchema, maskClipPath, triggerTarget, type Frame} from "../lib/create/scene-tracks";
 const a:Frame={at:0,x:10,y:10,rotation:0,opacity:100,scale:1,ease:"smooth"};
 const b:Frame={...a,at:100,x:90,rotation:180,opacity:50,scale:2};
 const layer={kind:"link",url:"/music",label:"Play",frames:[a,b]};
@@ -94,4 +94,38 @@ test("a frame's curve never leaks onto a sibling frame that didn't set one",()=>
  const middle={...a,at:50,x:50,y:50}; // no curve of its own
  // The second segment (middle -> b) must interpolate linearly, not inherit the first segment's curve.
  assert.equal(pose([curved,middle,b],75).x,(middle.x+b.x)/2);
+});
+
+test("a track id round-trips and a trigger's condition must reference a real, different layer",()=>{
+ const intro={...layer,kind:"image",url:"/art.png",id:"intro",trigger:undefined};
+ const gated={...layer,kind:"text",url:"",id:"gated",label:"Secret",trigger:{on:"click" as const,goto:80}};
+ assert.deepEqual(tracksSchema.parse([intro,gated])[0].id,"intro");
+ // Self-reference.
+ assert.equal(tracksSchema.safeParse([{...gated,trigger:{...gated.trigger,requires:{track:"gated",state:"active"}}}]).success,false);
+ // Dangling reference — no sibling has this id.
+ assert.equal(tracksSchema.safeParse([{...gated,trigger:{...gated.trigger,requires:{track:"missing",state:"active"}}}]).success,false);
+ // A real, valid condition.
+ const valid=tracksSchema.parse([intro,{...gated,trigger:{...gated.trigger,requires:{track:"intro",state:"active"}}}]);
+ assert.deepEqual(valid[1].trigger?.requires,{track:"intro",state:"active"});
+});
+
+test("triggerTarget: no condition always acts; a met/unmet condition locks or branches",()=>{
+ const trigger={on:"click" as const,goto:80};
+ assert.equal(triggerTarget([],trigger,null),80); // no condition at all
+ const tracks=tracksSchema.parse([
+   {...layer,kind:"image",url:"/art.png",id:"intro",trigger:undefined},
+   {...layer,kind:"text",url:"",id:"gated",label:"Secret",trigger:{on:"click",goto:80,requires:{track:"intro",state:"active"}}},
+ ]);
+ const gatedTrigger=tracks[1].trigger!;
+ assert.equal(triggerTarget(tracks,gatedTrigger,null),null); // intro not active -> locked
+ assert.equal(triggerTarget(tracks,gatedTrigger,0),80); // intro (index 0) is active -> met, use goto
+ assert.equal(triggerTarget(tracks,gatedTrigger,1),null); // some other track active -> still unmet
+ // "inactive" is the opposite sense.
+ const opposite={...gatedTrigger,requires:{...gatedTrigger.requires!,state:"inactive" as const}};
+ assert.equal(triggerTarget(tracks,opposite,null),80); // intro not active -> met
+ assert.equal(triggerTarget(tracks,opposite,0),null); // intro active -> unmet, locked
+ // With "otherwise", an unmet condition branches instead of locking.
+ const branching={...gatedTrigger,requires:{...gatedTrigger.requires!,otherwise:15}};
+ assert.equal(triggerTarget(tracks,branching,null),15);
+ assert.equal(triggerTarget(tracks,branching,0),80);
 });

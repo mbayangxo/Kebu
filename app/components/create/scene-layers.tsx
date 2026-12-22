@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import {useState} from "react";
-import {pose,stickerInk,splitTitle,maskClipPath,type Track} from "../../../lib/create/scene-tracks";
+import {pose,stickerInk,splitTitle,maskClipPath,triggerTarget,type Track} from "../../../lib/create/scene-tracks";
 
 export function destination(url:string|undefined,base:string){
  if(!url||/[\s\\]/.test(url))return;
@@ -10,10 +10,11 @@ export function destination(url:string|undefined,base:string){
 }
 
 export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:string;editor?:boolean}){
- const [active,setActive]=useState<{index:number;at:number;hover:boolean}|null>(null);
+ const [active,setActive]=useState<{index:number;at:number;hover:boolean;target:number}|null>(null);
  // Resume scroll control as soon as the timeline moves.
  if(active && (active.at!==at || !tracks[active.index]?.trigger)) setActive(null);
- const target=active ? tracks[active.index]?.trigger?.goto ?? at : at;
+ const activeIndex=active?.index??null;
+ const target=active?active.target:at;
  return <>{tracks.map((t,i)=>{
    const pressed=active?.index===i;
    // Keep the control under the pointer so a hover cannot oscillate or hide its own exit.
@@ -28,11 +29,21 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
    const content=t.sticker&&t.kind==="text"?<span className={"ks-badge ks-badge-"+t.sticker.shape}
      style={{backgroundColor:t.sticker.fill,color:stickerInk(t.sticker.fill)}}>{raw}</span>:raw;
    if(!t.trigger)return <span key={i} className="ks-layer" style={style}>{content}</span>;
-   return <button key={i} type="button" className="ks-layer ks-trigger" style={style}
+   const trigger=t.trigger;
+   // A locked trigger (an unmet condition with nowhere to branch to) renders
+   // but never acts — visible, accessible, honestly disabled, not hidden.
+   const locked=triggerTarget(tracks,trigger,activeIndex)===null;
+   function activate(hover:boolean){
+     if(!hover&&pressed&&!active?.hover){setActive(null);return}
+     const resolved=triggerTarget(tracks,trigger,activeIndex);
+     if(resolved===null)return;
+     setActive({index:i,at,hover,target:resolved});
+   }
+   return <button key={i} type="button" className="ks-layer ks-trigger" style={style} disabled={locked&&!pressed}
      aria-label={t.label.trim()||"Activate layer "+(i+1)} aria-pressed={pressed}
-     onPointerEnter={e=>{if(t.trigger?.on==="hover"&&e.pointerType==="mouse"&&!pressed)setActive({index:i,at,hover:true})}}
+     onPointerEnter={e=>{if(trigger.on==="hover"&&e.pointerType==="mouse"&&!pressed)activate(true)}}
      onPointerLeave={()=>setActive(prev=>prev?.index===i&&prev.hover?null:prev)}
-     onClick={()=>setActive(prev=>prev?.index===i&&!prev.hover?null:{index:i,at,hover:false})}
+     onClick={()=>activate(false)}
      onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setActive(null)}}}>
      {content}
    </button>;

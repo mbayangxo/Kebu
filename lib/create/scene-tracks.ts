@@ -26,16 +26,42 @@ const frameSchema = z.object({
   ease: z.enum(["linear", "smooth", "in", "out", "hold","settle","bounce"]),
 });
 export const tracksSchema = z.array(z.object({
+  /** A stable id so another track's trigger condition can reference this
+   * layer across edits/reorders. Optional — a layer saved before conditions
+   * existed simply can't be referenced as one until it is recreated. */
+  id: z.string().max(64).optional(),
   kind: z.enum(["image","text","link"]),
   sticker:z.object({shape:z.enum(["pill","ticket","seal"]),fill:z.string().regex(/^#[0-9a-f]{6}$/i)}).optional(),
   reveal:z.enum(["words","letters"]).optional(),
-  trigger: z.object({on:z.enum(["click","hover"]),goto:percent}).optional(),
+  trigger: z.object({
+    on:z.enum(["click","hover"]),
+    goto:percent,
+    /** A condition: this trigger only acts on another layer's own trigger
+     * being currently active/inactive. Met → use `goto`. Not met → jump to
+     * `otherwise` if given (a real branch), or do nothing at all — locked —
+     * if not (a guided, progressive-disclosure reveal). */
+    requires: z.object({
+      track: z.string().max(64),
+      state: z.enum(["active","inactive"]),
+      otherwise: percent.optional(),
+    }).optional(),
+  }).optional(),
   /** Reveals the layer through a shape, animated by each frame's `maskReveal`. */
   mask: z.object({ shape: z.enum(["circle","rect-left","rect-right","rect-up","rect-down","diamond"]) }).optional(),
   label: z.string().max(80),
   url: z.string().max(500).refine(value => !value || /^(?:https:\/\/|\/(?!\/)|#)[^\s\\]*$/i.test(value)),
   frames: z.array(frameSchema).min(1).max(20).refine(fs => fs.every((f,i)=> !i || f.at>fs[i-1].at)),
-}).refine(t=>(!t.trigger&&!t.mask)||t.kind!=="link","Links navigate directly.")).max(8);
+}).refine(t=>(!t.trigger&&!t.mask)||t.kind!=="link","Links navigate directly.")
+  .refine(t=>!t.trigger?.requires||t.trigger.requires.track!==t.id,"A trigger's condition cannot reference its own layer."))
+  .max(8)
+  .superRefine((tracks, ctx) => {
+    tracks.forEach((t, i) => {
+      const requires = t.trigger?.requires;
+      if (requires && !tracks.some((o) => o.id === requires.track)) {
+        ctx.addIssue({ code: "custom", message: "A trigger's condition must reference an existing layer.", path: [i, "trigger", "requires", "track"] });
+      }
+    });
+  });
 
 export type Track = z.infer<typeof tracksSchema>[number];
 export type Frame = Track["frames"][number];
@@ -93,6 +119,22 @@ export function splitTitle(label:string,mode:"words"|"letters"){
   if(mode==="words")return label.split(/(\s+)/u).filter(Boolean);
   if(typeof Intl.Segmenter!=="function")return [label];
   return Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(label),s=>s.segment);
+}
+
+/**
+ * Resolves what a trigger actually does right now, given which track index
+ * (if any) is the shot's currently active one. No `requires` → always
+ * `goto`. With `requires`: met → `goto`; not met → `otherwise` if given (a
+ * real branch) or `null` (locked — the trigger does nothing at all).
+ */
+export function triggerTarget(tracks: Track[], trigger: NonNullable<Track["trigger"]>, activeIndex: number | null): number | null {
+  const requires = trigger.requires;
+  if (!requires) return trigger.goto;
+  const refIndex = tracks.findIndex((t) => t.id === requires.track);
+  const refActive = refIndex >= 0 && refIndex === activeIndex;
+  const met = requires.state === "active" ? refActive : !refActive;
+  if (met) return trigger.goto;
+  return requires.otherwise ?? null;
 }
 
 export function retime(frames:Frame[],from:number,to:number){

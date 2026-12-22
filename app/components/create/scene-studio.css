@@ -59,6 +59,8 @@
 
 .ks-layer.ks-trigger{pointer-events:auto;cursor:pointer;background:transparent;border:0;padding:0;min-width:44px;min-height:44px;z-index:3}
 .ks-layer.ks-trigger:focus-visible,.ks-layer.ks-trigger[aria-pressed=true]{outline:3px solid white;outline-offset:3px;box-shadow:0 0 0 7px #201833;border-radius:8px}
+/* Locked by an unmet trigger condition — visible, not hidden, honestly inert. */
+.ks-layer.ks-trigger:disabled{cursor:not-allowed;opacity:.45;filter:grayscale(.6)}
 
 .ks-readable{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.ks-layer .ks-unit{transform:none!important;opacity:1!important}}
