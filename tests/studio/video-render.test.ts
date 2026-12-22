@@ -354,6 +354,177 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
   }, 30_000);
 });
 
+describe.skipIf(!hasFfmpeg)("transitions (fade, dissolve, slide) render for real between two media clips", () => {
+  function makeColorClips(dir: string) {
+    const redClip = join(dir, "red.mp4");
+    const blueClip = join(dir, "blue.mp4");
+    const make = (args: string[]) => {
+      const result = spawnSync(FFMPEG_PATH, ["-y", ...args]);
+      if (result.status !== 0) throw new Error(result.stderr.toString());
+    };
+    make(["-f", "lavfi", "-i", "color=c=red:s=320x240:d=2:r=30", "-pix_fmt", "yuv420p", redClip]);
+    make(["-f", "lavfi", "-i", "color=c=blue:s=320x240:d=2:r=30", "-pix_fmt", "yuv420p", blueClip]);
+    return { redClip, blueClip };
+  }
+
+  const base = {
+    sourceInMs: 0, speed: 1, volume: 1, opacity: 1, fadeInMs: 0, fadeOutMs: 0,
+    x: 0, y: 0, scale: 1, rotation: 0,
+    chromaEnabled: false, chromaColor: "#00FF00", chromaSimilarity: 0.4,
+    brightness: 0, contrast: 0, saturation: 0,
+  };
+
+  function samplePixel(file: string, seconds: number, x: number, y: number) {
+    const raw = spawnSync(FFMPEG_PATH, [
+      "-ss", String(seconds), "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-vf", `crop=2:2:${x}:${y}`, "-",
+    ]);
+    const buf = Buffer.from(raw.stdout);
+    return { r: buf[0]!, g: buf[1]!, b: buf[2]! };
+  }
+
+  test("dissolve crossfades the incoming clip in while the outgoing clip stays visible beneath it, and reports no warning", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-dissolve-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-dissolve-out-"));
+    try {
+      const { redClip, blueClip } = makeColorClips(dir);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video")!;
+      const a = { ...base, id: "cl_a", trackId: videoTrack.id, name: "A", sourceUrl: `file://${redClip}`, startMs: 0, durationMs: 1000 } as CompositionClip;
+      const b = { ...base, id: "cl_b", trackId: videoTrack.id, name: "B", sourceUrl: `file://${blueClip}`, startMs: 700, durationMs: 1000 } as CompositionClip;
+      composition.clips = [a, b];
+      composition.transitions = [{ id: "tx_1", fromClipId: "cl_a", toClipId: "cl_b", kind: "dissolve", durationMs: 300 }];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "dissolve",
+        resolveSource: async (clip) => ({ path: clip.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Unlike the rect-based warning test below, both sides here are real media
+      // clips, so this transition is actually covered — no "render as cuts" warning.
+      expect(result.warnings.some((w) => /transition/.test(w))).toBe(false);
+
+      // Well before the dissolve window [700,1000]ms: pure red. Well after: pure blue.
+      const before = samplePixel(result.outputPath, 0.3, 159, 119);
+      expect(before.r).toBeGreaterThan(150);
+      expect(before.b).toBeLessThan(100);
+      const after = samplePixel(result.outputPath, 1.5, 159, 119);
+      expect(after.b).toBeGreaterThan(150);
+      expect(after.r).toBeLessThan(100);
+
+      // At the exact midpoint of the window, smoothstep(0.5) == 0.5 exactly, so the
+      // incoming blue clip sits at 50% opacity over the still-fully-opaque red —
+      // a real, roughly even blend, not a hard cut and not a silently dropped effect.
+      const mid = samplePixel(result.outputPath, 0.85, 159, 119);
+      expect(mid.r).toBeGreaterThan(70);
+      expect(mid.r).toBeLessThan(185);
+      expect(mid.b).toBeGreaterThan(70);
+      expect(mid.b).toBeLessThan(185);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("fade dips through black at the cut instead of jumping straight from one clip to the next", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-fade-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-fade-out-"));
+    try {
+      const { redClip, blueClip } = makeColorClips(dir);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video")!;
+      const a = { ...base, id: "cl_a", trackId: videoTrack.id, name: "A", sourceUrl: `file://${redClip}`, startMs: 0, durationMs: 1000 } as CompositionClip;
+      const b = { ...base, id: "cl_b", trackId: videoTrack.id, name: "B", sourceUrl: `file://${blueClip}`, startMs: 1000, durationMs: 1000 } as CompositionClip;
+      composition.clips = [a, b];
+      composition.transitions = [{ id: "tx_1", fromClipId: "cl_a", toClipId: "cl_b", kind: "fade", durationMs: 300 }];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "fade",
+        resolveSource: async (clip) => ({ path: clip.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings.some((w) => /transition/.test(w))).toBe(false);
+
+      const before = samplePixel(result.outputPath, 0.3, 159, 119);
+      expect(before.r).toBeGreaterThan(150);
+      const after = samplePixel(result.outputPath, 1.7, 159, 119);
+      expect(after.b).toBeGreaterThan(150);
+
+      // At the exact cut (both clips' own fade windows meet at t=1.0s, each near-
+      // transparent there), the composite dips toward the black base canvas —
+      // clearly darker than either pure-color clip either side of it.
+      const dip = samplePixel(result.outputPath, 1.0, 159, 119);
+      expect(dip.r).toBeLessThan(120);
+      expect(dip.b).toBeLessThan(120);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("slide pushes the incoming clip in from the right while the outgoing clip moves out to the left", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kebu-video-render-slide-"));
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-slide-out-"));
+    try {
+      const { redClip, blueClip } = makeColorClips(dir);
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const videoTrack = composition.tracks.find((t) => t.kind === "video")!;
+      const a = { ...base, id: "cl_a", trackId: videoTrack.id, name: "A", sourceUrl: `file://${redClip}`, startMs: 0, durationMs: 1000 } as CompositionClip;
+      const b = { ...base, id: "cl_b", trackId: videoTrack.id, name: "B", sourceUrl: `file://${blueClip}`, startMs: 600, durationMs: 1000 } as CompositionClip;
+      composition.clips = [a, b];
+      composition.transitions = [{ id: "tx_1", fromClipId: "cl_a", toClipId: "cl_b", kind: "slide", durationMs: 400 }];
+
+      const result = await renderCompositionToVideoFile(composition, {
+        outputDir: outDir,
+        outputName: "slide",
+        resolveSource: async (clip) => ({ path: clip.sourceUrl!.replace("file://", "") }),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings.some((w) => /transition/.test(w))).toBe(false);
+
+      // At the exact midpoint of the [600,1000]ms slide window, A (outgoing) has
+      // shifted exactly half a frame-width left and B (incoming) exactly half a
+      // frame-width right — by construction (matching durations/positions) they
+      // tile the frame with no overlap and no gap: the left half is still red,
+      // the right half is already blue.
+      const left = samplePixel(result.outputPath, 0.8, 79, 119);
+      expect(left.r).toBeGreaterThan(150);
+      expect(left.b).toBeLessThan(100);
+      const right = samplePixel(result.outputPath, 0.8, 239, 119);
+      expect(right.b).toBeGreaterThan(150);
+      expect(right.r).toBeLessThan(100);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("a transition where either side is a design/shape clip (not real media) is still not covered, and still warns", async () => {
+    // Regression guard: confirms the existing honesty warning (tested below with two
+    // rect clips) is not accidentally widened to claim coverage it doesn't have.
+    const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-uncovered-"));
+    try {
+      const composition = emptyStudioComposition({ width: 320, height: 240 });
+      const overlayTrack = composition.tracks.find((t) => t.kind === "overlay")!;
+      const rectBase = { ...base, trackId: overlayTrack.id, designLayer: { type: "rect" as const, fill: "#FF0000" }, designWidth: 60, designHeight: 40 };
+      const a = { ...rectBase, id: "cl_a", name: "A", startMs: 0, durationMs: 600 } as CompositionClip;
+      const b = { ...rectBase, id: "cl_b", name: "B", startMs: 600, durationMs: 600 } as CompositionClip;
+      composition.clips = [a, b];
+      composition.transitions = [{ id: "tx_1", fromClipId: "cl_a", toClipId: "cl_b", kind: "slide", durationMs: 300 }];
+      const result = await renderCompositionToVideoFile(composition, { outputDir: outDir, outputName: "uncovered", resolveSource: async () => ({ error: "unused" }) });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.warnings.some((w) => /transition/.test(w) && /text\/shape\/caption/.test(w))).toBe(true);
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not render yet", () => {
   test("transitions and keyframed camera moves produce warnings instead of silently disappearing", async () => {
     const outDir = await mkdtemp(join(tmpdir(), "kebu-video-render-motion-"));

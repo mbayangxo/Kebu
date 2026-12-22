@@ -9,6 +9,15 @@
  * canvas-to-WebM recorder, which is kept as-is for quick offline preview export.
  *
  * Honest v1 scope (documented, not hidden):
+ *  - Transitions (fade/dissolve/slide) between two *media* (image/video)
+ *    clips ARE rendered for real, using the exact same windows and easing as
+ *    `transitionEffect()` (lib/studio/video-motion.ts), the single function
+ *    the browser preview/export already use — fade dips through black,
+ *    dissolve crossfades with the outgoing clip still visible beneath, slide
+ *    pushes the incoming clip in from the right while the outgoing clip
+ *    slides out to the left. A transition where either side is a design
+ *    layer (text/rect/shape) or a caption is not yet covered and still
+ *    produces an explicit warning instead of silently rendering as a cut.
  *  - Clip position/scale/rotation/opacity/volume are the clip's own static
  *    fields, not interpolated per-keyframe in the server render yet (keyframed
  *    motion already renders correctly in the browser preview/export — porting
@@ -154,6 +163,63 @@ function trackKindFor(composition: StudioComposition, clip: CompositionClip) {
 
 const UNSUPPORTED_SHAPE_KINDS = new Set(["ellipse", "line", "icon", "frame"]);
 
+/** Only real image/video media clips go through the `overlay` filter path the transition math below targets. */
+function isMediaOverlayClip(composition: StudioComposition, clip: CompositionClip): boolean {
+  if (clip.designLayer) return clip.designLayer.type === "image" || clip.designLayer.type === "video";
+  const kind = trackKindFor(composition, clip);
+  return Boolean(clip.sourceUrl) && (kind === "video" || kind === "overlay");
+}
+
+type ResolvedTransition = { kind: "fade" | "dissolve" | "slide"; durationMs: number };
+
+/** A transition is only covered by this renderer when both sides are real media clips. */
+function transitionIsCoverable(composition: StudioComposition, t: StudioComposition["transitions"][number]): boolean {
+  const from = composition.clips.find((c) => c.id === t.fromClipId);
+  const to = composition.clips.find((c) => c.id === t.toClipId);
+  if (!from || !to) return false;
+  return isMediaOverlayClip(composition, from) && isMediaOverlayClip(composition, to);
+}
+
+function incomingTransitionFor(composition: StudioComposition, clip: CompositionClip): ResolvedTransition | null {
+  const t = composition.transitions.find((tx) => tx.toClipId === clip.id && tx.kind !== "cut" && tx.durationMs > 0);
+  if (!t || t.kind === "cut" || !transitionIsCoverable(composition, t)) return null;
+  return { kind: t.kind, durationMs: t.durationMs };
+}
+
+function outgoingTransitionFor(composition: StudioComposition, clip: CompositionClip): ResolvedTransition | null {
+  const t = composition.transitions.find((tx) => tx.fromClipId === clip.id && tx.kind !== "cut" && tx.durationMs > 0);
+  if (!t || t.kind === "cut" || !transitionIsCoverable(composition, t)) return null;
+  return { kind: t.kind, durationMs: t.durationMs };
+}
+
+/**
+ * How much of a transition's window (ms) is an opacity ramp, mirroring
+ * `transitionEffect()` exactly: fade splits its dip evenly between the
+ * outgoing clip's fade-out and the incoming clip's fade-in; dissolve ramps
+ * only the incoming clip in (the outgoing clip stays fully visible beneath
+ * it); slide has no opacity change at all (it only pushes position).
+ */
+function transitionFadeMs(kind: ResolvedTransition["kind"], durationMs: number, role: "incoming" | "outgoing"): number {
+  if (kind === "slide") return 0;
+  if (kind === "fade") return Math.round(durationMs / 2);
+  return role === "incoming" ? durationMs : 0; // dissolve
+}
+
+/**
+ * An ffmpeg overlay-`x`-expression term for the "slide" transition's offsetX,
+ * closed-form identical to `transitionEffect()`'s `easeProgress(u, "smooth")`
+ * (u*u*(3-2*u)) windowed to [windowStartSec, windowStartSec+durationMs]. `W`
+ * is ffmpeg's own builtin for the main input's width, so no numeric width
+ * needs to be threaded through. Evaluates to exactly 0 outside the window
+ * (`clip()` saturates u to 0 or 1), so it is safe to add unconditionally.
+ */
+function slideOffsetTerm(windowStartSec: number, durationMs: number, direction: "in" | "out"): string {
+  const dSec = Math.max(0.001, durationMs / 1000);
+  const u = `clip((t-${windowStartSec.toFixed(3)})/${dSec.toFixed(3)},0,1)`;
+  const smooth = `(${u})*(${u})*(3-2*(${u}))`;
+  return direction === "in" ? `(1-(${smooth}))*W` : `-(${smooth})*W`;
+}
+
 export async function renderCompositionToVideoFile(
   composition: StudioComposition,
   opts: RenderOptions,
@@ -164,10 +230,15 @@ export async function renderCompositionToVideoFile(
 
   if (!composition.clips.length) return { ok: false, error: "Nothing to render — add clips to the timeline first." };
 
-  // Say so instead of silently dropping motion the owner can see in the editor.
-  const motionTransitions = composition.transitions.filter((t) => t.kind !== "cut" && t.durationMs > 0);
-  if (motionTransitions.length) {
-    warnings.push(`${motionTransitions.length} transition${motionTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
+  // Transitions between two real media clips are rendered for real (see the
+  // module doc comment). Say so instead of silently dropping the rest —
+  // transitions touching a design/shape/caption clip, which this renderer
+  // does not yet cover.
+  const uncoveredTransitions = composition.transitions.filter(
+    (t) => t.kind !== "cut" && t.durationMs > 0 && !transitionIsCoverable(composition, t),
+  );
+  if (uncoveredTransitions.length) {
+    warnings.push(`${uncoveredTransitions.length} transition${uncoveredTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) touching a text/shape/caption clip are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
   }
   const motionKeyframes = composition.keyframes.filter((k) => k.property !== "volume");
   if (motionKeyframes.length) {
@@ -221,7 +292,17 @@ export async function renderCompositionToVideoFile(
       const kind = trackKindFor(composition, clip);
       return kind === "video" || kind === "overlay" || kind === "caption";
     })
-    .sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
+    .map((clip, index) => ({ clip, index }))
+    // Later-starting clips draw above earlier ones on the same track, matching
+    // `activeClipsInDrawOrder()` (lib/studio/preview-layers.ts), so an incoming
+    // dissolve/slide actually sits over the outgoing clip instead of under it.
+    .sort(
+      (a, b) =>
+        (trackOrder.get(a.clip.trackId) ?? 0) - (trackOrder.get(b.clip.trackId) ?? 0) ||
+        a.clip.startMs - b.clip.startMs ||
+        a.index - b.index,
+    )
+    .map(({ clip }) => clip);
 
   let current = `[${base}]`;
   let stageIndex = 0;
@@ -311,16 +392,41 @@ export async function renderCompositionToVideoFile(
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
       chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}:alpha=1`);
     }
+    // Real transitions (see the module doc comment and transitionFadeMs/slideOffsetTerm):
+    // these are additional, separate fade stages on top of any editorial fade above,
+    // which chain multiplicatively — exactly matching the browser's
+    // `xf.opacity * fx.opacity` combination in preview-layers.ts.
+    const incomingTransition = incomingTransitionFor(composition, clip);
+    const outgoingTransition = outgoingTransitionFor(composition, clip);
+    const incomingFadeMs = incomingTransition ? transitionFadeMs(incomingTransition.kind, incomingTransition.durationMs, "incoming") : 0;
+    const outgoingFadeMs = outgoingTransition ? transitionFadeMs(outgoingTransition.kind, outgoingTransition.durationMs, "outgoing") : 0;
+    if (incomingFadeMs > 0) chain.push(`fade=t=in:st=0:d=${(incomingFadeMs / 1000).toFixed(3)}:alpha=1`);
+    if (outgoingFadeMs > 0) {
+      const fadeStart = Math.max(0, localDurSec - outgoingFadeMs / 1000);
+      chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(outgoingFadeMs / 1000).toFixed(3)}:alpha=1`);
+    }
     chain.push(`tpad=start_duration=${startSec.toFixed(3)}:color=black@0.0`);
     const srcLabel = `src${idx}`;
     filterParts.push(`[${idx}:v]${chain.join(",")}[${srcLabel}]`);
 
     const designX = clip.designLayer ? Math.round(clip.x) : null;
     const designY = clip.designLayer ? Math.round(clip.y) : null;
-    const overlayX = designX ?? `(W/2+${Math.round(clip.x)}-w/2)`;
+    const baseOverlayX = designX ?? `(W/2+${Math.round(clip.x)}-w/2)`;
     const overlayY = designY ?? `(H/2+${Math.round(clip.y)}-h/2)`;
+    const slideTerms: string[] = [];
+    if (incomingTransition?.kind === "slide") slideTerms.push(slideOffsetTerm(startSec, incomingTransition.durationMs, "in"));
+    if (outgoingTransition?.kind === "slide") {
+      const ownEndSec = startSec + clip.durationMs / 1000;
+      slideTerms.push(slideOffsetTerm(ownEndSec - outgoingTransition.durationMs / 1000, outgoingTransition.durationMs, "out"));
+    }
+    const overlayX = slideTerms.length ? `(${baseOverlayX})+(${slideTerms.join("+")})` : baseOverlayX;
+    const evalFrame = slideTerms.length ? ":eval=frame" : "";
     const label = nextLabel();
-    filterParts.push(`${current}[${srcLabel}]overlay=x=${overlayX}:y=${overlayY}:enable='${enable}'[${label}]`);
+    // x/y must be quoted whenever they can contain a comma (the slide expression
+    // does): ffmpeg's filtergraph syntax splits on bare commas to separate chained
+    // filters, so an unquoted comma inside the expression gets misread as the end
+    // of this filter and the start of a bogus new one ("No such filter: '0'").
+    filterParts.push(`${current}[${srcLabel}]overlay=x='${overlayX}':y='${overlayY}':enable='${enable}'${evalFrame}[${label}]`);
     current = `[${label}]`;
 
     videoLabels.push({ label: srcLabel, clip, startMs: clip.startMs, endMs: clip.startMs + clip.durationMs });
