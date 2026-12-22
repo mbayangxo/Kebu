@@ -51,7 +51,9 @@ describe("For The Mayjor Good: standalone site per owner direction", () => {
     expect(html).toContain('class="kscene"');
     expect(html).toContain('src="/templates/maylecor/may-figure.png"');
     expect(html).toContain('href="/mission"');
-    expect(html).toContain("ig-chapters");
+    // Editorial chapters are interactive visual chapters with original illustrations.
+    expect(html).toContain('class="vch"');
+    expect(html).toContain('aria-label="Illustration: Art"');
     expect(html).toContain("Member updates");
   });
 
@@ -65,4 +67,16 @@ test("a saved form section without fields renders the default fields instead of 
   const html = renderToStaticMarkup(createElement(SiteFormSection, { sectionId: "f", props: { heading: "Write to us" } as never }));
   expect(html).toContain("Your name");
   expect(html).toContain("textarea");
+});
+
+describe("For The Mayjor Good: visual chapters on inner pages", () => {
+  test("Service and Opportunity tell their programmes as illustrated chapters with the same honest words", () => {
+    const service = render("service");
+    expect(service).toContain('class="vch"');
+    for (const t of ["School supplies", "SST &amp; talibés", "Food &amp; shower", "Medical &amp; clinics", "Monthly groceries", "Orphans"]) expect(service).toContain(`<h3>${t}</h3>`);
+    expect(service).toContain('aria-label="Illustration: Medical &amp; clinics"');
+    const opp = render("opportunity");
+    expect(opp).toContain("<h3>Youth jobs</h3>");
+    expect(opp).not.toContain("<img class=\"vch-photo\""); // illustrations only; no invented programme photography
+  });
 });

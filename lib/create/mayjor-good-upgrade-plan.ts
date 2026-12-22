@@ -74,7 +74,7 @@ export function planMayjorGoodUpgrade(saved: WebsiteDefinition): UpgradePlan {
     const additions: { id: string; present: boolean; reason: string }[] = [
       { id: "mayjor-home-scene", present: has((s) => s.type === "gallery" && (s.props as { layout?: string }).layout === "immersive"), reason: "Scroll-driven opening scene with May's cutout." },
       { id: "mayjor-home-marquee", present: has((s) => s.type === "marquee"), reason: "Programs marquee." },
-      { id: "mayjor-home-chapters", present: has((s) => s.type === "gallery" && (s.props as { layout?: string }).layout === "scroll-story"), reason: "Editorial chapters: Art, Opportunity, Service." },
+      { id: "mayjor-home-chapters", present: has((s) => s.type === "gallery" && ["scroll-story", "chapters"].includes((s.props as { layout?: string }).layout ?? "")), reason: "Editorial chapters: Art, Opportunity, Service." },
       { id: "mayjor-home-updates", present: has((s) => s.type === "newsletter"), reason: "Member updates signup." },
     ];
     for (const add of additions) {

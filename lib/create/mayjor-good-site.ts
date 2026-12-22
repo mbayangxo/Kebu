@@ -207,23 +207,26 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             type: "gallery",
             props: {
               heading: "Three ways we show up",
-              layout: "scroll-story",
+              layout: "chapters",
               items: [
                 {
                   src: "/templates/maylecor/portrait.jpg",
                   alt: "Art",
+                  art: "art",
                   copy: "Creative expression that builds confidence, alongside the core care work of school, food, health and jobs.",
                   href: "/art",
                 },
                 {
                   src: "/templates/maylecor/hero-collage.png",
                   alt: "Opportunity",
+                  art: "jobs",
                   copy: "Job opportunities and pathways so young people can earn and grow.",
                   href: "/opportunity",
                 },
                 {
                   src: "/templates/maylecor/press-photoshoot.png",
                   alt: "Service",
+                  art: "home",
                   copy: "School supplies, SST and talibés care, food and showers, clinic days, monthly groceries and care for orphans.",
                   href: "/service",
                 },
@@ -429,27 +432,16 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             },
           },
           {
-            id: "mayjor-opp-features",
-            type: "features",
+            id: "mayjor-opp-chapters",
+            type: "gallery",
             props: {
               heading: "What opportunity looks like",
+              layout: "chapters",
               items: [
-                {
-                  title: "Youth jobs",
-                  body: "Openings, apprenticeships, and paid work we help youth find or create.",
-                },
-                {
-                  title: "Learn for work",
-                  body: "Practical skills tied to real employers and creative careers.",
-                },
-                {
-                  title: "Student support",
-                  body: "Monthly groceries for students so hunger does not kill the chance to learn.",
-                },
-                {
-                  title: "Build",
-                  body: "Help youth start small projects and habits that lead to income.",
-                },
+                { src: "", alt: "Youth jobs", art: "jobs", copy: "Openings, apprenticeships, and paid work we help youth find or create.", href: "/contact" },
+                { src: "", alt: "Learn for work", art: "school", copy: "Practical skills tied to real employers and creative careers.", href: "/contact" },
+                { src: "", alt: "Student support", art: "groceries", copy: "Monthly groceries for students so hunger does not kill the chance to learn.", href: "/service" },
+                { src: "", alt: "Build", art: "mission", copy: "Help youth start small projects and habits that lead to income.", href: "/contact" },
               ],
             },
           },
@@ -485,36 +477,19 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             },
           },
           {
-            id: "mayjor-service-features",
-            type: "features",
+            // Interactive visual chapters: each service, its own original illustration, pinned scroll on desktop.
+            id: "mayjor-service-chapters",
+            type: "gallery",
             props: {
               heading: "How we serve",
-              layout: "moodboard",
+              layout: "chapters",
               items: [
-                {
-                  title: "School supplies",
-                  body: "Kits for classrooms — bags, books, pens, uniforms when needed.",
-                },
-                {
-                  title: "SST & talibés",
-                  body: "Food, showers, and steady care for talibés and SST with respect.",
-                },
-                {
-                  title: "Food & shower",
-                  body: "Meals and clean water / shower days so dignity comes first.",
-                },
-                {
-                  title: "Medical & clinics",
-                  body: "Medical help and monthly clinic visits — not one emergency only.",
-                },
-                {
-                  title: "Monthly groceries",
-                  body: "Grocery supplies monthly for families and students we walk with.",
-                },
-                {
-                  title: "Orphans",
-                  body: "Ongoing support for orphans — school, food, health, belonging.",
-                },
+                { src: "", alt: "School supplies", art: "school", copy: "Kits for classrooms — bags, books, pens, uniforms when needed.", href: "/contact" },
+                { src: "", alt: "SST & talibés", art: "mission", copy: "Food, showers, and steady care for talibés and SST with respect.", href: "/contact" },
+                { src: "", alt: "Food & shower", art: "meal", copy: "Meals and clean water / shower days so dignity comes first.", href: "/contact" },
+                { src: "", alt: "Medical & clinics", art: "clinic", copy: "Medical help and monthly clinic visits — not one emergency only.", href: "/contact" },
+                { src: "", alt: "Monthly groceries", art: "groceries", copy: "Grocery supplies monthly for families and students we walk with.", href: "/contact" },
+                { src: "", alt: "Orphans", art: "home", copy: "Ongoing support for orphans — school, food, health, belonging.", href: "/contact" },
               ],
             },
           },

@@ -4624,6 +4624,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value="space">3D space · cabin, dining room, lobby</option>
                               <option value="television-3d">3D television room · photos as channels</option>
                               <option value="board">Draggable campaign board · pan, zoom, cases</option>
+                              <option value="chapters">Visual chapters · pinned story, illustration per chapter</option>
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
@@ -4678,6 +4679,18 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
                                 />
+                                {section.props.layout==="chapters"&&<div className="space-y-1">
+                                  <textarea className="w-full text-xs rounded-lg px-2 py-1" style={{ border: `1px solid ${BUILDER.border}` }} rows={2} maxLength={480}
+                                    placeholder="Chapter words" aria-label={`Chapter ${idx + 1} words`} value={String((item as { copy?: string }).copy ?? "")}
+                                    onChange={(e) => { const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])]; items[idx] = { ...items[idx], src: items[idx]?.src ?? "", copy: e.target.value } as typeof item; updateSectionPropsForDevice(section.id, { items }); }} />
+                                  <label className="block text-xs">Illustration
+                                    <select className="block w-full border rounded p-2" aria-label={`Chapter ${idx + 1} illustration`} value={String((item as { art?: string }).art ?? "")}
+                                      onChange={(e) => { const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])]; items[idx] = { ...items[idx], src: items[idx]?.src ?? "", art: e.target.value || undefined } as typeof item; updateSectionPropsForDevice(section.id, { items }); }}>
+                                      <option value="">Pick from the words</option>
+                                      {["school","meal","clinic","groceries","home","jobs","art","mission","stories"].map((k) => <option key={k} value={k}>{k}</option>)}
+                                    </select></label>
+                                  <p className="text-[11px] opacity-70">The photo is optional; it appears as a small framed print beside the illustration.</p>
+                                </div>}
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
