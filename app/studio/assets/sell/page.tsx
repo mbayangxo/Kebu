@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { StudioWorldNav } from "@/app/components/studio/studio-world-nav";
 import { KEBU } from "@/lib/kebu-brand";
 
@@ -16,6 +17,13 @@ type DeveloperAsset = {
 
 /** model/environment/template go to a human reviewer instead of publishing instantly — see lib/studio/creative-assets-marketplace.ts. */
 const REVIEWED_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["model", "environment", "template"]);
+
+const ASSET_KINDS: readonly DeveloperAsset["kind"][] = [
+  "photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect",
+];
+function isAssetKind(value: string): value is DeveloperAsset["kind"] {
+  return (ASSET_KINDS as readonly string[]).includes(value);
+}
 
 type DeveloperProfile = { id: string; displayName: string; status: string } | null;
 
@@ -53,6 +61,15 @@ function formatUsd(cents: number): string {
 }
 
 export default function StudioAssetSellPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen" style={{ background: KEBU.cream }} />}>
+      <StudioAssetSellInner />
+    </Suspense>
+  );
+}
+
+function StudioAssetSellInner() {
+  const searchParams = useSearchParams();
   const [profile, setProfile] = useState<DeveloperProfile>(null);
   const [items, setItems] = useState<DeveloperAsset[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -108,6 +125,23 @@ export default function StudioAssetSellPage() {
     void refreshPayoutSettings();
     void refreshPayouts();
   }, []);
+
+  // Pre-fills the listing form from a real, already-uploaded file — e.g. the
+  // Emoji & Sticker Studio's "Publish to marketplace" action, which uploads
+  // through the existing /api/studio/upload route and hands off here with
+  // the real hosted URL. Additive: the form works exactly as before with no
+  // query params, and this never submits anything by itself — pricing and
+  // licensing stay an explicit choice on this page.
+  useEffect(() => {
+    const paramKind = searchParams.get("kind");
+    const paramFileUrl = searchParams.get("fileUrl");
+    const paramPreviewUrl = searchParams.get("previewUrl");
+    const paramName = searchParams.get("name");
+    if (paramKind && isAssetKind(paramKind)) setKind(paramKind);
+    if (paramFileUrl) setFileUrl(paramFileUrl);
+    if (paramPreviewUrl) setPreviewUrl(paramPreviewUrl);
+    if (paramName) setName(paramName);
+  }, [searchParams]);
 
   async function savePayoutSettings(event: React.FormEvent) {
     event.preventDefault();

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { StudioWorldNav } from "@/app/components/studio/studio-world-nav";
 import { KEBU } from "@/lib/kebu-brand";
@@ -21,7 +22,7 @@ import {
   type StickerSpec,
 } from "@/lib/studio/sticker-kit";
 import { STICKER_ANIMATIONS, stickerAnimationCss, stickerAnimationClassName, type StickerAnimation } from "@/lib/studio/sticker-animation";
-import { downloadStickerPng, stickerToPngDataUrl } from "@/lib/studio/sticker-export";
+import { downloadStickerPng, pngDataUrlToFile, stickerToPngDataUrl } from "@/lib/studio/sticker-export";
 
 type CollectionItem = { id: string; spec: StickerSpec; animation: StickerAnimation; label: string };
 type Collection = { id: string; name: string; items: CollectionItem[] };
@@ -30,9 +31,11 @@ const label = "block text-[9px] font-black uppercase tracking-[.14em]";
 const fieldStyle = { borderColor: KEBU.borders.default };
 
 export default function StickerStudioPage() {
+  const router = useRouter();
   const [spec, setSpec] = useState<StickerSpec>(defaultStickerSpec());
   const [animation, setAnimation] = useState<StickerAnimation>("none");
   const [itemLabel, setItemLabel] = useState("");
+  const [publishing, setPublishing] = useState(false);
 
   const [collections, setCollections] = useState<Collection[]>([]);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
@@ -147,6 +150,43 @@ export default function StickerStudioPage() {
     downloadStickerPng(result.dataUrl, filename);
   }
 
+  /**
+   * Rasterizes this sticker and uploads it through the existing Studio
+   * upload route (the real, already-proven general-purpose path into the
+   * site-assets bucket — no new storage decision needed), then hands off
+   * to the existing Sell form with the real hosted URL pre-filled.
+   * Pricing/licensing stays an explicit decision on that form; this never
+   * auto-submits a listing.
+   */
+  async function publishToMarketplace(publishSpec: StickerSpec, name: string) {
+    setPublishing(true);
+    setError(null);
+    try {
+      const rendered = await stickerToPngDataUrl(publishSpec, 512);
+      if ("error" in rendered) {
+        setError(rendered.error);
+        return;
+      }
+      const made = pngDataUrlToFile(rendered.dataUrl, `${name || "sticker"}.png`);
+      if ("error" in made) {
+        setError(made.error);
+        return;
+      }
+      const form = new FormData();
+      form.set("file", made.file);
+      const res = await fetch("/api/studio/upload", { method: "POST", credentials: "include", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not upload this sticker for publishing.");
+        return;
+      }
+      const params = new URLSearchParams({ kind: "sticker", fileUrl: data.url, previewUrl: data.url, name: name || "Sticker" });
+      router.push(`/studio/assets/sell?${params.toString()}`);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#FFFCF8] text-black">
       <StudioWorldNav />
@@ -237,6 +277,15 @@ export default function StickerStudioPage() {
                 </button>
                 <button type="button" onClick={() => void exportPng(spec, "sticker.png")} className="min-h-11 rounded-full border px-5 text-[10px] font-black uppercase tracking-[.12em]" style={fieldStyle}>
                   Export PNG
+                </button>
+                <button
+                  type="button"
+                  disabled={publishing}
+                  onClick={() => void publishToMarketplace(spec, itemLabel.trim())}
+                  className="min-h-11 rounded-full px-5 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40"
+                  style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}
+                >
+                  {publishing ? "Preparing…" : "Publish to marketplace"}
                 </button>
               </div>
             </div>

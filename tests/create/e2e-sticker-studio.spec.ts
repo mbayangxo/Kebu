@@ -114,6 +114,41 @@ test.describe("Emoji & Sticker Studio", () => {
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toHaveLength(0);
   });
 
+  test("publishes to the marketplace by uploading the real PNG and handing off to the Sell form pre-filled", async ({ page }) => {
+    await page.route("**/api/studio/sticker-collections", (route) => route.fulfill({ json: { collections: [] } }));
+
+    let uploadedBytesLength: number | null = null;
+    await page.route("**/api/studio/upload", async (route) => {
+      const buffer = route.request().postDataBuffer();
+      uploadedBytesLength = buffer?.length ?? 0;
+      await route.fulfill({
+        json: { url: "https://cdn.kebu.test/stickers/abc.png", path: "u1/studio/misc/abc.png", kind: "image", mime: "image/png", uploadId: "upload-1" },
+      });
+    });
+    // The destination page's own fetches, so landing there after the hand-off is clean.
+    await page.route("**/api/studio/creative-assets/developer", (route) => route.fulfill({ json: { profile: null, items: [] } }));
+    await page.route("**/api/developer/payout-settings", (route) => route.fulfill({ json: { settings: null, liveDisbursement: null } }));
+    await page.route("**/api/developer/payouts", (route) => route.fulfill({ json: { items: [], earnings: null } }));
+
+    await page.goto(PAGE_URL, { waitUntil: "networkidle" });
+    await page.getByPlaceholder("Label (optional)").fill("Happy wave");
+    await page.getByRole("button", { name: "Publish to marketplace" }).click();
+
+    await page.waitForURL(/\/studio\/assets\/sell\?/);
+    expect(uploadedBytesLength).not.toBeNull();
+    expect(uploadedBytesLength!).toBeGreaterThan(0); // a real rasterized PNG was uploaded, not an empty body
+
+    const url = new URL(page.url());
+    expect(url.searchParams.get("kind")).toBe("sticker");
+    expect(url.searchParams.get("fileUrl")).toBe("https://cdn.kebu.test/stickers/abc.png");
+    expect(url.searchParams.get("name")).toBe("Happy wave");
+
+    // The Sell form is genuinely pre-filled from those params, not just a URL with no effect.
+    await expect(page.getByLabel("Kind")).toHaveValue("sticker");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Happy wave");
+    await expect(page.getByLabel("File URL")).toHaveValue("https://cdn.kebu.test/stickers/abc.png");
+  });
+
   test("renders usably on a phone-width viewport", async ({ page }) => {
     await page.route("**/api/studio/sticker-collections", (route) => route.fulfill({ json: { collections: [] } }));
     await page.setViewportSize({ width: 390, height: 844 });
