@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { GenerationTarget, GenerationBrief } from "@/lib/generation/contracts";
 import type { GenerationView } from "@/lib/generation/api";
+import { shouldSendAdvance } from "@/lib/generation/poll";
 const control = "w-full rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-sm";
 const button = "rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold disabled:opacity-40";
 const labels: Record<string, string> = { queued: "Queued", planning: "Preparing direction", generating: "Building editable content", checking: "Checking layouts", reviewing: "Reviewing the rendered design", repairing: "Repairing presentation", awaiting_approval: "Choose your direction", ready: "Ready to review", needs_attention: "Needs your input", needs_rebase: "Your saved work changed", cancelled: "Cancelled", accepted: "Saved to your draft" };
@@ -41,7 +42,12 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
         const response = await fetch(`/api/generation/runs/${pollingId}`, { credentials: "include" });
         const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "Status is unavailable. Reload before requesting again.");
         if (cancelled) return; remember(body.run);
-        if (["queued", "working"].includes(body.run.state)) {
+        // Only POST when it can actually do something: immediately while
+        // "queued" (nothing is in flight), or once the server-side lease
+        // could plausibly have expired without us hearing about it (crash
+        // recovery) — never as a routine "still working?" nudge, since that
+        // is a guaranteed no-op every tick for the whole stage duration.
+        if (shouldSendAdvance(body.run.state, body.run.updated_at)) {
           const advance = await fetch(`/api/generation/runs/${pollingId}`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "advance" }) });
           if (!advance.ok) throw new Error("Could not resume this request. Reload its saved status.");
         }
