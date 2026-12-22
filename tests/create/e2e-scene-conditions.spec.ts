@@ -65,4 +65,15 @@ test.describe("Scene Studio trigger conditions", () => {
     await page.getByRole("button", { name: "Branch" }).click(); // Intro is active -> condition met -> goto 90%
     expect(await topOf(page, "Secret")).toBeCloseTo(19, 0); // Secret: y 10->20, at 90% -> 19
   });
+
+  test("a trigger's second action pair (open) navigates for real, alongside its own scene jump", async ({ page }) => {
+    await open(page);
+    const jump = page.getByRole("button", { name: "Jump" });
+    const introTopBefore = await topOf(page, "Intro");
+    await jump.click();
+    // The scene jump still happens (goto 50%): Intro moves from its frame-0 pose.
+    await expect.poll(() => topOf(page, "Intro")).not.toBeCloseTo(introTopBefore, 0);
+    // And the second action actually navigated the real page, not just local state.
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#opened");
+  });
 });

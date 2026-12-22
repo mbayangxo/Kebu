@@ -38,6 +38,14 @@ export function Layers({tracks,at,base,editor}:{tracks:Track[];at:number;base:st
      const resolved=triggerTarget(tracks,trigger,activeIndex);
      if(resolved===null)return;
      setActive({index:i,at,hover,target:resolved});
+     // A second trigger action alongside the scene jump above: once resolved
+     // (unconditional, or its condition is actually met), also navigate.
+     // Only for a real click, and never in the Builder's own preview, where
+     // a trigger's job is to demonstrate the jump, not leave the canvas.
+     if(!hover&&!editor&&trigger.open){
+       const dest=destination(trigger.open,base);
+       if(dest)window.location.href=dest;
+     }
    }
    return <button key={i} type="button" className="ks-layer ks-trigger" style={style} disabled={locked&&!pressed}
      aria-label={t.label.trim()||"Activate layer "+(i+1)} aria-pressed={pressed}

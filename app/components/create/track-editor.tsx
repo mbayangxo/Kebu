@@ -124,7 +124,10 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  {track.trigger.requires.otherwise!==undefined&&<label>Otherwise, go to {track.trigger.requires.otherwise}%
  <input className="block w-full" type="range" min="0" max="100" value={track.trigger.requires.otherwise} onChange={e=>change({trigger:{...track.trigger!,requires:{...track.trigger!.requires!,otherwise:+e.target.value}}})}/></label>}
  <p>{track.trigger.requires.otherwise!==undefined?"A real branch: it jumps to a different place depending on the condition.":"Locked and shown dimmed until the condition is met — nothing happens if activated early."}</p>
- </>}</>}
+ </>}
+ {track.trigger.on==="click"&&<label>Also open a page when activated (optional)<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.trigger.open??""} onChange={e=>change({trigger:{...track.trigger!,open:e.target.value||undefined}})}/></label>}
+ {track.trigger.open&&<p>Navigates there the moment this control actually acts — locked, it still does nothing.</p>}
+ </>}
  <label>Mask<select className="block w-full border p-2" value={track.mask?.shape??"none"} onChange={e=>{
    const shape=e.target.value;
    change({mask:shape==="none"?undefined:{shape:shape as NonNullable<Track["mask"]>["shape"]}});

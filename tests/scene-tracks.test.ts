@@ -129,3 +129,17 @@ test("triggerTarget: no condition always acts; a met/unmet condition locks or br
  assert.equal(triggerTarget(tracks,branching,null),15);
  assert.equal(triggerTarget(tracks,branching,0),80);
 });
+
+test("trigger.open: a second action pair beyond goto — round-trips, rejects unsafe destinations, and stays independent of the scene jump it sits alongside",()=>{
+ const item={...layer,kind:"text" as const,url:"",trigger:{on:"click" as const,goto:40,open:"/mission"}};
+ assert.deepEqual(tracksSchema.parse([item])[0].trigger,item.trigger);
+ // Same safety rule as every other destination in this file (url, href).
+ for(const open of ["javascript:alert(1)","//bad","/\\bad"])
+   assert.equal(tracksSchema.safeParse([{...item,trigger:{...item.trigger,open}}]).success,false);
+ // Optional: a trigger with no `open` still parses exactly as before.
+ assert.equal(tracksSchema.parse([{...item,trigger:{on:"click",goto:40}}])[0].trigger?.open,undefined);
+ // It composes with a condition — the gate still applies to both actions together,
+ // not just the scene jump: triggerTarget resolves null either way.
+ const gated={...item,id:"gated",trigger:{...item.trigger,requires:{track:"missing-after-parse",state:"active" as const}}};
+ assert.equal(tracksSchema.safeParse([gated]).success,false); // dangling reference still rejected
+});

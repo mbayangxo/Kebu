@@ -3,6 +3,8 @@ import { easeProgress } from "./motion-core";
 import { z } from "zod";
 
 const percent = z.number().min(0).max(100);
+/** Shared with `trigger.open` — same safety rule as a track's own `url`. */
+const safeDestination = /^(?:https:\/\/|\/(?!\/)|#)[^\s\\]*$/i;
 const frameSchema = z.object({
   at: percent,
   x: percent,
@@ -36,6 +38,12 @@ export const tracksSchema = z.array(z.object({
   trigger: z.object({
     on:z.enum(["click","hover"]),
     goto:percent,
+    /** A second action pair alongside the scene jump every trigger already does:
+     * once the condition resolves (met, or an unconditional trigger), also
+     * navigate here — e.g. a gated CTA that unlocks into a real destination,
+     * not just a different scroll position. Hover triggers ignore it (a
+     * pointer entering a layer should never navigate the page away). */
+    open: z.string().max(500).refine(value => !value || safeDestination.test(value)).optional(),
     /** A condition: this trigger only acts on another layer's own trigger
      * being currently active/inactive. Met → use `goto`. Not met → jump to
      * `otherwise` if given (a real branch), or do nothing at all — locked —
@@ -49,7 +57,7 @@ export const tracksSchema = z.array(z.object({
   /** Reveals the layer through a shape, animated by each frame's `maskReveal`. */
   mask: z.object({ shape: z.enum(["circle","rect-left","rect-right","rect-up","rect-down","diamond"]) }).optional(),
   label: z.string().max(80),
-  url: z.string().max(500).refine(value => !value || /^(?:https:\/\/|\/(?!\/)|#)[^\s\\]*$/i.test(value)),
+  url: z.string().max(500).refine(value => !value || safeDestination.test(value)),
   frames: z.array(frameSchema).min(1).max(20).refine(fs => fs.every((f,i)=> !i || f.at>fs[i-1].at)),
 }).refine(t=>(!t.trigger&&!t.mask)||t.kind!=="link","Links navigate directly.")
   .refine(t=>!t.trigger?.requires||t.trigger.requires.track!==t.id,"A trigger's condition cannot reference its own layer."))

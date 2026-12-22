@@ -84,7 +84,9 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
         sections: [
           navSection("home"),
           {
-            // Opening scene: May's cutout crosses her city as the title settles.
+            // Opening scene: May's cutout arcs across her city on a curved path as a
+            // masked title wipes in; two click layers (Discover → See the moment) let
+            // a visitor jump ahead, the second genuinely locked until the first is used.
             // Scroll-driven on the immersive/hybrid site; reduced motion shows the final frame.
             id: "mayjor-home-scene",
             type: "gallery",
@@ -102,21 +104,30 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                   copy: "School supplies, everyday care and a first step into work.",
                   tracks: [
                     {
+                      id: "mayjor-figure",
                       kind: "image",
                       label: "May Lècor",
                       url: "/templates/maylecor/may-figure.png",
+                      // A real curved path (not a straight line): she starts off to the
+                      // left and sweeps to a rest position on the right, the control point
+                      // bowing the path below the title's own band (y 24-34) so the arc
+                      // never cuts through it — "crosses her city" made literal.
                       frames: [
-                        { at: 0, x: 74, y: 64, rotation: -4, scale: 0.85, opacity: 100, ease: "smooth" },
-                        { at: 100, x: 70, y: 56, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
+                        { at: 0, x: 15, y: 74, rotation: -6, scale: 0.82, opacity: 100, ease: "smooth", curve: { x: 25, y: 65 } },
+                        { at: 100, x: 72, y: 55, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
                       ],
                     },
                     {
                       kind: "text",
                       label: "For The Mayjor Good",
                       url: "",
+                      // Wipes in left-to-right instead of a plain fade — a circle mask reads
+                      // as a messy partial-glyph clip on a wide, short heading like this one;
+                      // a side wipe keeps every revealed letter whole.
+                      mask: { shape: "rect-left" },
                       frames: [
-                        { at: 0, x: 35, y: 27, rotation: -2, scale: 0.94, opacity: 100, ease: "out" },
-                        { at: 60, x: 38, y: 24, rotation: 0, scale: 1.15, opacity: 100, ease: "linear" },
+                        { at: 0, x: 35, y: 27, rotation: -2, scale: 0.94, opacity: 100, maskReveal: 0, ease: "out" },
+                        { at: 60, x: 38, y: 24, rotation: 0, scale: 1.15, opacity: 100, maskReveal: 100, ease: "linear" },
                       ],
                     },
                     {
@@ -126,6 +137,38 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                       frames: [
                         { at: 0, x: 26, y: 42, rotation: 0, scale: 1, opacity: 100, ease: "smooth" },
                         { at: 70, x: 22, y: 36, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
+                      ],
+                    },
+                    {
+                      // Always available: jumps ahead to the resting arrangement. A pill
+                      // (not plain 6cqw heading-sized text) keeps it a legible, self-
+                      // contained control against a busy photo backdrop — stacked on the
+                      // right, clear of the title, "Our mission" and the bottom info panel.
+                      // scale 0.32 tames the layer system's headline-sized 6cqw font down
+                      // to an ordinary small-button size (the transform scales the pill's
+                      // painted size, confirmed in the browser — see the PR evidence).
+                      id: "mayjor-discover",
+                      kind: "text",
+                      label: "Discover ↓",
+                      url: "",
+                      sticker: { shape: "pill", fill: "#E9006B" },
+                      trigger: { on: "click", goto: 60 },
+                      frames: [
+                        { at: 0, x: 84, y: 48, rotation: 0, scale: 0.32, opacity: 0, ease: "smooth" },
+                        { at: 30, x: 84, y: 48, rotation: 0, scale: 0.32, opacity: 100, ease: "out" },
+                      ],
+                    },
+                    {
+                      // A genuine lock, not a lesser visual treatment: this control is
+                      // `disabled` (see scene-layers.tsx) until "Discover" has been used.
+                      kind: "text",
+                      label: "See the moment",
+                      url: "",
+                      sticker: { shape: "pill", fill: "#E9006B" },
+                      trigger: { on: "click", goto: 100, requires: { track: "mayjor-discover", state: "active" } },
+                      frames: [
+                        { at: 0, x: 84, y: 62, rotation: 0, scale: 0.32, opacity: 0, ease: "smooth" },
+                        { at: 30, x: 84, y: 62, rotation: 0, scale: 0.32, opacity: 100, ease: "out" },
                       ],
                     },
                   ],

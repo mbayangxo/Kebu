@@ -107,6 +107,7 @@ import {
   getResponsiveState,
   markResponsiveCustom,
   mergeDeviceAwareSectionProps,
+  readDeviceOverride,
   storeAutoOverrides,
 } from "@/lib/create/device-overrides";
 import { generateDeviceOverrides, COMPOSABLE_SECTION_TYPES } from "@/lib/create/responsive-composer";
@@ -183,6 +184,16 @@ type Section = {
   section_type: string;
   sort_order: number;
   props: Record<string, unknown>;
+};
+
+/** One "gallery" section item (a photo/scene shot), as the inspector edits it — named so
+ * it can be referenced before a `.map` callback's own `item` parameter is in scope (e.g.
+ * the per-device source array itself), not just inside the callback. */
+type GalleryBuilderItem = {
+  src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string;
+  action?: string; clipIn?: number; clipOut?: number; tracks?: SceneTrack[]; modelUrl?: string;
+  cameraKeys?: CameraKey[]; animationClip?: number; hotspots?: Hotspot[]; camera?: string;
+  objectMotion?: string; light?: number; foreground?: string; pinX?: number; pinY?: number;
 };
 
 type Project = {
@@ -4637,15 +4648,19 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value={3}>3</option>
                             </select>
                           </label>
-                          {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                          {/* Reads/writes go through the effective per-device items (readDeviceOverride),
+                              not the raw desktop base — editing a photo, 3D field or a motion-editor
+                              track while Tablet/Mobile is selected now lands in that device's own
+                              override instead of silently overwriting the shared desktop composition. */}
+                          {((readDeviceOverride(section.props, device, "items") as GalleryBuilderItem[] | undefined) ?? []).map(
+                            (item: GalleryBuilderItem, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
                                   label={`Photo ${idx + 1}`}
                                   value={String(item?.src ?? "")}
                                   onChange={(url) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], src: url, alt: items[idx]?.alt ?? "" };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4656,7 +4671,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   placeholder="Caption (optional)"
                                   value={String(item?.alt ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], src: items[idx]?.src ?? "", alt: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4665,15 +4680,15 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
                                   <TrackEditor projectId={projectId} src={item.src} tracks={item.tracks} save={tracks=>{
- const items=[...(section.props.items as typeof item[])];
+ const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
  items[idx]={...item,tracks};
  updateSectionPropsForDevice(section.id,{items});
  }}/>
  {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
- <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
+ <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
-                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],...(field==="modelUrl"?{animationClip:undefined}:{}),[field]:field==="light"?Number(v):v};
                                       updateSectionPropsForDevice(section.id,{items});
                                     };
@@ -4683,23 +4698,23 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
                                   })}
                                   <ModelUploadButton projectId={projectId} onUploaded={url=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>
                                   {item.modelUrl&&/^https:\/\//i.test(item.modelUrl)&&<CameraEditor url={item.modelUrl} cameraKeys={item.cameraKeys} animationClip={item.animationClip}
                                     path={item.camera} motion={item.objectMotion} light={item.light} save={patch=>{
-                                      const items=[...(section.props.items as typeof item[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],...patch};
                                       updateSectionPropsForDevice(section.id,{items});
                                     }}/>}
                                   {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],hotspots};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>:null}</details>
                                   <div className="text-xs"><AssetUrlPicker projectId={projectId} label="Foreground cutout" value={item.foreground??""} onChange={url=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],foreground:url};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/></div>
@@ -4708,7 +4723,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     return <label className="block text-xs" key={field}>{{action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
                                     <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
                                     value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
-                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],[field]:numeric?Number(e.target.value):e.target.value};
                                       updateSectionPropsForDevice(section.id,{items});
                                     }}/></label>
@@ -4719,7 +4734,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     {{group:"Category",copy:"Description",href:"Destination (https:// or /page)",videoSrc:"Video file URL"}[field]}
                                     <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300,videoSrc:500}[field]}
                                       value={item?.[field]??""} onChange={e=>{
-                                        const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                        const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                         items[idx]={...items[idx],[field]:e.target.value};
                                         updateSectionPropsForDevice(section.id,{items});
                                       }}/>
@@ -4729,7 +4744,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   type="button"
                                   className="text-[10px] text-red-600"
                                   onClick={() => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items.splice(idx, 1);
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4745,7 +4760,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             style={{ color: BUILDER.orange }}
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as GalleryBuilderItem[] | undefined) ?? []),
                                 { src: "", alt: "" },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
