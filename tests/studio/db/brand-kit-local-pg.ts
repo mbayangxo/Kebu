@@ -1,11 +1,12 @@
 /**
  * Disposable, fully local PostgreSQL database for real RLS tests on
- * `business_brand_kits` — not hosted Supabase QA (unreachable from this
- * sandbox) and not production. Builds the real table DDL and the original
- * owner-only RLS policy (supabase/migrations_archive/legacy/064_creation_stack_slices.sql),
- * plus `businesses`/`business_members` (supabase/migrations_archive/legacy/005_kebu_id_draft_business.sql,
+ * `business_brand_kits` and its new permission/version tables — not hosted
+ * Supabase QA (unreachable from this sandbox) and not production. Builds
+ * the real table DDL and the original owner-only RLS policy
+ * (supabase/migrations_archive/legacy/064_creation_stack_slices.sql), plus
+ * `businesses`/`business_members` (supabase/migrations_archive/legacy/005_kebu_id_draft_business.sql,
  * trimmed to the columns this policy reads), against a genuine PostgreSQL
- * engine — RLS is not something a JS mock can prove. `applyTeamSharingRollout`
+ * engine — RLS is not something a JS mock can prove. `applyBrandKitPermissionsRollout`
  * then applies the real, unmodified rollout file so tests exercise exactly
  * what would ship.
  */
@@ -15,7 +16,7 @@ import { join } from "path";
 import { Pool, type PoolClient } from "pg";
 
 export const LOCAL_URL = process.env.LOCAL_PG_TEST_URL ?? "postgres://postgres:localtest@127.0.0.1:5432/postgres";
-const ROLLOUT_FILE = join(__dirname, "../../../supabase/rollouts/business-brand-kits-team-sharing.sql");
+const ROLLOUT_FILE = join(__dirname, "../../../supabase/rollouts/business-brand-kit-permissions.sql");
 
 export type Db = { pool: Pool; adminPool: Pool; name: string };
 
@@ -73,8 +74,9 @@ export async function createBrandKitTestDb(): Promise<Db> {
         created_at timestamptz NOT NULL DEFAULT now()
       )
     `);
-    // Real business_members DDL + role check (005 + 055_team_invites_demo_orders.sql), trimmed
-    // to the columns private.can_read_business_brand_kit() reads.
+    // Real business_members DDL + role check (005 + 055_team_invites_demo_orders.sql +
+    // this rollout's own 'brand_manager' addition), trimmed to the columns the
+    // authorization functions read.
     await c.query(`
       CREATE TABLE public.business_members (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -82,8 +84,8 @@ export async function createBrandKitTestDb(): Promise<Db> {
         user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
         role text NOT NULL CHECK (role IN (
           'founder', 'cofounder', 'beneficial_owner', 'director', 'administrator',
-          'finance_manager', 'store_manager', 'manager', 'creative', 'developer',
-          'designer', 'employee', 'accountant', 'legal_representative', 'viewer'
+          'finance_manager', 'store_manager', 'manager', 'creative', 'brand_manager',
+          'developer', 'designer', 'employee', 'accountant', 'legal_representative', 'viewer'
         )),
         status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'invited', 'removed')),
         UNIQUE (business_id, user_id)
@@ -91,13 +93,26 @@ export async function createBrandKitTestDb(): Promise<Db> {
     `);
 
     // Real business_brand_kits DDL (064_creation_stack_slices.sql + 20260920120000_brand_spaces.sql's
-    // added columns, trimmed to what the RLS policy and route touch).
+    // added columns, trimmed to what the RLS policy, trigger and restore RPC touch).
     await c.query(`
       CREATE TABLE public.business_brand_kits (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
         business_id uuid REFERENCES public.businesses(id) ON DELETE SET NULL,
         name text NOT NULL DEFAULT 'Brand kit',
+        logo_url text NOT NULL DEFAULT '',
+        primary_color text NOT NULL DEFAULT '#0F0D33',
+        accent_color text NOT NULL DEFAULT '#E05A2B',
+        background_color text NOT NULL DEFAULT '#FAFAF8',
+        text_color text NOT NULL DEFAULT '#0F0D33',
+        font_display text NOT NULL DEFAULT 'Fraunces',
+        font_body text NOT NULL DEFAULT 'system-ui',
+        logos jsonb NOT NULL DEFAULT '[]'::jsonb,
+        color_roles jsonb NOT NULL DEFAULT '{}'::jsonb,
+        typography_roles jsonb NOT NULL DEFAULT '{}'::jsonb,
+        imagery_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
+        voice_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
+        approved_asset_ids uuid[] NOT NULL DEFAULT '{}',
         is_default boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now()
@@ -118,8 +133,8 @@ export async function createBrandKitTestDb(): Promise<Db> {
   }
 }
 
-/** Applies the real, unmodified rollout file (supabase/rollouts/business-brand-kits-team-sharing.sql). */
-export async function applyTeamSharingRollout(db: Db): Promise<void> {
+/** Applies the real, unmodified rollout file (supabase/rollouts/business-brand-kit-permissions.sql). */
+export async function applyBrandKitPermissionsRollout(db: Db): Promise<void> {
   const sql = readFileSync(ROLLOUT_FILE, "utf8");
   await db.pool.query(sql);
 }
