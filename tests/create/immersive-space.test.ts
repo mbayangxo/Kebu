@@ -22,8 +22,9 @@ describe("immersive space spec", () => {
 
   it("round-trips through JSON (what Studio saves and Builder stores)", () => {
     const space = kdirectionAircraft();
-    const again = parseImmersiveSpace(JSON.parse(JSON.stringify(space)));
-    expect(again).toEqual({ ok: true, space });
+    const first = parseImmersiveSpace(space);
+    const again = parseImmersiveSpace(JSON.parse(JSON.stringify(first.ok ? first.space : null)));
+    expect(again).toEqual(first);
   });
 
   it("expands the aircraft layout into named seats, consoles, windows and a door", () => {

@@ -13,6 +13,8 @@ import {
 } from "@/lib/create/immersive-space";
 import type { BuiltSpace } from "@/lib/create/immersive-space-three";
 
+export type StageScreen = { objectId: string; width: number; height: number; children: ReactNode };
+
 export type SpaceStageHandle = {
   /** Binary glTF of the current scene (for Blender and other 3D tools). */
   exportGlb: () => Promise<Blob | null>;
@@ -71,11 +73,24 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   /** Hotspot buttons duplicate other controls: keep them out of the tab order. */
   hotspotsInTabOrder?: boolean;
   /** Live HTML pinned onto a television screen in the scene, with true perspective. */
-  screen?: { objectId: string; width: number; height: number; children: ReactNode };
-}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen }, ref) {
-  const screenEl = useRef<HTMLDivElement>(null);
-  const screenRef = useRef(screen);
-  screenRef.current = screen;
+  screen?: StageScreen;
+  /** Live HTML pinned onto any number of screens (phones, laptops, billboards, frames…). */
+  screens?: StageScreen[];
+  /** Object offsets from timelines (see BuiltSpace.pose). */
+  poses?: Record<string, Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>>;
+  /** Any click on a scene object (after the hotspot→chapter behaviour). */
+  onObjectClick?: (objectId: string) => void;
+  /** Pointer rests on a scene object (mouse/pen only); null when it leaves. */
+  onObjectHover?: (objectId: string | null) => void;
+  /** Objects that react to clicks (shown with a pointer cursor). */
+  interactiveIds?: string[];
+}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen, screens, poses, onObjectClick, onObjectHover, interactiveIds }, ref) {
+  const allScreens = screens ?? (screen ? [screen] : []);
+  const screenEls = useRef<(HTMLDivElement | null)[]>([]);
+  const screensRef = useRef(allScreens);
+  screensRef.current = allScreens;
+  const posesRef = useRef(poses);
+  posesRef.current = poses;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spots = useRef<(HTMLButtonElement | null)[]>([]);
@@ -96,8 +111,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     gap: 0,
     lastRender: 0,
   });
-  const callbacks = useRef({ onSelectStop, onReady, onFail });
-  callbacks.current = { onSelectStop, onReady, onFail };
+  const callbacks = useRef({ onSelectStop, onReady, onFail, onObjectClick, onObjectHover });
+  callbacks.current = { onSelectStop, onReady, onFail, onObjectClick, onObjectHover };
   const [ready, setReady] = useState(false);
   const spaceKey = JSON.stringify(space);
 
@@ -188,6 +203,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     state.current.wantLook = look;
     state.current.dirty = true;
   }, [look]);
+  // Re-render when timeline poses move objects.
+  useEffect(() => { state.current.dirty = true; }, [poses]);
 
   // Render loop: runs only while the camera moves, the look eases or the sky drifts.
   useEffect(() => {
@@ -233,6 +250,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       rt.camera.fov = pose.fov;
       rt.camera.updateProjectionMatrix();
       rt.camera.lookAt(...pose.target);
+      const ps = posesRef.current;
+      if (ps) for (const [id, p] of Object.entries(ps)) rt.built.pose(id, p);
       const t0 = performance.now();
       rt.renderer.render(rt.scene, rt.camera);
       s.cost = s.cost * 0.85 + (performance.now() - t0) * 0.15;
@@ -244,15 +263,16 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         rt.renderer.setPixelRatio(1);
         resize();
       }
-      // Pin live screen content onto the TV glass.
-      const sc = screenRef.current, el = screenEl.current;
-      const corners = sc ? rt.built.screens.get(sc.objectId) : undefined;
-      if (sc && el && corners) {
-        const pts = corners.map((c) => c.clone().project(rt.camera));
+      // Pin live content onto every screen.
+      screensRef.current.forEach((sc, k) => {
+        const el = screenEls.current[k];
+        const corners = rt.built.screenCorners(sc.objectId);
+        if (!el || !corners) return;
+        const pts = corners.map((c) => c.project(rt.camera));
         const inFront = pts.every((p) => p.z < 1);
         const m = inFront ? quadMatrix3d(sc.width, sc.height, pts.map((p) => [((p.x + 1) / 2) * box.w, ((1 - p.y) / 2) * box.h])) : null;
         el.style.transform = m ?? "scale(0)";
-      }
+      });
       // Pin hotspot buttons to their 3D anchors.
       space.stops.forEach((st, i) => {
         const btn = spots.current[i];
@@ -311,17 +331,33 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
 
   // Click on the 3D scene: if it hits an object that a stop points at, go there.
   const down = useRef<{ x: number; y: number } | null>(null);
-  function pick(clientX: number, clientY: number) {
+  function hitAt(clientX: number, clientY: number): string | undefined {
     const rt = runtime.current, el = host.current;
-    if (!rt || !el) return;
+    if (!rt || !el) return undefined;
     const r = el.getBoundingClientRect();
     const ray = new rt.THREE.Raycaster();
     ray.setFromCamera(new rt.THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), rt.camera);
     const hit = ray.intersectObject(rt.built.root, true).find((h) => typeof h.object.userData.objectId === "string");
-    const id = hit?.object.userData.objectId as string | undefined;
+    return hit?.object.userData.objectId as string | undefined;
+  }
+  const hover = useRef<{ id: string | null; at: number }>({ id: null, at: 0 });
+  function move(e: React.PointerEvent) {
+    if (e.pointerType === "touch" || down.current) return;
+    const now = performance.now();
+    if (now - hover.current.at < 120) return;
+    hover.current.at = now;
+    const id = hitAt(e.clientX, e.clientY) ?? null;
+    if (host.current) host.current.style.cursor = id && (interactiveIds?.includes(id) || space.stops.some((st) => st.hotspot?.objectId === id)) ? "pointer" : "";
+    if (id === hover.current.id) return;
+    hover.current.id = id;
+    callbacks.current.onObjectHover?.(id);
+  }
+  function pick(clientX: number, clientY: number) {
+    const id = hitAt(clientX, clientY);
     if (!id) return;
     const i = space.stops.findIndex((st) => st.hotspot?.objectId === id);
     if (i >= 0) callbacks.current.onSelectStop?.(i);
+    callbacks.current.onObjectClick?.(id);
   }
 
   return (
@@ -331,6 +367,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       data-ready={ready ? "true" : "false"}
       data-testid="space-stage"
       onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerMove={move}
+      onPointerLeave={() => { if (hover.current.id) { hover.current.id = null; callbacks.current.onObjectHover?.(null); } }}
       onPointerUp={(e) => {
         const d = down.current;
         down.current = null;
@@ -339,12 +377,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       style={{ position: "absolute", inset: 0, overflow: "hidden" }}
     >
       <canvas ref={canvas} role="img" aria-label={label} style={{ display: "block", width: "100%", height: "100%" }} />
-      {screen ? (
-        <div ref={screenEl} className="kebu-space-screen" data-testid="space-screen"
-          style={{ position: "absolute", left: 0, top: 0, width: screen.width, height: screen.height, transformOrigin: "0 0", transform: "scale(0)", pointerEvents: "none" }}>
-          {screen.children}
+      {allScreens.map((sc, k) => (
+        <div key={sc.objectId} ref={(el) => { screenEls.current[k] = el; }} className="kebu-space-screen" data-testid="space-screen" data-object={sc.objectId}
+          style={{ position: "absolute", left: 0, top: 0, width: sc.width, height: sc.height, transformOrigin: "0 0", transform: "scale(0)", pointerEvents: "none" }}>
+          {sc.children}
         </div>
-      ) : null}
+      ))}
       {space.stops.map((st, i) => st.hotspot ? (
         <button
           key={st.id}

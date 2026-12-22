@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import {
   MATERIAL_KEYS,
   parseImmersiveSpace,
+  pruneSpace,
   PRIMITIVE_TYPES,
   SPACE_PRESETS,
   TIMES_OF_DAY,
@@ -11,12 +12,23 @@ import {
   type MaterialKey,
   type SpaceObject,
 } from "@/lib/create/immersive-space";
+import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
+
+/** Screen objects customers can place, with a sensible size and height. */
+const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
+  { type: "television", label: "Television", y: 0.5 },
+  { type: "phone", label: "Phone", y: 0.76 },
+  { type: "laptop", label: "Laptop", y: 0.76 },
+  { type: "frame", label: "Frame", size: [0.8, 1, 0.04], y: 0 },
+  { type: "billboard", label: "Billboard", size: [2.6, 1.3, 0.2], y: 0 },
+  { type: "cinema-screen", label: "Cinema screen", size: [4.4, 2.2, 0.1], y: 0 },
+];
 
 const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
-const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV" };
+const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard" };
 
 /**
  * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
@@ -193,6 +205,8 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
                     onChange={(e) => { const p = [...o.position] as SpaceObject["position"]; p[a] = Number(e.target.value) || 0; set({ position: p }); }} /></label>
                 ))}
               </div>
+              <label className="block">Turn (°)<input className={field} type="number" step={15} aria-label={`${o.id} turn`} value={o.rotationY}
+                onChange={(e) => set({ rotationY: Number(e.target.value) || 0 })} /></label>
               <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
                 {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
               <div className="flex flex-wrap items-center gap-1">
@@ -203,7 +217,7 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
                 ))}
                 {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" onClick={() => set({ animation: undefined })}>Stop</button> : null}
               </div>
-              <button type="button" className="rounded border px-2 py-1" onClick={() => commit({ ...space, objects: space.objects.filter((_, k) => k !== n) })}>Delete</button>
+              <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, objects: space.objects.filter((_, k) => k !== n), stops: space.stops.map((st) => (st.hotspot?.objectId === o.id ? { ...st, hotspot: undefined } : st)) }))}>Delete</button>
             </div>
           );
         })}
@@ -215,8 +229,18 @@ export function ImmersiveSpaceInspector({ value, onChange }: { value: unknown; o
               commit({ ...space, objects: [...space.objects, { id: `${t}-${k}`, type: t, position: [0, 0, 0], rotationY: 0, size: [0.6, 0.6, 0.6], material: "accent" }] });
             }}>+ {t}</button>
           ))}
+          {SCREEN_ADD.map((a) => (
+            <button key={a.type} type="button" className="rounded border px-2 py-1" disabled={space.objects.length >= 120} onClick={() => {
+              let k = space.objects.length + 1;
+              while (space.objects.some((o) => o.id === `${a.type}-${k}`)) k++;
+              const id = `${a.type}-${k}`;
+              commit({ ...space, objects: [...space.objects, { id, type: a.type, label: a.label, position: [0, a.y, 0], rotationY: 0, ...(a.size ? { size: a.size } : {}) }] });
+            }}>+ {a.label}</button>
+          ))}
         </div>
       </fieldset>
+
+      <SpaceInteractionEditor space={space} commit={commit} field={field} />
 
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Export and import</legend>

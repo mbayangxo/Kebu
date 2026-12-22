@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
+import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREEN_OBJECT_TYPES, type Interactivity } from "./space-interactions";
 
 /**
  * KEBU immersive space — an editable, JSON-serialisable description of a 3D
@@ -77,7 +78,7 @@ export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
 
 export const spaceObjectSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
-  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", ...PRIMITIVE_TYPES]),
+  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "phone", "laptop", "billboard", "cinema-screen", "frame", ...PRIMITIVE_TYPES]),
   position: vec3,
   /** Rotation around the vertical axis, in degrees. */
   rotationY: z.number().finite().default(0),
@@ -183,7 +184,7 @@ export const immersiveSpaceSchema = z.object({
   /** Author-placed objects, added on top of the generated layout. */
   objects: z.array(spaceObjectSchema).max(120),
   stops: z.array(spaceStopSchema).min(1).max(12),
-});
+}).merge(interactivityFieldsSchema.partial());
 export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchema>;
 
 export type Vec3 = [number, number, number];
@@ -285,7 +286,28 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
     if (s.hotspot && !ids.has(s.hotspot.objectId)) return { ok: false, error: `stops.${s.id}: hotspot points at "${s.hotspot.objectId}", which is not in the space` };
   }
   if (new Set(space.stops.map((s) => s.id)).size !== space.stops.length) return { ok: false, error: "stops: ids must be unique" };
+  const issues = lintInteractivity(interactivityOf(space), interactivityContext(space));
+  if (issues.length) return { ok: false, error: issues[0]! };
   return { ok: true, space };
+}
+
+export function interactivityOf(space: ImmersiveSpace): Interactivity {
+  return { surfaces: space.surfaces ?? [], interactions: space.interactions ?? [], timelines: space.timelines ?? [], state: space.state ?? {} };
+}
+
+/** What rules may point at in this space: objects, objects with a screen, chapters. */
+export function interactivityContext(space: ImmersiveSpace) {
+  const objects = expandSpace(space);
+  return {
+    objectIds: new Set(objects.map((o) => o.id)),
+    screenObjectIds: new Set(objects.filter((o) => (SCREEN_OBJECT_TYPES as readonly string[]).includes(o.type)).map((o) => o.id)),
+    stopIds: new Set(space.stops.map((st) => st.id)),
+  };
+}
+
+/** Remove references to things that no longer exist (use after deleting). */
+export function pruneSpace(space: ImmersiveSpace): ImmersiveSpace {
+  return { ...space, ...pruneInteractivity(interactivityOf(space), interactivityContext(space)) };
 }
 
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -461,7 +483,94 @@ export function screeningRoom(): ImmersiveSpace {
   };
 }
 
-export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom } as const;
+/**
+ * Media gallery: every kind of screen object with surfaces, rules and
+ * timelines already wired — a starting point to restyle, not a fixed scene.
+ * All artwork and the reel are original procedural pieces.
+ */
+export function mediaGallery(): ImmersiveSpace {
+  const art = (n: number) => `/templates/spaces/media/work-${n}.svg`;
+  return {
+    version: 1,
+    name: "Media gallery",
+    shell: { kind: "box", length: 10, width: 8, height: 4.2 },
+    materials: {
+      shell: { color: "#ece7df", roughness: 0.92, metalness: 0, pattern: "panel" },
+      trim: { color: "#1c1c1e", roughness: 0.4, metalness: 0.3, pattern: "none" },
+      floor: { color: "#9a8f83", roughness: 0.45, metalness: 0, pattern: "grain" },
+      upholstery: { color: "#4a1d2a", roughness: 0.8, metalness: 0, pattern: "none" },
+      accent: { color: "#f5f1ea", roughness: 0.9, metalness: 0, pattern: "none" },
+      wood: { color: "#6b4a2f", roughness: 0.35, metalness: 0, pattern: "grain" },
+      metal: { color: "#c9ccd1", roughness: 0.25, metalness: 1, pattern: "none" },
+      light: { color: "#fff3df", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 1.2, daylight: 0.7, exposure: 1.05 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "cinema", type: "cinema-screen", position: [0, 0, -4.85], rotationY: 0, size: [4.4, 2.2, 0.1], label: "Cinema screen" },
+      { id: "art-left", type: "frame", position: [-3.95, 0, -1.6], rotationY: 90, size: [0.9, 1.1, 0.04], material: "wood", label: "Harmattan" },
+      { id: "art-left-2", type: "frame", position: [-3.95, 0, 0.6], rotationY: 90, size: [0.9, 1.1, 0.04], material: "wood", label: "Tide line" },
+      { id: "billboard", type: "billboard", position: [3.9, 0, -1.2], rotationY: -90, size: [2.6, 1.3, 0.2], label: "Billboard" },
+      { id: "desk", type: "table", position: [0.9, 0, 0.6], rotationY: 0, label: "Desk" },
+      { id: "laptop", type: "laptop", position: [0.9, 0.76, 0.6], rotationY: 0, label: "Laptop" },
+      { id: "plinth", type: "table", position: [-1.2, 0, 0.9], rotationY: 0, label: "Plinth" },
+      { id: "phone", type: "phone", position: [-1.2, 0.76, 0.9], rotationY: 0, label: "Phone" },
+      { id: "bench", type: "sofa", position: [0, 0, 2.9], rotationY: 180, label: "Bench" },
+    ],
+    stops: [
+      {
+        id: "hall", title: "Hall", heading: "The gallery",
+        body: "Click the cinema to pause it, the phone to swipe, the frames to change the work.",
+        camera: { position: [0.4, 1.6, 3.6], target: [0, 1.3, -2], fov: 58 },
+        portraitCamera: { position: [0.2, 1.5, 3.9], target: [0, 1.2, -2], fov: 72 },
+        hotspot: { objectId: "cinema", offset: [0, 3.2, 0.1], label: "Cinema" },
+      },
+      {
+        id: "desk", title: "Desk", heading: "Desk",
+        body: "The laptop plays the reel; the phone turns as you scroll.",
+        camera: { position: [-0.15, 1.5, 2.75], target: [-0.15, 0.95, 0.7], fov: 48 },
+        portraitCamera: { position: [-0.15, 1.6, 3.3], target: [-0.15, 0.95, 0.7], fov: 66 },
+        hotspot: { objectId: "laptop", offset: [0, 0.32, -0.1], label: "Laptop" },
+      },
+      {
+        id: "wall", title: "Wall", heading: "Wall works",
+        body: "Two frames, one rule each.",
+        camera: { position: [-0.2, 1.6, -0.5], target: [-3.9, 1.45, -0.5], fov: 52 },
+        portraitCamera: { position: [-0.6, 1.5, -0.5], target: [-3.9, 1.5, -0.5], fov: 66 },
+      },
+      {
+        id: "outside", title: "Billboard", heading: "Billboard",
+        body: "Rotates the campaign every few seconds.",
+        camera: { position: [0.4, 1.7, -0.9], target: [3.9, 2.9, -1.2], fov: 56 },
+        portraitCamera: { position: [-0.2, 1.6, -1.1], target: [3.9, 2.9, -1.2], fov: 72 },
+      },
+    ],
+    surfaces: [
+      { id: "cinema-feed", objectId: "cinema", fit: "cover", look: "clean", items: [{ src: art(5), videoSrc: "/templates/spaces/media/reel.mp4", title: "Reel" }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "laptop-feed", objectId: "laptop", fit: "cover", look: "clean", items: [{ src: art(6), videoSrc: "/templates/spaces/media/reel.mp4" }], playback: { autoplay: false, loop: true, muted: true, sync: "scroll" } },
+      { id: "phone-feed", objectId: "phone", fit: "cover", look: "clean", items: [{ src: art(1) }, { src: art(2) }, { src: art(3) }, { src: art(4) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "left-work", objectId: "art-left", fit: "cover", look: "clean", items: [{ src: art(1) }, { src: art(3) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "left-work-2", objectId: "art-left-2", fit: "cover", look: "clean", items: [{ src: art(2) }, { src: art(4) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "billboard-feed", objectId: "billboard", fit: "cover", look: "led", items: [{ src: art(5) }, { src: art(6) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+    ],
+    interactions: [
+      { id: "cinema-pause", name: "Click cinema: play / pause", trigger: { type: "click", target: "cinema" }, conditions: [], actions: [{ type: "toggle-play", surfaceId: "cinema-feed" }] },
+      { id: "phone-swipe", name: "Click phone: next picture", trigger: { type: "click", target: "phone" }, conditions: [], actions: [{ type: "next-item", surfaceId: "phone-feed" }] },
+      { id: "frame-1", name: "Click left frame: swap work", trigger: { type: "click", target: "art-left" }, conditions: [], actions: [{ type: "next-item", surfaceId: "left-work" }] },
+      { id: "frame-2", name: "Click second frame: swap work", trigger: { type: "click", target: "art-left-2" }, conditions: [], actions: [{ type: "next-item", surfaceId: "left-work-2" }] },
+      { id: "laptop-desk", name: "Click laptop: go to the desk", trigger: { type: "click", target: "laptop" }, conditions: [], actions: [{ type: "go-to-chapter", stopId: "desk" }] },
+      { id: "billboard-rotate", name: "Every 5 s: next campaign", trigger: { type: "timer", every: 5 }, conditions: [], actions: [{ type: "next-item", surfaceId: "billboard-feed" }] },
+      { id: "key-n", name: "Key N: next phone picture", trigger: { type: "key", key: "n" }, conditions: [], actions: [{ type: "next-item", surfaceId: "phone-feed" }] },
+    ],
+    timelines: [
+      { id: "phone-turn", name: "Phone turns with scroll", duration: 1, drive: "scroll", loop: false, autoplay: false, tracks: [{ objectId: "phone", property: "rotationY", keys: [{ t: 0, value: -35, ease: "in-out" }, { t: 1, value: 35, ease: "in-out" }] }] },
+    ],
+    state: {},
+  };
+}
+
+export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom, gallery: mediaGallery } as const;
 
 /**
  * CSS matrix3d that maps a w×h element onto a projected quad (TL, TR, BR, BL

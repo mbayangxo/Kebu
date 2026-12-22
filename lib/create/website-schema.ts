@@ -468,7 +468,7 @@ export const sectionPropsSchemas = {
     /** layout "space": an editable 3D space (lib/create/immersive-space.ts). Validated where it is rendered and edited, so a bad value never blocks the whole site from loading. */
     space: z.unknown().optional(),
     /** Build It For Me may name a preset instead of writing a whole space. */
-    spacePreset: z.enum(["aircraft", "restaurant", "screening"]).optional(),
+    spacePreset: z.enum(["aircraft", "restaurant", "screening", "gallery"]).optional(),
     sceneMode: z.enum(["direct","orbit","timeline"]).optional(),
     tempo: z.number().min(150).max(2400).optional(),
     depth: z.number().min(0).max(100).optional(),

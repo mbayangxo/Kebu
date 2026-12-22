@@ -25,8 +25,15 @@ export type BuiltSpace = {
   root: Three.Group;
   /** World-space anchor per object id (centre of its bounds). */
   anchors: Map<string, Three.Vector3>;
-  /** Screen corners (world space, TL TR BR BL) of every television, for overlaying live content. */
-  screens: Map<string, Three.Vector3[]>;
+  /** Screen corners (world space, TL TR BR BL) of any object with a screen, for overlaying live content. */
+  screenCorners: (objectId: string) => Three.Vector3[] | undefined;
+  /** Ids of objects that have a screen. */
+  screenIds: string[];
+  /**
+   * Move an object relative to where the spec placed it (timelines): x/y/z
+   * offsets in metres, extra rotationY in degrees, scale multiplier.
+   */
+  pose: (objectId: string, p: Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>) => boolean;
   /** Animate the sky outside windows; returns true if something changed. */
   tick: (seconds: number) => boolean;
   dispose: () => void;
@@ -203,7 +210,11 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   const root = new THREE.Group();
   root.name = space.name;
   const anchors = new Map<string, Three.Vector3>();
-  const screens = new Map<string, Three.Vector3[]>();
+  /** Screen quads in the local space of the group that carries them (they move with it). */
+  const screens = new Map<string, { holder: Three.Object3D; local: Three.Vector3[] }>();
+  const groups = new Map<string, { g: Three.Group; base: { x: number; y: number; z: number; ry: number } }>();
+  const addScreen = (id: string, holder: Three.Object3D, w: number, h: number, cx: number, cy: number, cz: number) =>
+    screens.set(id, { holder, local: [[-w / 2, h / 2], [w / 2, h / 2], [w / 2, -h / 2], [-w / 2, -h / 2]].map(([x, y]) => new THREE.Vector3(cx + x!, cy + y!, cz)) });
   // Objects with an authored `animation` get their group's transform updated
   // every tick (see tick() below); hotspots pin to `${id}@origin`, the
   // STATIC authored position, so a moving object never disturbs them.
@@ -391,6 +402,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         const n = new THREE.Vector3(...(o.normal ?? [0, 0, 1])).normalize();
         g.rotation.set(0, 0, 0);
         g.lookAt(g.position.clone().add(n));
+        g.userData.windowFacing = true;
         g.translateZ(0.035); // stand proud of the curved wall so the whole oval shows
         const recess = part(keep(new THREE.CircleGeometry(1, 48)), material("accent"), [0, 0, -0.004], false);
         recess.scale.set(0.27, 0.37, 1);
@@ -487,9 +499,67 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
           part(keep(new THREE.SphereGeometry(0.014, 10, 8)), material("metal"), [side * 0.25, cy + ch / 2 + 0.56, -0.05], false);
         }
         part(keep(new THREE.SphereGeometry(0.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), material("trim"), [0, cy + ch / 2, -0.05], false);
-        g.updateMatrixWorld(true);
-        screens.set(o.id, [[-sw / 2, sh / 2], [sw / 2, sh / 2], [sw / 2, -sh / 2], [-sw / 2, -sh / 2]].map(([x, y]) =>
-          new THREE.Vector3(sx + x!, sy + y!, front + 0.006).applyMatrix4(g.matrixWorld)));
+        addScreen(o.id, g, sw, sh, sx, sy, front + 0.006);
+        break;
+      }
+      case "phone": {
+        // Upright phone on a small stand, screen facing +z.
+        const pw = 0.08, ph = 0.165;
+        part(box(pw, ph, 0.009, 0.012), material("trim"), [0, 0.11 + ph / 2, 0]);
+        part(box(0.06, 0.012, 0.05, 0.004), material("metal"), [0, 0.006, 0.01]);
+        const stand = part(box(0.012, 0.11, 0.012, 0.004), material("metal"), [0, 0.06, -0.01]);
+        stand.rotation.x = -0.12;
+        const glass = keep(new THREE.MeshPhysicalMaterial({ color: "#050506", roughness: 0.05, clearcoat: 1 }));
+        part(keep(new THREE.PlaneGeometry(pw - 0.008, ph - 0.014)), glass, [0, 0.11 + ph / 2, 0.0047], false);
+        addScreen(o.id, g, pw - 0.008, ph - 0.014, 0, 0.11 + ph / 2, 0.0052);
+        break;
+      }
+      case "laptop": {
+        part(box(0.34, 0.014, 0.23, 0.008), material("metal"), [0, 0.007, 0]);
+        part(box(0.3, 0.002, 0.1, 0.001), material("trim"), [0, 0.0145, -0.02], false);
+        const lid = new THREE.Group();
+        lid.position.set(0, 0.014, -0.112);
+        lid.rotation.x = -0.18; // opened a little past upright
+        g.add(lid);
+        const lm = mesh(box(0.34, 0.22, 0.008, 0.008), material("metal"), o.id);
+        lm.position.set(0, 0.11, 0);
+        lid.add(lm);
+        const glass = keep(new THREE.MeshPhysicalMaterial({ color: "#050506", roughness: 0.08, clearcoat: 1 }));
+        const gm = mesh(keep(new THREE.PlaneGeometry(0.31, 0.19)), glass, o.id, false);
+        gm.position.set(0, 0.112, 0.0045);
+        lid.add(gm);
+        addScreen(o.id, lid, 0.31, 0.19, 0, 0.112, 0.005);
+        break;
+      }
+      case "billboard": {
+        const [bw, bh] = o.size ?? [3, 1.7, 0.2];
+        const top = 2.4 + bh;
+        for (const x of [-bw * 0.3, bw * 0.3]) part(keep(new THREE.CylinderGeometry(0.06, 0.07, top - bh / 2, 12)), material("metal"), [x, (top - bh / 2) / 2, -0.12]);
+        part(box(bw + 0.16, bh + 0.16, 0.16, 0.02), material("trim"), [0, top - bh / 2, -0.05]);
+        const glass = keep(new THREE.MeshStandardMaterial({ color: "#020203", roughness: 0.4 }));
+        part(keep(new THREE.PlaneGeometry(bw, bh)), glass, [0, top - bh / 2, 0.035], false);
+        addScreen(o.id, g, bw, bh, 0, top - bh / 2, 0.04);
+        break;
+      }
+      case "cinema-screen": {
+        const [cw, ch] = o.size ?? [5.4, 2.6, 0.1];
+        const cy = 0.7 + ch / 2;
+        part(box(cw + 0.5, ch + 0.4, 0.06, 0.01), material("trim"), [0, cy, -0.04], false);
+        part(keep(new THREE.PlaneGeometry(cw, ch)), keep(new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.9 })), [0, cy, 0], false);
+        for (const side of [-1, 1]) {
+          const curtain = part(box(0.6, ch + 0.9, 0.12, 0.04), material("upholstery"), [side * (cw / 2 + 0.35), cy + 0.1, 0.06]);
+          curtain.scale.z = 1.2;
+        }
+        addScreen(o.id, g, cw, ch, 0, cy, 0.005);
+        break;
+      }
+      case "frame": {
+        const [fw, fh] = o.size ?? [0.8, 1, 0.04];
+        const cy = 1.5;
+        part(box(fw + 0.12, fh + 0.12, 0.05, 0.01), material(o.material ?? "wood"), [0, cy, 0]);
+        part(keep(new THREE.PlaneGeometry(fw + 0.02, fh + 0.02)), material("accent"), [0, cy, 0.026], false);
+        part(keep(new THREE.PlaneGeometry(fw - 0.08, fh - 0.08)), keep(new THREE.MeshStandardMaterial({ color: "#222" })), [0, cy, 0.027], false);
+        addScreen(o.id, g, fw - 0.08, fh - 0.08, 0, cy, 0.028);
         break;
       }
       case "sofa": {
@@ -533,6 +603,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       }
     }
     root.add(g);
+    groups.set(o.id, { g, base: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y } });
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
@@ -569,11 +640,39 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     root.add(sun, sun.target);
   }
 
+  // Final transform = the object's looping animation pose (or where the spec
+  // placed it) + any timeline/rule offsets layered on top, so both systems
+  // can drive the same object without fighting.
+  const loopPose = new Map<string, { x: number; y: number; z: number; ry: number }>();
+  const offsets = new Map<string, Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>>();
+  const place = (id: string) => {
+    const hit = groups.get(id);
+    if (!hit) return;
+    const b = loopPose.get(id) ?? hit.base;
+    const p = offsets.get(id) ?? {};
+    hit.g.position.set(b.x + (p.x ?? 0), b.y + (p.y ?? 0), b.z + (p.z ?? 0));
+    if (!hit.g.userData.windowFacing) hit.g.rotation.y = b.ry + ((p.rotationY ?? 0) * Math.PI) / 180;
+    hit.g.scale.setScalar(p.scale ?? 1);
+  };
+
   let last = 0;
   return {
     root,
     anchors,
-    screens,
+    screenIds: [...screens.keys()],
+    screenCorners(objectId) {
+      const sc = screens.get(objectId);
+      if (!sc) return undefined;
+      sc.holder.updateWorldMatrix(true, false);
+      return sc.local.map((v) => v.clone().applyMatrix4(sc.holder.matrixWorld));
+    },
+    pose(objectId, p) {
+      const hit = groups.get(objectId);
+      if (!hit) return false;
+      offsets.set(objectId, p);
+      place(objectId);
+      return true;
+    },
     tick(seconds: number) {
       if (!opts.motion) return false;
       let changed = false;
@@ -586,10 +685,10 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       // Authored object animation (pendant swing, slow spin, drift) is smooth
       // motion a viewer is meant to actually watch, so — unlike the sky — it
       // updates every tick, not throttled to 15/s.
-      for (const { obj, group } of animatedFixtures) {
+      for (const { obj } of animatedFixtures) {
         const pose = objectPoseAtTime(obj, seconds * 1000);
-        group.position.set(...pose.position);
-        group.rotation.y = (pose.rotationY * Math.PI) / 180;
+        loopPose.set(obj.id, { x: pose.position[0], y: pose.position[1], z: pose.position[2], ry: (pose.rotationY * Math.PI) / 180 });
+        place(obj.id);
         changed = true;
       }
       return changed;
