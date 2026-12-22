@@ -666,6 +666,35 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         holder.add(clone);
         const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
         holder.scale.setScalar(scale);
+        // Material edits (colour/roughness/metalness), matched by the GLB's
+        // OWN material name — not geometry/vertex editing, which this spec
+        // does not support (see the schema's own doc comment). Overridden
+        // materials are cloned PER PLACEMENT, never mutated in place: the
+        // cached original (shared by every other object using this same
+        // modelUrl) must stay untouched, so a different object placing the
+        // same file with a different — or no — override never sees this
+        // one's edit. Each clone is tracked in the same keep() ledger every
+        // procedural material already uses, so it is disposed exactly once.
+        const overrides = o.materialOverrides;
+        if (overrides && Object.keys(overrides).length) {
+          holder.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (!m.isMesh) return;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            let changed = false;
+            const next = mats.map((mat) => {
+              const ov = mat.name ? overrides[mat.name] : undefined;
+              if (!ov) return mat;
+              changed = true;
+              const standard = keep((mat as Three.MeshStandardMaterial).clone());
+              if (ov.color) standard.color.set(ov.color);
+              if (typeof ov.roughness === "number" && "roughness" in standard) standard.roughness = ov.roughness;
+              if (typeof ov.metalness === "number" && "metalness" in standard) standard.metalness = ov.metalness;
+              return standard;
+            });
+            if (changed) m.material = Array.isArray(m.material) ? next : next[0]!;
+          });
+        }
         holder.traverse((n) => {
           n.userData.objectId = o.id;
           const m = n as Three.Mesh;

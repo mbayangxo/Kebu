@@ -125,6 +125,37 @@ describe("immersive space spec", () => {
       expect(again).toEqual(first);
       expect(expandSpace(first.ok ? first.space : space).find((o) => o.id === "my-model")).toMatchObject({ type: "model", modelUrl: "/library/chair.glb" });
     });
+
+    it("material edits are keyed by material name, with bounded colour/roughness/metalness", () => {
+      const space = kdirectionAircraft();
+      const good = {
+        ...space,
+        objects: [
+          ...space.objects,
+          {
+            id: "my-model",
+            type: "model" as const,
+            position: [0, 0, 0] as const,
+            rotationY: 0,
+            modelUrl: "https://example.com/chair.glb",
+            materialOverrides: { Wood: { color: "#8a5a2b", roughness: 0.4, metalness: 0 } },
+          },
+        ],
+      };
+      const ok = parseImmersiveSpace(good);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")?.materialOverrides).toEqual({ Wood: { color: "#8a5a2b", roughness: 0.4, metalness: 0 } });
+
+      // A partial override (just colour, say) is valid — an author need not
+      // touch every property to tint a material.
+      const partial = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { color: "#8a5a2b" } } }] };
+      expect(parseImmersiveSpace(partial).ok).toBe(true);
+
+      const badColor = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { color: "brown" } } }] };
+      expect(parseImmersiveSpace(badColor).ok).toBe(false);
+      const badRoughness = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { roughness: 4 } } }] };
+      expect(parseImmersiveSpace(badRoughness).ok).toBe(false);
+    });
   });
 
   describe("object animation", () => {

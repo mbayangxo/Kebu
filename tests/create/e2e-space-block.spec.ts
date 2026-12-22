@@ -196,4 +196,69 @@ test.describe("Builder 3D space block", () => {
     // space (its chapters) is still fully usable, not crashed.
     await expect(page.getByRole("navigation", { name: /stops/ }).getByRole("button")).toHaveCount(5);
   });
+
+  test("material edits: a model's own named material can be tinted, and Reset removes the edit again — a real pixel change, not just saved JSON", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // textured-box.glb's one real material is named "Checker" (confirmed by
+    // reading the file's own glTF JSON chunk, not guessed) — a 1m cube at
+    // the cabin's centre floor, squarely in the default "Cabin" camera's view.
+    await page.getByLabel("New model URL").fill("/demo/3d/textured-box.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+
+    // Before reading material names, there is nothing to edit yet — the
+    // button is the real gate, not a fixed list baked into the editor.
+    await expect(panel.getByLabel(/Checker colour/)).toHaveCount(0);
+    await panel.getByRole("button", { name: "Read material names" }).click();
+    await expect(panel.getByLabel("model-1 Checker colour")).toBeVisible();
+
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    // Sampled empirically against this exact fixture/camera: a point on the
+    // cube's lit, checker-textured face that is neither background nor an
+    // edge pixel, so a tint multiply is unambiguous either way.
+    const point = { x: 450, y: 420 };
+    const sample = async () => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+      const i = (point.y * info.width + point.x) * info.channels;
+      return { r: data[i]!, g: data[i + 1]!, b: data[i + 2]! };
+    };
+    const before = await sample();
+
+    await panel.getByLabel("model-1 Checker colour").evaluate((el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+      setter.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }, "#00ff00");
+    await expect.poll(async () => (await json(page)).objects[0].materialOverrides).toEqual({ Checker: { color: "#00ff00" } });
+    await page.waitForTimeout(1200);
+    const tinted = await sample();
+
+    // A pure-green tint multiplies the material's own colour against the
+    // texture: red and blue are forced toward zero everywhere on this
+    // material regardless of what the checker texture itself looks like,
+    // while green survives — a real, texture-independent signature of the
+    // override actually reaching the render, not just the saved JSON.
+    expect(tinted.r).toBeLessThan(before.r);
+    expect(tinted.b).toBeLessThan(before.b);
+    expect(tinted.g).toBeGreaterThan(tinted.r);
+    expect(tinted.g).toBeGreaterThan(tinted.b);
+
+    await panel.getByLabel("Reset Checker").click();
+    await expect.poll(async () => (await json(page)).objects[0].materialOverrides).toBeUndefined();
+    await page.waitForTimeout(1200);
+    const reset = await sample();
+    // Back to (approximately) the original, untinted appearance — Reset
+    // actually restores the file's own material, not just clears the field.
+    expect(Math.abs(reset.r - before.r)).toBeLessThan(25);
+    expect(Math.abs(reset.g - before.g)).toBeLessThan(25);
+    expect(Math.abs(reset.b - before.b)).toBeLessThan(25);
+  });
 });

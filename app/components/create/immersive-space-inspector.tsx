@@ -83,6 +83,34 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Material names an imported model's own GLB/glTF actually defines, read
+  // on demand per object id (this editor has no live 3D view of its own to
+  // read them back from automatically — the preview pane is a separate
+  // component, so it asks the file itself, the same way the "Download GLB"
+  // export button already does a one-off three.js operation inline here).
+  const [materialNames, setMaterialNames] = useState<Record<string, string[] | undefined>>({});
+  const [loadingMaterialsFor, setLoadingMaterialsFor] = useState<string | null>(null);
+  const loadMaterialNames = async (objectId: string, modelUrl: string) => {
+    setLoadingMaterialsFor(objectId);
+    try {
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+      const { fetchModel } = await import("@/lib/create/model-camera");
+      const data = await fetchModel(modelUrl, new AbortController().signal);
+      const base = modelUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      const gltf = await new GLTFLoader().parseAsync(data, base);
+      const names = new Set<string>();
+      gltf.scene.traverse((node: unknown) => {
+        const m = node as { isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
+        if (!m.isMesh) return;
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat?.name) names.add(mat.name);
+      });
+      setMaterialNames((prev) => ({ ...prev, [objectId]: [...names] }));
+    } catch {
+      setMaterialNames((prev) => ({ ...prev, [objectId]: [] }));
+    } finally {
+      setLoadingMaterialsFor(null);
+    }
+  };
   const field = "w-full rounded border border-black/20 bg-white px-2 py-1.5 text-xs text-black";
   if (!parsed.ok) {
     return (
@@ -219,6 +247,40 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                     onBlur={(e) => { const url = e.target.value.trim(); if (url && isValidModelUrl(url)) set({ modelUrl: url }); else e.target.value = o.modelUrl ?? ""; }} /></label>
                   <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
                     onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
+                  <div className="space-y-1 rounded border p-1.5">
+                    <p className="opacity-70">Materials · colour, roughness and shine, by the model file's own material names. Not vertex/geometry editing.</p>
+                    <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingMaterialsFor === o.id}
+                      onClick={() => o.modelUrl && loadMaterialNames(o.id, o.modelUrl)}>{loadingMaterialsFor === o.id ? "Reading the model…" : "Read material names"}</button>
+                    {materialNames[o.id]?.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
+                    {(materialNames[o.id] ?? []).map((name) => {
+                      const ov = o.materialOverrides?.[name];
+                      const setOv = (patch: { color?: string; roughness?: number | null; metalness?: number | null } | null) => {
+                        const next = { ...(o.materialOverrides ?? {}) };
+                        if (patch === null) {
+                          delete next[name];
+                        } else {
+                          const merged = { ...next[name] };
+                          if ("color" in patch) merged.color = patch.color;
+                          if ("roughness" in patch) { if (patch.roughness == null) delete merged.roughness; else merged.roughness = patch.roughness; }
+                          if ("metalness" in patch) { if (patch.metalness == null) delete merged.metalness; else merged.metalness = patch.metalness; }
+                          if (Object.keys(merged).length) next[name] = merged;
+                          else delete next[name];
+                        }
+                        set({ materialOverrides: Object.keys(next).length ? next : undefined });
+                      };
+                      return (
+                        <div key={name} className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-1">
+                          <span className="truncate" title={name}>{name}</span>
+                          <input type="color" aria-label={`${o.id} ${name} colour`} value={ov?.color ?? "#ffffff"} onChange={(e) => setOv({ color: e.target.value })} />
+                          <label className="text-[10px]">Rough<input className="w-12" type="number" min={0} max={1} step={0.05} aria-label={`${o.id} ${name} roughness`}
+                            value={ov?.roughness ?? ""} placeholder="—" onChange={(e) => setOv({ roughness: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                          <label className="text-[10px]">Metal<input className="w-12" type="number" min={0} max={1} step={0.05} aria-label={`${o.id} ${name} metalness`}
+                            value={ov?.metalness ?? ""} placeholder="—" onChange={(e) => setOv({ metalness: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                          {ov ? <button type="button" className="rounded border px-1" aria-label={`Reset ${name}`} onClick={() => setOv(null)}>Reset</button> : <span />}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </>
               ) : (
                 <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>

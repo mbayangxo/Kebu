@@ -101,6 +101,23 @@ export const spaceObjectSchema = z
     /** Uniform size multiplier for an imported model, applied on top of its own authored (metres) scale. Ignored by every other type. */
     scale: z.number().min(0.05).max(20).optional(),
     /**
+     * Material edits on an imported model, keyed by the GLB/glTF's OWN
+     * material name (as authored in the file — Studio reads these names
+     * back from the model itself; it does not invent slot ids). Ignored by
+     * every other type. A key with no matching material in the file is
+     * simply never applied — not an error, since different authors' models
+     * use different material names and the override list travels with the
+     * object, not with a specific upload. This is a colour/finish edit, not
+     * geometry/vertex editing (moving or sculpting the mesh itself), which
+     * this spec does not support.
+     */
+    materialOverrides: z
+      .record(
+        z.string().min(1).max(80),
+        z.object({ color: hex.optional(), roughness: z.number().min(0).max(1).optional(), metalness: z.number().min(0).max(1).optional() }),
+      )
+      .optional(),
+    /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
      * or drift, not a one-shot triggered by a scene event — there is no
