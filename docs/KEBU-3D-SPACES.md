@@ -19,6 +19,10 @@ Source: `lib/create/immersive-space.ts` (spec, presets, camera math) · `lib/cre
 - Accessibility: every chapter reachable without the canvas; text view; reduced motion jumps instead of flying; markers duplicate menu buttons and stay out of the tab order.
 - Performance: render-on-demand, static shadow map, slow GPUs automatically drop ambient animation and resolution; no WebGL or Data Saver → text view (or K-Direction's Lite view).
 
+- **Media surfaces + rules + timelines** (`lib/create/space-interactions.ts`): content on any screen object, when→if→do rules, keyframed timelines driven by time, scroll or chapters; edited without code in the inspector; runtime in `app/components/create/space-surfaces.tsx`.
+- **Packages** (`lib/create/space-package.ts`): environment / object kit / animation as validated `.kebu-space.json`, saved to the site library and published via the Creative Assets marketplace (kinds environment / model / animation); merged back with id remapping.
+- **Still rendering** (`renderStill` on the stage, `space-render-panel.tsx`): any view/size/aspect, transparent product renders, screen content composited, desktop + mobile pairs, light-view stills stored in `space.stills`.
+
 ## Needs a provider (not faked)
 
 - Photoreal image-to-3D / text-to-3D and generated textures: adapter slot in the creative generation engine; needs owner choice of provider, credentials and budget approval.
