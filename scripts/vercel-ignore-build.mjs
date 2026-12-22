@@ -19,8 +19,8 @@
 // so this script is the practical equivalent: skip every branch,
 // unconditionally. A manual deploy (Vercel CLI / dashboard / MCP
 // create_deployment) still works on demand — only automatic git-push builds
-// are frozen. To lift the freeze: restore the ALWAYS_BUILD allowlist below
-// (or remove this unconditional skip) once the owner authorizes it again.
+// are frozen. To lift the freeze: restore an ALWAYS_BUILD allowlist (or
+// remove this unconditional skip) once the owner authorizes it again.
 console.log(
   `vercel-ignore-build: all automatic git-triggered builds are frozen per owner instruction (2026-12-22) — deploy manually if one is genuinely needed`,
 );
