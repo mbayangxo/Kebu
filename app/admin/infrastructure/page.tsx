@@ -18,8 +18,8 @@ const CONSOLES: { href: string; title: string; description: string; status: "GRE
   {
     href: "/admin/infrastructure/domains",
     title: "Domain Center",
-    description: "Central domain registry (site_domains) with business/project ownership, DNS/SSL status. Domain transfer and redirects are not implemented.",
-    status: "YELLOW",
+    description: "Central domain registry (site_domains) with business/project ownership, DNS/SSL status, domain transfer and hostname redirects.",
+    status: "GREEN",
   },
   {
     href: "/admin/infrastructure/database",

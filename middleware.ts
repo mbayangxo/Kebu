@@ -1,7 +1,7 @@
 import { CLOUD_STATIC_CSP } from "@/lib/cloud/constants";
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
-import { resolveSubdomainForCustomHost } from "@/lib/create/resolve-custom-domain";
+import { resolveSubdomainForCustomHost, resolveCustomDomainRedirect } from "@/lib/create/resolve-custom-domain";
 import { hostOnly, MAIN_HOSTS, resolveMiddlewareRewrite } from "@/lib/create/middleware-routing";
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionToken } from "@/lib/admin/admin-session";
 
@@ -133,15 +133,31 @@ export async function middleware(request: NextRequest) {
     return withDataModeCookie(request, withSecurityHeaders(NextResponse.redirect(secure, 308)));
   }
 
-  const customSlug =
+  const isCustomDomainCandidate =
     !MAIN_HOSTS.has(host) &&
     !host.endsWith(".kebu.africa") &&
     !host.endsWith(".vercel.app") &&
     !host.includes("localhost") &&
     !host.endsWith(".alkebulan.com") &&
-    !host.endsWith(".alkebulan.co")
-      ? await resolveSubdomainForCustomHost(host)
-      : null;
+    !host.endsWith(".alkebulan.co");
+
+  // Domain redirect (app/api/projects/[id]/domains/[domainId]/redirect): a
+  // verified custom domain can be set to 301 elsewhere instead of serving
+  // its project's content — e.g. a rebrand moving traffic from an old
+  // domain to a new one. Checked before the subdomain lookup so a redirect
+  // always wins; path and query string are preserved via nextUrl.clone().
+  if (isCustomDomainCandidate) {
+    const redirectTarget = await resolveCustomDomainRedirect(host);
+    if (redirectTarget) {
+      const target = request.nextUrl.clone();
+      target.protocol = "https:";
+      target.hostname = redirectTarget;
+      target.port = "";
+      return withDataModeCookie(request, withSecurityHeaders(NextResponse.redirect(target, 301)));
+    }
+  }
+
+  const customSlug = isCustomDomainCandidate ? await resolveSubdomainForCustomHost(host) : null;
 
   const rewrite = resolveMiddlewareRewrite({
     host,

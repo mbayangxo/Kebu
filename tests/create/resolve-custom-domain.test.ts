@@ -91,3 +91,53 @@ describe("resolveSubdomainForCustomHost", () => {
     expect(mockMaybeSingle).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("resolveCustomDomainRedirect", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    mockMaybeSingle.mockReset();
+    domainEq.mockReset();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  });
+
+  it("returns null without service credentials", async () => {
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const { resolveCustomDomainRedirect } = await import("@/lib/create/resolve-custom-domain");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBeNull();
+    expect(domainEq).not.toHaveBeenCalled();
+  });
+
+  it("returns null when a verified domain has no redirect set", async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { redirect_to_hostname: null }, error: null });
+    const { resolveCustomDomainRedirect } = await import("@/lib/create/resolve-custom-domain");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBeNull();
+  });
+
+  it("returns the real redirect target when set on a verified domain", async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { redirect_to_hostname: "new.example.com" }, error: null });
+    const { resolveCustomDomainRedirect } = await import("@/lib/create/resolve-custom-domain");
+    expect(await resolveCustomDomainRedirect("WWW.OLD.EXAMPLE.COM:443")).toBe("new.example.com");
+    expect(domainEq).toHaveBeenNthCalledWith(1, "hostname", "old.example.com");
+    expect(domainEq).toHaveBeenNthCalledWith(2, "status", "verified");
+  });
+
+  it("caches on the hot path, independently of the subdomain-resolution cache", async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { redirect_to_hostname: "new.example.com" }, error: null });
+    const { resolveCustomDomainRedirect } = await import("@/lib/create/resolve-custom-domain");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBe("new.example.com");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBe("new.example.com");
+    expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidateCustomDomainCache clears both caches for a hostname", async () => {
+    mockMaybeSingle
+      .mockResolvedValueOnce({ data: { redirect_to_hostname: null }, error: null })
+      .mockResolvedValueOnce({ data: { redirect_to_hostname: "new.example.com" }, error: null });
+    const { resolveCustomDomainRedirect, invalidateCustomDomainCache } = await import("@/lib/create/resolve-custom-domain");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBeNull();
+    invalidateCustomDomainCache("old.example.com");
+    expect(await resolveCustomDomainRedirect("old.example.com")).toBe("new.example.com");
+    expect(mockMaybeSingle).toHaveBeenCalledTimes(2);
+  });
+});

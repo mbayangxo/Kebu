@@ -95,7 +95,7 @@ export async function GET(req: Request) {
     notes: [
       "Every row here is a real site_domains record — the same table the per-project Domains panel and middleware.ts's custom-host routing use.",
       "SSL is provisioned automatically on Kebu's shared Vercel project when hostingAutoSsl is true (VERCEL_TOKEN + VERCEL_PROJECT_ID set) — see lib/create/vercel-domains.ts. No per-tenant Vercel project is ever created.",
-      "Domain transfer (moving a verified hostname to a different project/business) and hostname->hostname redirects are NOT implemented anywhere in this codebase today — a genuine gap, not hidden here.",
+      "Domain transfer (app/api/projects/[id]/domains/[domainId]/transfer) and hostname->hostname redirects (app/api/projects/[id]/domains/[domainId]/redirect) are now implemented — neither requires a DNS or Vercel change: the CNAME target is a constant and every tenant's custom domain already shares one Vercel project, so a transfer is a single project_id UPDATE and a redirect is a 301 issued in middleware.ts before the site-content rewrite.",
     ],
   });
 }
