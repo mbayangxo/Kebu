@@ -119,3 +119,12 @@ describe("3D package upload route", () => {
     expect((await res.json()).error).toContain("site_assets_space_packages");
   });
 });
+
+describe("light-view stills on a space", () => {
+  test("https and /path stills are kept; other links are refused", () => {
+    const g = mediaGallery();
+    expect(parseImmersiveSpace({ ...g, stills: { hall: { landscape: "https://cdn.example/a.webp", portrait: "/b.webp" } } }).ok).toBe(true);
+    expect(parseImmersiveSpace({ ...g, stills: { hall: { landscape: "javascript:alert(1)" } } }).ok).toBe(false);
+    expect(parseImmersiveSpace({ ...g, stills: { hall: { landscape: "//evil.example/a.webp" } } }).ok).toBe(false);
+  });
+});

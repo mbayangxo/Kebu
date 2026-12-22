@@ -162,6 +162,8 @@ export const spaceStopSchema = z.object({
 });
 export type SpaceStop = z.infer<typeof spaceStopSchema>;
 
+const stillUrl = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path image link.");
+
 export const immersiveSpaceSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1).max(80),
@@ -184,6 +186,12 @@ export const immersiveSpaceSchema = z.object({
   /** Author-placed objects, added on top of the generated layout. */
   objects: z.array(spaceObjectSchema).max(120),
   stops: z.array(spaceStopSchema).min(1).max(12),
+  /**
+   * Rendered stills per chapter (stop id → landscape/portrait image), made in
+   * the editor's Render panel and saved to the site's library. Shown to
+   * visitors who get the lightweight view (no 3D, Data Saver, slow devices).
+   */
+  stills: z.record(z.string().max(40), z.object({ landscape: stillUrl.optional(), portrait: stillUrl.optional() })).optional(),
 }).merge(interactivityFieldsSchema.partial());
 export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchema>;
 

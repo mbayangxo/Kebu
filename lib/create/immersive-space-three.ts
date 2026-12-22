@@ -34,6 +34,8 @@ export type BuiltSpace = {
    * offsets in metres, extra rotationY in degrees, scale multiplier.
    */
   pose: (objectId: string, p: Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>) => boolean;
+  /** Show or hide the room itself (shell, walls, floor, windows, built-in lights) — for product renders on a transparent background. */
+  setStructureVisible: (visible: boolean) => void;
   /** Animate the sky outside windows; returns true if something changed. */
   tick: (seconds: number) => boolean;
   dispose: () => void;
@@ -665,6 +667,13 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       if (!sc) return undefined;
       sc.holder.updateWorldMatrix(true, false);
       return sc.local.map((v) => v.clone().applyMatrix4(sc.holder.matrixWorld));
+    },
+    setStructureVisible(visible) {
+      root.traverse((o) => {
+        const id = o.userData.objectId as string | undefined;
+        const structural = o.userData.sky === true || (typeof id === "string" && !groups.has(id));
+        if (structural && (o as Three.Mesh).isMesh) o.visible = visible;
+      });
     },
     pose(objectId, p) {
       const hit = groups.get(objectId);

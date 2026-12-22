@@ -11,6 +11,7 @@ import {
 } from "@/lib/create/immersive-space";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
 import { useSpaceRuntime } from "@/app/components/create/space-surfaces";
+import { SpaceRenderPanel } from "@/app/components/create/space-render-panel";
 import "./space-section.css";
 
 const ImmersiveSpaceStage = dynamic(
@@ -64,7 +65,7 @@ export function SpaceSection({
   items?: SectionMedia[];
   heading?: string;
   /** Builder preview: lets the author save the current camera to a stop. */
-  editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void } | null;
+  editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
 }) {
   const resolved = useMemo(() => resolveSectionSpace(value, preset, items), [value, preset, items]);
   const [stop, setStop] = useState(0);
@@ -101,7 +102,7 @@ export function SpaceSection({
 }
 
 type BodyProps = {
-  base: ImmersiveSpace; heading?: string; editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void } | null;
+  base: ImmersiveSpace; heading?: string; editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
   mode: "3d" | "list" | "pending"; setMode: (m: "3d" | "list") => void; reduced: boolean;
   stop: number; setStop: (n: number) => void; look: { x: number; y: number }; setLook: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   time: TimeOfDay | null; setTime: (t: TimeOfDay) => void; saved: string | null; setSaved: (s: string) => void;
@@ -146,6 +147,7 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
         <ol className="kebu-space-list">
           {space.stops.map((s) => (
             <li key={s.id}>
+              {space.stills?.[s.id] ? <SpaceStill stills={space.stills[s.id]!} alt={`${s.title} — still render of ${space.name}`} /> : null}
               <h3>{s.heading}</h3>
               <p>{s.body}</p>
               {s.link ? <a href={s.link.href}>{s.link.label} ↗</a> : null}
@@ -265,9 +267,22 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
               Use this view for “{current.title}”
             </button>
             {saved ? <small role="status">Saved the camera for “{saved}”.</small> : <small>Drag or use arrow keys to frame the shot first.</small>}
+            {mode === "3d" ? <SpaceRenderPanel api={api} space={space} currentStop={i} projectId={editor.projectId} onPatch={(next) => editor.onPatch({ space: { ...base, stills: next.stills } })} /> : null}
           </div>
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** A chapter's rendered still: portrait version on tall screens, lazy-loaded. */
+function SpaceStill({ stills, alt }: { stills: { landscape?: string; portrait?: string }; alt: string }) {
+  const main = stills.landscape ?? stills.portrait;
+  if (!main) return null;
+  return (
+    <picture className="kebu-space-still">
+      {stills.portrait && stills.landscape ? <source media="(orientation: portrait)" srcSet={stills.portrait} /> : null}
+      <img src={main} alt={alt} loading="lazy" decoding="async" />
+    </picture>
   );
 }
