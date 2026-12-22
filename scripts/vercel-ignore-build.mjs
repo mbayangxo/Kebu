@@ -10,24 +10,18 @@
 // Every push to every one of those auto-deployed, unrestricted, which is the
 // likely driver of repeatedly exhausting Vercel's request/build quota.
 //
-// A static list does not scale with how fast this repo creates branches. This
-// replaces it with one general rule: only branches that actually serve real
-// traffic get an automatic build. Everything else can still be deployed
-// on demand (Vercel CLI / dashboard / MCP create_deployment) when someone
-// genuinely needs a preview build to browser-verify something.
-const ref = process.env.VERCEL_GIT_COMMIT_REF || "";
-
-const ALWAYS_BUILD = new Set([
-  "main",
-  "work/prod-merge-dec15", // currently aliased to production: maylecor.com, k-direction.com
-]);
-
-if (ALWAYS_BUILD.has(ref)) {
-  console.log(`vercel-ignore-build: building "${ref}" (production-serving branch)`);
-  process.exit(1);
-}
-
+// OWNER FREEZE (2026-12-22): explicit instruction to disable ALL automatic
+// git-triggered deployments, including main and the production-serving
+// branch, until the owner directly re-authorizes deployment. The project's
+// own `deploymentPolicy` API (the clean, project-level way to express this)
+// requires a Vercel Pro/Enterprise plan this account does not have
+// (`pro_plan_required`) — not upgrading the plan without explicit approval,
+// so this script is the practical equivalent: skip every branch,
+// unconditionally. A manual deploy (Vercel CLI / dashboard / MCP
+// create_deployment) still works on demand — only automatic git-push builds
+// are frozen. To lift the freeze: restore the ALWAYS_BUILD allowlist below
+// (or remove this unconditional skip) once the owner authorizes it again.
 console.log(
-  `vercel-ignore-build: skipping "${ref}" (not production-serving) — deploy manually if a preview build is actually needed`,
+  `vercel-ignore-build: all automatic git-triggered builds are frozen per owner instruction (2026-12-22) — deploy manually if one is genuinely needed`,
 );
 process.exit(0);
