@@ -30,12 +30,23 @@ export function StudioMediaAdjustmentsPanel({
           <label key={control.key} className="block font-semibold">
             <span className="flex items-center justify-between gap-2">
               <span>{control.label}</span>
-              <span className="text-[10px] font-normal opacity-45">
+              {/* aria-hidden: the slider's own value is already announced via its
+                  native value/aria-valuenow, read separately from its name. Without
+                  this, the wrapping <label>'s computed accessible name includes this
+                  text too, so it would read as the unstable "Brightness 100%" instead
+                  of the stable "Brightness" a screen reader user can actually rely on
+                  (confirmed by a real rendered-DOM test, not assumed from the markup). */}
+              <span aria-hidden="true" className="text-[10px] font-normal opacity-45">
                 {control.key === "blur" ? Math.round(value) + "px" : Math.round(value * 100) + "%"}
               </span>
             </span>
             <input
               type="range"
+              // Explicit, stable accessible name decoupled from the visible value
+              // readout beside it -- assistive tech already announces the slider's
+              // own value separately (native value/aria-valuenow), so the name
+              // itself should stay just "Brightness", not "Brightness 100%".
+              aria-label={control.label}
               min={control.min}
               max={control.max}
               step={1}
