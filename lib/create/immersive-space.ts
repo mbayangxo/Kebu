@@ -183,6 +183,31 @@ export const spaceObjectSchema = z
      */
     animationClip: z.number().int().min(0).max(63).optional(),
     /**
+     * A SECOND clip layered on top of `animationClip` and blended by
+     * weight — both play simultaneously, looping together (or pausing
+     * together, see `animationScrub`), each at their own native speed.
+     * `weight` is this second clip's own share (0 = indistinguishable
+     * from `animationClip` alone, 1 = fully this clip instead); the
+     * primary clip's own effective weight is `1 - weight`, so the two
+     * always sum to a real crossfade-style blend, not an additive pile-up.
+     * Ignored if `animationClip` isn't set (nothing to blend with) or if
+     * its own `clip` index has no match in the file. This is a fixed,
+     * author-set blend — NOT a live crossfade when switching which clip
+     * is selected (the whole scene rebuilds on every edit here, same as
+     * every other field, so there is no "previous frame" to transition
+     * from; a true live crossfade would need different infrastructure).
+     */
+    animationBlend: z.object({ clip: z.number().int().min(0).max(63), weight: z.number().min(0).max(1) }).optional(),
+    /**
+     * Pauses `animationClip` (and `animationBlend`, if set) at an exact
+     * point in its own timeline — seconds from the clip's own start,
+     * wrapped to its duration — instead of looping. Lets an author freeze
+     * a rig on one specific, deliberately chosen pose (e.g. a flag at
+     * full extension) rather than only ever an ambient loop. Ignored if
+     * `animationClip` isn't set.
+     */
+    animationScrub: z.number().min(0).max(600).optional(),
+    /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
      * or drift, not a one-shot triggered by a scene event — there is no

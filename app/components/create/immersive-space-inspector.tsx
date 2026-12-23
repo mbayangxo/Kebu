@@ -99,7 +99,7 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
   // operation inline here). One fetch+parse serves the Materials, Parts and
   // Animation clips sections together, rather than loading the same file
   // three times.
-  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[] } | undefined>>({});
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[]; clipDurations: number[] } | undefined>>({});
   const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
   const loadModelInfo = async (objectId: string, modelUrl: string) => {
     setLoadingModelInfoFor(objectId);
@@ -117,10 +117,12 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
         if (!n.isMesh) return;
         for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
       });
-      const clips = (gltf.animations as { name?: string }[]).slice(0, 64).map((c, i) => c.name || `Animation ${i + 1}`);
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips } }));
+      const animClips = (gltf.animations as { name?: string; duration?: number }[]).slice(0, 64);
+      const clips = animClips.map((c, i) => c.name || `Animation ${i + 1}`);
+      const clipDurations = animClips.map((c) => (Number.isFinite(c.duration) && (c.duration ?? 0) > 0 ? c.duration! : 1));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips, clipDurations } }));
     } catch {
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [] } }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [], clipDurations: [] } }));
     } finally {
       setLoadingModelInfoFor(null);
     }
@@ -315,11 +317,39 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                         <p role="status">No animation clips were found in this file (not a rigged model).</p>
                       ) : (
                         <label className="block">Animation<select className={field} aria-label={`${o.id} animation`} value={o.animationClip ?? ""}
-                          onChange={(e) => set({ animationClip: e.target.value === "" ? undefined : Number(e.target.value) })}>
+                          onChange={(e) => set({ animationClip: e.target.value === "" ? undefined : Number(e.target.value), animationBlend: undefined, animationScrub: undefined })}>
                           <option value="">None</option>
                           {modelInfo[o.id]!.clips.map((name, i) => <option key={i} value={i}>{name}</option>)}
                         </select></label>
                       )
+                    ) : null}
+                    {modelInfo[o.id] && modelInfo[o.id]!.clips.length >= 2 && typeof o.animationClip === "number" ? (
+                      <div className="space-y-1 rounded border p-1.5">
+                        <p className="opacity-70">Blend in a second clip, layered on top by weight (both play together — not a crossfade when you change which clip is selected above).</p>
+                        <label className="block">Second clip<select className={field} aria-label={`${o.id} blend clip`} value={o.animationBlend?.clip ?? ""}
+                          onChange={(e) => set({ animationBlend: e.target.value === "" ? undefined : { clip: Number(e.target.value), weight: o.animationBlend?.weight ?? 0.5 } })}>
+                          <option value="">None</option>
+                          {modelInfo[o.id]!.clips.map((name, i) => <option key={i} value={i}>{name}</option>)}
+                        </select></label>
+                        {o.animationBlend ? (
+                          <label className="block">Blend weight<input className={field} type="number" min={0} max={1} step={0.05} aria-label={`${o.id} blend weight`} value={o.animationBlend.weight}
+                            onChange={(e) => { const v = Number(e.target.value); set({ animationBlend: { ...o.animationBlend!, weight: Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.5)) } }); }} /></label>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {typeof o.animationClip === "number" ? (
+                      <div className="space-y-1 rounded border p-1.5">
+                        <label className="flex items-center gap-1">
+                          <input type="checkbox" aria-label={`${o.id} pause at a point`} checked={o.animationScrub !== undefined}
+                            onChange={(e) => set({ animationScrub: e.target.checked ? 0 : undefined })} />
+                          <span>Pause at an exact point, instead of looping</span>
+                        </label>
+                        {o.animationScrub !== undefined ? (
+                          <label className="block">Seconds into the clip<input className={field} type="number" min={0} max={(modelInfo[o.id]?.clipDurations[o.animationClip] ?? 600)} step={0.05}
+                            aria-label={`${o.id} scrub seconds`} value={o.animationScrub}
+                            onChange={(e) => { const v = Number(e.target.value); set({ animationScrub: Math.max(0, Number.isFinite(v) ? v : 0) }); }} /></label>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                   {o.modelUrl ? (

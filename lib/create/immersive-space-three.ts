@@ -194,6 +194,48 @@ export function buildPhysicsWorld(
   return { world, bodies };
 }
 
+/**
+ * Wires up rigged (skinned-mesh) playback on a model's own AnimationMixer:
+ * the primary `clip`, an optional second `blend` clip layered on top by
+ * weight (a genuine simultaneous blend — three.js's own default
+ * NormalAnimationBlendMode weighted-averages whatever properties they
+ * share — NOT a live crossfade when the author switches clips; see the
+ * schema's own doc comment for why that's a different, unbuilt feature),
+ * and an optional `scrub` time that pauses playback at an exact point
+ * instead of looping. Exported standalone (no DOM dependency — three.js's
+ * AnimationMixer/AnimationAction are plain math/object-graph code) so this
+ * exact wiring is unit-testable headlessly, the same reasoning
+ * `buildPhysicsWorld` above already uses; `buildSpace()` calls this same
+ * function rather than duplicating the logic.
+ */
+export function setupModelAnimations(
+  mixer: Three.AnimationMixer,
+  animations: Three.AnimationClip[],
+  opts: { clip?: number; blend?: { clip: number; weight: number }; scrub?: number },
+): Three.AnimationAction[] {
+  if (typeof opts.clip !== "number" || !animations[opts.clip]) return [];
+  const primary = mixer.clipAction(animations[opts.clip]);
+  const blendClip = opts.blend && animations[opts.blend.clip] ? animations[opts.blend.clip] : undefined;
+  const weight = blendClip ? Math.max(0, Math.min(1, opts.blend!.weight)) : 0;
+  primary.setEffectiveWeight(blendClip ? 1 - weight : 1);
+  primary.play();
+  const actions = [primary];
+  if (blendClip) {
+    const secondary = mixer.clipAction(blendClip);
+    secondary.setEffectiveWeight(weight);
+    secondary.play();
+    actions.push(secondary);
+  }
+  if (typeof opts.scrub === "number") {
+    for (const action of actions) {
+      const duration = action.getClip().duration || 1;
+      action.time = ((opts.scrub % duration) + duration) % duration;
+      action.paused = true;
+    }
+  }
+  return actions;
+}
+
 /* ---------------- procedural canvas textures ---------------- */
 
 function canvas(w: number, h: number) {
@@ -920,14 +962,16 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         });
         // Rigged (skinned-mesh) animation: a real three.js AnimationMixer
         // bound to THIS placed instance's own (correctly re-bound, via
-        // cloneModel above) skeleton — ambient/looping, like every other
-        // object animation in this engine. `animationClip` is an index into
-        // the GLB's own clip list; an out-of-range index is simply ignored
-        // (no clip plays), the same "a reference with no match is never
-        // applied" convention `hiddenParts`/`materialOverrides` already use.
+        // cloneModel above) skeleton — ambient/looping by default, like
+        // every other object animation in this engine, with an optional
+        // second blended clip and/or an exact paused/scrubbed pose (see
+        // `setupModelAnimations` above). An out-of-range clip index is
+        // simply ignored (no clip plays), the same "a reference with no
+        // match is never applied" convention `hiddenParts`/
+        // `materialOverrides` already use.
         if (typeof o.animationClip === "number" && entry.animations[o.animationClip]) {
           const mixer = new THREE.AnimationMixer(clone);
-          mixer.clipAction(entry.animations[o.animationClip]!).play();
+          setupModelAnimations(mixer, entry.animations, { clip: o.animationClip, blend: o.animationBlend, scrub: o.animationScrub });
           modelMixers.push(mixer);
         }
         g.add(holder);

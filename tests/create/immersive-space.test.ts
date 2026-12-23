@@ -246,6 +246,42 @@ describe("immersive space spec", () => {
       expect(parseImmersiveSpace(notInt).ok).toBe(false);
     });
 
+    it("animationBlend (a second clip layered by weight) and animationScrub (pause at an exact time) are bounded, optional, and round-trip through JSON (real mixer blending/pause behavior is unit-tested directly against setupModelAnimations in immersive-space-rig-blend.test.ts, not here)", () => {
+      const space = kdirectionAircraft();
+      const withBoth = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "rigged-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/flag.glb", animationClip: 0, animationBlend: { clip: 1, weight: 0.4 }, animationScrub: 1.25 },
+        ],
+      };
+      const ok = parseImmersiveSpace(withBoth);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      const obj = ok.ok ? ok.space.objects.find((o) => o.id === "rigged-model") : undefined;
+      expect(obj?.animationBlend).toEqual({ clip: 1, weight: 0.4 });
+      expect(obj?.animationScrub).toBe(1.25);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Absent by default — a plain animated-clip model never gets a blend
+      // or a forced pause.
+      const plain = { ...space, objects: [...space.objects, { id: "plain-rig", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 0 }] };
+      const plainOk = parseImmersiveSpace(plain);
+      expect(plainOk.ok, plainOk.ok ? "" : plainOk.error).toBe(true);
+      const plainObj = plainOk.ok ? plainOk.space.objects.find((o) => o.id === "plain-rig") : undefined;
+      expect(plainObj).not.toHaveProperty("animationBlend");
+      expect(plainObj).not.toHaveProperty("animationScrub");
+
+      // Bounded: an out-of-range blend clip index, a weight outside 0–1, or
+      // a negative scrub time are genuinely rejected, not clamped.
+      const badBlendClip = { ...space, objects: [...space.objects, { id: "bad-1", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 0, animationBlend: { clip: 64, weight: 0.5 } }] };
+      expect(parseImmersiveSpace(badBlendClip).ok).toBe(false);
+      const badWeight = { ...space, objects: [...space.objects, { id: "bad-2", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 0, animationBlend: { clip: 0, weight: 1.5 } }] };
+      expect(parseImmersiveSpace(badWeight).ok).toBe(false);
+      const negativeScrub = { ...space, objects: [...space.objects, { id: "bad-3", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 0, animationScrub: -1 }] };
+      expect(parseImmersiveSpace(negativeScrub).ok).toBe(false);
+    });
+
     it("physics is a mass/restitution/friction/tether spec, bounded, optional, and round-trips through JSON (real engine behavior is unit-tested directly against buildPhysicsWorld in immersive-space-physics.test.ts, not here)", () => {
       const space = kdirectionAircraft();
       const withPhysics = {

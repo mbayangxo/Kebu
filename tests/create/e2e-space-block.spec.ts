@@ -463,21 +463,122 @@ test.describe("Builder 3D space block", () => {
     // moves. A single pair of captures 600ms apart can land on two points
     // in the clip's own 1s cycle that happen to be close in angle (verified
     // empirically: an isolated pair occasionally measured well under 200),
-    // so this samples several frames across ~1.6s and takes the largest
+    // so this samples several frames across time and takes the largest
     // consecutive-pair diff — real playback always produces at least one
     // big jump somewhere in that window, where a frozen rig never does.
+    // A real, if rare, flake was caught by this exact test's own
+    // regression run during a later batch (113 vs a 120 threshold, using 5
+    // samples/400ms): the clip's 3-keyframe linear swing has constant
+    // angular velocity within each half, but a 0.4s-apart pair that happens
+    // to straddle the swing's own direction-reversal point (t=0.5 or the
+    // loop seam) partially cancels out, so an unlucky wall-clock phase
+    // offset can make EVERY consecutive pair in a short window land near a
+    // reversal at once. Fixed by widening to 8 samples/300ms (covering
+    // ~2.1s, more than two full cycles, so some pair is virtually certain
+    // to miss every reversal) and lowering the bar to 80 — still nowhere
+    // near the negative control's ~0, with real margin below it.
     const frames: Awaited<ReturnType<typeof sample>>[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       frames.push(await sample());
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(300);
     }
     const playingDiffs = frames.slice(1).map((f, i) => diffCount(frames[i]!, f));
-    expect(Math.max(...playingDiffs)).toBeGreaterThan(120);
+    expect(Math.max(...playingDiffs)).toBeGreaterThan(80);
 
     // Back to "None" stops it again — not left permanently animating once
     // ever selected.
     await animationSelect.selectOption({ label: "None" });
     await expect.poll(async () => (await json(page)).objects[0].animationClip).toBeUndefined();
+  });
+
+  test("rigged playback: a second clip can be blended in by weight, and the whole thing can be paused at an exact point instead of looping", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // rigged-flag-2clips.glb (a generated fixture committed for this test)
+    // is the same 2-bone rig as rigged-flag.glb, but with TWO real glTF
+    // clips — "Wave" (swings the tip around Z) and "Twist" (around X) —
+    // confirmed by reading the file's own glTF JSON directly, not assumed.
+    // Two genuinely different rotation axes make a blend between them
+    // numerically and visually distinguishable from either clip alone,
+    // the same reasoning the headless setupModelAnimations unit tests use.
+    await page.getByLabel("New model URL").fill("/demo/3d/rigged-flag-2clips.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    const sample = async () => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      return sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    };
+    // Same empirically-located region as the single-clip rigging test
+    // above — the rig's own on-screen footprint is identical (same
+    // geometry, same camera), re-verified directly for this fixture too
+    // rather than assumed to carry over.
+    const diffCount = (a: { data: Buffer; info: { width: number; channels: number } }, b: { data: Buffer }) => {
+      let n = 0;
+      for (let y = 450; y < 480; y++) {
+        for (let x = 430; x < 470; x++) {
+          const i = (y * a.info.width + x) * a.info.channels;
+          let d = 0;
+          for (let c = 0; c < 3; c++) d += Math.abs(a.data[i + c]! - b.data[i + c]!);
+          if (d > 30) n++;
+        }
+      }
+      return n;
+    };
+
+    await panel.getByRole("button", { name: "Read material, part & animation names" }).click();
+    const animationSelect = page.getByLabel("model-1 animation");
+    await expect(animationSelect.locator("option")).toHaveText(["None", "Wave", "Twist"]);
+
+    // The blend section only appears once there's a primary clip AND at
+    // least 2 clips to blend between — not a decorative control shown with
+    // nothing meaningful to do.
+    await expect(page.getByLabel("model-1 blend clip")).toHaveCount(0);
+    await animationSelect.selectOption({ label: "Wave" });
+    const blendSelect = page.getByLabel("model-1 blend clip");
+    await expect(blendSelect).toBeVisible();
+    await blendSelect.selectOption({ label: "Twist" });
+    const weightInput = page.getByLabel("model-1 blend weight");
+    await weightInput.fill("0.5");
+    await weightInput.blur();
+    const saved = await json(page);
+    expect(saved.objects[0].animationBlend).toEqual({ clip: 1, weight: 0.5 });
+
+    // Positive case: with both clips blended and playing, the rig genuinely
+    // moves — sampled across several frames and taking the largest
+    // consecutive-pair diff, widened to 8 samples/300ms over the same
+    // reasoning the single-clip rigging test above was fixed with (a
+    // periodic swing's own direction-reversal point can make a short
+    // window of consecutive pairs all land near it at once, by unlucky
+    // wall-clock phase — not this test's own first run, but caught while
+    // fixing that exact flake in the sibling test during this same batch).
+    await page.waitForTimeout(400);
+    const playingFrames: Awaited<ReturnType<typeof sample>>[] = [];
+    for (let i = 0; i < 8; i++) {
+      playingFrames.push(await sample());
+      await page.waitForTimeout(300);
+    }
+    const playingDiffs = playingFrames.slice(1).map((f, i) => diffCount(playingFrames[i]!, f));
+    expect(Math.max(...playingDiffs)).toBeGreaterThan(80);
+
+    // Pausing at an exact point freezes BOTH blended clips together — a
+    // real negative control, not assumed from the checkbox's own label.
+    await page.getByLabel("model-1 pause at a point").check();
+    await expect.poll(async () => (await json(page)).objects[0].animationScrub).toBe(0);
+    await page.waitForTimeout(500);
+    const paused1 = await sample();
+    await page.waitForTimeout(600);
+    const paused2 = await sample();
+    expect(diffCount(paused1, paused2)).toBeLessThan(20);
+
+    // Unchecking resumes looping and clears the field again.
+    await page.getByLabel("model-1 pause at a point").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].animationScrub).toBeUndefined();
   });
 
   test("physics: a box genuinely falls under gravity once enabled, and settles instead of jittering forever", async ({ page }) => {
