@@ -4,8 +4,17 @@ import path from "node:path";
 export default defineConfig({
   test: {
     environment: "node",
+    // Extends `expect` with DOM matchers (toHaveAttribute, toBeInTheDocument, ...)
+    // for the .test.tsx files below; a no-op import for every plain .test.ts file
+    // that never touches a DOM node.
+    setupFiles: ["tests/shims/jest-dom-setup.ts"],
     include: [
       "tests/**/*.test.ts",
+      // Real rendered-DOM component tests (e.g. COS21 behavioral accessibility
+      // coverage) -- separate from .test.ts; each such file opts into
+      // `// @vitest-environment jsdom` itself rather than changing the default
+      // "node" environment every other test runs under.
+      "tests/**/*.test.tsx",
       "tests/**/*.integration.test.ts",
       "tests/**/*.db.test.ts",
       "tests/**/*.rls.test.ts",

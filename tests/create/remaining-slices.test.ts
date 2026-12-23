@@ -58,9 +58,15 @@ describe("AN1 funnel analytics", () => {
       orders: [],
       drafts: [],
       pageviews: 100,
-      funnel: { productViews: 40, addToCart: 10, checkoutStart: 5, purchases: 2 },
+      funnel: { productViews: 40, addToCart: 10, checkoutStart: 5, ordersCreatedClientSide: 2 },
     });
     expect(summary.traffic.funnel?.productViews).toBe(40);
-    expect(summary.traffic.funnel?.purchases).toBe(2);
+    // The client-side order_submitted beacon count is tracked verbatim...
+    expect(summary.traffic.funnel?.ordersCreatedClientSide).toBe(2);
+    // ...but it has zero effect on paidOrders, which comes only from the
+    // (empty, here) `orders` array — this is the exact behavior the Dec 2026
+    // Shop Analytics funnel fix requires: a beacon can never stand in for a
+    // webhook-verified payment.
+    expect(summary.traffic.funnel?.paidOrders).toBe(0);
   });
 });

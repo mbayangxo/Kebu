@@ -1,0 +1,9 @@
+{
+  "frozen": true,
+  "reason": "Vercel Hobby plan quota was repeatedly exhausted because vercel.json's branch allowlist (git.deploymentEnabled) was last updated ~Nov 12 while 150+ branches were created afterward — every push to an un-listed branch auto-deployed, unrestricted. Owner instruction 2026-12-22: freeze ALL automatic git-triggered deployments, including main and the production-serving branch, until Vercel usage recovers and the owner re-authorizes.",
+  "since": "2026-12-22T00:00:00Z",
+  "reauthorizeAfter": "2027-01-15T00:00:00Z",
+  "scope": "all-branches",
+  "manualDeploysAllowed": true,
+  "note": "This file is the single source of truth for the freeze. scripts/vercel-ignore-build.mjs (Vercel's Ignored Build Step) and the Deployment Control admin console both read it — there is no second, parallel freeze mechanism. To lift the freeze, the owner changes \"frozen\" to false here (or this file is removed) and commits that change; Vercel's deploymentPolicy API is the cleaner long-term mechanism but requires a Pro/Enterprise plan this account does not have."
+}

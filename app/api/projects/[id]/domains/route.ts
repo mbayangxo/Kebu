@@ -285,6 +285,13 @@ export async function DELETE(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Could not remove domain.", detail: sanitizeApiError(error.message) }, { status: 500 });
   }
 
+  // Found and fixed as part of this session's domain-transfer/redirect work:
+  // invalidateCustomDomainCache existed, was tested, and had NO real caller
+  // anywhere in the app — a removed domain could keep resolving (serving the
+  // old project's content) from the in-memory cache for up to its 60s TTL.
+  const { invalidateCustomDomainCache } = await import("@/lib/create/resolve-custom-domain");
+  invalidateCustomDomainCache(domain.hostname);
+
   logCreate("domains.remove", { userId: user.id, projectId, domainId: parsed.data.domainId });
 
   return NextResponse.json({ ok: true });

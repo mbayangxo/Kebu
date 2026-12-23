@@ -78,6 +78,12 @@ export async function POST(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Could not update domain.", detail: sanitizeApiError(error?.message) }, { status: 500 });
   }
 
+  // A status flip (pending <-> verified/failed) changes what the public
+  // middleware routing decision for this hostname should be — invalidate
+  // the in-memory cache so it takes effect immediately, not after its TTL.
+  const { invalidateCustomDomainCache } = await import("@/lib/create/resolve-custom-domain");
+  invalidateCustomDomainCache(domain.hostname);
+
   logCreate(check.ok ? "domains.verified" : "domains.verify_failed", {
     userId: user.id,
     projectId,

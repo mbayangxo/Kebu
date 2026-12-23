@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest } from "next/server";
 import { recordSecurityEvent } from "@/lib/platform/security-events";
+import { decideRequestAction } from "@/lib/platform/usage-thresholds";
 
 // ── IP-based rate limiter ─────────────────────────────────────────────────────
 // Each serverless instance has its own map. This stops casual abuse and script
@@ -73,8 +74,65 @@ function rateLimit(req: NextRequest, limit: number, bucketSuffix: string): Respo
   return null;
 }
 
+// ── Platform-wide AI load signal (real, live — first actual consumer of
+// lib/platform/usage-thresholds.ts's decideRequestAction policy) ───────────
+//
+// This is a genuine, live-counted cross-IP total of AI requests THIS
+// serverless instance has handled in the current 1-minute window — not a
+// fabricated number, and not a claim of true cross-instance Vercel/Supabase
+// platform usage (that would need a distributed store — same documented
+// limitation as the per-IP buckets above: "Upgrade to Upstash Redis for
+// distributed enforcement across all instances once traffic grows").
+// PLATFORM_AI_LOAD_CEILING is an optional ops-configured ceiling (requests/
+// minute, this instance) past which the shared ai_generation category is
+// throttled harder for every caller, not just one abusive IP. Unconfigured
+// (the default) means usage percent is always 0 — fail OPEN, never a
+// restriction invented without a real configured ceiling.
+let globalAiWindowCount = 0;
+let globalAiWindowResetAt = 0;
+
+function recordGlobalAiRequest(now: number): number {
+  if (now > globalAiWindowResetAt) {
+    globalAiWindowCount = 0;
+    globalAiWindowResetAt = now + WINDOW_MS;
+  }
+  globalAiWindowCount += 1;
+  return globalAiWindowCount;
+}
+
+/** Pure: usage percent for a real count against a configured ceiling. Exported for tests. */
+export function platformAiUsagePercent(globalCount: number, ceiling: number | null): number {
+  if (!ceiling || ceiling <= 0) return 0; // unconfigured -> never restrict
+  return (globalCount / ceiling) * 100;
+}
+
+function configuredAiLoadCeiling(): number | null {
+  const raw = process.env.PLATFORM_AI_LOAD_CEILING?.trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Pure: the per-IP AI limit actually enforced this call, given current platform load. Exported for tests. */
+export function effectiveAiLimit(baseLimit: number, usagePercent: number): { limit: number; throttled: boolean } {
+  const decision = decideRequestAction(usagePercent, "ai_generation");
+  if (decision.action !== "throttle") return { limit: baseLimit, throttled: false };
+  // Graduated, not a hard cut to zero — ai_generation is never fully blocked
+  // by this policy (see lib/platform/usage-thresholds.ts): tighten the
+  // per-IP ceiling instead of refusing every request outright.
+  return { limit: Math.max(1, Math.ceil(baseLimit / 3)), throttled: true };
+}
+
 export function aiRateLimit(req: NextRequest): Response | null {
-  return rateLimit(req, AI_LIMIT, "ai");
+  const now = Date.now();
+  const globalCount = recordGlobalAiRequest(now);
+  const usagePercent = platformAiUsagePercent(globalCount, configuredAiLoadCeiling());
+  const { limit, throttled } = effectiveAiLimit(AI_LIMIT, usagePercent);
+  const limited = rateLimit(req, limit, "ai");
+  if (limited && throttled) {
+    limited.headers.set("X-Kebu-Usage-Throttled", "1");
+  }
+  return limited;
 }
 
 export function builderRateLimit(req: Request | NextRequest): Response | null {
