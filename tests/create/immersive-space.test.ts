@@ -318,6 +318,34 @@ describe("immersive space spec", () => {
       expect(objectPoseAtTime(o, 500).rotationY).toBeCloseTo(0);
     });
 
+    it("'smooth' is a genuinely different, smoothstep curve — not an alias for linear or the quadratic ease_in_out", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: 0, easing: "linear" },
+        { timeMs: 1000, rotationY: 100, easing: "smooth" },
+      ] };
+      // At a quarter of the way in, smoothstep(0.25) = 0.25^2*(3-0.5) = 0.15625,
+      // a distinct value from linear's 0.25 and the quadratic ease_in_out's
+      // 0.125 at the same point — proving this resolves through its own real
+      // curve, not a mislabeled copy of either.
+      expect(objectPoseAtTime(o, 250).rotationY).toBeCloseTo(15.625, 3);
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 1000).rotationY).toBe(100);
+    });
+
+    it("'hold' snaps instantly at its own keyframe's time, with zero interpolation beforehand", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: 0, easing: "linear" },
+        { timeMs: 1000, rotationY: 100, easing: "hold" },
+      ] };
+      // Right up to (but not at) the hold keyframe's own time, the pose stays
+      // at the PREVIOUS keyframe's value — no interpolation at all — then
+      // snaps exactly at timeMs itself.
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 500).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 999).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 1000).rotationY).toBe(100);
+    });
+
     it("a keyframe that omits position/rotationY inherits the previous resolved value, not the schema's own defaults", () => {
       const o: SpaceObject = { ...base, animation: [
         { timeMs: 0, position: [0, 0, 0], rotationY: 90, easing: "linear" },
@@ -347,6 +375,22 @@ describe("immersive space spec", () => {
         ] }],
       });
       expect(r.ok, r.ok ? "" : r.error).toBe(true);
+    });
+
+    it("accepts every easing curve the shared motion core offers, including 'smooth' and 'hold' (previously unreachable from an object keyframe), and rejects an unknown name", () => {
+      for (const easing of ["linear", "ease_in", "ease_out", "ease_in_out", "smooth", "hold"] as const) {
+        const r = parseImmersiveSpace({
+          ...kdirectionAircraft(),
+          objects: [{ id: "kf-1", type: "pendant", position: [0, 1, 0], rotationY: 0, animation: [{ timeMs: 0, rotationY: 0, easing }, { timeMs: 1000, rotationY: 90, easing }] }],
+        });
+        expect(r.ok, `${easing}: ${r.ok ? "" : r.error}`).toBe(true);
+        expect(r.ok && r.space.objects[0]!.animation![1]!.easing).toBe(easing);
+      }
+      const bad = parseImmersiveSpace({
+        ...kdirectionAircraft(),
+        objects: [{ id: "kf-2", type: "pendant", position: [0, 1, 0], rotationY: 0, animation: [{ timeMs: 0, rotationY: 0, easing: "bounce" }] }],
+      });
+      expect(bad.ok).toBe(false);
     });
   });
 });

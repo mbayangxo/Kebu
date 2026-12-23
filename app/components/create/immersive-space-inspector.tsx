@@ -10,6 +10,7 @@ import {
   TIMES_OF_DAY,
   type ImmersiveSpace,
   type MaterialKey,
+  type ObjectKeyframe,
   type SpaceObject,
 } from "@/lib/create/immersive-space";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
@@ -36,6 +37,12 @@ const MATERIAL_LABEL: Record<MaterialKey, string> = {
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
 const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard" };
+
+/** Every easing curve the shared motion core offers for an object keyframe, plain-language labelled. */
+const EASING_LABEL: Record<ObjectKeyframe["easing"], string> = {
+  linear: "Linear", ease_in: "Ease in", ease_out: "Ease out", ease_in_out: "Ease in/out", smooth: "Smooth", hold: "Hold (snap)",
+};
+const EASING_OPTIONS = Object.keys(EASING_LABEL) as ObjectKeyframe["easing"][];
 
 /**
  * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
@@ -371,6 +378,47 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                 ))}
                 {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" disabled={Boolean(o.physics)} onClick={() => set({ animation: undefined })}>Stop</button> : null}
               </div>
+              {!o.physics ? (
+                <div className="space-y-1 rounded border p-1.5">
+                  <p className="opacity-70">Keyframes — start from a preset above, or build your own. Each one holds its own position, turn and the easing curve INTO it from the previous keyframe (a keyframe that omits position or turn keeps whatever the previous one resolved to).</p>
+                  {(o.animation ?? []).map((kf, ki) => {
+                    const setKf = (patch: Partial<ObjectKeyframe>) => {
+                      const next = (o.animation ?? []).map((x, i) => (i === ki ? { ...x, ...patch } : x));
+                      set({ animation: next });
+                    };
+                    const removeKf = () => {
+                      const next = (o.animation ?? []).filter((_, i) => i !== ki);
+                      set({ animation: next.length ? next : undefined });
+                    };
+                    const pos = kf.position ?? o.position;
+                    const rot = kf.rotationY ?? o.rotationY;
+                    return (
+                      <div key={ki} className="flex flex-wrap items-end gap-1 border-t pt-1 first:border-t-0 first:pt-0">
+                        <span className="text-[10px] opacity-60">#{ki + 1}</span>
+                        <label className="text-[10px]">ms<input className="w-14" type="number" min={0} max={60000} step={100} aria-label={`${o.id} keyframe ${ki + 1} time`} value={kf.timeMs}
+                          onChange={(e) => setKf({ timeMs: Math.max(0, Math.min(60000, Number(e.target.value) || 0)) })} /></label>
+                        {(["x", "y", "z"] as const).map((axis, a) => (
+                          <label key={axis} className="text-[10px]">{axis}<input className="w-14" type="number" step={0.1} aria-label={`${o.id} keyframe ${ki + 1} ${axis}`} value={pos[a]}
+                            onChange={(e) => { const p = [...pos] as SpaceObject["position"]; p[a] = Number(e.target.value) || 0; setKf({ position: p }); }} /></label>
+                        ))}
+                        <label className="text-[10px]">Turn°<input className="w-14" type="number" step={15} aria-label={`${o.id} keyframe ${ki + 1} turn`} value={rot}
+                          onChange={(e) => setKf({ rotationY: Number(e.target.value) || 0 })} /></label>
+                        <label className="text-[10px]">Ease in<select className="w-20" aria-label={`${o.id} keyframe ${ki + 1} easing`} value={kf.easing}
+                          onChange={(e) => setKf({ easing: e.target.value as ObjectKeyframe["easing"] })}>
+                          {EASING_OPTIONS.map((name) => <option key={name} value={name}>{EASING_LABEL[name]}</option>)}
+                        </select></label>
+                        <button type="button" className="rounded border px-1.5" aria-label={`Remove keyframe ${ki + 1}`} onClick={removeKf}>×</button>
+                      </div>
+                    );
+                  })}
+                  <button type="button" className="rounded border px-2 py-1" onClick={() => {
+                    const list = o.animation ?? [];
+                    const last = list[list.length - 1];
+                    const nextKf: ObjectKeyframe = { timeMs: Math.min(60_000, (last?.timeMs ?? 0) + 1000), position: last?.position ?? o.position, rotationY: last?.rotationY ?? o.rotationY, easing: "linear" };
+                    set({ animation: [...list, nextKf] });
+                  }}>Add keyframe</button>
+                </div>
+              ) : null}
               <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, objects: space.objects.filter((_, k) => k !== n), stops: space.stops.map((st) => (st.hotspot?.objectId === o.id ? { ...st, hotspot: undefined } : st)) }))}>Delete</button>
             </div>
           );

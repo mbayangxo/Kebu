@@ -88,7 +88,18 @@ export const objectKeyframeSchema = z.object({
   timeMs: z.number().int().min(0).max(60_000),
   position: vec3.optional(),
   rotationY: z.number().finite().optional(),
-  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).default("linear"),
+  /**
+   * `linear`/`ease_in`/`ease_out`/`ease_in_out` match Studio's own video-
+   * keyframe naming (the quadratic curves `normalizeEasing` already maps
+   * them to). `smooth` (smoothstep — a gentler, more "organic" ease than
+   * the quadratic `ease_in_out`) and `hold` (snaps instantly at this
+   * keyframe's own time, no interpolation in) are the SAME shared
+   * `motion-core.ts` curves scene tracks already use under those exact
+   * names — previously defined there but never reachable from an object
+   * animation keyframe, a real gap now closed rather than left silently
+   * unavailable.
+   */
+  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out", "smooth", "hold"]).default("linear"),
 });
 export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
 

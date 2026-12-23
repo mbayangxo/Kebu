@@ -559,4 +559,57 @@ test.describe("Builder 3D space block", () => {
     await panel.getByLabel("box-1 enable physics").uncheck();
     await expect.poll(async () => (await json(page)).objects[0].physics).toBeUndefined();
   });
+
+  test("manual keyframe editing: an author can build a custom animation from scratch — not only the fixed presets — and a non-preset easing curve genuinely moves the object", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    const panel = page.getByTestId("space-inspector");
+    const addKeyframe = panel.getByRole("button", { name: "Add keyframe" });
+
+    // No animation yet — building from a blank object, not starting from a
+    // preset, is itself the thing being proven here.
+    await expect.poll(async () => (await json(page)).objects[0].animation).toBeUndefined();
+
+    await addKeyframe.click();
+    await addKeyframe.click();
+    let saved = await json(page);
+    expect(saved.objects[0].animation).toHaveLength(2);
+    expect(saved.objects[0].animation[0]).toEqual({ timeMs: 1000, position: [0, 0, 0], rotationY: 0, easing: "linear" });
+    expect(saved.objects[0].animation[1]).toEqual({ timeMs: 2000, position: [0, 0, 0], rotationY: 0, easing: "linear" });
+
+    // Edit the second keyframe's turn and easing directly — the field the
+    // presets never expose a selector for (they always hardcode their own
+    // easing). "smooth" was unreachable from an object keyframe before this
+    // batch; selecting it here and seeing it round-trip through the saved
+    // JSON is the real proof it's wired, not just present in the dropdown.
+    await page.getByLabel("box-1 keyframe 2 turn").fill("90");
+    await page.getByLabel("box-1 keyframe 2 turn").blur();
+    await page.getByLabel("box-1 keyframe 2 easing").selectOption("smooth");
+    saved = await json(page);
+    expect(saved.objects[0].animation[1]).toEqual({ timeMs: 2000, position: [0, 0, 0], rotationY: 90, easing: "smooth" });
+
+    // Real visible motion: a 0° → 90° turn over 2s is a large, obvious
+    // change to the box's own silhouette, the same whole-canvas comparison
+    // the existing "Spin" preset test already relies on for the same reason
+    // (unlike the physics/rigging tests above, there's no ambiguous "is it
+    // the sky or the object" risk here — the sky doesn't rotate with it).
+    await page.waitForTimeout(400);
+    const first = await shot(page);
+    await page.waitForTimeout(900);
+    const second = await shot(page);
+    expect(Buffer.compare(first, second)).not.toBe(0);
+
+    // Removing a keyframe shrinks the array; removing the last one clears
+    // the field entirely (same "undo back to nothing" convention as Stop).
+    await page.getByLabel("Remove keyframe 2").click();
+    await expect.poll(async () => (await json(page)).objects[0].animation).toHaveLength(1);
+    await page.getByLabel("Remove keyframe 1").click();
+    await expect.poll(async () => (await json(page)).objects[0].animation).toBeUndefined();
+  });
 });
