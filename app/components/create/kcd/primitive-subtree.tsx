@@ -1,10 +1,11 @@
 import React, { createElement, memo, type CSSProperties, type ReactNode } from "react";
-import { buildIndex, richTextValue, type RichRun, visualEffectKeys, visualEffectStyle, validateNativeMotion, constraintAxisCss, isVisible, PILOT_DEFINITIONS, PILOT_DEFAULT_PROPS, orderChildrenForDevice, resolveNode, type NativeMotion, type NativeInteraction, type Device, type DocIndex, type KcdDocument, type KcdNode, type KcdPage, type NodeId, type SpatialConstraint } from "@/lib/creative-core";
+import { buildIndex, richTextValue, type RichRun, visualEffectKeys, visualEffectStyle, validateNativeMotion, constraintAxisCss, isVisible, PILOT_DEFINITIONS, PILOT_DEFAULT_PROPS, orderChildrenForDevice, resolveNode, type NativeMotion, type NativeInteraction, type NativeParallax, type Device, type DocIndex, type KcdDocument, type KcdNode, type KcdPage, type NodeId, type SpatialConstraint } from "@/lib/creative-core";
 
 import { BUILDER_FONT_OPTIONS, type BuilderFontFamily } from "@/lib/create/builder-fonts";
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import { KcdNativeVideo } from "./native-video";
 import { KcdNativeMotion } from "./native-motion";
+import { KcdNativeParallax } from "./native-parallax";
 
 const definitions = new Map(PILOT_DEFINITIONS.map((definition) => [definition.type, definition]));
 const spacing: Record<string, string> = { none: "0", sm: "0.5rem", md: "1rem", lg: "2rem", xl: "4rem" };
@@ -144,13 +145,22 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
   const definition = definitions.get(node.type);
   if (!definition || node.typeVersion !== definition.version) throw new Error(`Unsupported native element: ${node.type} version ${node.typeVersion}`);
   if (node.dataBinding != null) throw new Error("This native element contains capabilities the pilot cannot render.");
-  if (node.motion !== undefined || node.interaction !== undefined) { const valid = validateNativeMotion(node); if (!valid.ok) throw new Error(valid.error); }
+  if (node.motion !== undefined || node.interaction !== undefined || node.parallax !== undefined) { const valid = validateNativeMotion(node); if (!valid.ok) throw new Error(valid.error); }
   const motion = node.motion as NativeMotion | undefined;
   const interaction = node.interaction as NativeInteraction | undefined;
+  const parallaxValue = node.parallax as NativeParallax | undefined;
+  const hasParallax = parallaxValue !== undefined;
   const animated = Boolean(motion || interaction);
   const effected = hasVisualEffects(node);
   const effect = (body: ReactNode) => effected ? <div data-kcd-effects-for={node.id} style={{ width: "100%", height: "100%", ...visualEffectStyle(props) }}>{body}</div> : body;
   const animate = (body: ReactNode) => animated ? <KcdNativeMotion id={node.id} motion={motion} interaction={interaction} device={device} runtime={responsive}>{body}</KcdNativeMotion> : body;
+  // A freely-positioned (boxed) child already lives inside a fixed-size absolute box sized by
+  // its own x/y/width/height — not a safe containing block for a long sticky-pin travel
+  // distance, so pin is accepted and preserved on the node but only realized for unboxed
+  // (section/group/flow) elements; scroll/mouse/touch translate parallax still fully applies.
+  const parallax = (body: ReactNode) => hasParallax
+    ? <KcdNativeParallax id={node.id} parallax={hasSpatialBox(node) && parallaxValue.pin.enabled ? { ...parallaxValue, pin: { ...parallaxValue.pin, enabled: false } } : parallaxValue} device={device} runtime={responsive}>{body}</KcdNativeParallax>
+    : body;
   const parsed = definition.propsSchema.safeParse(resolveNode(node, device, definition));
   if (!parsed.success) throw new Error(`Invalid ${definition.displayName} properties: ${parsed.error.message}`);
   const props = { ...PILOT_DEFAULT_PROPS[node.type], ...parsed.data as Record<string, unknown> };
@@ -162,8 +172,13 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
     "aria-live": a11y.liveRegion };
   const children = orderChildrenForDevice(index.children(node.pageId, node.id), node, device, definition).map((child) =>
     <KcdPrimitiveChild key={child.id} node={child} document={document} page={page} device={device} index={index} siteBase={siteBase} responsive={responsive} />);
-  const bodyAttributes = boxed || animated || effected ? { ...attributes, "data-kcd-node-id": undefined } : attributes;
-  const wrap = (body: ReactNode) => boxed ? <div data-kcd-node-id={node.id} data-kcd-node-type={node.type} style={spatialStyle(props)}><div data-kcd-transform-for={node.id} style={{ width: "100%", height: "100%", transform: visualTransform(props), transformOrigin: "center" }}>{animate(effect(body))}</div></div> : animated || effected ? <div data-kcd-node-id={node.id} data-kcd-node-type={node.type}>{animate(effect(body))}</div> : body;
+  const bodyAttributes = boxed || animated || effected || hasParallax ? { ...attributes, "data-kcd-node-id": undefined } : attributes;
+  // Composition order, outer to inner: position (data-kcd-node-id) → parallax translate (never
+  // fights the next layer's `transform`, see native-parallax.tsx) → rotate/scale → entrance
+  // motion/hover → visual effects → content. Each layer only exists when that node uses it.
+  const wrap = (body: ReactNode) => boxed
+    ? <div data-kcd-node-id={node.id} data-kcd-node-type={node.type} style={spatialStyle(props)}>{parallax(<div data-kcd-transform-for={node.id} style={{ width: "100%", height: "100%", transform: visualTransform(props), transformOrigin: "center" }}>{animate(effect(body))}</div>)}</div>
+    : animated || effected || hasParallax ? <div data-kcd-node-id={node.id} data-kcd-node-type={node.type}>{parallax(animate(effect(body)))}</div> : body;
   const variantKeys = node.type === "text" ? ["text", "runs", "variant"] : node.type === "video" ? ["src", "poster", "captionsSrc", "captionsLanguage"] : node.type === "image" ? ["src"] : [];
   const variantBodies = responsive && devices.some(target => variantKeys.some(key => (resolveNode(node, target, definition)[key] ?? PILOT_DEFAULT_PROPS[node.type]?.[key]) !== props[key]));
   const leaf = (values: Record<string, unknown>, leafAttributes: typeof bodyAttributes): ReactNode => {
@@ -188,13 +203,13 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
       const values = { ...PILOT_DEFAULT_PROPS[node.type], ...definition.propsSchema.parse(resolveNode(node, target, definition)) as Record<string, unknown> };
       return <div key={target} data-kcd-device-body-for={node.id} data-kcd-device={target}>{leaf(values, { ...bodyAttributes, "data-kcd-node-id": undefined })}</div>;
     });
-    return boxed || animated || effected ? wrap(bodies) : <div data-kcd-node-id={node.id} data-kcd-node-type={node.type}>{bodies}</div>;
+    return boxed || animated || effected || hasParallax ? wrap(bodies) : <div data-kcd-node-id={node.id} data-kcd-node-type={node.type}>{bodies}</div>;
   }
   switch (node.type) {
     case "section":
-      return <section {...attributes} style={{ background: colour(props.background, document), paddingBlock: spacing[String(props.paddingY ?? "lg")] }}>
+      return parallax(<section {...attributes} style={{ background: colour(props.background, document), paddingBlock: spacing[String(props.paddingY ?? "lg")] }}>
         {animate(<div data-kcd-canvas-for={node.id} style={{ position: "relative", minHeight: sectionHeight(props), isolation:"isolate",gap:spacing[String(props.gap??"none")], display:"flex",flexDirection:"column",justifyContent:justification[String(props.contentPlacement??"start")], width: "100%", boxSizing: "border-box", paddingInline: props.width === "full" ? 0 : "clamp(1rem, 4vw, 2rem)", maxWidth: widths[String(props.width ?? "default")], marginInline: "auto", textAlign: props.align as CSSProperties["textAlign"] }}>{children}</div>)}
-      </section>;
+      </section>);
     case "group":
       return wrap(<>{!responsive && (props.layout==="carousel" || props.layout==="masonry") ? <style>{groupCompositionCss(node,props)}</style> : null}<div {...bodyAttributes} data-kcd-canvas-for={node.id} tabIndex={props.layout==="carousel"?0:undefined} style={{background:colour(props.background,document), position: "relative", height: boxed ? "100%" : undefined, minHeight: props.canvasHeight as number | undefined, display: "flex", flexDirection: props.layout === "carousel" || props.direction === "row" ? "row" : "column", gap: spacing[String(props.gap ?? "md")], alignItems: alignment[String(props.align ?? "stretch")], justifyContent: justification[String(props.justify ?? "start")], flexWrap: props.wrap === true ? "wrap" : "nowrap", minWidth: 0, ...groupCompositionStyle(props) }}>{children}</div></>);
     default: throw new Error(`Unsupported native element: ${node.type}`);
