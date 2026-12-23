@@ -10,7 +10,7 @@ ALKEBULAN is the parent ecosystem of three independent companies:
 
 - **KEBU** — software, productivity, creative tools, business software, independent applications. This repository (`mbayangxo/Kebu`).
 - **JOKO** — payments, wallets, financial services, merchant infrastructure. Separate repo (`mbayangxo/JOKO`), integrated via the Partner API (`docs/decisions/2026-09-08-joko-partner-api-align.md`, `docs/decisions/2026-12-16-joko-live-activation-plan.md`). Live payments remain explicitly gated — do not activate without the founder's direct approval.
-- **TAKK** — hosting, compute, deployment, domains, repos, AI infrastructure, cloud computing. **Separate from Kebu Cloud** (Kebu Cloud is a KEBU product, a storage/static-hosting slice; TAKK is ALKEBULAN's own infrastructure company, one layer down). Existing TAKK source: `infra/takk/`, `docs/KEBU-MAPS-AND-INFRASTRUCTURE.md`'s infra sections, and the TAKK video/HLS/tenant-reporting work landed via `work/kebu-creative-integration-candidate` (commits `d6367150`/`eb12e31e`, Dec 18). Long-term goal: reduce dependence on Vercel. Not yet reconciled into one standalone TAKK register — flagged as real follow-up work, not done here.
+- **TAKK** — hosting, compute, deployment, domains, repos, AI infrastructure, cloud computing. **Separate from Kebu Cloud** (Kebu Cloud is a KEBU product, a storage/static-hosting slice; TAKK is ALKEBULAN's own infrastructure company, one layer down). Kebu's own local video-origin/usage-metering fallback (formerly misnamed `infra/takk/`, now `infra/media-origin/`, see `docs/TAKK-RECONCILIATION-NOTE.md` — reconciled commit `e2a73703`) is explicitly labeled a temporary local fallback, not a TAKK integration; its adapter contract (`infra/media-origin/provider.mjs`) documents the real TAKK endpoints a future adapter would call. Long-term goal: reduce dependence on Vercel. Not yet reconciled into one standalone TAKK register — flagged as real follow-up work, not done here.
 
 ## 2. Existing registers and roadmaps (read these, don't duplicate them)
 
@@ -30,7 +30,7 @@ ALKEBULAN is the parent ecosystem of three independent companies:
 | `docs/ALKEBULAN-COMPLETION.md` | Referenced by the "Work"/Codex tool's own commits on the branch above | Exists on that branch; not yet cross-linked here |
 | `audits/*.md` | Dated point-in-time audit receipts (e.g. `KEBU_FULL_COMPLETION_AUDIT_2026-11-05.md`, `KEBU_OFFLINE_LAUNCH_AUDIT_2026-11-14.md`) | Historical evidence, not current state |
 | `docs/JOKO-SECURITY-REMEDIATION-HANDOFF.md` | Live wallet-drain vulnerability + 15 further P0/P1 findings in JOKO's own production, found while reading JOKO's repo for an unrelated boundary check | **OPEN — do not activate live JOKO payments until independently re-verified.** This is JOKO's own workstream; nothing here is Kebu's to fix |
-| `docs/TAKK-RECONCILIATION-NOTE.md` | `work/kebu-creative-integration-candidate`'s unmerged `infra/takk/*` is a self-built video-hosting layer under TAKK's name, not a real TAKK integration | **OPEN decision before that branch merges** — recommends a same-day rename, not a rushed real integration (TAKK itself has no live hosting yet to integrate against) |
+| `docs/TAKK-RECONCILIATION-NOTE.md` | `work/kebu-creative-integration-candidate`'s unmerged `infra/takk/*` was a self-built video-hosting layer under TAKK's name, not a real TAKK integration | **DONE** — renamed to `infra/media-origin/*` + explicit adapter contract, commit `e2a73703` |
 
 **Rule for future sessions:** check this file first for orientation, then go to the specific register for the product/area you're touching, then (if genuinely needed) the audits directory for historical evidence. Do not re-run a full-repo audit "from scratch" without first checking whether `docs/IMPLEMENTATION_STATUS.md` or the relevant product register already answers the question.
 
@@ -63,5 +63,5 @@ Still open:
 - **Scope `e2e-preview.yml`'s trigger** (e.g. to production only, or to the allowed branches) vs. accept the request tax by design — not changed unilaterally since it's a deliberate existing design decision.
 - The Vercel account block ("Account is blocked" on every new deployment since ~Dec 18) itself remains unresolved — likely a billing or abuse-flag issue requiring the founder's own Vercel dashboard access; not something fixable from here regardless of the request-volume finding above.
 - **JOKO security findings** — see `docs/JOKO-SECURITY-REMEDIATION-HANDOFF.md`. Do not activate live JOKO payments until independently re-verified.
-- **TAKK naming mismatch** — see `docs/TAKK-RECONCILIATION-NOTE.md`. Needs a decision before `work/kebu-creative-integration-candidate` merges.
+- ~~**TAKK naming mismatch**~~ — **resolved**, see `docs/TAKK-RECONCILIATION-NOTE.md` (commit `e2a73703`).
 - TAKK's own standalone completion register does not yet exist — §1 only points to scattered existing TAKK source; a real TAKK register is still open follow-up work.

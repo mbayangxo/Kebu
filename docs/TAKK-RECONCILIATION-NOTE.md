@@ -1,6 +1,6 @@
 # TAKK architectural reconciliation — correcting a naming/identity mismatch
 
-**Status: OPEN decision needed before `work/kebu-creative-integration-candidate` merges.** Nothing has been merged or deployed as a result of this mismatch — it exists only on an unmerged branch. This note exists so it is corrected deliberately before that branch lands, not discovered after.
+**Status: DONE.** Fixed directly on `work/kebu-creative-integration-candidate` at commit `e2a73703` (2026-12-23), per the founder's explicit instruction to reconcile this now rather than merge it unresolved. Nothing was ever merged or deployed with the mismatch live.
 
 ## The mismatch, found and confirmed by reading both repositories directly
 
@@ -14,15 +14,12 @@ Reading these files directly: **they are not an integration with the real TAKK p
 
 Kebu's own prior audit trail already independently reached the same conclusion before this review: `docs/audits/KEBU_OFFLINE_AND_TAKK_2026-11-18.md` on `main` states "TAKK is separate, unverified, treat prior TAKK claims as unconfirmed" — this note doesn't contradict that finding, it extends it with the specific unmerged-branch evidence.
 
-## What correcting this actually requires — scoped, not yet done
+## What was actually fixed, commit `e2a73703`
 
-This note records the decision needed; it does not attempt the engineering fix itself (real TAKK API integration is multi-batch work, and TAKK itself admits it has no live hosted deployment yet to integrate against — see the TAKK audit above). Before `work/kebu-creative-integration-candidate` merges, one of these needs to happen:
+1. **Renamed, not integrated.** `infra/takk/*` → `infra/media-origin/*`, `scripts/package-takk-runtime.mjs` → `scripts/package-standalone-runtime.mjs`, `scripts/takk-private-https.mjs`/`scripts/test-takk-private-https.mjs` → `scripts/qa-private-https-gateway.mjs`/`scripts/test-qa-private-https-gateway.mjs`. Every `TAKK_*` env var (`TAKK_STAGE`, `TAKK_ALERT_URL`, `KEBU_TAKK_QA_BACKEND_ORIGIN`, and the 7 TLS/gateway vars in the private-HTTPS script) renamed to `MEDIA_ORIGIN_*`/`QA_*` equivalents. Systemd units and their internal paths/descriptions renamed to match. A repo-wide grep after the rename confirmed no remaining reference to the old paths or env var names anywhere outside this history.
+2. **Added the adapter-interface shape, not just a rename.** New `infra/media-origin/provider.mjs` defines an explicit `MediaOriginProvider` contract (`serve`, `ledger`) and a `createMediaOriginProvider(which)` factory. It labels the existing SQLite-backed implementation `TEMPORARY_LOCAL_FALLBACK` and documents the real TAKK endpoints (`/v1/deploy/*`, `/v1/cloud/*`, `/v1/domains/*`) a future `takk` adapter would call once TAKK's own hosting-readiness audit shows it capable. Asking the factory for `'takk'` today throws explicitly rather than silently serving the local fallback — so a future real rollout can never be mistaken for already having happened.
+3. **Verified, not just renamed.** All three local test files (`media.test.mjs`, `usage.test.mjs`, `test-qa-private-https-gateway.mjs`) pass against the renamed/re-pointed files; `tsc --noEmit` and `eslint` on every changed file are clean.
 
-1. **Rename, don't integrate (short-term, safe).** Rename `infra/takk/*` and its env vars to something that doesn't imply a TAKK relationship (e.g. `infra/video-origin/*`, `KEBU_VIDEO_ALERT_URL`) — this is a same-day, mechanical, low-risk fix that removes the identity confusion without pretending a real TAKK integration exists yet.
-2. **Build the real integration (longer-term, blocked on TAKK itself).** Once TAKK has an actual live hosted deployment capable of serving real traffic (it does not yet — see the hosting-readiness audit: HTTPS/TLS, domain routing, telemetry, backups, rollback, and execution-level tenant isolation are all RED/YELLOW, local-sandbox-only), Kebu's video-delivery path could genuinely call TAKK's `/v1/deploy/*` family instead of running its own origin server. This is not realistic until TAKK's own hosting-readiness gaps close.
+Real TAKK API integration (calling TAKK's actual `/v1/deploy/*` family instead of running Kebu's own local origin server) remains blocked on TAKK's own hosting-readiness gaps (HTTPS/TLS, domain routing, telemetry, backups, rollback, tenant isolation — all RED/YELLOW, local-sandbox-only per the hosting-readiness audit) and is not attempted here. `provider.mjs` exists so that integration has a clear, pre-named place to land without another rename.
 
-## Recommendation
-
-Do option 1 (rename) as a prerequisite before merging `work/kebu-creative-integration-candidate` — it is cheap, removes the actual risk the founder named, and does not block anything else. Option 2 should wait until TAKK's own hosting-readiness audit (see `docs/audits/` for the full GREEN/YELLOW/RED breakdown) shows it is actually capable of serving a real Kebu-generated website, which it currently is not.
-
-_Recorded 2026-12-22, from a direct read of both `mbayangxo/TAKK` and the unmerged `work/kebu-creative-integration-candidate` branch. No file was modified in either repository to produce this note._
+_Recorded 2026-12-22 (mismatch found), fixed 2026-12-23 (commit `e2a73703` on `work/kebu-creative-integration-candidate`)._
