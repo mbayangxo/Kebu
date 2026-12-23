@@ -479,4 +479,84 @@ test.describe("Builder 3D space block", () => {
     await animationSelect.selectOption({ label: "None" });
     await expect.poll(async () => (await json(page)).objects[0].animationClip).toBeUndefined();
   });
+
+  test("physics: a box genuinely falls under gravity once enabled, and settles instead of jittering forever", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+    // Raised to 1.4m — well inside this room's own 2m ceiling (the default
+    // "aircraft" preset), so it falls a real, visible distance without
+    // clipping through the ceiling or camera planes.
+    await page.getByLabel("box-1 y").fill("1.4");
+    await page.getByLabel("box-1 y").blur();
+    await page.waitForTimeout(600);
+
+    const panel = page.getByTestId("space-inspector");
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    const sample = async () => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      return sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    };
+    // Scoped tightly to the raised box's own on-screen silhouette (located
+    // empirically against this exact fixture/camera/viewport) — a wider
+    // region picks up the cabin's own window/sky view nearby, which drifts
+    // continuously regardless of the box and would false-positive on
+    // "movement" the box never caused (the same class of mistake caught and
+    // fixed during the rigging batch's own test).
+    const diffCount = (a: { data: Buffer; info: { width: number; channels: number } }, b: { data: Buffer }) => {
+      let n = 0;
+      for (let y = 330; y < 350; y++) {
+        for (let x = 415; x < 495; x++) {
+          const i = (y * a.info.width + x) * a.info.channels;
+          let d = 0;
+          for (let c = 0; c < 3; c++) d += Math.abs(a.data[i + c]! - b.data[i + c]!);
+          if (d > 30) n++;
+        }
+      }
+      return n;
+    };
+
+    // Negative control FIRST: before physics is enabled, the box just sits
+    // there — two captures apart in time must show it static. (The region's
+    // bottom few rows were trimmed out during tuning: they sit right at the
+    // box's own silhouette edge, where the camera's residual look-easing
+    // right after this dev fixture loads — not this object's own fault —
+    // occasionally shifts a handful of boundary pixels by one, found by
+    // directly measuring several repeated negative-control runs, not
+    // guessed.)
+    const before1 = await sample();
+    await page.waitForTimeout(600);
+    const before2 = await sample();
+    expect(diffCount(before1, before2)).toBeLessThan(20);
+
+    await panel.getByLabel("box-1 enable physics").check();
+    const saved = await json(page);
+    expect(saved.objects[0].physics).toEqual({ mass: 1 });
+
+    // Multiple samples across ~3.2s, not a single before/after pair — real
+    // free-fall from 1.4m covers this region's own (small) vertical span
+    // within a few hundred milliseconds, so the EARLY frames already show
+    // a big difference from the start position, while the LATE frames
+    // settle down to near-zero consecutive change (resting on the floor),
+    // rather than jittering indefinitely (which would indicate an
+    // unresolved/unstable collision, not a real settle).
+    const frames: Awaited<ReturnType<typeof sample>>[] = [before2];
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(400);
+      frames.push(await sample());
+    }
+    const vsStart = frames.slice(1).map((f) => diffCount(before2, f));
+    expect(Math.max(...vsStart)).toBeGreaterThan(500); // it genuinely left where it started
+    const lateConsecutive = frames.slice(-3).map((f, i, arr) => (i === 0 ? 0 : diffCount(arr[i - 1]!, f))).slice(1);
+    expect(Math.max(...lateConsecutive)).toBeLessThan(200); // settled, not still actively moving
+
+    // Turning physics off again removes the field — an author can undo it.
+    await panel.getByLabel("box-1 enable physics").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].physics).toBeUndefined();
+  });
 });

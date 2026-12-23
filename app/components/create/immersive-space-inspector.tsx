@@ -326,13 +326,50 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                 <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
                   {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
               )}
+              {o.type === "box" || o.type === "sphere" || o.type === "cylinder" || o.type === "model" ? (
+                <div className="space-y-1 rounded border p-1.5">
+                  <label className="flex items-center gap-1">
+                    <input type="checkbox" aria-label={`${o.id} enable physics`} checked={Boolean(o.physics)}
+                      onChange={(e) => set({ physics: e.target.checked ? { mass: 1 } : undefined })} />
+                    <span>Physics (falls with real gravity and collides with the room and other physics objects)</span>
+                  </label>
+                  {o.physics ? (
+                    <>
+                      <div className="grid grid-cols-3 gap-1">
+                        <label>Mass (kg)<input className={field} type="number" min={0} max={500} step={0.5} aria-label={`${o.id} physics mass`} value={o.physics.mass}
+                          onChange={(e) => { const v = Number(e.target.value); set({ physics: { ...o.physics!, mass: Number.isFinite(v) && v >= 0 ? v : 0 } }); }} /></label>
+                        <label>Bounciness<input className={field} type="number" min={0} max={1} step={0.05} placeholder="—" aria-label={`${o.id} physics restitution`} value={o.physics.restitution ?? ""}
+                          onChange={(e) => set({ physics: { ...o.physics!, restitution: e.target.value === "" ? undefined : Number(e.target.value) } })} /></label>
+                        <label>Friction<input className={field} type="number" min={0} max={1} step={0.05} placeholder="—" aria-label={`${o.id} physics friction`} value={o.physics.friction ?? ""}
+                          onChange={(e) => set({ physics: { ...o.physics!, friction: e.target.value === "" ? undefined : Number(e.target.value) } })} /></label>
+                      </div>
+                      <p className="opacity-70">0 mass = static/immovable (other physics objects still collide with it). Bounciness/friction left blank use a sensible default.</p>
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" aria-label={`${o.id} tether to a point`} checked={Boolean(o.physics.tetherTo)}
+                          disabled={o.physics.mass === 0}
+                          onChange={(e) => set({ physics: { ...o.physics!, tetherTo: e.target.checked ? [o.position[0], o.position[1] + 1, o.position[2]] : undefined } })} />
+                        <span>Tether to a point (hangs and swings instead of falling freely)</span>
+                      </label>
+                      {o.physics.tetherTo ? (
+                        <div className="grid grid-cols-3 gap-1">
+                          {(["x", "y", "z"] as const).map((axis, a) => (
+                            <label key={axis}>Anchor {axis}<input className={field} type="number" step={0.1} aria-label={`${o.id} tether ${axis}`} value={o.physics!.tetherTo![a]}
+                              onChange={(e) => { const t = [...o.physics!.tetherTo!] as [number, number, number]; t[a] = Number(e.target.value) || 0; set({ physics: { ...o.physics!, tetherTo: t } }); }} /></label>
+                          ))}
+                        </div>
+                      ) : null}
+                      {o.animation?.length ? <p role="status">Physics is on, so the "Animate" preset below is ignored — physics owns this object's position while it's enabled.</p> : null}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-1">
                 <span className="opacity-70">Animate:</span>
                 {Object.keys(OBJECT_ANIMATION_PRESETS).map((name) => (
-                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)}
+                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)} disabled={Boolean(o.physics)}
                     className="rounded border px-2 py-1" onClick={() => set({ animation: OBJECT_ANIMATION_PRESETS[name]!(o) })}>{name}</button>
                 ))}
-                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" onClick={() => set({ animation: undefined })}>Stop</button> : null}
+                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" disabled={Boolean(o.physics)} onClick={() => set({ animation: undefined })}>Stop</button> : null}
               </div>
               <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, objects: space.objects.filter((_, k) => k !== n), stops: space.stops.map((st) => (st.hotspot?.objectId === o.id ? { ...st, hotspot: undefined } : st)) }))}>Delete</button>
             </div>
