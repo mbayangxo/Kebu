@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { defaultNativeParallax, nativeParallaxEnabled, nativeParallaxSchema, resolveParallaxForDevice, type Device, type KcdNode, type NativeParallax, type Op } from "@/lib/creative-core";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
+import { applyParallaxEditPatch } from "@/lib/yande/parallax-edit";
 
 const style = { borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink, colorScheme: BUILDER.colorScheme };
 const field = "w-full rounded-lg border px-2.5 py-2 text-[12px]";
@@ -43,6 +44,9 @@ export function KcdParallaxControls({ node, device, submit }: { node: KcdNode; d
   const parallax = parsed.success ? parsed.data : undefined;
   const unsupported = node.parallax !== undefined && !parallax;
   const [showScrub, setShowScrub] = useState(false);
+  const [askInstruction, setAskInstruction] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [askStatus, setAskStatus] = useState<string | null>(null);
   const save = (next: NativeParallax | null) => submit("Change parallax", () => [{ op: "setParallax", id: node.id, value: next }]);
   const change = <K extends keyof NativeParallax>(key: K, value: NativeParallax[K]) => save({ ...(parallax ?? defaultNativeParallax), [key]: value });
   const changeDevice = (patch: Partial<NonNullable<NativeParallax["devices"]>["tablet"]>) => {
@@ -51,12 +55,35 @@ export function KcdParallaxControls({ node, device, submit }: { node: KcdNode; d
   };
   const deviceOverride = device === "desktop" ? undefined : parallax?.devices?.[device];
   const effective = parallax ? resolveParallaxForDevice(parallax, device) : undefined;
+  const ask = async () => {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy) return;
+    setAskBusy(true); setAskStatus(null);
+    try {
+      const response = await fetch("/api/create/parallax-edit-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, parallax }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.patch) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
+      if (Object.keys(body.patch).length === 0) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
+      const result = applyParallaxEditPatch(parallax, body.patch);
+      if (!result.ok) { setAskStatus(result.error); return; }
+      save(result.parallax);
+      setAskStatus("Applied Yande's suggestion."); setAskInstruction("");
+    } finally { setAskBusy(false); }
+  };
 
   return <details className="border-t pt-3" style={{ borderColor: BUILDER.border }}>
     <summary className="cursor-pointer text-[12px] font-semibold">Parallax &amp; scroll choreography</summary>
     <div className="space-y-3 pt-3">
       {unsupported ? <p role="alert" className="text-[12px]">These saved parallax settings are unsupported. Their content is preserved.</p> : null}
       <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={parallax !== undefined} disabled={unsupported} onChange={e => e.target.checked ? change("enabled", true) : save(null)} />Move this element as the visitor scrolls, moves the mouse, or touches the screen</label>
+      <div className="flex gap-2">
+        <input aria-label="Ask Yandé to adjust this element's parallax" className={field} style={style} placeholder="Ask Yandé, e.g. “make it drift up slower”" value={askInstruction} onChange={e => setAskInstruction(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} />
+        <button type="button" className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50" style={style} disabled={askBusy || !askInstruction.trim()} onClick={() => void ask()}>{askBusy ? "Asking…" : "Ask"}</button>
+      </div>
+      {askStatus ? <p role="status" className="text-[11px]">{askStatus}</p> : null}
       {parallax ? <>
         <label className="block space-y-1 text-[12px]">Movement<select className={field} style={style} value={parallax.axis} onChange={e => change("axis", e.target.value as NativeParallax["axis"])}>
           <option value="x">Horizontal only</option><option value="y">Vertical only</option><option value="both">Horizontal + vertical (combined)</option><option value="path">Custom diagonal / motion path</option>
