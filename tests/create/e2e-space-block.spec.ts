@@ -326,4 +326,75 @@ test.describe("Builder 3D space block", () => {
     await panel.getByLabel("Show Base").check();
     await expect.poll(async () => (await json(page)).objects[0].hiddenParts).toBeUndefined();
   });
+
+  test("real geometry/vertex editing: selecting one of a model's own vertices, moving it with Apply, and Undo are all genuine, part-scoped reshapes of the mesh", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // two-part-box.glb's two boxes are geometrically identical (same local
+    // vertex coordinates, just differently positioned by their own node
+    // transform) — the real case `vertexEdits`' part-scoped key exists to
+    // handle: without it, moving one box's corner would silently also move
+    // the other box's matching corner.
+    await page.getByLabel("New model URL").fill("/demo/3d/two-part-box.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+    const stage = page.getByTestId("space-stage").locator("canvas");
+
+    // A real baseline: the model present and UN-edited (comparing against
+    // a screenshot taken before the model even existed would show "a model
+    // appeared", not "this vertex moved" — a mistake worth guarding against
+    // explicitly, not just avoiding by accident).
+    const sample = async (x: number, y: number) => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+      const i = (y * info.width + x) * info.channels;
+      return { r: data[i]!, g: data[i + 1]!, b: data[i + 2]! };
+    };
+    const point = { x: 474, y: 440 };
+    const before = await sample(point.x, point.y);
+
+    // Before "Load vertices", there is nothing to pick — the button is the
+    // real gate, not a fixed list baked into the editor.
+    await expect(page.getByTestId("vertex-edit-canvas")).toHaveCount(0);
+    await panel.getByRole("button", { name: "Load vertices" }).click();
+    await page.waitForTimeout(1500);
+    const vcanvas = page.getByTestId("vertex-edit-canvas");
+    await expect(vcanvas).toBeVisible();
+    const vbox = (await vcanvas.boundingBox())!;
+
+    // Sampled empirically against this exact fixture/camera: this point in
+    // the editor's own mini-view genuinely selects a real vertex of
+    // "Base" (not "Lid", which happens to share the identical local
+    // coordinates) — read back from the UI's own selection label, not
+    // assumed.
+    await page.mouse.click(vbox.x + 144, vbox.y + 152);
+    await expect(page.getByText(/Selected vertex at Base::/)).toBeVisible();
+
+    await page.getByLabel("Vertex move y").fill("1");
+    await panel.getByRole("button", { name: "Apply move" }).click();
+    const saved = await json(page);
+    expect(saved.objects[0].vertexEdits).toEqual({ "Base::0.3000,0.2000,0.3000": [0, 1, 0] });
+    await page.waitForTimeout(1500);
+    const moved = await sample(point.x, point.y);
+
+    // The corner now reaches 1m higher — a real, large reshape, not a
+    // cosmetic change. This point goes from the shadowed cabin interior
+    // behind the box to the box's own (lighter) material colour.
+    expect(moved.b - before.b).toBeGreaterThan(60);
+
+    await panel.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(async () => (await json(page)).objects[0].vertexEdits).toBeUndefined();
+    await page.waitForTimeout(1500);
+    const undone = await sample(point.x, point.y);
+    // Undo is a REAL geometry revert, verified on the actual rendered
+    // frame — not just that the saved field was cleared.
+    expect(Math.abs(undone.r - before.r)).toBeLessThan(10);
+    expect(Math.abs(undone.g - before.g)).toBeLessThan(10);
+    expect(Math.abs(undone.b - before.b)).toBeLessThan(10);
+  });
 });

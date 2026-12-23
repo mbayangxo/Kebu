@@ -14,6 +14,7 @@ import {
 } from "@/lib/create/immersive-space";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
 import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
+import { ModelVertexEditor } from "@/app/components/create/model-vertex-editor";
 
 /** Screen objects customers can place, with a sensible size and height. */
 const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
@@ -301,6 +302,12 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                       );
                     })}
                   </div>
+                  {o.modelUrl ? (
+                    // Keyed by the URL itself so changing it to a different
+                    // file starts a fresh editor instead of reusing stale
+                    // vertex groups read from the previous model.
+                    <ModelVertexEditor key={o.modelUrl} modelUrl={o.modelUrl} vertexEdits={o.vertexEdits} onChange={(vertexEdits) => set({ vertexEdits })} />
+                  ) : null}
                 </>
               ) : (
                 <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>

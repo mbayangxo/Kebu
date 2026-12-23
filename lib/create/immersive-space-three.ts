@@ -16,6 +16,7 @@ import {
   expandSpace,
   fuselageSection,
   objectPoseAtTime,
+  vertexGroupKey,
   type ImmersiveSpace,
   type MaterialKey,
   type SpaceMaterial,
@@ -47,6 +48,25 @@ export type BuiltSpace = {
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
 };
+
+/**
+ * The nearest named part/node an Object3D belongs to — itself if it has a
+ * name, otherwise its nearest named ancestor. The same "part" `hiddenParts`
+ * already names, used here to scope vertexEdits' own keys so two different
+ * parts that share identical local geometry (two legs of one table, two
+ * placements of the same asset) never get their vertex edits confused with
+ * each other. An unnamed mesh with no named ancestor at all (a single-mesh
+ * model exported with no node names) falls back to "", which is still
+ * correct and collision-free for that common case — there is only one part.
+ */
+function nearestPartName(obj: Three.Object3D): string {
+  let cur: Three.Object3D | null = obj;
+  while (cur) {
+    if (cur.name) return cur.name;
+    cur = cur.parent;
+  }
+  return "";
+}
 
 /* ---------------- procedural canvas textures ---------------- */
 
@@ -675,6 +695,48 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         // same file with a different — or no — override never sees this
         // one's edit. Each clone is tracked in the same keep() ledger every
         // procedural material already uses, so it is disposed exactly once.
+        // Geometry-level edits: a moved vertex-position GROUP (see the
+        // schema's own doc comment on vertexEdits) — real reshaping of the
+        // mesh, unlike the material/part edits below which only tint or
+        // hide what the file already authored. Each affected mesh's
+        // geometry is cloned PER PLACEMENT (never mutate the shared cached
+        // original: the same discipline materialOverrides already uses),
+        // one pass over its own vertex buffer, grouped by `<part name>::`
+        // plus the vertex's ORIGINAL (un-edited) local position — the part
+        // name matters because two different meshes commonly share the
+        // exact same local coordinates (e.g. two identical legs on one
+        // table); grouping by position alone would move every matching
+        // corner of every such part at once, not just the one selected.
+        const vertexEdits = o.vertexEdits;
+        if (vertexEdits && Object.keys(vertexEdits).length) {
+          holder.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (!m.isMesh) return;
+            const position = m.geometry.getAttribute("position") as Three.BufferAttribute | undefined;
+            if (!position) return;
+            const partName = nearestPartName(m);
+            let changed = false;
+            const edited = new Float32Array(position.array.length);
+            for (let i = 0; i < position.count; i++) {
+              const x = position.getX(i);
+              const y = position.getY(i);
+              const z = position.getZ(i);
+              const delta = vertexEdits[`${partName}::${vertexGroupKey(x, y, z)}`];
+              edited[i * 3] = x + (delta?.[0] ?? 0);
+              edited[i * 3 + 1] = y + (delta?.[1] ?? 0);
+              edited[i * 3 + 2] = z + (delta?.[2] ?? 0);
+              if (delta) changed = true;
+            }
+            if (changed) {
+              const newGeo = keep(m.geometry.clone());
+              newGeo.setAttribute("position", new THREE.Float32BufferAttribute(edited, 3));
+              newGeo.computeVertexNormals();
+              newGeo.computeBoundingBox();
+              newGeo.computeBoundingSphere();
+              m.geometry = newGeo;
+            }
+          });
+        }
         const overrides = o.materialOverrides;
         if (overrides && Object.keys(overrides).length) {
           holder.traverse((n) => {

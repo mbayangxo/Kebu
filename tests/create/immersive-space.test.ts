@@ -8,6 +8,7 @@ import {
   lookAround,
   parseImmersiveSpace,
   restaurantRoom,
+  vertexGroupKey,
   type ImmersiveSpace,
   type SpaceObject,
 } from "@/lib/create/immersive-space";
@@ -177,6 +178,39 @@ describe("immersive space spec", () => {
       expect(parseImmersiveSpace(tooMany).ok).toBe(false);
       const emptyName = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: [""] }] };
       expect(parseImmersiveSpace(emptyName).ok).toBe(false);
+    });
+
+    describe("vertexGroupKey", () => {
+      it("gives the same key for the same position and different keys for different positions", () => {
+        expect(vertexGroupKey(1, 2, 3)).toBe(vertexGroupKey(1, 2, 3));
+        expect(vertexGroupKey(1, 2, 3)).not.toBe(vertexGroupKey(1, 2, 3.001));
+        expect(vertexGroupKey(0.5, -0.5, 0.5)).not.toBe(vertexGroupKey(-0.5, 0.5, -0.5));
+      });
+
+      it("rounds to a fixed precision, so two positions within float noise of each other group together", () => {
+        // Real-world case: the same authored corner reaching two different
+        // meshes (or a re-export) after floating-point round-trip rarely
+        // comes back bit-identical — this is exactly why grouping is by a
+        // rounded key, not exact equality.
+        expect(vertexGroupKey(0.30000001, 0, 0)).toBe(vertexGroupKey(0.30000002, 0, 0));
+      });
+    });
+
+    it("vertexEdits is a real geometry edit (not material/visibility), keyed by the model's own original vertex position, and round-trips through JSON", () => {
+      const space = kdirectionAircraft();
+      const key = vertexGroupKey(0.3, 0.2, -0.3);
+      const good = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", vertexEdits: { [key]: [0.1, 0, 0] as const } },
+        ],
+      };
+      const ok = parseImmersiveSpace(good);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")?.vertexEdits).toEqual({ [key]: [0.1, 0, 0] });
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
     });
   });
 

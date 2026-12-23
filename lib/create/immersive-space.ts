@@ -20,6 +20,22 @@ import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREE
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
+/**
+ * A stable key for one vertex-position GROUP on an imported model's own
+ * geometry, shared by `immersive-space-three.ts` (applies the edit at
+ * render time) and the vertex editor UI (lists/selects groups the same
+ * way). Grouping by the model's OWN original (rounded, un-edited) local
+ * position — not by raw buffer/vertex index — keeps an edit valid across
+ * a re-export or re-parse of the same file (glTF gives no stable per-
+ * vertex index guarantee) and keeps every duplicate vertex that glTF
+ * export commonly places at a shared corner (one per face) moving
+ * together, so a corner edit doesn't tear the mesh apart into a crack.
+ */
+export function vertexGroupKey(x: number, y: number, z: number): string {
+  const r = (n: number) => (Number.isFinite(n) ? n.toFixed(4) : "0.0000");
+  return `${r(x)},${r(y)},${r(z)}`;
+}
+
 export const MATERIAL_KEYS = ["shell", "trim", "floor", "upholstery", "accent", "wood", "metal", "light"] as const;
 export type MaterialKey = (typeof MATERIAL_KEYS)[number];
 
@@ -126,6 +142,24 @@ export const spaceObjectSchema = z
      * authored part, it does not reshape or move its mesh.
      */
     hiddenParts: z.array(z.string().min(1).max(80)).max(64).optional(),
+    /**
+     * Geometry-level edits on an imported model: a moved vertex-position
+     * GROUP, keyed by `"<part name>::" + vertexGroupKey(x,y,z)` — the
+     * nearest named part/node (same name `hiddenParts` uses) PLUS that
+     * group's ORIGINAL (un-edited) local position, holding the [dx,dy,dz]
+     * OFFSET applied on top of it (not the new absolute position, so
+     * re-reading the model's own un-edited vertices and looking up a
+     * group's key always finds the right entry regardless of how many
+     * times it has already been moved). The part-name prefix matters: two
+     * different parts of the same model (e.g. two identical legs on one
+     * table, or any two meshes sharing a geometry asset) commonly share
+     * the exact same LOCAL vertex coordinates — grouping by position alone
+     * would wrongly move every matching corner of every such part at
+     * once. This is real geometry/vertex editing (unlike
+     * `materialOverrides`/`hiddenParts`, which only tint or hide what the
+     * file already authored) — it reshapes the mesh itself.
+     */
+    vertexEdits: z.record(z.string().max(150), vec3).optional(),
     /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
