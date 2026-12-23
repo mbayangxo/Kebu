@@ -214,7 +214,7 @@ test.describe("Builder 3D space block", () => {
     // Before reading material names, there is nothing to edit yet — the
     // button is the real gate, not a fixed list baked into the editor.
     await expect(panel.getByLabel(/Checker colour/)).toHaveCount(0);
-    await panel.getByRole("button", { name: "Read material & part names" }).click();
+    await panel.getByRole("button", { name: "Read material, part & animation names" }).click();
     await expect(panel.getByLabel("model-1 Checker colour")).toBeVisible();
 
     const stage = page.getByTestId("space-stage").locator("canvas");
@@ -280,7 +280,7 @@ test.describe("Builder 3D space block", () => {
     // Before reading the model's own details, there is nothing to toggle —
     // the button is the real gate, not a fixed list baked into the editor.
     await expect(panel.getByLabel("Show Lid")).toHaveCount(0);
-    await panel.getByRole("button", { name: "Read material & part names" }).click();
+    await panel.getByRole("button", { name: "Read material, part & animation names" }).click();
     await expect(panel.getByLabel("Show Base")).toBeVisible();
     await expect(panel.getByLabel("Show Lid")).toBeVisible();
     // Both parts start shown — nothing hidden until the author acts.
@@ -396,5 +396,87 @@ test.describe("Builder 3D space block", () => {
     expect(Math.abs(undone.r - before.r)).toBeLessThan(10);
     expect(Math.abs(undone.g - before.g)).toBeLessThan(10);
     expect(Math.abs(undone.b - before.b)).toBeLessThan(10);
+  });
+
+  test("rigged (skinned-mesh) playback: a real GLB skeleton animation plays, and only when a clip is actually selected", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // rigged-flag.glb (a generated fixture committed for this test) is a
+    // real 2-bone skinned mesh with a real glTF animation clip named
+    // "Wave" that swings its tip bone — confirmed by reading the file's
+    // own glTF JSON (a real skin + a real animation channel), not assumed.
+    await page.getByLabel("New model URL").fill("/demo/3d/rigged-flag.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    const sample = async () => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      return sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    };
+    // Scoped tightly to the flag's own on-screen footprint (located
+    // empirically, by diffing a before/after-model-added screenshot pair
+    // against this exact fixture/camera/viewport — the strongest, most
+    // concentrated pixel differences cluster around x:450-456, y:464-474).
+    // A wider or whole-canvas scan picks up the sky texture drifting
+    // elsewhere in frame, which is continuous and unrelated to the rig, and
+    // would false-positive on ambient motion the model never caused.
+    const diffCount = (a: { data: Buffer; info: { width: number; channels: number } }, b: { data: Buffer }) => {
+      let n = 0;
+      for (let y = 450; y < 480; y++) {
+        for (let x = 430; x < 470; x++) {
+          const i = (y * a.info.width + x) * a.info.channels;
+          let d = 0;
+          for (let c = 0; c < 3; c++) d += Math.abs(a.data[i + c]! - b.data[i + c]!);
+          if (d > 30) n++;
+        }
+      }
+      return n;
+    };
+
+    // Negative control FIRST: before any clip is selected, two captures
+    // taken apart in time must NOT show the rig moving (nothing to
+    // misattribute an unrelated ambient change in the scene to "the rig").
+    const before1 = await sample();
+    await page.waitForTimeout(600);
+    const before2 = await sample();
+    expect(diffCount(before1, before2)).toBeLessThan(20);
+
+    // Before reading the model's own details, there is no Animation field
+    // to select yet — the button is the real gate.
+    await expect(page.getByLabel(/animation$/i)).toHaveCount(0);
+    await panel.getByRole("button", { name: "Read material, part & animation names" }).click();
+    const animationSelect = page.getByLabel("model-1 animation");
+    await expect(animationSelect).toBeVisible();
+    await expect(animationSelect.locator("option")).toHaveText(["None", "Wave"]);
+
+    await animationSelect.selectOption({ label: "Wave" });
+    const saved = await json(page);
+    expect(saved.objects[0].animationClip).toBe(0);
+    await page.waitForTimeout(300);
+
+    // Positive case: with "Wave" actually selected, the rig genuinely
+    // moves. A single pair of captures 600ms apart can land on two points
+    // in the clip's own 1s cycle that happen to be close in angle (verified
+    // empirically: an isolated pair occasionally measured well under 200),
+    // so this samples several frames across ~1.6s and takes the largest
+    // consecutive-pair diff — real playback always produces at least one
+    // big jump somewhere in that window, where a frozen rig never does.
+    const frames: Awaited<ReturnType<typeof sample>>[] = [];
+    for (let i = 0; i < 5; i++) {
+      frames.push(await sample());
+      await page.waitForTimeout(400);
+    }
+    const playingDiffs = frames.slice(1).map((f, i) => diffCount(frames[i]!, f));
+    expect(Math.max(...playingDiffs)).toBeGreaterThan(120);
+
+    // Back to "None" stops it again — not left permanently animating once
+    // ever selected.
+    await animationSelect.selectOption({ label: "None" });
+    await expect.poll(async () => (await json(page)).objects[0].animationClip).toBeUndefined();
   });
 });

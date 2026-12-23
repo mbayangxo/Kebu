@@ -212,6 +212,39 @@ describe("immersive space spec", () => {
       const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
       expect(again).toEqual(ok);
     });
+
+    it("animationClip is an index into the model's own clip list, bounded, optional, and round-trips through JSON", () => {
+      const space = kdirectionAircraft();
+      const withClip = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "rigged-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/flag.glb", animationClip: 0 },
+        ],
+      };
+      const ok = parseImmersiveSpace(withClip);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "rigged-model")?.animationClip).toBe(0);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Absent by default — a plain model object (no clip authored, or no
+      // rig in the file at all) is unaffected, never forced to animate.
+      const plain = { ...space, objects: [...space.objects, { id: "plain-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/box.glb" }] };
+      const plainOk = parseImmersiveSpace(plain);
+      expect(plainOk.ok, plainOk.ok ? "" : plainOk.error).toBe(true);
+      const plainObj = plainOk.ok ? plainOk.space.objects.find((o) => o.id === "plain-model") : undefined;
+      expect(plainObj).not.toHaveProperty("animationClip");
+
+      // Bounded: negative or absurdly large indices are rejected outright,
+      // not silently clamped — a model only ever has a handful of clips.
+      const negative = { ...space, objects: [...space.objects, { id: "bad-1", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: -1 }] };
+      expect(parseImmersiveSpace(negative).ok).toBe(false);
+      const tooLarge = { ...space, objects: [...space.objects, { id: "bad-2", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 64 }] };
+      expect(parseImmersiveSpace(tooLarge).ok).toBe(false);
+      const notInt = { ...space, objects: [...space.objects, { id: "bad-3", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 1.5 }] };
+      expect(parseImmersiveSpace(notInt).ok).toBe(false);
+    });
   });
 
   describe("object animation", () => {

@@ -161,6 +161,17 @@ export const spaceObjectSchema = z
      */
     vertexEdits: z.record(z.string().max(150), vec3).optional(),
     /**
+     * Rigged (skinned-mesh) playback on an imported model: an index into
+     * the GLB/glTF's OWN animation-clip list (Studio reads the clip names
+     * back from the file, same convention as `materialOverrides`/
+     * `hiddenParts`). Plays looping/ambient, like every other object
+     * animation here — there is no "scene start" in a static space
+     * otherwise. An index with no matching clip in the file is simply
+     * never applied. Ignored by every other type, and by a model with no
+     * skeleton/animations at all.
+     */
+    animationClip: z.number().int().min(0).max(63).optional(),
+    /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
      * or drift, not a one-shot triggered by a scene event — there is no

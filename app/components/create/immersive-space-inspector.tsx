@@ -89,9 +89,10 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
   // 3D view of its own to read them back from automatically — the preview
   // pane is a separate component, so it asks the file itself, the same way
   // the "Download GLB" export button already does a one-off three.js
-  // operation inline here). One fetch+parse serves both the Materials and
-  // Parts sections, rather than loading the same file twice.
-  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[] } | undefined>>({});
+  // operation inline here). One fetch+parse serves the Materials, Parts and
+  // Animation clips sections together, rather than loading the same file
+  // three times.
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[] } | undefined>>({});
   const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
   const loadModelInfo = async (objectId: string, modelUrl: string) => {
     setLoadingModelInfoFor(objectId);
@@ -109,9 +110,10 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
         if (!n.isMesh) return;
         for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
       });
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts] } }));
+      const clips = (gltf.animations as { name?: string }[]).slice(0, 64).map((c, i) => c.name || `Animation ${i + 1}`);
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips } }));
     } catch {
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [] } }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [] } }));
     } finally {
       setLoadingModelInfoFor(null);
     }
@@ -253,9 +255,9 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                   <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
                     onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
                   <div className="space-y-1 rounded border p-1.5">
-                    <p className="opacity-70">Materials and parts, by the model file's own names. Not vertex/geometry editing — this tints a surface or hides a part exactly as authored, it never reshapes or moves the mesh.</p>
+                    <p className="opacity-70">Materials, parts and animation, by the model file's own names. Not vertex/geometry editing — this tints a surface, hides a part or plays an authored clip exactly as the file defined it, it never reshapes or moves the mesh.</p>
                     <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingModelInfoFor === o.id}
-                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material & part names"}</button>
+                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material, part & animation names"}</button>
                     {modelInfo[o.id] && modelInfo[o.id]!.materials.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
                     {(modelInfo[o.id]?.materials ?? []).map((name) => {
                       const ov = o.materialOverrides?.[name];
@@ -301,6 +303,17 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                         </label>
                       );
                     })}
+                    {modelInfo[o.id] ? (
+                      modelInfo[o.id]!.clips.length === 0 ? (
+                        <p role="status">No animation clips were found in this file (not a rigged model).</p>
+                      ) : (
+                        <label className="block">Animation<select className={field} aria-label={`${o.id} animation`} value={o.animationClip ?? ""}
+                          onChange={(e) => set({ animationClip: e.target.value === "" ? undefined : Number(e.target.value) })}>
+                          <option value="">None</option>
+                          {modelInfo[o.id]!.clips.map((name, i) => <option key={i} value={i}>{name}</option>)}
+                        </select></label>
+                      )
+                    ) : null}
                   </div>
                   {o.modelUrl ? (
                     // Keyed by the URL itself so changing it to a different

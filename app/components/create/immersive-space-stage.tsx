@@ -263,7 +263,13 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       s.look.x += (s.wantLook.x - s.look.x) * k;
       s.look.y += (s.wantLook.y - s.look.y) * k;
       if (Math.abs(s.wantLook.x - s.look.x) + Math.abs(s.wantLook.y - s.look.y) > 0.0005) moving = true;
-      const skyMoved = !s.lite && rt.built.tick(now / 1000);
+      // Lite mode suppresses the passive sky drift to protect frame budget,
+      // but authored fixture animation and rigged model playback are real
+      // content the viewer is meant to watch, so tick() always runs them —
+      // only the ambient sky offset update inside it is conditionally
+      // skipped. (Pre-lite-mode code used to skip tick() entirely here,
+      // which silently froze fixture/rig playback too once lite kicked in.)
+      const skyMoved = rt.built.tick(now / 1000, s.lite);
       if (!moving && !skyMoved && !s.dirty) return;
       s.dirty = false;
       const pose = lookAround(s.pose!, s.look);

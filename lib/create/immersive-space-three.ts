@@ -42,8 +42,16 @@ export type BuiltSpace = {
   pose: (objectId: string, p: Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>) => boolean;
   /** Show or hide the room itself (shell, walls, floor, windows, built-in lights) — for product renders on a transparent background. */
   setStructureVisible: (visible: boolean) => void;
-  /** Animate the sky outside windows; returns true if something changed. */
-  tick: (seconds: number) => boolean;
+  /**
+   * Advance ambient sky drift, authored fixture animation and rigged model
+   * playback; returns true if something changed. `suppressAmbient` skips
+   * only the passive sky drift (for a renderer that has fallen back to a
+   * lower frame rate to protect its budget) — authored content the viewer
+   * is meant to actually watch (fixture animation, a selected rig clip)
+   * keeps playing either way, since silently freezing it would be a worse
+   * regression than a static sky.
+   */
+  tick: (seconds: number, suppressAmbient?: boolean) => boolean;
   dispose: () => void;
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
@@ -248,6 +256,11 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   // every tick (see tick() below); hotspots pin to `${id}@origin`, the
   // STATIC authored position, so a moving object never disturbs them.
   const animatedFixtures: { obj: SpaceObject; group: Three.Group }[] = [];
+  // Rigged (skinned-mesh) model playback: one real three.js AnimationMixer
+  // per placed instance that selected a clip — ambient/looping, like every
+  // other object animation here, not an event-triggered one-shot (there is
+  // no "scene start" in a static space otherwise).
+  const modelMixers: Three.AnimationMixer[] = [];
   const { length: L, width: W, height: H } = space.shell;
 
   const mats = new Map<MaterialKey, Three.MeshStandardMaterial>();
@@ -402,10 +415,20 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
    */
   const objects = expandSpace(space);
   const warnings: string[] = [];
-  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3 } | null>();
+  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3; animations: Three.AnimationClip[] } | null>();
   const modelUrls = [...new Set(objects.filter((o) => o.type === "model" && o.modelUrl).map((o) => o.modelUrl!))];
+  // Plain Object3D.clone() does NOT correctly re-bind a SkinnedMesh's bones
+  // to a fresh, independent skeleton — every clone would keep pointing at
+  // the ORIGINAL cached skeleton's bones, so animating one placed instance
+  // would wrongly pose every other instance of the same model too.
+  // SkeletonUtils.clone() handles plain (unrigged) objects exactly like
+  // Object3D.clone() and additionally re-binds skinned meshes correctly, so
+  // it is used for every model placement, not only rigged ones.
+  let cloneModel: ((obj: Three.Object3D) => Three.Object3D) | null = null;
   if (modelUrls.length) {
     const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    const { clone: skeletonClone } = await import("three/examples/jsm/utils/SkeletonUtils.js");
+    cloneModel = skeletonClone as (obj: Three.Object3D) => Three.Object3D;
     const { fetchModel } = await import("@/lib/create/model-camera");
     await Promise.all(
       modelUrls.map(async (url) => {
@@ -426,7 +449,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
           });
           const footprint = new THREE.Box3().setFromObject(scene);
           if (!Number.isFinite(footprint.min.x) || footprint.isEmpty()) throw new Error("empty model");
-          modelCache.set(url, { scene, footprint });
+          modelCache.set(url, { scene, footprint, animations: gltf.animations.slice(0, 64) });
         } catch (err) {
           warnings.push(`The imported model "${url}" could not be loaded (${err instanceof Error ? err.message : "unknown error"}) and was replaced with a placeholder box.`);
           modelCache.set(url, null);
@@ -679,7 +702,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         // rendered at its own authored (metres) size otherwise, not forced
         // into a unit sphere the way the standalone model viewer does for
         // camera framing (there is no such camera-framing need here).
-        const clone = entry.scene.clone(true);
+        const clone = (cloneModel ? cloneModel(entry.scene) : entry.scene.clone(true)) as Three.Group;
         const { footprint } = entry;
         clone.position.set(-(footprint.min.x + footprint.max.x) / 2, -footprint.min.y, -(footprint.min.z + footprint.max.z) / 2);
         const holder = new THREE.Group();
@@ -777,6 +800,18 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
             m.receiveShadow = true;
           }
         });
+        // Rigged (skinned-mesh) animation: a real three.js AnimationMixer
+        // bound to THIS placed instance's own (correctly re-bound, via
+        // cloneModel above) skeleton — ambient/looping, like every other
+        // object animation in this engine. `animationClip` is an index into
+        // the GLB's own clip list; an out-of-range index is simply ignored
+        // (no clip plays), the same "a reference with no match is never
+        // applied" convention `hiddenParts`/`materialOverrides` already use.
+        if (typeof o.animationClip === "number" && entry.animations[o.animationClip]) {
+          const mixer = new THREE.AnimationMixer(clone);
+          mixer.clipAction(entry.animations[o.animationClip]!).play();
+          modelMixers.push(mixer);
+        }
         g.add(holder);
         break;
       }
@@ -845,6 +880,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   };
 
   let last = 0;
+  let lastMixerSeconds = 0;
   return {
     root,
     anchors,
@@ -870,11 +906,14 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       place(objectId);
       return true;
     },
-    tick(seconds: number) {
+    tick(seconds: number, suppressAmbient = false) {
       if (!opts.motion) return false;
       let changed = false;
-      // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.
-      if (seconds - last >= 1 / 15) {
+      // Clouds drift slowly; 15 updates a second is smooth enough and keeps
+      // phones cool. A caller under sustained render-cost pressure can also
+      // suppress this entirely — it's pure ambient flourish, unlike the
+      // fixture/mixer playback below, which the author actually placed.
+      if (!suppressAmbient && seconds - last >= 1 / 15) {
         last = seconds;
         sky.offset.x = (seconds * 0.012) % 1;
         changed = true;
@@ -888,9 +927,22 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         place(obj.id);
         changed = true;
       }
+      // Rigged model playback: same full-rate (not throttled) update as the
+      // authored object animation above — a running AnimationMixer wants a
+      // real per-tick delta, not an absolute time.
+      if (modelMixers.length) {
+        const delta = seconds - lastMixerSeconds;
+        lastMixerSeconds = seconds;
+        for (const mixer of modelMixers) mixer.update(delta);
+        changed = true;
+      }
       return changed;
     },
     dispose() {
+      for (const mixer of modelMixers) {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(mixer.getRoot());
+      }
       root.traverse((o) => {
         const m = o as Three.Mesh;
         if (m.isMesh) m.geometry?.dispose();
