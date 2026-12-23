@@ -20,6 +20,22 @@ import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREE
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
+/**
+ * A stable key for one vertex-position GROUP on an imported model's own
+ * geometry, shared by `immersive-space-three.ts` (applies the edit at
+ * render time) and the vertex editor UI (lists/selects groups the same
+ * way). Grouping by the model's OWN original (rounded, un-edited) local
+ * position — not by raw buffer/vertex index — keeps an edit valid across
+ * a re-export or re-parse of the same file (glTF gives no stable per-
+ * vertex index guarantee) and keeps every duplicate vertex that glTF
+ * export commonly places at a shared corner (one per face) moving
+ * together, so a corner edit doesn't tear the mesh apart into a crack.
+ */
+export function vertexGroupKey(x: number, y: number, z: number): string {
+  const r = (n: number) => (Number.isFinite(n) ? n.toFixed(4) : "0.0000");
+  return `${r(x)},${r(y)},${r(z)}`;
+}
+
 export const MATERIAL_KEYS = ["shell", "trim", "floor", "upholstery", "accent", "wood", "metal", "light"] as const;
 export type MaterialKey = (typeof MATERIAL_KEYS)[number];
 
@@ -72,7 +88,18 @@ export const objectKeyframeSchema = z.object({
   timeMs: z.number().int().min(0).max(60_000),
   position: vec3.optional(),
   rotationY: z.number().finite().optional(),
-  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).default("linear"),
+  /**
+   * `linear`/`ease_in`/`ease_out`/`ease_in_out` match Studio's own video-
+   * keyframe naming (the quadratic curves `normalizeEasing` already maps
+   * them to). `smooth` (smoothstep — a gentler, more "organic" ease than
+   * the quadratic `ease_in_out`) and `hold` (snaps instantly at this
+   * keyframe's own time, no interpolation in) are the SAME shared
+   * `motion-core.ts` curves scene tracks already use under those exact
+   * names — previously defined there but never reachable from an object
+   * animation keyframe, a real gap now closed rather than left silently
+   * unavailable.
+   */
+  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out", "smooth", "hold"]).default("linear"),
 });
 export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
 
@@ -134,6 +161,75 @@ export const spaceObjectSchema = z
      */
     hiddenParts: z.array(z.string().min(1).max(80)).max(64).optional(),
     /**
+     * Morph-target (blend-shape) weights on an imported model, keyed by the
+     * GLB/glTF's OWN morph target name (Studio reads these names back from
+     * the file, same convention as `materialOverrides`/`hiddenParts` — it
+     * never invents slot ids). A weight blends linearly from the mesh's
+     * base shape (0) to that target's fully-applied shape (1); a name with
+     * no matching target in the file is simply never applied. A static,
+     * author-set pose, like every other model-editing field here — not
+     * animated over time (that would need its own keyframe/clip mechanism,
+     * which this does not attempt). Unlike `vertexEdits`, this moves a
+     * target's OWN authored deformation, not an arbitrary vertex the author
+     * picks — a sculptor's "visemes"/expressions use case, not free-form
+     * reshaping.
+     */
+    morphTargets: z.record(z.string().min(1).max(80), z.number().min(0).max(1)).optional(),
+    /**
+     * Geometry-level edits on an imported model: a moved vertex-position
+     * GROUP, keyed by `"<part name>::" + vertexGroupKey(x,y,z)` — the
+     * nearest named part/node (same name `hiddenParts` uses) PLUS that
+     * group's ORIGINAL (un-edited) local position, holding the [dx,dy,dz]
+     * OFFSET applied on top of it (not the new absolute position, so
+     * re-reading the model's own un-edited vertices and looking up a
+     * group's key always finds the right entry regardless of how many
+     * times it has already been moved). The part-name prefix matters: two
+     * different parts of the same model (e.g. two identical legs on one
+     * table, or any two meshes sharing a geometry asset) commonly share
+     * the exact same LOCAL vertex coordinates — grouping by position alone
+     * would wrongly move every matching corner of every such part at
+     * once. This is real geometry/vertex editing (unlike
+     * `materialOverrides`/`hiddenParts`, which only tint or hide what the
+     * file already authored) — it reshapes the mesh itself.
+     */
+    vertexEdits: z.record(z.string().max(150), vec3).optional(),
+    /**
+     * Rigged (skinned-mesh) playback on an imported model: an index into
+     * the GLB/glTF's OWN animation-clip list (Studio reads the clip names
+     * back from the file, same convention as `materialOverrides`/
+     * `hiddenParts`). Plays looping/ambient, like every other object
+     * animation here — there is no "scene start" in a static space
+     * otherwise. An index with no matching clip in the file is simply
+     * never applied. Ignored by every other type, and by a model with no
+     * skeleton/animations at all.
+     */
+    animationClip: z.number().int().min(0).max(63).optional(),
+    /**
+     * A SECOND clip layered on top of `animationClip` and blended by
+     * weight — both play simultaneously, looping together (or pausing
+     * together, see `animationScrub`), each at their own native speed.
+     * `weight` is this second clip's own share (0 = indistinguishable
+     * from `animationClip` alone, 1 = fully this clip instead); the
+     * primary clip's own effective weight is `1 - weight`, so the two
+     * always sum to a real crossfade-style blend, not an additive pile-up.
+     * Ignored if `animationClip` isn't set (nothing to blend with) or if
+     * its own `clip` index has no match in the file. This is a fixed,
+     * author-set blend — NOT a live crossfade when switching which clip
+     * is selected (the whole scene rebuilds on every edit here, same as
+     * every other field, so there is no "previous frame" to transition
+     * from; a true live crossfade would need different infrastructure).
+     */
+    animationBlend: z.object({ clip: z.number().int().min(0).max(63), weight: z.number().min(0).max(1) }).optional(),
+    /**
+     * Pauses `animationClip` (and `animationBlend`, if set) at an exact
+     * point in its own timeline — seconds from the clip's own start,
+     * wrapped to its duration — instead of looping. Lets an author freeze
+     * a rig on one specific, deliberately chosen pose (e.g. a flag at
+     * full extension) rather than only ever an ambient loop. Ignored if
+     * `animationClip` isn't set.
+     */
+    animationScrub: z.number().min(0).max(600).optional(),
+    /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
      * or drift, not a one-shot triggered by a scene event — there is no
@@ -141,6 +237,41 @@ export const spaceObjectSchema = z
      * object never moves, exactly as before this field existed.
      */
     animation: z.array(objectKeyframeSchema).max(32).optional(),
+    /**
+     * Real rigid-body physics for this object: falls under gravity, and
+     * collides with the room's own floor/walls/ceiling (approximated as the
+     * shell's flat outer bounding box — a curved fuselage wall is not
+     * matched exactly) and with every other physics-enabled object, using a
+     * real physics engine (cannon-es: an actual mass/gravity/collision
+     * simulation), not a cosmetic preset. Supported on the "box", "sphere"
+     * and "cylinder" primitives (their own authored `size` is the collision
+     * shape) and on "model" objects (the imported mesh's own computed
+     * footprint, scaled by `scale`) — ignored on every other type, since a
+     * built-in fixture or a "plane"/"arch" primitive has no well-defined
+     * solid shape to derive a collision body from. When present, physics
+     * owns this object's position/rotation every tick from its authored
+     * `position` onward (the SIMULATION'S STARTING pose, not a fixed one);
+     * it does not combine with `animation` — an object is either keyframed
+     * or physically simulated, never both, since only one mechanism can own
+     * its transform at once (physics wins when both are set).
+     */
+    physics: z
+      .object({
+        /** kg. 0 = a static/immovable body other physics objects still collide with, but gravity never moves it and a tether would have nothing to swing against. */
+        mass: z.number().min(0).max(500).default(1),
+        /** Bounciness of a collision: 0 = none (default), 1 = near-perfectly elastic. */
+        restitution: z.number().min(0).max(1).optional(),
+        /** Surface friction against the floor/walls/other bodies; 0 = frictionless. */
+        friction: z.number().min(0).max(1).optional(),
+        /**
+         * A fixed anchor point (room-local metres) this object is tethered
+         * to by a real distance constraint, instead of falling freely —
+         * lets it hang and swing under gravity like a physical pendulum.
+         * Ignored when mass is 0 (a static body has nothing to swing).
+         */
+        tetherTo: vec3.optional(),
+      })
+      .optional(),
   })
   .superRefine((o, ctx) => {
     if (o.type === "model" && !o.modelUrl) {

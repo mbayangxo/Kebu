@@ -10,12 +10,14 @@ import {
   TIMES_OF_DAY,
   type ImmersiveSpace,
   type MaterialKey,
+  type ObjectKeyframe,
   type SpaceObject,
 } from "@/lib/create/immersive-space";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
 import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
 import { readSpaceDraft, saveSpaceDraft, type ProductDraftScope } from "@/lib/studio/product-draft";
 import { readSpaceCloudDraft, saveSpaceCloudDraft } from "@/lib/studio/product-cloud-draft";
+import { ModelVertexEditor } from "@/app/components/create/model-vertex-editor";
 
 /** Screen objects customers can place, with a sensible size and height. */
 const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
@@ -37,6 +39,12 @@ const MATERIAL_LABEL: Record<MaterialKey, string> = {
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
 const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard" };
+
+/** Every easing curve the shared motion core offers for an object keyframe, plain-language labelled. */
+const EASING_LABEL: Record<ObjectKeyframe["easing"], string> = {
+  linear: "Linear", ease_in: "Ease in", ease_out: "Ease out", ease_in_out: "Ease in/out", smooth: "Smooth", hold: "Hold (snap)",
+};
+const EASING_OPTIONS = Object.keys(EASING_LABEL) as ObjectKeyframe["easing"][];
 
 /**
  * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
@@ -92,9 +100,10 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
   // 3D view of its own to read them back from automatically — the preview
   // pane is a separate component, so it asks the file itself, the same way
   // the "Download GLB" export button already does a one-off three.js
-  // operation inline here). One fetch+parse serves both the Materials and
-  // Parts sections, rather than loading the same file twice.
-  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[] } | undefined>>({});
+  // operation inline here). One fetch+parse serves the Materials, Parts and
+  // Animation clips sections together, rather than loading the same file
+  // three times.
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[]; clipDurations: number[]; morphTargets: string[] } | undefined>>({});
   const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
   const loadModelInfo = async (objectId: string, modelUrl: string) => {
     setLoadingModelInfoFor(objectId);
@@ -106,15 +115,20 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
       const gltf = await new GLTFLoader().parseAsync(data, base);
       const materials = new Set<string>();
       const parts = new Set<string>();
+      const morphTargets = new Set<string>();
       gltf.scene.traverse((node: unknown) => {
-        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
+        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[]; morphTargetDictionary?: Record<string, number> };
         if (n !== gltf.scene && n.name) parts.add(n.name);
         if (!n.isMesh) return;
         for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
+        for (const name of Object.keys(n.morphTargetDictionary ?? {})) morphTargets.add(name);
       });
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts] } }));
+      const animClips = (gltf.animations as { name?: string; duration?: number }[]).slice(0, 64);
+      const clips = animClips.map((c, i) => c.name || `Animation ${i + 1}`);
+      const clipDurations = animClips.map((c) => (Number.isFinite(c.duration) && (c.duration ?? 0) > 0 ? c.duration! : 1));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips, clipDurations, morphTargets: [...morphTargets] } }));
     } catch {
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [] } }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [], clipDurations: [], morphTargets: [] } }));
     } finally {
       setLoadingModelInfoFor(null);
     }
@@ -321,9 +335,9 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
                   <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
                     onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
                   <div className="space-y-1 rounded border p-1.5">
-                    <p className="opacity-70">Materials and parts, by the model file's own names. Not vertex/geometry editing — this tints a surface or hides a part exactly as authored, it never reshapes or moves the mesh.</p>
+                    <p className="opacity-70">Materials, parts and animation, by the model file's own names. Not vertex/geometry editing — this tints a surface, hides a part or plays an authored clip exactly as the file defined it, it never reshapes or moves the mesh.</p>
                     <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingModelInfoFor === o.id}
-                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material & part names"}</button>
+                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material, part & animation names"}</button>
                     {modelInfo[o.id] && modelInfo[o.id]!.materials.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
                     {(modelInfo[o.id]?.materials ?? []).map((name) => {
                       const ov = o.materialOverrides?.[name];
@@ -369,19 +383,118 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
                         </label>
                       );
                     })}
+                    {modelInfo[o.id] && modelInfo[o.id]!.morphTargets.length === 0 ? <p role="status">No morph targets (blend shapes) were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.morphTargets ?? []).map((name) => {
+                      const weight = o.morphTargets?.[name] ?? 0;
+                      const setWeight = (v: number) => {
+                        const next = { ...(o.morphTargets ?? {}) };
+                        if (v <= 0) delete next[name];
+                        else next[name] = Math.min(1, v);
+                        set({ morphTargets: Object.keys(next).length ? next : undefined });
+                      };
+                      return (
+                        <label key={name} className="flex items-center gap-1">
+                          <span className="w-20 truncate" title={name}>{name}</span>
+                          <input type="range" min={0} max={1} step={0.01} aria-label={`${o.id} ${name} weight`} value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+                          <span className="w-8 text-right text-[10px]">{Math.round(weight * 100)}%</span>
+                        </label>
+                      );
+                    })}
+                    {modelInfo[o.id] ? (
+                      modelInfo[o.id]!.clips.length === 0 ? (
+                        <p role="status">No animation clips were found in this file (not a rigged model).</p>
+                      ) : (
+                        <label className="block">Animation<select className={field} aria-label={`${o.id} animation`} value={o.animationClip ?? ""}
+                          onChange={(e) => set({ animationClip: e.target.value === "" ? undefined : Number(e.target.value), animationBlend: undefined, animationScrub: undefined })}>
+                          <option value="">None</option>
+                          {modelInfo[o.id]!.clips.map((name, i) => <option key={i} value={i}>{name}</option>)}
+                        </select></label>
+                      )
+                    ) : null}
+                    {modelInfo[o.id] && modelInfo[o.id]!.clips.length >= 2 && typeof o.animationClip === "number" ? (
+                      <div className="space-y-1 rounded border p-1.5">
+                        <p className="opacity-70">Blend in a second clip, layered on top by weight (both play together — not a crossfade when you change which clip is selected above).</p>
+                        <label className="block">Second clip<select className={field} aria-label={`${o.id} blend clip`} value={o.animationBlend?.clip ?? ""}
+                          onChange={(e) => set({ animationBlend: e.target.value === "" ? undefined : { clip: Number(e.target.value), weight: o.animationBlend?.weight ?? 0.5 } })}>
+                          <option value="">None</option>
+                          {modelInfo[o.id]!.clips.map((name, i) => <option key={i} value={i}>{name}</option>)}
+                        </select></label>
+                        {o.animationBlend ? (
+                          <label className="block">Blend weight<input className={field} type="number" min={0} max={1} step={0.05} aria-label={`${o.id} blend weight`} value={o.animationBlend.weight}
+                            onChange={(e) => { const v = Number(e.target.value); set({ animationBlend: { ...o.animationBlend!, weight: Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.5)) } }); }} /></label>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {typeof o.animationClip === "number" ? (
+                      <div className="space-y-1 rounded border p-1.5">
+                        <label className="flex items-center gap-1">
+                          <input type="checkbox" aria-label={`${o.id} pause at a point`} checked={o.animationScrub !== undefined}
+                            onChange={(e) => set({ animationScrub: e.target.checked ? 0 : undefined })} />
+                          <span>Pause at an exact point, instead of looping</span>
+                        </label>
+                        {o.animationScrub !== undefined ? (
+                          <label className="block">Seconds into the clip<input className={field} type="number" min={0} max={(modelInfo[o.id]?.clipDurations[o.animationClip] ?? 600)} step={0.05}
+                            aria-label={`${o.id} scrub seconds`} value={o.animationScrub}
+                            onChange={(e) => { const v = Number(e.target.value); set({ animationScrub: Math.max(0, Number.isFinite(v) ? v : 0) }); }} /></label>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
+                  {o.modelUrl ? (
+                    // Keyed by the URL itself so changing it to a different
+                    // file starts a fresh editor instead of reusing stale
+                    // vertex groups read from the previous model.
+                    <ModelVertexEditor key={o.modelUrl} modelUrl={o.modelUrl} vertexEdits={o.vertexEdits} onChange={(vertexEdits) => set({ vertexEdits })} />
+                  ) : null}
                 </>
               ) : (
                 <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
                   {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
               )}
+              {o.type === "box" || o.type === "sphere" || o.type === "cylinder" || o.type === "model" ? (
+                <div className="space-y-1 rounded border p-1.5">
+                  <label className="flex items-center gap-1">
+                    <input type="checkbox" aria-label={`${o.id} enable physics`} checked={Boolean(o.physics)}
+                      onChange={(e) => set({ physics: e.target.checked ? { mass: 1 } : undefined })} />
+                    <span>Physics (falls with real gravity and collides with the room and other physics objects)</span>
+                  </label>
+                  {o.physics ? (
+                    <>
+                      <div className="grid grid-cols-3 gap-1">
+                        <label>Mass (kg)<input className={field} type="number" min={0} max={500} step={0.5} aria-label={`${o.id} physics mass`} value={o.physics.mass}
+                          onChange={(e) => { const v = Number(e.target.value); set({ physics: { ...o.physics!, mass: Number.isFinite(v) && v >= 0 ? v : 0 } }); }} /></label>
+                        <label>Bounciness<input className={field} type="number" min={0} max={1} step={0.05} placeholder="—" aria-label={`${o.id} physics restitution`} value={o.physics.restitution ?? ""}
+                          onChange={(e) => set({ physics: { ...o.physics!, restitution: e.target.value === "" ? undefined : Number(e.target.value) } })} /></label>
+                        <label>Friction<input className={field} type="number" min={0} max={1} step={0.05} placeholder="—" aria-label={`${o.id} physics friction`} value={o.physics.friction ?? ""}
+                          onChange={(e) => set({ physics: { ...o.physics!, friction: e.target.value === "" ? undefined : Number(e.target.value) } })} /></label>
+                      </div>
+                      <p className="opacity-70">0 mass = static/immovable (other physics objects still collide with it). Bounciness/friction left blank use a sensible default.</p>
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" aria-label={`${o.id} tether to a point`} checked={Boolean(o.physics.tetherTo)}
+                          disabled={o.physics.mass === 0}
+                          onChange={(e) => set({ physics: { ...o.physics!, tetherTo: e.target.checked ? [o.position[0], o.position[1] + 1, o.position[2]] : undefined } })} />
+                        <span>Tether to a point (hangs and swings instead of falling freely)</span>
+                      </label>
+                      {o.physics.tetherTo ? (
+                        <div className="grid grid-cols-3 gap-1">
+                          {(["x", "y", "z"] as const).map((axis, a) => (
+                            <label key={axis}>Anchor {axis}<input className={field} type="number" step={0.1} aria-label={`${o.id} tether ${axis}`} value={o.physics!.tetherTo![a]}
+                              onChange={(e) => { const t = [...o.physics!.tetherTo!] as [number, number, number]; t[a] = Number(e.target.value) || 0; set({ physics: { ...o.physics!, tetherTo: t } }); }} /></label>
+                          ))}
+                        </div>
+                      ) : null}
+                      {o.animation?.length ? <p role="status">Physics is on, so the "Animate" preset below is ignored — physics owns this object's position while it's enabled.</p> : null}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-1">
                 <span className="opacity-70">Animate:</span>
                 {Object.keys(OBJECT_ANIMATION_PRESETS).map((name) => (
-                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)}
+                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)} disabled={Boolean(o.physics)}
                     className="rounded border px-2 py-1" onClick={() => set({ animation: OBJECT_ANIMATION_PRESETS[name]!(o) })}>{name}</button>
                 ))}
-                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" onClick={() => set({ animation: undefined })}>Stop</button> : null}
+                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" disabled={Boolean(o.physics)} onClick={() => set({ animation: undefined })}>Stop</button> : null}
               </div>
               {(["sphere", "box", "cylinder", "model"] as const).includes(o.type as "sphere" | "box" | "cylinder" | "model") ? (
                 <div className="space-y-1 rounded border p-1.5">
@@ -405,6 +518,47 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
                         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set({ drop: { ...o.drop!, delay: v } }); }} /></label>
                     </>
                   ) : null}
+                </div>
+              ) : null}
+              {!o.physics ? (
+                <div className="space-y-1 rounded border p-1.5">
+                  <p className="opacity-70">Keyframes — start from a preset above, or build your own. Each one holds its own position, turn and the easing curve INTO it from the previous keyframe (a keyframe that omits position or turn keeps whatever the previous one resolved to).</p>
+                  {(o.animation ?? []).map((kf, ki) => {
+                    const setKf = (patch: Partial<ObjectKeyframe>) => {
+                      const next = (o.animation ?? []).map((x, i) => (i === ki ? { ...x, ...patch } : x));
+                      set({ animation: next });
+                    };
+                    const removeKf = () => {
+                      const next = (o.animation ?? []).filter((_, i) => i !== ki);
+                      set({ animation: next.length ? next : undefined });
+                    };
+                    const pos = kf.position ?? o.position;
+                    const rot = kf.rotationY ?? o.rotationY;
+                    return (
+                      <div key={ki} className="flex flex-wrap items-end gap-1 border-t pt-1 first:border-t-0 first:pt-0">
+                        <span className="text-[10px] opacity-60">#{ki + 1}</span>
+                        <label className="text-[10px]">ms<input className="w-14" type="number" min={0} max={60000} step={100} aria-label={`${o.id} keyframe ${ki + 1} time`} value={kf.timeMs}
+                          onChange={(e) => setKf({ timeMs: Math.max(0, Math.min(60000, Number(e.target.value) || 0)) })} /></label>
+                        {(["x", "y", "z"] as const).map((axis, a) => (
+                          <label key={axis} className="text-[10px]">{axis}<input className="w-14" type="number" step={0.1} aria-label={`${o.id} keyframe ${ki + 1} ${axis}`} value={pos[a]}
+                            onChange={(e) => { const p = [...pos] as SpaceObject["position"]; p[a] = Number(e.target.value) || 0; setKf({ position: p }); }} /></label>
+                        ))}
+                        <label className="text-[10px]">Turn°<input className="w-14" type="number" step={15} aria-label={`${o.id} keyframe ${ki + 1} turn`} value={rot}
+                          onChange={(e) => setKf({ rotationY: Number(e.target.value) || 0 })} /></label>
+                        <label className="text-[10px]">Ease in<select className="w-20" aria-label={`${o.id} keyframe ${ki + 1} easing`} value={kf.easing}
+                          onChange={(e) => setKf({ easing: e.target.value as ObjectKeyframe["easing"] })}>
+                          {EASING_OPTIONS.map((name) => <option key={name} value={name}>{EASING_LABEL[name]}</option>)}
+                        </select></label>
+                        <button type="button" className="rounded border px-1.5" aria-label={`Remove keyframe ${ki + 1}`} onClick={removeKf}>×</button>
+                      </div>
+                    );
+                  })}
+                  <button type="button" className="rounded border px-2 py-1" onClick={() => {
+                    const list = o.animation ?? [];
+                    const last = list[list.length - 1];
+                    const nextKf: ObjectKeyframe = { timeMs: Math.min(60_000, (last?.timeMs ?? 0) + 1000), position: last?.position ?? o.position, rotationY: last?.rotationY ?? o.rotationY, easing: "linear" };
+                    set({ animation: [...list, nextKf] });
+                  }}>Add keyframe</button>
                 </div>
               ) : null}
               <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, objects: space.objects.filter((_, k) => k !== n), stops: space.stops.map((st) => (st.hotspot?.objectId === o.id ? { ...st, hotspot: undefined } : st)) }))}>Delete</button>

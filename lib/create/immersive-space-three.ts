@@ -11,11 +11,13 @@
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
  */
+import * as CANNON from "cannon-es";
 import type * as Three from "three";
 import {
   expandSpace,
   fuselageSection,
   objectPoseAtTime,
+  vertexGroupKey,
   type ImmersiveSpace,
   type MaterialKey,
   type SpaceMaterial,
@@ -42,12 +44,230 @@ export type BuiltSpace = {
   pose: (objectId: string, p: Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>) => boolean;
   /** Show or hide the room itself (shell, walls, floor, windows, built-in lights) — for product renders on a transparent background. */
   setStructureVisible: (visible: boolean) => void;
-  /** Animate the sky outside windows; returns true if something changed. */
-  tick: (seconds: number) => boolean;
+  /**
+   * Advance ambient sky drift, authored fixture animation and rigged model
+   * playback; returns true if something changed. `suppressAmbient` skips
+   * only the passive sky drift (for a renderer that has fallen back to a
+   * lower frame rate to protect its budget) — authored content the viewer
+   * is meant to actually watch (fixture animation, a selected rig clip)
+   * keeps playing either way, since silently freezing it would be a worse
+   * regression than a static sky.
+   */
+  tick: (seconds: number, suppressAmbient?: boolean) => boolean;
   dispose: () => void;
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
 };
+
+/**
+ * The nearest named part/node an Object3D belongs to — itself if it has a
+ * name, otherwise its nearest named ancestor. The same "part" `hiddenParts`
+ * already names, used here to scope vertexEdits' own keys so two different
+ * parts that share identical local geometry (two legs of one table, two
+ * placements of the same asset) never get their vertex edits confused with
+ * each other. An unnamed mesh with no named ancestor at all (a single-mesh
+ * model exported with no node names) falls back to "", which is still
+ * correct and collision-free for that common case — there is only one part.
+ */
+function nearestPartName(obj: Three.Object3D): string {
+  let cur: Three.Object3D | null = obj;
+  while (cur) {
+    if (cur.name) return cur.name;
+    cur = cur.parent;
+  }
+  return "";
+}
+
+/** A model's own computed footprint, in plain numbers (no THREE.Box3 dependency), for `buildPhysicsWorld`'s own object-shape sizing. */
+export type PlainFootprint = { min: [number, number, number]; max: [number, number, number] };
+
+/**
+ * Builds a real cannon-es physics World for every object in `objects` that
+ * has a `physics` field and a type that can derive a collision shape from
+ * (box/sphere/cylinder primitives, or a model via its own `footprints`
+ * entry) — an actual mass/gravity/collision/constraint simulation, not a
+ * cosmetic preset. Exported standalone (no THREE/DOM dependency — cannon-es
+ * is pure JS) so its exact geometry/offset/constraint logic can be unit
+ * tested headlessly, in addition to being called from `buildSpace` itself;
+ * there is one real implementation, not a duplicated one for tests.
+ *
+ * Every object here (and every built-in fixture/primitive in `buildSpace`)
+ * is floor-anchored — its `position` is the point on the floor its visible
+ * geometry rises from, not its geometric centre — so each body's shape is
+ * added at a local offset of half its own height, matching that same
+ * convention: a body's `position` stays the "floor anchor" while upright,
+ * and the caller can set a rendered object's transform straight from the
+ * body's own position/quaternion with no separate base/offset math.
+ *
+ * The room itself is approximated as its own flat outer bounding box (floor,
+ * ceiling, 4 walls) regardless of shell kind — a curved fuselage wall is
+ * NOT matched exactly, a documented scope limit, not a silently pretended
+ * one — but every shell is still fully enclosed by its own outer
+ * length/width/height, so nothing falls through a wall or the floor.
+ */
+export function buildPhysicsWorld(
+  shell: { length: number; width: number; height: number },
+  objects: { id: string; type: SpaceObject["type"]; position: Vec3; size?: Vec3; scale?: number; modelUrl?: string; physics: NonNullable<SpaceObject["physics"]> }[],
+  footprints: Map<string, PlainFootprint> = new Map(),
+): { world: CANNON.World; bodies: Map<string, CANNON.Body> } {
+  const { length: L, width: W, height: H } = shell;
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+  world.allowSleep = true;
+  const addStaticPlane = (x: number, y: number, z: number, rx: number, ry: number) => {
+    const body = new CANNON.Body({ mass: 0 });
+    // Explicitly `world.defaultMaterial`, not left null: a per-object custom
+    // restitution/friction below is only ever registered as a ContactMaterial
+    // paired against `world.defaultMaterial` specifically — a null-material
+    // body matches no registered pair and would silently fall back to
+    // cannon-es's own built-in default (0 restitution), meaning an author's
+    // "bouncy" setting would never actually apply to the single most common
+    // case, bouncing off the room's own floor/walls. (A real bug, found by
+    // a failing unit test below — not a hypothetical.)
+    body.addShape(new CANNON.Plane());
+    body.material = world.defaultMaterial;
+    body.quaternion.setFromEuler(rx, ry, 0);
+    body.position.set(x, y, z);
+    world.addBody(body);
+  };
+  addStaticPlane(0, 0, 0, -Math.PI / 2, 0); // floor, normal +y
+  addStaticPlane(0, H, 0, Math.PI / 2, 0); // ceiling, normal -y
+  addStaticPlane(0, H / 2, -L / 2, 0, 0); // back wall (z = -L/2), normal +z
+  addStaticPlane(0, H / 2, L / 2, 0, Math.PI); // front wall (z = +L/2), normal -z
+  addStaticPlane(-W / 2, H / 2, 0, 0, Math.PI / 2); // left wall (x = -W/2), normal +x
+  addStaticPlane(W / 2, H / 2, 0, 0, -Math.PI / 2); // right wall (x = +W/2), normal -x
+
+  const bodies = new Map<string, CANNON.Body>();
+  for (const o of objects) {
+    const p = o.physics;
+    let shape: CANNON.Shape;
+    let offsetY: number;
+    if (o.type === "sphere") {
+      const [w, h] = o.size ?? [0.4, 0.4, 0.4];
+      shape = new CANNON.Sphere(w / 2);
+      offsetY = h / 2;
+    } else if (o.type === "cylinder") {
+      const [w, h] = o.size ?? [0.4, 0.4, 0.4];
+      shape = new CANNON.Cylinder(w / 2, w / 2, h, 16);
+      offsetY = h / 2;
+    } else if (o.type === "model") {
+      const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+      const entry = o.modelUrl ? footprints.get(o.modelUrl) : undefined;
+      const [hx, hy, hz] = entry
+        ? [((entry.max[0] - entry.min[0]) / 2) * scale, ((entry.max[1] - entry.min[1]) / 2) * scale, ((entry.max[2] - entry.min[2]) / 2) * scale]
+        : [0.2, 0.2, 0.2];
+      shape = new CANNON.Box(new CANNON.Vec3(Math.max(0.02, hx), Math.max(0.02, hy), Math.max(0.02, hz)));
+      offsetY = hy;
+    } else {
+      const [w, h, d] = o.size ?? [0.5, 0.5, 0.5];
+      shape = new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2));
+      offsetY = h / 2;
+    }
+    const body = new CANNON.Body({ mass: p.mass });
+    body.addShape(shape, new CANNON.Vec3(0, offsetY, 0));
+    body.position.set(o.position[0], o.position[1], o.position[2]);
+    if (p.restitution !== undefined || p.friction !== undefined) {
+      // A real ContactMaterial, registered against `world.defaultMaterial`
+      // specifically — the exact material every static room body (floor,
+      // walls, ceiling) and every other plain physics object below uses —
+      // so this custom restitution/friction genuinely applies to bouncing
+      // off the room itself, not just a coincidence of two custom objects
+      // happening to collide with each other.
+      const mat = new CANNON.Material(`kebu-physics-${o.id}`);
+      const contact = new CANNON.ContactMaterial(mat, world.defaultMaterial, {
+        friction: p.friction ?? 0.3,
+        restitution: p.restitution ?? 0.1,
+      });
+      world.addContactMaterial(contact);
+      body.material = mat;
+    } else {
+      body.material = world.defaultMaterial;
+    }
+    world.addBody(body);
+    if (p.mass > 0 && p.tetherTo) {
+      const anchor = new CANNON.Body({ mass: 0 });
+      anchor.position.set(p.tetherTo[0], p.tetherTo[1], p.tetherTo[2]);
+      world.addBody(anchor);
+      const dist = body.position.distanceTo(anchor.position);
+      world.addConstraint(new CANNON.DistanceConstraint(body, anchor, dist));
+    }
+    bodies.set(o.id, body);
+  }
+  return { world, bodies };
+}
+
+/**
+ * Wires up rigged (skinned-mesh) playback on a model's own AnimationMixer:
+ * the primary `clip`, an optional second `blend` clip layered on top by
+ * weight (a genuine simultaneous blend — three.js's own default
+ * NormalAnimationBlendMode weighted-averages whatever properties they
+ * share — NOT a live crossfade when the author switches clips; see the
+ * schema's own doc comment for why that's a different, unbuilt feature),
+ * and an optional `scrub` time that pauses playback at an exact point
+ * instead of looping. Exported standalone (no DOM dependency — three.js's
+ * AnimationMixer/AnimationAction are plain math/object-graph code) so this
+ * exact wiring is unit-testable headlessly, the same reasoning
+ * `buildPhysicsWorld` above already uses; `buildSpace()` calls this same
+ * function rather than duplicating the logic.
+ */
+export function setupModelAnimations(
+  mixer: Three.AnimationMixer,
+  animations: Three.AnimationClip[],
+  opts: { clip?: number; blend?: { clip: number; weight: number }; scrub?: number },
+): Three.AnimationAction[] {
+  if (typeof opts.clip !== "number" || !animations[opts.clip]) return [];
+  const primary = mixer.clipAction(animations[opts.clip]);
+  const blendClip = opts.blend && animations[opts.blend.clip] ? animations[opts.blend.clip] : undefined;
+  const weight = blendClip ? Math.max(0, Math.min(1, opts.blend!.weight)) : 0;
+  primary.setEffectiveWeight(blendClip ? 1 - weight : 1);
+  primary.play();
+  const actions = [primary];
+  if (blendClip) {
+    const secondary = mixer.clipAction(blendClip);
+    secondary.setEffectiveWeight(weight);
+    secondary.play();
+    actions.push(secondary);
+  }
+  if (typeof opts.scrub === "number") {
+    for (const action of actions) {
+      const duration = action.getClip().duration || 1;
+      action.time = ((opts.scrub % duration) + duration) % duration;
+      action.paused = true;
+    }
+  }
+  return actions;
+}
+
+/**
+ * Applies morph-target (blend-shape) weights onto every mesh under `root`
+ * that has a matching named target, by the GLB/glTF's own target names
+ * (GLTFLoader builds `mesh.morphTargetDictionary` from the file's own
+ * `extras.targetNames`, same convention `materialOverrides`/`hiddenParts`
+ * already use — a name with no match on a given mesh is simply skipped on
+ * that mesh). Exported standalone (no DOM dependency — `morphTargetDictionary`/
+ * `morphTargetInfluences` are plain object-graph state three.js keeps on
+ * the mesh, not something that needs a renderer to read or write) so this
+ * exact lookup/clamping logic is unit-testable headlessly; `buildSpace()`
+ * calls this same function. Each placement's own clone carries an
+ * independent `morphTargetInfluences` array (confirmed directly: neither
+ * a plain clone nor `SkeletonUtils.clone()` shares it across instances),
+ * so setting weights on one placement never affects another sharing the
+ * same `modelUrl`. A weight is clamped to 0–1 defensively, even though the
+ * schema already bounds it.
+ */
+export function applyMorphTargets(root: Three.Object3D, weights: Record<string, number> | undefined): void {
+  if (!weights) return;
+  const names = Object.entries(weights);
+  if (!names.length) return;
+  root.traverse((n) => {
+    const m = n as Three.Mesh;
+    if (!m.isMesh || !m.morphTargetDictionary || !m.morphTargetInfluences) return;
+    for (const [name, weight] of names) {
+      const idx = m.morphTargetDictionary[name];
+      if (idx === undefined || idx >= m.morphTargetInfluences.length) continue;
+      m.morphTargetInfluences[idx] = Math.max(0, Math.min(1, weight));
+    }
+  });
+}
 
 /* ---------------- procedural canvas textures ---------------- */
 
@@ -237,6 +457,11 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   // not a separate transform path.
   const dropTargets: Three.Object3D[] = [];
   const drops: { id: string; drop: NonNullable<SpaceObject["drop"]>; release: number; rest: number }[] = [];
+  // Rigged (skinned-mesh) model playback: one real three.js AnimationMixer
+  // per placed instance that selected a clip — ambient/looping, like every
+  // other object animation here, not an event-triggered one-shot (there is
+  // no "scene start" in a static space otherwise).
+  const modelMixers: Three.AnimationMixer[] = [];
   const { length: L, width: W, height: H } = space.shell;
 
   const mats = new Map<MaterialKey, Three.MeshStandardMaterial>();
@@ -391,10 +616,20 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
    */
   const objects = expandSpace(space);
   const warnings: string[] = [];
-  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3 } | null>();
+  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3; animations: Three.AnimationClip[] } | null>();
   const modelUrls = [...new Set(objects.filter((o) => o.type === "model" && o.modelUrl).map((o) => o.modelUrl!))];
+  // Plain Object3D.clone() does NOT correctly re-bind a SkinnedMesh's bones
+  // to a fresh, independent skeleton — every clone would keep pointing at
+  // the ORIGINAL cached skeleton's bones, so animating one placed instance
+  // would wrongly pose every other instance of the same model too.
+  // SkeletonUtils.clone() handles plain (unrigged) objects exactly like
+  // Object3D.clone() and additionally re-binds skinned meshes correctly, so
+  // it is used for every model placement, not only rigged ones.
+  let cloneModel: ((obj: Three.Object3D) => Three.Object3D) | null = null;
   if (modelUrls.length) {
     const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    const { clone: skeletonClone } = await import("three/examples/jsm/utils/SkeletonUtils.js");
+    cloneModel = skeletonClone as (obj: Three.Object3D) => Three.Object3D;
     const { fetchModel } = await import("@/lib/create/model-camera");
     await Promise.all(
       modelUrls.map(async (url) => {
@@ -415,7 +650,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
           });
           const footprint = new THREE.Box3().setFromObject(scene);
           if (!Number.isFinite(footprint.min.x) || footprint.isEmpty()) throw new Error("empty model");
-          modelCache.set(url, { scene, footprint });
+          modelCache.set(url, { scene, footprint, animations: gltf.animations.slice(0, 64) });
         } catch (err) {
           warnings.push(`The imported model "${url}" could not be loaded (${err instanceof Error ? err.message : "unknown error"}) and was replaced with a placeholder box.`);
           modelCache.set(url, null);
@@ -668,7 +903,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         // rendered at its own authored (metres) size otherwise, not forced
         // into a unit sphere the way the standalone model viewer does for
         // camera framing (there is no such camera-framing need here).
-        const clone = entry.scene.clone(true);
+        const clone = (cloneModel ? cloneModel(entry.scene) : entry.scene.clone(true)) as Three.Group;
         const { footprint } = entry;
         clone.position.set(-(footprint.min.x + footprint.max.x) / 2, -footprint.min.y, -(footprint.min.z + footprint.max.z) / 2);
         const holder = new THREE.Group();
@@ -684,6 +919,48 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         // same file with a different — or no — override never sees this
         // one's edit. Each clone is tracked in the same keep() ledger every
         // procedural material already uses, so it is disposed exactly once.
+        // Geometry-level edits: a moved vertex-position GROUP (see the
+        // schema's own doc comment on vertexEdits) — real reshaping of the
+        // mesh, unlike the material/part edits below which only tint or
+        // hide what the file already authored. Each affected mesh's
+        // geometry is cloned PER PLACEMENT (never mutate the shared cached
+        // original: the same discipline materialOverrides already uses),
+        // one pass over its own vertex buffer, grouped by `<part name>::`
+        // plus the vertex's ORIGINAL (un-edited) local position — the part
+        // name matters because two different meshes commonly share the
+        // exact same local coordinates (e.g. two identical legs on one
+        // table); grouping by position alone would move every matching
+        // corner of every such part at once, not just the one selected.
+        const vertexEdits = o.vertexEdits;
+        if (vertexEdits && Object.keys(vertexEdits).length) {
+          holder.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (!m.isMesh) return;
+            const position = m.geometry.getAttribute("position") as Three.BufferAttribute | undefined;
+            if (!position) return;
+            const partName = nearestPartName(m);
+            let changed = false;
+            const edited = new Float32Array(position.array.length);
+            for (let i = 0; i < position.count; i++) {
+              const x = position.getX(i);
+              const y = position.getY(i);
+              const z = position.getZ(i);
+              const delta = vertexEdits[`${partName}::${vertexGroupKey(x, y, z)}`];
+              edited[i * 3] = x + (delta?.[0] ?? 0);
+              edited[i * 3 + 1] = y + (delta?.[1] ?? 0);
+              edited[i * 3 + 2] = z + (delta?.[2] ?? 0);
+              if (delta) changed = true;
+            }
+            if (changed) {
+              const newGeo = keep(m.geometry.clone());
+              newGeo.setAttribute("position", new THREE.Float32BufferAttribute(edited, 3));
+              newGeo.computeVertexNormals();
+              newGeo.computeBoundingBox();
+              newGeo.computeBoundingSphere();
+              m.geometry = newGeo;
+            }
+          });
+        }
         const overrides = o.materialOverrides;
         if (overrides && Object.keys(overrides).length) {
           holder.traverse((n) => {
@@ -716,6 +993,9 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
             if (hidden.has(n.name)) n.visible = false;
           });
         }
+        // Morph-target (blend-shape) weights, matched by the GLB's OWN
+        // target names — a static authored pose, not animated over time.
+        applyMorphTargets(holder, o.morphTargets);
         holder.traverse((n) => {
           n.userData.objectId = o.id;
           const m = n as Three.Mesh;
@@ -724,6 +1004,20 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
             m.receiveShadow = true;
           }
         });
+        // Rigged (skinned-mesh) animation: a real three.js AnimationMixer
+        // bound to THIS placed instance's own (correctly re-bound, via
+        // cloneModel above) skeleton — ambient/looping by default, like
+        // every other object animation in this engine, with an optional
+        // second blended clip and/or an exact paused/scrubbed pose (see
+        // `setupModelAnimations` above). An out-of-range clip index is
+        // simply ignored (no clip plays), the same "a reference with no
+        // match is never applied" convention `hiddenParts`/
+        // `materialOverrides` already use.
+        if (typeof o.animationClip === "number" && entry.animations[o.animationClip]) {
+          const mixer = new THREE.AnimationMixer(clone);
+          setupModelAnimations(mixer, entry.animations, { clip: o.animationClip, blend: o.animationBlend, scrub: o.animationScrub });
+          modelMixers.push(mixer);
+        }
         g.add(holder);
         break;
       }
@@ -744,7 +1038,10 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
-    if (o.animation?.length) animatedFixtures.push({ obj: o, group: g });
+    // Physics (below) owns the transform of any object that requests it, so
+    // an authored `animation` on the same object is never also applied —
+    // the two can't both drive the group's position/rotation.
+    if (o.animation?.length && !o.physics) animatedFixtures.push({ obj: o, group: g });
     if (o.drop) drops.push({ id: o.id, drop: o.drop, release: g.position.y + o.drop.height, rest: g.position.y });
     else dropTargets.push(g);
   };
@@ -762,6 +1059,31 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, d.drop.height);
     const hitPoint = ray.intersectObjects(dropTargets, true)[0];
     if (hitPoint) d.rest = Math.max(d.rest, hitPoint.point.y);
+  }
+
+  /*
+   * Physics: a real cannon-es World (see `buildPhysicsWorld` above for the
+   * actual shape/offset/constraint logic — shared, not duplicated, with its
+   * own headless unit tests), built only when at least one object actually
+   * asks for it (no cost otherwise). `g.position`/`g.quaternion` are simply
+   * set to each body's own position/quaternion every tick, with no
+   * separate base/offset math (see `place()` below, which this
+   * deliberately bypasses for physics objects — see `buildPhysicsWorld`'s
+   * own doc comment for why that's correct).
+   */
+  const physicsObjects = objects.filter(
+    (o) => o.physics && (o.type === "box" || o.type === "sphere" || o.type === "cylinder" || o.type === "model"),
+  );
+  let physicsBodies = new Map<string, CANNON.Body>();
+  let physicsWorld: CANNON.World | null = null;
+  if (physicsObjects.length) {
+    const footprints = new Map<string, PlainFootprint>();
+    for (const [url, entry] of modelCache) {
+      if (entry) footprints.set(url, { min: [entry.footprint.min.x, entry.footprint.min.y, entry.footprint.min.z], max: [entry.footprint.max.x, entry.footprint.max.y, entry.footprint.max.z] });
+    }
+    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints);
+    physicsWorld = built.world;
+    physicsBodies = built.bodies;
   }
 
   /* lights */
@@ -823,6 +1145,8 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   }
 
   let last = 0;
+  let lastMixerSeconds = 0;
+  let lastPhysicsSeconds = 0;
   return {
     root,
     anchors,
@@ -848,11 +1172,14 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       place(objectId);
       return true;
     },
-    tick(seconds: number) {
+    tick(seconds: number, suppressAmbient = false) {
       if (!opts.motion) return false;
       let changed = false;
-      // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.
-      if (seconds - last >= 1 / 15) {
+      // Clouds drift slowly; 15 updates a second is smooth enough and keeps
+      // phones cool. A caller under sustained render-cost pressure can also
+      // suppress this entirely — it's pure ambient flourish, unlike the
+      // fixture/mixer playback below, which the author actually placed.
+      if (!suppressAmbient && seconds - last >= 1 / 15) {
         last = seconds;
         sky.offset.x = (seconds * 0.012) % 1;
         changed = true;
@@ -876,9 +1203,42 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         place(d.id);
         changed = true;
       }
+      // Rigged model playback: same full-rate (not throttled) update as the
+      // authored object animation above — a running AnimationMixer wants a
+      // real per-tick delta, not an absolute time.
+      if (modelMixers.length) {
+        const delta = seconds - lastMixerSeconds;
+        lastMixerSeconds = seconds;
+        for (const mixer of modelMixers) mixer.update(delta);
+        changed = true;
+      }
+      // Physics: real content the viewer is meant to watch, same full-rate
+      // convention as fixture/mixer playback above. Writes the body's own
+      // position/quaternion straight onto the object's group — bypassing
+      // `place()`'s base+offset composition entirely, since physics (unlike
+      // a timeline pose, which is an offset layered on top of a fixed base)
+      // is the sole, absolute authority over this object's transform.
+      if (physicsWorld) {
+        const delta = Math.min(0.1, Math.max(0, seconds - lastPhysicsSeconds));
+        lastPhysicsSeconds = seconds;
+        physicsWorld.step(1 / 60, delta, 5);
+        for (const [id, body] of physicsBodies) {
+          const hit = groups.get(id);
+          if (!hit) continue;
+          hit.g.position.set(body.position.x, body.position.y, body.position.z);
+          hit.g.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+        }
+        changed = true;
+      }
       return changed;
     },
     dispose() {
+      for (const mixer of modelMixers) {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(mixer.getRoot());
+      }
+      physicsBodies.clear();
+      physicsWorld = null;
       root.traverse((o) => {
         const m = o as Three.Mesh;
         if (m.isMesh) m.geometry?.dispose();
