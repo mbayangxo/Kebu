@@ -7,6 +7,7 @@ import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudioCanvasEditor } from "@/app/components/studio/studio-canvas-editor";
+import { StudioYandeEdit } from "@/app/components/studio/studio-yande-edit";
 // Lazy-loaded: each of these only renders once its own "show*"/visibility flag is
 // true (opened by the person, not on first paint), so they ship as separate chunks
 // instead of inflating every Studio design's initial bundle (COS22).
@@ -1174,6 +1175,13 @@ export default function StudioEditorPage() {
         previewLocalMs={pageLocalTimeMs(doc, playheadMs)?.localMs ?? 0}
         timelineVisible={timelineVisible}
         resolveMediaUrl={resolveMediaUrl}
+      />
+      <StudioYandeEdit
+        document={doc}
+        activePageId={activePageId || doc.pages[0]!.id}
+        selectedLayerIds={selectedLayerIds}
+        onChange={onChangeDoc}
+        canEdit={canEdit}
       />
       {timelineVisible ? <StudioTimelinePanel
         designId={designId}

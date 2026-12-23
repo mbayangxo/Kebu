@@ -70,8 +70,9 @@ One continuous creation pipeline — sync brand slice-by-slice.
 - **S8b:** page timeline · video-seek WebM  
 - **S8c-lite:** soundtrack · BPM/beat analysis · beat grid · snap scrub · audio sync on play  
 - **Architecture:** composition engine contract (`lib/studio/composition.ts`) + video roadmap (`KEBU-STUDIO-VIDEO-ARCHITECTURE.md`) — Quick Edit / Storyboard / Full Timeline **not CapCut-complete yet**  
-- **NOT:** full multi-track UI · keyframes · auto captions · live cursors · folders · conversational mutations · full Africa library  
+- **Corrected 2026-12-23, verified against the actual repo before writing anything new** (this list had drifted): keyframes (`lib/studio/keyframes.ts`, `video-render.ts` — x/y/rotation/opacity/scale, real server interpolation, real easing), auto captions (`app/api/studio/video/[id]/captions/route.ts` — real Whisper ASR when `OPENAI_API_KEY` is set, an honest `ASR_NOT_CONFIGURED` 503 otherwise, plus manual transcript/segment input), live cursors (`studio-live-cursors.tsx`, rendered inside the canvas editor) and folders (`app/api/studio/folders/*`, full create/rename/delete/move-design UI in `studio-design-library.tsx`) **are all real and shipped**, not `NOT` items.
+- **NOT:** full multi-track UI (CapCut-complete timeline) · full Africa library. **Conversational mutations** — the one genuinely unbuilt item confirmed before this date — now has its first real slice: "Ask Yande" on the selected canvas layer (`app/components/studio/studio-yande-edit.tsx`, `app/api/studio/canvas-edit-suggestion/route.ts`), deliberately bounded to text/color/fill/opacity/rotation/alignment — never position, size, or a media swap, and always applied through the editor's own normal undo/save path. See `docs/KEBU_COMPLETION_REGISTRY.md` §16.
 
-**Next (assign one):** Design editing depth (fonts/brand) **or** Video **V2 Storyboard**. Same ceiling as pros; easier entry.
+**Next (assign one):** Design editing depth (fonts/brand) **or** Video **V2 Storyboard** **or** extending conversational mutations beyond one selected layer at a time. Same ceiling as pros; easier entry.
 
 See: `KEBU-STUDIO-MASTER-SPEC.md` · `KEBU-STUDIO-VIDEO-ARCHITECTURE.md` · `KEBU-STUDIO-CANVA-BLUEPRINT.md`.

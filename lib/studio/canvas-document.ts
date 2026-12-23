@@ -300,6 +300,27 @@ export function getPage(doc: CanvasDocument, pageId: string | null | undefined):
   return found ?? doc.pages[0]!;
 }
 
+/**
+ * Merge a bounded property patch into one real layer on one real page —
+ * built on the existing getPage()/updatePage() primitives (and
+ * updatePage's own mirrorPageToDocument call), the same path every other
+ * layer edit in this file already commits through. A layer id not found
+ * on the page is a safe no-op, never a throw. Used by Yande's
+ * conversational edit suggestion (lib/yande/canvas-edit.ts) to apply an
+ * AI-proposed patch exactly like any other UI-driven edit — no separate
+ * mutation path, no bypass of undo/save.
+ */
+export function patchLayerInPage(
+  doc: CanvasDocument,
+  pageId: string,
+  layerId: string,
+  patch: Partial<CanvasLayer>,
+): CanvasDocument {
+  const page = getPage(doc, pageId);
+  const layers = page.layers.map((layer) => (layer.id === layerId ? { ...layer, ...patch } : layer));
+  return updatePage(doc, page.id, { layers });
+}
+
 export function updatePage(
   doc: CanvasDocument,
   pageId: string,
