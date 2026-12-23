@@ -330,6 +330,36 @@ export function removeTrack(c: StudioComposition, trackId: string): StudioCompos
   return studioCompositionSchema.parse({ ...c, tracks: c.tracks.filter((t) => t.id !== trackId) });
 }
 
+/**
+ * Move a track one position up or down in the real track stacking/listing
+ * order (`track.order`) — the one genuine multi-track-UI gap addTrack()'s
+ * own header comment did not cover: `order` is only ever assigned once, at
+ * creation (`max(order)+1`), with no way afterward to move a track above
+ * or below another. Swaps `order` with the adjacent track's (by real
+ * current sorted position, not by id or creation time), so moving up then
+ * down returns to the original order. A track already at the requested end
+ * is a safe no-op, never a throw.
+ */
+export function reorderTrack(
+  c: StudioComposition,
+  trackId: string,
+  direction: "up" | "down",
+): StudioComposition | { error: string } {
+  const sorted = [...c.tracks].sort((a, b) => a.order - b.order);
+  const index = sorted.findIndex((t) => t.id === trackId);
+  if (index === -1) return { error: "Track not found." };
+  const swapIndex = direction === "up" ? index - 1 : index + 1;
+  if (swapIndex < 0 || swapIndex >= sorted.length) return c; // already at that end — no-op
+  const current = sorted[index]!;
+  const neighbor = sorted[swapIndex]!;
+  const tracks = c.tracks.map((t) => {
+    if (t.id === current.id) return { ...t, order: neighbor.order };
+    if (t.id === neighbor.id) return { ...t, order: current.order };
+    return t;
+  });
+  return studioCompositionSchema.parse({ ...c, tracks });
+}
+
 export function compositionDurationMs(c: StudioComposition): number {
   if (!c.clips.length) return 5000;
   return Math.max(1000, ...c.clips.map((cl) => cl.startMs + cl.durationMs));

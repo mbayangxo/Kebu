@@ -25,6 +25,7 @@ import {
   primaryVideoTrackId,
   removeStoryboardScene,
   removeTrack,
+  reorderTrack,
   splitClipAt,
   updateClip,
   updateStoryboardScene,
@@ -1618,9 +1619,9 @@ export default function StudioVideoEditorPage() {
             </div>
           ) : null}
 
-          {tracks.map((track) => (
+          {tracks.map((track, trackIndex) => (
             <div key={track.id} className="flex items-stretch gap-1 mb-1">
-              <div className="w-14 shrink-0 text-[9px] font-semibold flex items-center gap-0.5 px-0.5"><span className="min-w-0 flex-1 truncate opacity-60">{track.name}</span>{track.kind==="audio"||track.kind==="music"?<><input aria-label={`${track.name} volume`} className="w-10" type="range" min="0" max="2" step=".1" value={track.volume} onChange={e=>applyComp(setTrackMix(comp,track.id,{volume:Number(e.target.value)}))}/><button type="button" title={track.solo?"Unsolo":"Solo"} onClick={()=>applyComp(setTrackMix(comp,track.id,{solo:!track.solo}))} className={track.solo?"text-emerald-300":"opacity-40"}>S</button></>:null}<button type="button" title={track.muted?"Unmute":"Mute"} onClick={()=>applyComp(setTrackMix(comp,track.id,{muted:!track.muted}))} className={track.muted?"text-amber-300":"opacity-40"}>{track.muted?"M":"m"}</button><button type="button" title={track.locked?"Unlock":"Lock"} onClick={()=>applyComp(setTrackState(comp,track.id,{locked:!track.locked}))} className={track.locked?"text-orange-300":"opacity-40"}>{track.locked?"L":"l"}</button><button type="button" title="Remove track" aria-label={`Remove ${track.name} track`} onClick={()=>{const n=removeTrack(comp,track.id);if("error"in n)setError(n.error);else{applyComp(n);setNote(`Removed ${track.name}.`)}}} className="opacity-40 hover:text-red-300">×</button></div>
+              <div className="w-14 shrink-0 text-[9px] font-semibold flex items-center gap-0.5 px-0.5"><span className="min-w-0 flex-1 truncate opacity-60">{track.name}</span>{track.kind==="audio"||track.kind==="music"?<><input aria-label={`${track.name} volume`} className="w-10" type="range" min="0" max="2" step=".1" value={track.volume} onChange={e=>applyComp(setTrackMix(comp,track.id,{volume:Number(e.target.value)}))}/><button type="button" title={track.solo?"Unsolo":"Solo"} onClick={()=>applyComp(setTrackMix(comp,track.id,{solo:!track.solo}))} className={track.solo?"text-emerald-300":"opacity-40"}>S</button></>:null}<button type="button" title={track.muted?"Unmute":"Mute"} onClick={()=>applyComp(setTrackMix(comp,track.id,{muted:!track.muted}))} className={track.muted?"text-amber-300":"opacity-40"}>{track.muted?"M":"m"}</button><button type="button" title={track.locked?"Unlock":"Lock"} onClick={()=>applyComp(setTrackState(comp,track.id,{locked:!track.locked}))} className={track.locked?"text-orange-300":"opacity-40"}>{track.locked?"L":"l"}</button><button type="button" title="Move track up" aria-label={`Move ${track.name} track up`} disabled={trackIndex===0} onClick={()=>{const n=reorderTrack(comp,track.id,"up");if("error"in n)setError(n.error);else applyComp(n)}} className="opacity-40 hover:text-white disabled:opacity-10 disabled:hover:text-inherit">↑</button><button type="button" title="Move track down" aria-label={`Move ${track.name} track down`} disabled={trackIndex===tracks.length-1} onClick={()=>{const n=reorderTrack(comp,track.id,"down");if("error"in n)setError(n.error);else applyComp(n)}} className="opacity-40 hover:text-white disabled:opacity-10 disabled:hover:text-inherit">↓</button><button type="button" title="Remove track" aria-label={`Remove ${track.name} track`} onClick={()=>{const n=removeTrack(comp,track.id);if("error"in n)setError(n.error);else{applyComp(n);setNote(`Removed ${track.name}.`)}}} className="opacity-40 hover:text-red-300">×</button></div>
               <div
                 className="relative h-10 flex-1 rounded bg-black/40 border border-white/5"
                 style={{ width: (totalMs / 1000) * pxPerSec }}
