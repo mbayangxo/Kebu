@@ -136,7 +136,7 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
   ],
   "app/api/projects/[id]/assets/upload/route.ts": [
     {
-      line: 170,
+      line: 169,
       reason:
         "passed to the friendlyUploadError() helper, which pattern-matches known Supabase Storage failures into fixed safe strings and falls back to sanitizeApiError internally",
     },

@@ -191,12 +191,12 @@ const baseOrderBody = {
   customerPhone: "221770000000",
   customerNote: "",
   // "Book" is a physical product in this fixture (no is_digital on its mocked
-  // row) — a real delivery address is required since 20261217120000.
-  // This matches app/api/public/sites/[subdomain]/orders/route.ts's flat
-  // ShopDeliveryAddress shape (deliveryAddressColumnsForInsert), which is
-  // what this route still uses post-merge — not the structured
-  // DeliveryAddress shape used by the cart/checkout route below.
-  deliveryAddress: { city: "Dakar", addressLine: "Sacré-Coeur 3, Villa 12", landmark: "", instructions: "" },
+  // row) — a real delivery address is required since 20261217120000. The
+  // route's own input schema (lib/shop/create-order.ts) takes the structured
+  // DeliveryAddress shape (same as the cart/checkout route below) and adapts
+  // it to the older flat ShopDeliveryAddress internally for the dedicated
+  // delivery_* columns — the route no longer accepts the flat shape directly.
+  deliveryAddress,
 };
 const baseCartBody = {
   attemptId: ATTEMPT_ID,

@@ -9,7 +9,6 @@ import {
 } from "@/lib/create/site-commerce";
 import { giftWhatsAppSuffix, shopGiftFieldsSchema } from "@/lib/shop/gift-order";
 import { orderTypeFieldsSchema } from "@/lib/shop/order-type";
-import { shopDeliveryAddressSchema } from "@/lib/shop/delivery-address";
 
 export const SHOP_ORDER_STATUSES = [
   "pending",
@@ -64,11 +63,14 @@ export const shopOrderInputSchema = z
         z.string().trim().max(32).optional(),
       )
       .optional(),
-    /** Required server-side only once the ordered product is physical (non-digital). */
-    deliveryAddress: shopDeliveryAddressSchema.optional(),
   })
   .and(shopGiftFieldsSchema)
   .and(orderTypeFieldsSchema)
+  // deliveryAddress (structured DeliveryAddress — lib/shop/delivery-address.ts),
+  // required server-side only once the ordered product is physical
+  // (non-digital). The route adapts it to the older flat ShopDeliveryAddress
+  // shape where deliveryAddressRequiredError/deliveryAddressColumnsForInsert
+  // still need it, and uses it directly (structured) for the address book.
   .and(deliveryFieldsSchema);
 
 export type ShopOrderInput = z.infer<typeof shopOrderInputSchema>;

@@ -13,7 +13,7 @@ import {
   shopOrderWhatsAppMessage,
 } from "@/lib/shop/create-order";
 import { giftColumnsForInsert, giftPublicPath } from "@/lib/shop/gift-order";
-import { deliveryAddressColumnsForInsert, deliveryAddressRequiredError } from "@/lib/shop/delivery-address";
+import { deliveryAddressColumnsForInsert, type ShopDeliveryAddress } from "@/lib/shop/delivery-address";
 import { upsertOrderSubscriber } from "@/lib/shop/customers";
 import {
   applyPercentOff,
@@ -278,19 +278,23 @@ export async function POST(req: Request, { params }: Params) {
   Object.assign(insertBase, orderTypeColumnsForInsert(input));
   if (delivery.snapshot) insertBase.delivery_address = delivery.snapshot;
 
-  // A delivery address is required once the ordered product is physical
-  // (non-digital) — gated the same way the cart checkout gates it. A
-  // digital-ordering order_type of "pickup" or "dine_in" is collected or
-  // eaten in person, so it needs no address even for a physical item.
-  const noAddressNeeded = input.orderType === "pickup" || input.orderType === "dine_in";
-  const needsPhysicalDelivery = !noAddressNeeded && !(sold as { is_digital?: boolean }).is_digital;
-  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, input.deliveryAddress);
-  if (addressError) {
-    return NextResponse.json({ error: addressError }, { status: 400 });
-  }
+  // resolveCheckoutDelivery() above already enforced "required but missing"
+  // (returning 400 before this point) using the structured DeliveryAddress
+  // system. The dedicated delivery_city/delivery_address_line/... columns
+  // (still read directly by lib/shop/receipt.ts) are populated from that
+  // same resolved snapshot, adapted to the older flat ShopDeliveryAddress
+  // shape deliveryAddressColumnsForInsert expects.
+  const flatDeliveryAddress: ShopDeliveryAddress | null = delivery.snapshot
+    ? {
+        city: delivery.snapshot.city,
+        addressLine: [delivery.snapshot.street, delivery.snapshot.building].filter(Boolean).join(", "),
+        landmark: delivery.snapshot.landmark ?? "",
+        instructions: delivery.snapshot.instructions ?? "",
+      }
+    : null;
   Object.assign(
     insertBase,
-    deliveryAddressColumnsForInsert(input.deliveryAddress, {
+    deliveryAddressColumnsForInsert(flatDeliveryAddress, {
       countryCode: input.buyerCountry,
       recipientName: input.isGift && input.recipientName ? input.recipientName : input.customerName,
       recipientPhone: input.isGift && input.recipientPhone ? input.recipientPhone : input.customerPhone,

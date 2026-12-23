@@ -37,6 +37,8 @@ export type SpaceStageHandle = {
   exportGlb: () => Promise<Blob | null>;
   /** The camera as the visitor sees it now (for "use this view" in the editor). */
   currentPose: () => CameraPose | null;
+  /** Live MediaStream of the canvas, for recording a walkthrough video (space-recorder.tsx). */
+  cameraStream: () => MediaStream | undefined;
   /**
    * Render the current view to an image, with each chapter's marker position
    * (0–1 of the frame). Used to make original stills of a space, e.g. a
@@ -325,6 +327,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     currentPose() {
       const s = state.current;
       return s.pose ? lookAround(s.pose, s.look) : null;
+    },
+    cameraStream() {
+      state.current.dirty = true;
+      return runtime.current?.renderer.domElement.captureStream(30);
     },
     renderStill: (req) => renderStillRef.current(req),
     captureStill(type = "image/webp", quality = 0.82) {

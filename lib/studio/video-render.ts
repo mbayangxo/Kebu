@@ -217,6 +217,11 @@ function gain(c: StudioComposition, clip: CompositionClip) {
   return `volume='clip(${curve(c, clip, "volume")},0,2)':eval=frame`;
 }
 
+/** Skip building an audio chain entirely for a clip that's silent throughout (no audio filter work, no wasted input). */
+function audible(c: StudioComposition, clip: CompositionClip): boolean {
+  return clip.volume > 0 || c.keyframes.some((k) => k.clipId === clip.id && k.property === "volume" && k.value > 0);
+}
+
 // Match transitionEffect in video-motion.ts. Overlay uses global time (t),
 // while the alpha filter sees local, speed-adjusted presentation time (T).
 function mediaTransitions(c: StudioComposition, clip: CompositionClip, media: Set<string>) {
@@ -306,12 +311,38 @@ function slideOffsetTerm(windowStartSec: number, durationMs: number, direction: 
 type KeyframePoint = { timeSec: number; value: number; easing: "linear" | "ease_in" | "ease_out" | "ease_in_out" };
 type KeyframeProperty = "opacity" | "x" | "y" | "rotation" | "scale";
 
-/** This clip's own keyframes for one property, clip-local seconds, sorted ascending — the same filter `interpolateKeyframes()` (lib/studio/keyframes.ts) applies. */
-function keyframePointsFor(composition: StudioComposition, clipId: string, property: KeyframeProperty): KeyframePoint[] {
-  return composition.keyframes
+/**
+ * Collapses keyframes closer together than one output frame before
+ * `keyframeExpr` turns them into a nested ffmpeg `if()` chain. A point this
+ * close to the one already kept can never be told apart in the rendered
+ * video anyway (the frame rate is the real resolution limit), and a dense
+ * curve of hundreds/thousands of points would otherwise nest an `if` one
+ * level per point — confirmed directly against the bundled ffmpeg build to
+ * fail outright well before 2,000 points ("Failed to configure input pad",
+ * AVExpr's own recursion limit, not this file's earlier process-argument-
+ * length fix). Always keeps the first and last point's exact value, so a
+ * curve's start/end are never altered by the simplification.
+ */
+function simplifyKeyframePoints(points: KeyframePoint[], fps: number): KeyframePoint[] {
+  if (points.length <= 2) return points;
+  const minSpacingSec = 1 / fps;
+  const kept: KeyframePoint[] = [points[0]!];
+  for (let i = 1; i < points.length - 1; i++) {
+    const point = points[i]!;
+    if (point.timeSec - kept[kept.length - 1]!.timeSec >= minSpacingSec) kept.push(point);
+  }
+  const last = points[points.length - 1]!;
+  if (last.timeSec > kept[kept.length - 1]!.timeSec) kept.push(last);
+  return kept;
+}
+
+/** This clip's own keyframes for one property, clip-local seconds, sorted ascending and simplified to the output frame rate — the same filter `interpolateKeyframes()` (lib/studio/keyframes.ts) applies before that simplification. */
+function keyframePointsFor(composition: StudioComposition, clipId: string, property: KeyframeProperty, fps: number): KeyframePoint[] {
+  const points = composition.keyframes
     .filter((k) => k.clipId === clipId && k.property === property)
     .map((k) => ({ timeSec: k.timeMs / 1000, value: k.value, easing: k.easing }))
     .sort((a, b) => a.timeSec - b.timeSec);
+  return simplifyKeyframePoints(points, fps);
 }
 
 /** `easeProgress()` (lib/create/motion-core.ts)'s closed forms, as an ffmpeg expression over `u` (already clamped to [0,1]). */
@@ -525,7 +556,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     // preview's own `clipTransformAtTime().scale`.
     const sanitizeScale = (v: number) => (Number.isFinite(v) && v > 0 ? v : 1);
     const staticScale = sanitizeScale(clip.scale);
-    const scalePts = keyframePointsFor(composition, clip.id, "scale");
+    const scalePts = keyframePointsFor(composition, clip.id, "scale", fps);
     const scaleKeyframed = scalePts.length > 0;
     // Keyframed scale: pre-scale to the LARGEST box the clip's keyframes ever
     // reach (same "compute the bounding box in JS, once" idea as rotation's
@@ -584,7 +615,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     // (|w·cos a| + |h·sin a|, |w·sin a| + |h·cos a|). A non-keyframed clip is
     // unaffected — its angle is a plain number with no `t` in it at all, so
     // `rotw(${radians})`/`roth(${radians})` evaluate correctly as before.
-    const rotationPts = keyframePointsFor(composition, clip.id, "rotation");
+    const rotationPts = keyframePointsFor(composition, clip.id, "rotation", fps);
     if (clip.rotation || rotationPts.length) {
       const degExpr = rotationPts.length ? keyframeExpr(rotationPts, clip.rotation, "t") : `${clip.rotation}`;
       const radExpr = `((${degExpr})*PI/180)`;
@@ -613,7 +644,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     // — slower than colorchannelmixer, but the only correct way to get a
     // dynamic alpha ramp here. A plain (non-keyframed) opacity<1 keeps the
     // cheap, exact-as-before `colorchannelmixer` path.
-    const opacityPts = keyframePointsFor(composition, clip.id, "opacity");
+    const opacityPts = keyframePointsFor(composition, clip.id, "opacity", fps);
     if (opacityPts.length) {
       // geq has no `t` constant (confirmed against the bundled ffmpeg build by
       // actually running it, not assumed from docs) — `N/fps` (frame number
@@ -650,8 +681,8 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     // the absolute composition time, not the clip-local time keyframes are
     // stored in — so every reference to it below is `(t-startSec)` instead.
     const localTimeVar = `(t-${startSec.toFixed(3)})`;
-    const xPts = keyframePointsFor(composition, clip.id, "x");
-    const yPts = keyframePointsFor(composition, clip.id, "y");
+    const xPts = keyframePointsFor(composition, clip.id, "x", fps);
+    const yPts = keyframePointsFor(composition, clip.id, "y", fps);
     const xBase = xPts.length ? keyframeExpr(xPts, clip.x, localTimeVar) : `${Math.round(clip.x)}`;
     const yBase = yPts.length ? keyframeExpr(yPts, clip.y, localTimeVar) : `${Math.round(clip.y)}`;
     const baseOverlayX = clip.designLayer ? xBase : `(W/2+${xBase}-w/2)`;
@@ -682,7 +713,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     current = `[${label}]`;
 
     videoLabels.push({ label: srcLabel, clip, startMs: clip.startMs, endMs: clip.startMs + clip.durationMs });
-    if (media.probe.hasAudio && audible(clip)) {
+    if (media.probe.hasAudio && audible(composition, clip)) {
       // The shared video input is already trimmed with -ss and -t.
       const achain: string[] = ["asetpts=PTS-STARTPTS"];
       if (clip.speed !== 1) achain.push(atempoChain(clip.speed));
@@ -713,7 +744,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
       warnings.push(`"${clip.name || clip.id}" has no audio stream and was skipped.`);
       continue;
     }
-    if (!audible(clip)) continue;
+    if (!audible(composition, clip)) continue;
     const idx = inputIndex;
     inputIndex += 1;
     const startSec = clip.startMs / 1000;

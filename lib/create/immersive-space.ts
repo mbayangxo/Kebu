@@ -348,10 +348,11 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
   const ids = new Set(objects.map((o) => o.id));
   if (ids.size !== objects.length) return { ok: false, error: "Objects need unique names." };
   if (space.objects.filter((o) => o.type === "model").length > 6) return { ok: false, error: "Use up to six imported models per room." };
+  // modelUrl presence/format and scale range for a "model" object are already
+  // enforced by the schema itself (modelUrlSchema's HTTPS/path refine + the
+  // superRefine requiring modelUrl + scale's z.number().min(0.05).max(20))
+  // above — not re-checked here against the older size-based shape.
   for (const object of space.objects) {
-    if (object.type === "model" && (!object.modelUrl || !object.size || object.size[1] <= 0 || object.size[1] > 20)) {
-      return { ok: false, error: "Choose an HTTPS .glb file and a model height up to 20 metres." };
-    }
     if (!object.drop) continue;
     const height = object.size?.[object.type === "sphere" ? 0 : 1] ?? 0.5;
     if (

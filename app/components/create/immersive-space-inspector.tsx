@@ -14,6 +14,8 @@ import {
 } from "@/lib/create/immersive-space";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
 import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
+import { readSpaceDraft, saveSpaceDraft, type ProductDraftScope } from "@/lib/studio/product-draft";
+import { readSpaceCloudDraft, saveSpaceCloudDraft } from "@/lib/studio/product-cloud-draft";
 
 /** Screen objects customers can place, with a sensible size and height. */
 const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
@@ -78,10 +80,12 @@ function download(name: string, blob: Blob) {
  * in the live preview and pressing "Use this view". Exports GLB for Blender
  * and JSON for reuse in another site.
  */
-export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value: unknown; onChange: (space: ImmersiveSpace) => void; projectId?: string }) {
+export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: { value: unknown; onChange: (space: ImmersiveSpace) => void; projectId?: string; scope?: ProductDraftScope | null }) {
   const parsed = parseImmersiveSpace(value ?? SPACE_PRESETS.restaurant());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const revision = useRef<{ scope: string; value: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // Material and part (node) names an imported model's own GLB/glTF
   // actually defines, read on demand per object id (this editor has no live
@@ -132,6 +136,33 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
     setError(null);
     onChange(check.space);
   };
+  async function cloud(action: "save" | "open", current: ImmersiveSpace, owner: ProductDraftScope) {
+    setBusy(true);
+    setNotice("");
+    const key = JSON.stringify([owner.userId, owner.businessId]);
+    try {
+      if (action === "save") {
+        const expected = revision.current?.scope === key ? revision.current.value : null;
+        const next = await saveSpaceCloudDraft(owner, JSON.stringify(current), expected);
+        if (next === null) return setNotice("A cloud draft already exists or changed. Save a device copy and open the cloud draft before replacing it.");
+        revision.current = { scope: key, value: next };
+        setNotice("Environment saved to your Kebu workspace.");
+        return;
+      }
+      const saved = await readSpaceCloudDraft(owner);
+      if (!saved) return setNotice("No environment saved in this workspace.");
+      const result = parseImmersiveSpace(JSON.parse(saved.draft));
+      if (!result.ok) return setNotice(result.error);
+      if (!window.confirm("Replace the current environment with “" + result.space.name + "” from your workspace?")) return;
+      commit(result.space);
+      revision.current = { scope: key, value: saved.revision };
+      setNotice("Opened the workspace environment.");
+    } catch {
+      setNotice("Cloud access failed. Keep a device copy or export JSON before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const layout = space.layout;
   const setLayout = (patch: Record<string, unknown>) => commit({ ...space, layout: { ...layout, ...patch } as ImmersiveSpace["layout"] });
   const num = (label: string, v: number, min: number, max: number, step: number, set: (n: number) => void) => (
@@ -142,6 +173,42 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
 
   return (
     <div className="space-y-4 text-xs" data-testid="space-inspector">
+      {scope && <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
+        <legend className="font-semibold">Studio environment drafts</legend>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded bg-stone-900 px-3 py-2 text-white" onClick={async () => {
+            setBusy(true);
+            setNotice("");
+            try {
+              const previous = await readSpaceDraft(scope);
+              if (previous && previous !== JSON.stringify(space) && !window.confirm("Replace the saved environment on this device?")) return;
+              await saveSpaceDraft(scope, JSON.stringify(space));
+              setNotice("Saved “" + space.name + "” on this device.");
+            } catch { setNotice("Could not save here. Export a JSON copy below."); }
+            finally { setBusy(false); }
+          }}>Save to Studio</button>
+          <button type="button" className="rounded border px-3 py-2" onClick={async () => {
+            setBusy(true);
+            setNotice("");
+            try {
+              const draft = await readSpaceDraft(scope);
+              if (!draft) return setNotice("No environment saved here for this workspace.");
+              const result = parseImmersiveSpace(JSON.parse(draft));
+              if (!result.ok) return setNotice(result.error);
+              if (!window.confirm("Replace the current environment with “" + result.space.name + "”?")) return;
+              commit(result.space);
+              setNotice("Opened the saved environment.");
+            } catch { setNotice("Could not open this draft. Try importing a JSON copy below."); }
+            finally { setBusy(false); }
+          }}>Open Studio draft</button>
+        </div>
+        <p>Device drafts stay in this browser. Cloud drafts follow your account and workspace.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded border px-3 py-2" onClick={() => cloud("save", space, scope)}>Save environment to cloud</button>
+          <button type="button" className="rounded border px-3 py-2" onClick={() => cloud("open", space, scope)}>Open cloud environment</button>
+        </div>
+        {notice && <p role="status">{notice}</p>}
+      </fieldset>}
       <label className="block">Start from
         <select className={field} aria-label="Space preset" value="" onChange={(e) => {
           const id = e.target.value as keyof typeof SPACE_PRESETS;

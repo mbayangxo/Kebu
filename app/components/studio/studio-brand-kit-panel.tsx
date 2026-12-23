@@ -230,7 +230,6 @@ export function StudioBrandKitPanel({ businessId }: { businessId?: string | null
     }
   }
 
-
   async function applyToBuilder() {
     if (!selectedId || !projectId) {
       setNote("Save a brand kit and choose a website project.");
@@ -349,33 +348,9 @@ export function StudioBrandKitPanel({ businessId }: { businessId?: string | null
             onClick={() => void deleteKit()}
             className="rounded-full border border-red-300 px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
           >
-            {STUDIO_FONTS_CATALOG.filter((f) => f.role === "body" || f.role === "mono").map((f) => (
-              <option key={f.id} value={f.family}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs sm:col-span-2">Imagery direction<textarea value={form.imageryRules.direction} onChange={e=>setForm(f=>({...f,imageryRules:{...f.imageryRules,direction:e.target.value}}))} className="mt-1 w-full rounded-lg border p-2" placeholder="Photography, illustration and composition direction"/></label><label className="text-xs sm:col-span-2">Brand voice<textarea value={form.voiceRules.voice} onChange={e=>setForm(f=>({...f,voiceRules:{...f.voiceRules,voice:e.target.value}}))} className="mt-1 w-full rounded-lg border p-2" placeholder="How this brand should sound"/></label><label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={form.isDefault} onChange={e=>setForm(f=>({...f,isDefault:e.target.checked}))}/>Use as default Brand Space</label>      </div>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void saveKit()}
-        className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-        style={{ background: "#0F0D33" }}
-      >
-        {busy ? "Saving…" : selectedId ? "Update brand kit" : "Create brand kit"}
-      </button>
-      {selectedId ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void deleteKit()}
-          className="rounded-full border border-red-300 px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
-        >
-          Delete this brand kit
-        </button>
-      ) : null}
+            Delete this brand kit
+          </button>
+        ) : null}
       </fieldset>
       <div className="border-t pt-3 space-y-2">
         <p className="text-xs font-bold">Send brand → Builder</p>

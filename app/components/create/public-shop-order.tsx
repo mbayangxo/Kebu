@@ -76,10 +76,6 @@ export function PublicShopOrder({
   const orderTypesEnabled = merged.orderTypesEnabled;
   const [orderType, setOrderType] = useState<ShopOrderType | "">(() => orderTypesEnabled[0] ?? "");
   const [tableNumber, setTableNumber] = useState("");
-  const [deliveryCity, setDeliveryCity] = useState("");
-  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
-  const [deliveryLandmark, setDeliveryLandmark] = useState("");
-  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -202,12 +198,6 @@ export function PublicShopOrder({
     setInvalidAddressField(null);
 
     const clientChannel = resolveClientChannel();
-    const deliveryAddress = {
-      city: deliveryCity,
-      addressLine: deliveryAddressLine,
-      landmark: deliveryLandmark,
-      instructions: deliveryInstructions,
-    };
     const payload = {
       subdomain,
       attemptId,
@@ -232,7 +222,6 @@ export function PublicShopOrder({
       recipientPhone: isGift ? recipientPhone : undefined,
       recipientEmail: isGift ? recipientEmail.trim() || undefined : undefined,
       giftMessage: isGift ? giftMessage : undefined,
-      deliveryAddress,
       saveDeliveryAddress: deliveryAddress ? saveAddress : undefined,
     };
 
@@ -281,7 +270,6 @@ export function PublicShopOrder({
           recipientPhone: isGift ? recipientPhone : undefined,
           recipientEmail: isGift ? recipientEmail.trim() || undefined : undefined,
           giftMessage: isGift ? giftMessage : undefined,
-          deliveryAddress,
           saveDeliveryAddress: deliveryAddress ? saveAddress : undefined,
         }),
       });

@@ -295,11 +295,10 @@ export async function createCartOrder(opts: {
   buyerCountry?: string | null;
   sellerCountry?: string | null;
   shippingOptionId?: string | null;
-  deliveryAddress?: ShopDeliveryAddress | null;
-  /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
-  channel?: string;
   /** Snapshot from resolveCheckoutDelivery (lib/shop/checkout-fulfilment.ts); null for digital/pickup/POS. */
   deliveryAddress?: StoredDeliveryAddress | null;
+  /** Defaults to "whatsapp" — pass "pos" for an in-person register sale. */
+  channel?: string;
 }): Promise<
   | {
       ok: true;
@@ -330,7 +329,21 @@ export async function createCartOrder(opts: {
   const noAddressNeeded =
     opts.channel === "pos" || opts.orderType?.orderType === "pickup" || opts.orderType?.orderType === "dine_in";
   const needsPhysicalDelivery = !noAddressNeeded && opts.lines.some((l) => !l.isDigital);
-  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, opts.deliveryAddress);
+  // opts.deliveryAddress is the newer structured StoredDeliveryAddress
+  // (lib/shop/delivery-address.ts), with street/building instead of a single
+  // addressLine — deliveryAddressRequiredError/deliveryAddressColumnsForInsert
+  // below still speak the older flat ShopDeliveryAddress shape (city/
+  // addressLine/landmark/instructions), so adapt once here rather than carry
+  // two parallel delivery-address systems through this whole function.
+  const flatDeliveryAddress: ShopDeliveryAddress | null = opts.deliveryAddress
+    ? {
+        city: opts.deliveryAddress.city,
+        addressLine: [opts.deliveryAddress.street, opts.deliveryAddress.building].filter(Boolean).join(", "),
+        landmark: opts.deliveryAddress.landmark ?? "",
+        instructions: opts.deliveryAddress.instructions ?? "",
+      }
+    : null;
+  const addressError = deliveryAddressRequiredError(needsPhysicalDelivery, flatDeliveryAddress);
   if (addressError) return { ok: false, error: addressError, validation: true };
 
   const discountResult = await resolveActiveDiscount(
@@ -473,7 +486,7 @@ export async function createCartOrder(opts: {
   // the gift recipient for a gift order, the buyer otherwise.
   Object.assign(
     insertOrder,
-    deliveryAddressColumnsForInsert(opts.deliveryAddress, {
+    deliveryAddressColumnsForInsert(flatDeliveryAddress, {
       countryCode: opts.buyerCountry,
       recipientName: gift.isGift && gift.recipientName ? gift.recipientName : opts.customerName,
       recipientPhone: gift.isGift && gift.recipientPhone ? gift.recipientPhone : opts.customerPhone,

@@ -58,10 +58,6 @@ export function PublicShopCart({
   const [giftMessage, setGiftMessage] = useState("");
   const [pay, setPay] = useState<ShopPaymentPreference>(() => defaultPaymentPreference(commerce));
   const [buyerCountry, setBuyerCountry] = useState("SN");
-  const [deliveryCity, setDeliveryCity] = useState("");
-  const [deliveryAddressLine, setDeliveryAddressLine] = useState("");
-  const [deliveryLandmark, setDeliveryLandmark] = useState("");
-  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [shippingOptions, setShippingOptions] = useState<ShippingOptionRow[]>([]);
   const [shippingOptionId, setShippingOptionId] = useState<string | null>(null);
   const orderTypesEnabled = commerce?.orderTypesEnabled ?? [];
@@ -313,12 +309,6 @@ export function PublicShopCart({
           shippingOptionId: shippingOptionId ?? undefined,
           orderType: orderType || undefined,
           tableNumber: orderType === "dine_in" ? tableNumber.trim() : undefined,
-          deliveryAddress: {
-            city: deliveryCity,
-            addressLine: deliveryAddressLine,
-            landmark: deliveryLandmark,
-            instructions: deliveryInstructions,
-          },
           isGift,
           recipientName: isGift ? recipientName : undefined,
           recipientPhone: isGift ? recipientPhone : undefined,

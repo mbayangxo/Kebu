@@ -10,7 +10,7 @@ import { getJokoWalletBalance } from "@/lib/joko/wallet";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
 import { kebuSitePreviewPath } from "@/lib/create/site-urls";
 import { isPublicMarketplaceShop } from "@/lib/shop/marketplace-visibility";
-import { shopDeliveryAddressSchema } from "@/lib/shop/delivery-address";
+import { deliveryAddressSchema, deliveryAddressForStorage } from "@/lib/shop/delivery-address";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ const bodySchema = z.object({
   customerPhone: z.string().trim().min(8).max(24),
   customerEmail: z.string().trim().email().max(160).optional(),
   buyerCountry: z.string().trim().toUpperCase().length(2).optional(),
-  deliveryAddress: shopDeliveryAddressSchema.optional(),
+  deliveryAddress: deliveryAddressSchema.optional(),
 });
 
 /**
@@ -138,7 +138,7 @@ export async function POST(req: Request) {
     customerUserId: user.id,
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
-    deliveryAddress: parsed.data.deliveryAddress ?? null,
+    deliveryAddress: parsed.data.deliveryAddress ? deliveryAddressForStorage(parsed.data.deliveryAddress) : null,
   });
   if (!created.ok) {
     if (created.insufficient) return NextResponse.json({
