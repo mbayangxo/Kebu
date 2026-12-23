@@ -5,6 +5,8 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { parseCanvasDocument, exportCanvasToPngDataUrl } from "@/lib/studio/canvas-document";
 import type { StudioDesignType } from "@/lib/studio/canvas-document";
 import { recalculateReadinessForProject } from "@/lib/kebu-id/recalculate-hooks";
+import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
+import { assertShopProjectAccess } from "@/lib/shop/shop-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -40,27 +42,45 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Invalid input.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
+  // Design access follows the same owner-or-active-editor-collaborator model
+  // every other Studio design route uses (lib/studio/design-access.ts), not
+  // a raw owner_id filter — a design shared with an editor collaborator (a
+  // real, already-supported case: studio_design_collaborators +
+  // create_designs' own RLS already allow this read) was previously always
+  // rejected here as "not found", even though the same user could open and
+  // edit the design in Studio itself.
+  const designAccess = await resolveStudioDesignAccess(supabase, { designId, userId: user.id });
+  if (!designAccess?.canEdit) {
+    return NextResponse.json({ error: "Design not found." }, { status: 404 });
+  }
+
   const { data: design } = await supabase
     .from("create_designs")
     .select("id, title, design_type, canvas")
     .eq("id", designId)
-    .eq("owner_id", user.id)
     .maybeSingle();
 
   if (!design) {
     return NextResponse.json({ error: "Design not found." }, { status: 404 });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, business_id")
-    .eq("id", parsed.data.projectId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  // Project access follows the same owner-or-business-team model every
+  // other Shop product route uses (assertShopProjectAccess) — previously a
+  // raw owner_id filter, which incorrectly blocked a non-owner business
+  // team member with real Shop edit rights from sending a Studio design to
+  // their own shared shop.
+  const projectAccess = await assertShopProjectAccess(supabase, {
+    userId: user.id,
+    email: user.email,
+    projectId: parsed.data.projectId,
+    select: "id, business_id",
+    action: "export-to-product",
+  });
 
-  if (!project) {
+  if (!projectAccess) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  const { project, db } = projectAccess;
 
   const doc = parseCanvasDocument(design.canvas, design.design_type as StudioDesignType);
   let imageUrl = parsed.data.imageDataUrl?.trim() ?? "";
@@ -84,7 +104,7 @@ export async function POST(req: Request, { params }: Params) {
   let productName = parsed.data.productName ?? design.title;
 
   if (productId) {
-    const { data: existing } = await supabase
+    const { data: existing } = await db
       .from("project_products")
       .select("id")
       .eq("id", productId)
@@ -94,7 +114,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ error: "Product not found in this shop." }, { status: 404 });
     }
 
-    const { error: updErr } = await supabase
+    const { error: updErr } = await db
       .from("project_products")
       .update({
         image_url: imageUrl,
@@ -107,7 +127,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ error: "Could not update product image." }, { status: 500 });
     }
   } else {
-    const { data: last } = await supabase
+    const { data: last } = await db
       .from("project_products")
       .select("sort_order")
       .eq("project_id", parsed.data.projectId)
@@ -115,7 +135,7 @@ export async function POST(req: Request, { params }: Params) {
       .limit(1)
       .maybeSingle();
 
-    const { data: created, error: createErr } = await supabase
+    const { data: created, error: createErr } = await db
       .from("project_products")
       .insert({
         project_id: parsed.data.projectId,
@@ -140,7 +160,7 @@ export async function POST(req: Request, { params }: Params) {
 
   await recalculateReadinessForProject(supabase, parsed.data.projectId);
   const { syncCatalogToProductsSections } = await import("@/lib/create/sync-catalog-to-sections");
-  await syncCatalogToProductsSections(supabase, parsed.data.projectId);
+  await syncCatalogToProductsSections(db, parsed.data.projectId);
 
   return NextResponse.json({
     ok: true,
