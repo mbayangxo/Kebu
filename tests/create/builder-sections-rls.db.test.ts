@@ -18,14 +18,19 @@
  *       writes update 0 rows regardless of which user calls them)
  *     • reorder_sections does not apply changes from wrong project
  *
- * ── WHAT IS NOT VERIFIED HERE (requires full Supabase Auth) ──────────────────
+ * ── REAL SUPABASE AUTH (second describe block, below) ────────────────────────
  *
- *   These cases are BLOCKED pending a Supabase environment:
- *     • Real JWT token issuance and validation
- *     • session cookie → auth.uid() resolution via Supabase GoTrue
- *     • SECURITY DEFINER privilege elevation behaviour with real JWT
- *     • service_role bypass of RLS (requires real Supabase service key)
- *     • Row creation through the actual API surface (/api/projects/…)
+ *   service_role bypass of RLS, and SECURITY DEFINER privilege elevation
+ *   with a real GoTrue-issued JWT, were previously `it.skip`-ped here as
+ *   "[BLOCKED] … requires a Supabase environment". A real local Supabase
+ *   CLI stack (Postgres + GoTrue + PostgREST + a real service_role key)
+ *   now provides exactly that, so both are real, passing tests in the
+ *   `isQaEnvironment()`-gated describe block at the end of this file,
+ *   using the same qa-harness/index.ts identity factory as
+ *   builder-qa-authz.test.ts / builder-qa-isolation.test.ts /
+ *   builder-qa-rpc.test.ts. Row creation through the actual API surface
+ *   (/api/projects/…) is still not covered here — that is a separate,
+ *   genuinely different concern (an HTTP route test, not an RLS test).
  *
  * ── LOCAL SIMULATION LIMITATIONS ─────────────────────────────────────────────
  *
@@ -52,6 +57,15 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 // @ts-expect-error — @types/pg is not in devDependencies
 import { Pool, type PoolClient } from "pg";
 import { teardownDisposableDatabase } from "./qa-harness/disposable-db.js";
+import {
+  isQaEnvironment,
+  assertQaEnvironment,
+  createTestUser,
+  createTestProject,
+  createTestSection,
+  cleanupAll,
+  getServiceClient,
+} from "./qa-harness/index.js";
 
 // ── Environment gate ──────────────────────────────────────────────────────────
 
@@ -380,13 +394,93 @@ describe.skipIf(SKIP)("builder section RLS — local role simulation [PostgreSQL
     expect(check[0].props).toEqual({ label: "updated-0" });
   });
 
-  // ── BLOCKED CASES (documented, not tested) ────────────────────────────────
-  it.skip("[BLOCKED] service_role bypasses RLS — requires real Supabase service key", () => {});
-  it.skip("[BLOCKED] SECURITY DEFINER privilege elevation with real JWT — requires Supabase Auth", () => {});
   it("anonymous users cannot read project, page or section data", async () => {
     for (const table of ["projects", "project_pages", "project_sections"]) {
       await expect(asAnon(pool, client => client.query(`SELECT * FROM public.${table} LIMIT 1`)))
         .rejects.toMatchObject({ code: "42501" });
     }
+  });
+});
+
+// ── Real Supabase Auth: the two cases the simulation above cannot honestly
+//    provide (see the module header) — run only against a real local/QA
+//    Supabase stack, never against hosted production. ────────────────────────
+
+describe.skipIf(!isQaEnvironment())("builder section RLS — real Supabase Auth [service_role + SECURITY DEFINER]", () => {
+  beforeAll(async () => {
+    await assertQaEnvironment();
+  });
+
+  afterAll(async () => {
+    await cleanupAll();
+  });
+
+  it("service_role bypasses RLS — real Supabase service key", async () => {
+    const [ownerA, strangerB] = await Promise.all([
+      createTestUser("rls-svc-owner"),
+      createTestUser("rls-svc-stranger"),
+    ]);
+    const projectA = await createTestProject(ownerA.userId);
+
+    // A real stranger's real JWT gets zero rows — RLS denies it (not an
+    // error), exactly the honest Postgres RLS behavior the local SET ROLE
+    // superuser simulation above cannot replicate.
+    const { data: asStranger, error: strangerErr } = await strangerB.client
+      .from("projects")
+      .select("id")
+      .eq("id", projectA.projectId);
+    expect(strangerErr).toBeNull();
+    expect(asStranger).toEqual([]);
+
+    // The real service_role key — a credential a local simulation has no
+    // way to hold — bypasses RLS entirely and sees the row regardless of
+    // owner_id.
+    const svc = getServiceClient();
+    const { data: asService, error: serviceErr } = await svc
+      .from("projects")
+      .select("id, owner_id")
+      .eq("id", projectA.projectId);
+    expect(serviceErr).toBeNull();
+    expect(asService).toHaveLength(1);
+    expect(asService?.[0]?.owner_id).toBe(ownerA.userId);
+  });
+
+  it("SECURITY DEFINER privilege elevation with real JWT — real Supabase Auth", async () => {
+    // Confirm directly against pg_proc that reorder_sections really is
+    // declared SECURITY DEFINER (supabase/migrations/20260924010000_builder_atomic_rpcs.sql)
+    // — it runs with the function OWNER's privilege, not the caller's,
+    // which is what makes testing a real JWT caller's invocation of it
+    // meaningful in the first place, rather than just "RLS already let
+    // this through directly".
+    const qaDbUrl = process.env.SUPABASE_QA_DB_URL;
+    if (qaDbUrl) {
+      const qaPool = new Pool({ connectionString: qaDbUrl, max: 1 });
+      try {
+        const { rows } = await qaPool.query<{ prosecdef: boolean }>(
+          `select prosecdef from pg_proc where proname = 'reorder_sections' limit 1`,
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0].prosecdef).toBe(true);
+      } finally {
+        await qaPool.end();
+      }
+    }
+
+    // End-to-end: the owner's real GoTrue-issued JWT actually invokes it,
+    // and it succeeds — the function's own internal auth.uid() ownership
+    // check (not a table-level grant or RLS on project_sections) is what
+    // gates this, exactly the privilege-elevation behavior the local
+    // SET ROLE superuser simulation above cannot honestly replicate.
+    const owner = await createTestUser("rls-secdef-owner");
+    const project = await createTestProject(owner.userId);
+    const sectionIds = [
+      await createTestSection(project.projectId, 0),
+      await createTestSection(project.projectId, 1),
+    ];
+    const { error } = await owner.client.rpc("reorder_sections", {
+      p_project_id: project.projectId,
+      p_ordered_ids: [...sectionIds].reverse(),
+    });
+    expect(error).toBeNull();
   });
 });

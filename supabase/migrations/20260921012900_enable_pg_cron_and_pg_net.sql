@@ -1,0 +1,28 @@
+-- 20260921013000_schedule_mail_workers_supabase.sql (the very next
+-- migration) calls cron.schedule()/cron.unschedule() unconditionally,
+-- assuming pg_cron is already enabled. On the HOSTED Supabase project,
+-- pg_cron/pg_net require the Dashboard's own elevated enable flow
+-- (migrations_archive/legacy/100_pg_cron_email_scheduler.sql's header
+-- documents this: "pg_cron and pg_net require superuser to install.
+-- Enable them from the Supabase Dashboard BEFORE applying this
+-- migration") — so no migration file has ever created them, and this one
+-- is a safe no-op there: either the Dashboard toggle was already done
+-- before 20260921013000 was first applied (in which case `create
+-- extension if not exists` below changes nothing), or it was not, in
+-- which case that migration was already unable to apply on that project
+-- before this change and remains so — this migration does not alter that
+-- either way.
+--
+-- For a real from-scratch LOCAL replay (confirmed directly against a
+-- local Supabase CLI stack, which fails with "relation cron.job does not
+-- exist" otherwise), the local postgres role genuinely has the superuser
+-- rights the hosted role lacks, so enabling both here is both safe and
+-- sufficient: cron.schedule() only stores the job's SQL text as a string
+-- (it does not execute vault.decrypted_secrets/net.http_get at apply
+-- time, only when the scheduler itself later fires the stored job), so
+-- enabling the cron/net extension surface — without any real Vault
+-- secrets or an app URL to actually call — is enough for the migration
+-- itself to apply cleanly. No cron job in a disposable local/CI database
+-- is expected to ever actually fire against a real Kebu URL.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
