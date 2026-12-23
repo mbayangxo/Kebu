@@ -123,6 +123,40 @@ export function ShopAnalyticsPanel({
     }
   }
 
+  // Yande Sales — a real, grounded Q&A over real "frequently bought
+  // together" pairs computed from this shop's own order history.
+  const [salesMessages, setSalesMessages] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [salesDraft, setSalesDraft] = useState("");
+  const [salesBusy, setSalesBusy] = useState(false);
+  const [salesError, setSalesError] = useState<string | null>(null);
+
+  async function askYandeSales() {
+    const message = salesDraft.trim();
+    if (!message || salesBusy) return;
+    setSalesBusy(true);
+    setSalesError(null);
+    const history = salesMessages;
+    setSalesMessages((prev) => [...prev, { role: "user", content: message }]);
+    setSalesDraft("");
+    try {
+      const res = await fetch(`/api/projects/${projectId}/yande-sales`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, history, days }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Couldn't get a reply.");
+      setSalesMessages((prev) => [...prev, { role: "assistant", content: String(data.reply ?? "") }]);
+    } catch (cause) {
+      setSalesError(cause instanceof Error ? cause.message : "Couldn't get a reply.");
+      setSalesMessages((prev) => prev.slice(0, -1));
+      setSalesDraft(message);
+    } finally {
+      setSalesBusy(false);
+    }
+  }
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -613,6 +647,74 @@ export function ShopAnalyticsPanel({
         <p className="mt-3 text-[11px]" style={{ color: KEBU.muted }}>
           Not yet available: cart-abandonment / traffic Q&amp;A, and taking actions (campaigns, discounts, localized
           pages) on your confirmation — coming later.
+        </p>
+      </section>
+
+      <section
+        className="rounded-2xl p-4 sm:p-5"
+        style={{ border: `1px solid ${KEBU.border}`, background: KEBU.cream }}
+      >
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: KEBU.orange }}>
+          Yande Sales
+        </p>
+        <h3 className="mt-1 text-base font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+          What sells together
+        </h3>
+        <p className="mt-2 text-sm leading-relaxed" style={{ color: KEBU.muted }}>
+          Answers only from real &ldquo;bought together&rdquo; pairs computed from your own real orders — never a
+          guessed bundle. It cannot create a discount or change your storefront; for that, use the tabs above.
+        </p>
+        {salesMessages.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {salesMessages.map((m, i) => (
+              <li
+                key={i}
+                className="rounded-xl p-2.5 text-sm"
+                style={{
+                  background: m.role === "user" ? "#fff" : KEBU.white,
+                  border: `1px solid ${KEBU.border}`,
+                  marginLeft: m.role === "user" ? "20%" : 0,
+                  marginRight: m.role === "assistant" ? "20%" : 0,
+                }}
+              >
+                {m.content}
+              </li>
+            ))}
+            {salesBusy && <li className="text-xs" style={{ color: KEBU.muted }}>…</li>}
+          </ul>
+        )}
+        {salesError && (
+          <p role="alert" className="mt-2 text-xs" style={{ color: "#B91C1C" }}>
+            {salesError}
+          </p>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void askYandeSales();
+          }}
+          className="mt-3 flex flex-wrap gap-2"
+        >
+          <input
+            value={salesDraft}
+            onChange={(e) => setSalesDraft(e.target.value)}
+            placeholder="e.g. What should I bundle together?"
+            disabled={salesBusy}
+            className="min-w-[200px] flex-1 rounded-lg border px-3 py-2 text-sm"
+            style={{ borderColor: KEBU.border }}
+          />
+          <button
+            type="submit"
+            disabled={salesBusy || !salesDraft.trim()}
+            className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            style={{ background: KEBU.orange }}
+          >
+            Ask
+          </button>
+        </form>
+        <p className="mt-3 text-[11px]" style={{ color: KEBU.muted }}>
+          Needs at least two real orders containing the same two products to find a pattern — a new or low-volume
+          shop may not have one yet, and it will say so honestly.
         </p>
       </section>
     </div>
