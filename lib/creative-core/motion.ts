@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Device, KcdNode } from "./model";
+import { nativeParallaxSchema } from "./parallax";
 
 export const motionEasing = z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]);
 const enabledOverride = z.strictObject({ enabled: z.boolean() });
@@ -37,6 +38,9 @@ export function validateNativeMotion(node: KcdNode): { ok: true; props: Record<s
       const details: Record<string, string> = { duration: `duration must be a whole number from 50 to ${name === "motion" ? 5000 : 1000} milliseconds.`, delay: "delay must be a whole number from 0 to 5000 milliseconds.", distance: "distance must be from 0 to 200 pixels.", version: "this saved effect version is unsupported.", devices: "choose valid tablet and phone animation settings." };
       return { ok: false, error: `Invalid ${name}: ${details[key] ?? "choose a supported effect and settings."}` };
     }
+  }
+  if (node.parallax !== undefined && !nativeParallaxSchema.safeParse(node.parallax).success) {
+    return { ok: false, error: "Invalid parallax: choose supported parallax settings." };
   }
   return { ok: true, props: node.props };
 }

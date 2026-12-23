@@ -61,7 +61,7 @@ export type Op =
   | { op: "setOverride"; id: NodeId; device: OverrideDevice; key: string; value: unknown }
   | { op: "clearOverride"; id: NodeId; device: OverrideDevice; key?: string }
   | { op: "setDeviceComposition"; pageId: PageId; device: OverrideDevice; composition: DeviceComposition | null }
-  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction"; id: NodeId; value: unknown };
+  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax"; id: NodeId; value: unknown };
 
 export type OpName = Op["op"];
 
@@ -680,6 +680,7 @@ const STEPS: Record<OpName, Step> = {
   },
   setMotion(w, op, i) { return setField(w, op as Extract<Op, { op: "setMotion" }>, i, "motion", v => v); },
   setInteraction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteraction" }>, i, "interaction", v => v); },
+  setParallax(w, op, i) { return setField(w, op as Extract<Op, { op: "setParallax" }>, i, "parallax", v => v); },
   setResponsiveState(w, op, i) {
     return setField(w, op as Extract<Op, { op: "setResponsiveState" }>, i, "responsiveState", (v) => parseOrFail(responsiveStateSchema, v, "Responsive state", i));
   },
@@ -688,14 +689,14 @@ const STEPS: Record<OpName, Step> = {
 /** Metadata operations use null (or undefined) to remove the field. */
 function setField(
   w: Working,
-  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction"; id: NodeId; value: unknown },
+  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax"; id: NodeId; value: unknown },
   i: number,
-  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction",
+  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction" | "parallax",
   parse: (v: unknown) => unknown,
 ): Op[] {
   const node = current(w, w.node(o.id, i), i);
   const def = definitionFor(w, node, i);
-  if ((field === "motion" || field === "interaction") && !["section", "group", "text", "image", "video"].includes(node.type)) invalid("Native effects require a native element", i);
+  if ((field === "motion" || field === "interaction" || field === "parallax") && !["section", "group", "text", "image", "video"].includes(node.type)) invalid("Native effects require a native element", i);
   const value = o.value === null || o.value === undefined ? undefined : parse(o.value);
   guard(w, value, "Value", i);
   const next: KcdNode = { ...node };

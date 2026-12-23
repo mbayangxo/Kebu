@@ -13,7 +13,7 @@ const fields = {
   overrides: z.strictObject({ tablet: bag.optional(), mobile: bag.optional() }),
   responsiveState: responsiveStateSchema.optional(), visibility: nodeVisibilitySchema.optional(),
   a11y: nodeA11ySchema.optional(), motion: z.unknown().optional(),
-  interaction: z.unknown().optional(), dataBinding: z.unknown().optional(),
+  interaction: z.unknown().optional(), parallax: z.unknown().optional(), dataBinding: z.unknown().optional(),
   locked: z.boolean().optional(), unknown: bag.optional(),
 };
 const newNode = z.strictObject(fields);
@@ -76,6 +76,6 @@ export const builderTransactionSchema = z.strictObject({
     z.strictObject({ op: z.literal("setOverride"), id, device, key: z.string(), value }),
     z.strictObject({ op: z.literal("clearOverride"), id, device, key: z.string().optional() }),
     z.strictObject({ op: z.literal("setDeviceComposition"), pageId: id, device, composition: deviceCompositionSchema.nullable() }),
-    nodeValue("setA11y"), nodeValue("setVisibility"), nodeValue("setLocked"), nodeValue("setResponsiveState"), nodeValue("setMotion"), nodeValue("setInteraction"),
+    nodeValue("setA11y"), nodeValue("setVisibility"), nodeValue("setLocked"), nodeValue("setResponsiveState"), nodeValue("setMotion"), nodeValue("setInteraction"), nodeValue("setParallax"),
   ])).min(1).max(TX_LIMITS.maxOps),
 }).transform((value) => value as Transaction);

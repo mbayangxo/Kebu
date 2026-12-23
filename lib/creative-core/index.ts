@@ -16,6 +16,7 @@ export * from "./history";
 export * from "./spatial";
 
 export * from "./motion";
+export * from "./parallax";
 
 export * from "./visual-effects";
 

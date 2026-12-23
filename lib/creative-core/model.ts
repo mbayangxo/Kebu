@@ -95,6 +95,8 @@ export interface KcdNode {
   motion?: unknown;
   /** Opaque, capability-gated (3E). */
   interaction?: unknown;
+  /** Opaque payload; capability "parallax" governs use (scroll/mouse/touch parallax + pinning). */
+  parallax?: unknown;
   /** Opaque, capability-gated (later product integration). */
   dataBinding?: unknown;
   /** Stored now; enforced by the editor in 3D. */
@@ -193,6 +195,7 @@ export const RESERVED_PROP_KEYS: ReadonlySet<string> = new Set([
   "_a11y",
   "_visibility",
   "_interaction",
+  "_parallax",
   "_dataBinding",
   // `locked` (3C S4 storage decision: same reserved-key convention as the 3B extensions).
   "_locked",
