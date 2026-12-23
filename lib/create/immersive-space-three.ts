@@ -1,18 +1,21 @@
 /**
- * Builds a three.js scene from an ImmersiveSpace spec. Everything is original
- * procedural geometry and canvas-drawn surface patterns — no downloaded
- * models, photos or textures — so KEBU owns every pixel it renders.
+ * Builds a three.js scene from an ImmersiveSpace spec. The shell and every
+ * built-in fixture are original procedural geometry and canvas-drawn surface
+ * patterns — no downloaded models, photos or textures — so KEBU owns every
+ * pixel of the room itself. The one sanctioned exception is an author's OWN
+ * uploaded mesh placed as a "model" object (type "model"): the same
+ * validated, size-capped GLB/glTF pipeline the standalone Model Import
+ * surface already uses, not a new asset concept and not a downloaded
+ * third-party model baked into a built-in fixture.
  *
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
  */
-import { validateGlb } from "./glb-validate";
-import { fetchModel } from "./fetch-model";
-import { dropHeight } from "./space-physics";
 import type * as Three from "three";
 import {
   expandSpace,
   fuselageSection,
+  objectPoseAtTime,
   type ImmersiveSpace,
   type MaterialKey,
   type SpaceMaterial,
@@ -20,6 +23,7 @@ import {
   type TimeOfDay,
   type Vec3,
 } from "@/lib/create/immersive-space";
+import { dropHeight } from "@/lib/create/space-physics";
 
 type T = typeof Three;
 
@@ -27,11 +31,22 @@ export type BuiltSpace = {
   root: Three.Group;
   /** World-space anchor per object id (centre of its bounds). */
   anchors: Map<string, Three.Vector3>;
-  /** Screen corners (world space, TL TR BR BL) of every television, for overlaying live content. */
-  screens: Map<string, Three.Vector3[]>;
-  readonly objectsMoved: boolean;
+  /** Screen corners (world space, TL TR BR BL) of any object with a screen, for overlaying live content. */
+  screenCorners: (objectId: string) => Three.Vector3[] | undefined;
+  /** Ids of objects that have a screen. */
+  screenIds: string[];
+  /**
+   * Move an object relative to where the spec placed it (timelines): x/y/z
+   * offsets in metres, extra rotationY in degrees, scale multiplier.
+   */
+  pose: (objectId: string, p: Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>) => boolean;
+  /** Show or hide the room itself (shell, walls, floor, windows, built-in lights) — for product renders on a transparent background. */
+  setStructureVisible: (visible: boolean) => void;
+  /** Animate the sky outside windows; returns true if something changed. */
   tick: (seconds: number) => boolean;
   dispose: () => void;
+  /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
+  warnings: string[];
 };
 
 /* ---------------- procedural canvas textures ---------------- */
@@ -198,54 +213,30 @@ function skyTexture(THREE: T, time: TimeOfDay): Three.CanvasTexture {
 
 /* ---------------- builder ---------------- */
 
-export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean; signal?: AbortSignal }): Promise<BuiltSpace> {
+export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean }): Promise<BuiltSpace> {
   const { RoundedBoxGeometry } = await import("three/examples/jsm/geometries/RoundedBoxGeometry.js");
-  const models = new Map<string, Three.Group>();
-  const importedMaterials = new Set<Three.Material>();
-  const importedTextures = new Set<Three.Texture>();
-  const disposeModels = () => {
-    for (const material of importedMaterials) material.dispose();
-    for (const texture of importedTextures) texture.dispose();
-  };
-  try {
-    for (const object of space.objects) {
-      if (object.type !== "model" || !object.modelUrl) continue;
-      const data = await fetchModel(object.modelUrl, opts.signal ?? new AbortController().signal);
-      const check = validateGlb(new Uint8Array(data));
-      if (!check.ok) throw new Error(check.error);
-      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-      const { scene } = await new GLTFLoader().parseAsync(data, "");
-      models.set(object.id, scene);
-      scene.traverse(child => {
-        if (!(child instanceof THREE.Mesh)) return;
-        child.castShadow = child.receiveShadow = true;
-        child.userData.objectId = object.id;
-        for (const material of [child.material].flat()) {
-          importedMaterials.add(material);
-          for (const value of Object.values(material)) if (value instanceof THREE.Texture) importedTextures.add(value);
-        }
-      });
-      const bounds = new THREE.Box3().setFromObject(scene);
-      const height = bounds.max.y - bounds.min.y;
-      if (!Number.isFinite(height) || height <= 0) throw new Error("Model has no measurable height.");
-      const scale = object.size![1] / height;
-      const center = bounds.getCenter(new THREE.Vector3());
-      scene.scale.setScalar(scale);
-      scene.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
-    }
-  } catch (error) {
-    for (const model of models.values()) model.traverse(child => {
-      if (child instanceof THREE.Mesh) child.geometry.dispose();
-    });
-    disposeModels();
-    throw error;
-  }
   const disposables: { dispose: () => void }[] = [];
   const keep = <D extends { dispose: () => void }>(d: D) => (disposables.push(d), d);
   const root = new THREE.Group();
   root.name = space.name;
   const anchors = new Map<string, Three.Vector3>();
-  const screens = new Map<string, Three.Vector3[]>();
+  /** Screen quads in the local space of the group that carries them (they move with it). */
+  const screens = new Map<string, { holder: Three.Object3D; local: Three.Vector3[] }>();
+  const groups = new Map<string, { g: Three.Group; base: { x: number; y: number; z: number; ry: number } }>();
+  const addScreen = (id: string, holder: Three.Object3D, w: number, h: number, cx: number, cy: number, cz: number) =>
+    screens.set(id, { holder, local: [[-w / 2, h / 2], [w / 2, h / 2], [w / 2, -h / 2], [-w / 2, -h / 2]].map(([x, y]) => new THREE.Vector3(cx + x!, cy + y!, cz)) });
+  // Objects with an authored `animation` get their group's transform updated
+  // every tick (see tick() below); hotspots pin to `${id}@origin`, the
+  // STATIC authored position, so a moving object never disturbs them.
+  const animatedFixtures: { obj: SpaceObject; group: Three.Group }[] = [];
+  // Closed-form vertical drop/bounce (lib/create/space-physics.ts): a
+  // one-time downward raycast against every non-dropping fixture's real
+  // geometry finds a resting height, then (when motion is on) `tick()`
+  // drives the same object's loop pose through dropHeight() over time --
+  // composing with the authored-animation / timeline offset system above,
+  // not a separate transform path.
+  const dropTargets: Three.Object3D[] = [];
+  const drops: { id: string; drop: NonNullable<SpaceObject["drop"]>; release: number; rest: number }[] = [];
   const { length: L, width: W, height: H } = space.shell;
 
   const mats = new Map<MaterialKey, Three.MeshStandardMaterial>();
@@ -389,6 +380,50 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     });
   }
 
+  /*
+   * Imported meshes: the shell/fixtures above stay fully procedural (see the
+   * module doc comment), but an author can still place their OWN uploaded
+   * model (the same validated "Model import" GLB/glTF pipeline every other
+   * 3D surface already uses) as an object inside a space. Every "model"
+   * object referencing the same modelUrl shares ONE loaded+normalised scene
+   * (fetched once, cloned per placement) — loaded up front, before any
+   * fixture is built, so addFixture can stay synchronous for every type.
+   */
+  const objects = expandSpace(space);
+  const warnings: string[] = [];
+  const modelCache = new Map<string, { scene: Three.Group; footprint: Three.Box3 } | null>();
+  const modelUrls = [...new Set(objects.filter((o) => o.type === "model" && o.modelUrl).map((o) => o.modelUrl!))];
+  if (modelUrls.length) {
+    const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    const { fetchModel } = await import("@/lib/create/model-camera");
+    await Promise.all(
+      modelUrls.map(async (url) => {
+        try {
+          const data = await fetchModel(url, new AbortController().signal);
+          const base = url.split(/[?#]/)[0].replace(/[^/]*$/, "");
+          const gltf = await new GLTFLoader().parseAsync(data, base);
+          const scene = gltf.scene;
+          // Every geometry/material this model owns is disposed exactly
+          // once here, regardless of how many objects place/clone it — the
+          // same `keep()` ledger every procedural fixture above uses.
+          scene.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (m.isMesh) {
+              keep(m.geometry);
+              for (const mat of Array.isArray(m.material) ? m.material : [m.material]) keep(mat);
+            }
+          });
+          const footprint = new THREE.Box3().setFromObject(scene);
+          if (!Number.isFinite(footprint.min.x) || footprint.isEmpty()) throw new Error("empty model");
+          modelCache.set(url, { scene, footprint });
+        } catch (err) {
+          warnings.push(`The imported model "${url}" could not be loaded (${err instanceof Error ? err.message : "unknown error"}) and was replaced with a placeholder box.`);
+          modelCache.set(url, null);
+        }
+      }),
+    );
+  }
+
   /* fixtures */
   const addFixture = (o: SpaceObject) => {
     const g = new THREE.Group();
@@ -404,10 +439,6 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     };
     const up = material("upholstery", [0.8, 0.8]);
     switch (o.type) {
-      case "model": {
-        g.add(models.get(o.id)!);
-        break;
-      }
       case "seat": {
         part(box(0.66, 0.1, 0.62, 0.03), material("metal"), [0, 0.05, 0]);
         part(box(0.6, 0.2, 0.6, 0.07), up, [0, 0.36, 0.02]);
@@ -433,6 +464,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         const n = new THREE.Vector3(...(o.normal ?? [0, 0, 1])).normalize();
         g.rotation.set(0, 0, 0);
         g.lookAt(g.position.clone().add(n));
+        g.userData.windowFacing = true;
         g.translateZ(0.035); // stand proud of the curved wall so the whole oval shows
         const recess = part(keep(new THREE.CircleGeometry(1, 48)), material("accent"), [0, 0, -0.004], false);
         recess.scale.set(0.27, 0.37, 1);
@@ -529,9 +561,67 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
           part(keep(new THREE.SphereGeometry(0.014, 10, 8)), material("metal"), [side * 0.25, cy + ch / 2 + 0.56, -0.05], false);
         }
         part(keep(new THREE.SphereGeometry(0.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), material("trim"), [0, cy + ch / 2, -0.05], false);
-        g.updateMatrixWorld(true);
-        screens.set(o.id, [[-sw / 2, sh / 2], [sw / 2, sh / 2], [sw / 2, -sh / 2], [-sw / 2, -sh / 2]].map(([x, y]) =>
-          new THREE.Vector3(sx + x!, sy + y!, front + 0.006).applyMatrix4(g.matrixWorld)));
+        addScreen(o.id, g, sw, sh, sx, sy, front + 0.006);
+        break;
+      }
+      case "phone": {
+        // Upright phone on a small stand, screen facing +z.
+        const pw = 0.08, ph = 0.165;
+        part(box(pw, ph, 0.009, 0.012), material("trim"), [0, 0.11 + ph / 2, 0]);
+        part(box(0.06, 0.012, 0.05, 0.004), material("metal"), [0, 0.006, 0.01]);
+        const stand = part(box(0.012, 0.11, 0.012, 0.004), material("metal"), [0, 0.06, -0.01]);
+        stand.rotation.x = -0.12;
+        const glass = keep(new THREE.MeshPhysicalMaterial({ color: "#050506", roughness: 0.05, clearcoat: 1 }));
+        part(keep(new THREE.PlaneGeometry(pw - 0.008, ph - 0.014)), glass, [0, 0.11 + ph / 2, 0.0047], false);
+        addScreen(o.id, g, pw - 0.008, ph - 0.014, 0, 0.11 + ph / 2, 0.0052);
+        break;
+      }
+      case "laptop": {
+        part(box(0.34, 0.014, 0.23, 0.008), material("metal"), [0, 0.007, 0]);
+        part(box(0.3, 0.002, 0.1, 0.001), material("trim"), [0, 0.0145, -0.02], false);
+        const lid = new THREE.Group();
+        lid.position.set(0, 0.014, -0.112);
+        lid.rotation.x = -0.18; // opened a little past upright
+        g.add(lid);
+        const lm = mesh(box(0.34, 0.22, 0.008, 0.008), material("metal"), o.id);
+        lm.position.set(0, 0.11, 0);
+        lid.add(lm);
+        const glass = keep(new THREE.MeshPhysicalMaterial({ color: "#050506", roughness: 0.08, clearcoat: 1 }));
+        const gm = mesh(keep(new THREE.PlaneGeometry(0.31, 0.19)), glass, o.id, false);
+        gm.position.set(0, 0.112, 0.0045);
+        lid.add(gm);
+        addScreen(o.id, lid, 0.31, 0.19, 0, 0.112, 0.005);
+        break;
+      }
+      case "billboard": {
+        const [bw, bh] = o.size ?? [3, 1.7, 0.2];
+        const top = 2.4 + bh;
+        for (const x of [-bw * 0.3, bw * 0.3]) part(keep(new THREE.CylinderGeometry(0.06, 0.07, top - bh / 2, 12)), material("metal"), [x, (top - bh / 2) / 2, -0.12]);
+        part(box(bw + 0.16, bh + 0.16, 0.16, 0.02), material("trim"), [0, top - bh / 2, -0.05]);
+        const glass = keep(new THREE.MeshStandardMaterial({ color: "#020203", roughness: 0.4 }));
+        part(keep(new THREE.PlaneGeometry(bw, bh)), glass, [0, top - bh / 2, 0.035], false);
+        addScreen(o.id, g, bw, bh, 0, top - bh / 2, 0.04);
+        break;
+      }
+      case "cinema-screen": {
+        const [cw, ch] = o.size ?? [5.4, 2.6, 0.1];
+        const cy = 0.7 + ch / 2;
+        part(box(cw + 0.5, ch + 0.4, 0.06, 0.01), material("trim"), [0, cy, -0.04], false);
+        part(keep(new THREE.PlaneGeometry(cw, ch)), keep(new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.9 })), [0, cy, 0], false);
+        for (const side of [-1, 1]) {
+          const curtain = part(box(0.6, ch + 0.9, 0.12, 0.04), material("upholstery"), [side * (cw / 2 + 0.35), cy + 0.1, 0.06]);
+          curtain.scale.z = 1.2;
+        }
+        addScreen(o.id, g, cw, ch, 0, cy, 0.005);
+        break;
+      }
+      case "frame": {
+        const [fw, fh] = o.size ?? [0.8, 1, 0.04];
+        const cy = 1.5;
+        part(box(fw + 0.12, fh + 0.12, 0.05, 0.01), material(o.material ?? "wood"), [0, cy, 0]);
+        part(keep(new THREE.PlaneGeometry(fw + 0.02, fh + 0.02)), material("accent"), [0, cy, 0.026], false);
+        part(keep(new THREE.PlaneGeometry(fw - 0.08, fh - 0.08)), keep(new THREE.MeshStandardMaterial({ color: "#222" })), [0, cy, 0.027], false);
+        addScreen(o.id, g, fw - 0.08, fh - 0.08, 0, cy, 0.028);
         break;
       }
       case "sofa": {
@@ -562,6 +652,81 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(box(w, h, d, 0.03), material(o.material ?? "wood", [w, 1]), [0, h / 2, 0]);
         break;
       }
+      case "model": {
+        const entry = o.modelUrl ? modelCache.get(o.modelUrl) : undefined;
+        if (!entry) {
+          // No modelUrl, or it failed to load (see the warning pushed above)
+          // — an honest, visible placeholder instead of nothing at all, so a
+          // broken reference is obvious and fixable in the editor.
+          part(box(0.4, 0.4, 0.4, 0.02), material(o.material ?? "accent"), [0, 0.2, 0]);
+          break;
+        }
+        // Floor-anchored, matching every other fixture's own convention: the
+        // model's own footprint is re-centred so its lowest point sits at
+        // y=0 and its horizontal centre sits at x=0,z=0, both relative to
+        // THIS object's `position` — then `scale` (default 1) sizes it,
+        // rendered at its own authored (metres) size otherwise, not forced
+        // into a unit sphere the way the standalone model viewer does for
+        // camera framing (there is no such camera-framing need here).
+        const clone = entry.scene.clone(true);
+        const { footprint } = entry;
+        clone.position.set(-(footprint.min.x + footprint.max.x) / 2, -footprint.min.y, -(footprint.min.z + footprint.max.z) / 2);
+        const holder = new THREE.Group();
+        holder.add(clone);
+        const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+        holder.scale.setScalar(scale);
+        // Material edits (colour/roughness/metalness), matched by the GLB's
+        // OWN material name — not geometry/vertex editing, which this spec
+        // does not support (see the schema's own doc comment). Overridden
+        // materials are cloned PER PLACEMENT, never mutated in place: the
+        // cached original (shared by every other object using this same
+        // modelUrl) must stay untouched, so a different object placing the
+        // same file with a different — or no — override never sees this
+        // one's edit. Each clone is tracked in the same keep() ledger every
+        // procedural material already uses, so it is disposed exactly once.
+        const overrides = o.materialOverrides;
+        if (overrides && Object.keys(overrides).length) {
+          holder.traverse((n) => {
+            const m = n as Three.Mesh;
+            if (!m.isMesh) return;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            let changed = false;
+            const next = mats.map((mat) => {
+              const ov = mat.name ? overrides[mat.name] : undefined;
+              if (!ov) return mat;
+              changed = true;
+              const standard = keep((mat as Three.MeshStandardMaterial).clone());
+              if (ov.color) standard.color.set(ov.color);
+              if (typeof ov.roughness === "number" && "roughness" in standard) standard.roughness = ov.roughness;
+              if (typeof ov.metalness === "number" && "metalness" in standard) standard.metalness = ov.metalness;
+              return standard;
+            });
+            if (changed) m.material = Array.isArray(m.material) ? next : next[0]!;
+          });
+        }
+        // Part-level hide/show, matched by the GLB's OWN node name — not
+        // geometry/vertex editing: this hides a whole authored part exactly
+        // as the file defined it, it does not reshape or move its mesh.
+        // Hiding a node also hides everything under it (three.js skips a
+        // whole invisible subtree), which is the intuitive behaviour for a
+        // named "part" that may itself be a small group, not only a mesh.
+        if (o.hiddenParts?.length) {
+          const hidden = new Set(o.hiddenParts);
+          holder.traverse((n) => {
+            if (hidden.has(n.name)) n.visible = false;
+          });
+        }
+        holder.traverse((n) => {
+          n.userData.objectId = o.id;
+          const m = n as Three.Mesh;
+          if (m.isMesh) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+        });
+        g.add(holder);
+        break;
+      }
       default: {
         const [w, h, d] = o.size ?? [0.5, 0.5, 0.5];
         const mat = material(o.material ?? "accent");
@@ -574,42 +739,29 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         part(geo, mat, [0, o.type === "plane" || o.type === "arch" ? 0 : h / 2, 0]);
       }
     }
-    if (o.drop) drops.push({group:g, object:o, drop:o.drop});
-    else surfaces.push(g);
     root.add(g);
+    groups.set(o.id, { g, base: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y } });
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
+    if (o.animation?.length) animatedFixtures.push({ obj: o, group: g });
+    if (o.drop) drops.push({ id: o.id, drop: o.drop, release: g.position.y + o.drop.height, rest: g.position.y });
+    else dropTargets.push(g);
   };
-  const drops: Array<{group:Three.Group; object:SpaceObject; drop: NonNullable<SpaceObject["drop"]>}> = [];
-  const surfaces: Three.Group[] = [];
-  const movers: Array<(seconds: number) => boolean> = [];
-  const objects = expandSpace(space);
   for (const o of objects) addFixture(o);
   // Stable base positions for hotspots that use an offset from the object origin.
   for (const o of objects) anchors.set(`${o.id}@origin`, new THREE.Vector3(...o.position));
 
-  // Static support test uses the actual triangles of the furniture and imported meshes.
-  for (const {group, object, drop} of drops) {
-    const release = group.position.y + drop.height;
-    let rest = group.position.y;
-    if (drop.collide) {
-      const origin = new THREE.Vector3(group.position.x, release, group.position.z);
-      const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, drop.height);
-      const hit = ray.intersectObjects(surfaces, true)[0];
-      if (hit) rest = Math.max(rest, hit.point.y);
-    }
-    const move = (y: number) => {
-      const delta = y - group.position.y;
-      if (!delta) return false;
-      group.position.y = y;
-      anchors.get(object.id)!.y += delta;
-      anchors.get(`${object.id}@origin`)!.y += delta;
-      return true;
-    };
-    move(rest);
-    if (opts.motion) movers.push(seconds =>
-      move(rest + dropHeight(release - rest, seconds - drop.delay, drop.restitution)));
+  // Static support test against the real triangles of every non-dropping
+  // fixture and imported mesh — a one-time resolution; `tick()` below
+  // animates from it via `dropHeight()`, not a per-frame physics simulator.
+  for (const d of drops) {
+    const hit = groups.get(d.id);
+    if (!hit || !d.drop.collide) continue;
+    const origin = new THREE.Vector3(hit.base.x, d.release, hit.base.z);
+    const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, d.drop.height);
+    const hitPoint = ray.intersectObjects(dropTargets, true)[0];
+    if (hitPoint) d.rest = Math.max(d.rest, hitPoint.point.y);
   }
 
   /* lights */
@@ -645,34 +797,92 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     root.add(sun, sun.target);
   }
 
-  let objectsMoved = false;
-  let start: number | undefined;
+  // Final transform = the object's looping animation pose (or where the spec
+  // placed it) + any timeline/rule offsets layered on top, so both systems
+  // can drive the same object without fighting.
+  const loopPose = new Map<string, { x: number; y: number; z: number; ry: number }>();
+  const offsets = new Map<string, Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>>();
+  const place = (id: string) => {
+    const hit = groups.get(id);
+    if (!hit) return;
+    const b = loopPose.get(id) ?? hit.base;
+    const p = offsets.get(id) ?? {};
+    hit.g.position.set(b.x + (p.x ?? 0), b.y + (p.y ?? 0), b.z + (p.z ?? 0));
+    if (!hit.g.userData.windowFacing) hit.g.rotation.y = b.ry + ((p.rotationY ?? 0) * Math.PI) / 180;
+    hit.g.scale.setScalar(p.scale ?? 1);
+  };
+
+  // Seed every dropped object at its resolved resting position before the
+  // first paint, exactly where it will sit once `tick()` finishes animating
+  // it there (or immediately, if motion is off) -- never a visible pop.
+  for (const d of drops) {
+    const hit = groups.get(d.id);
+    if (!hit) continue;
+    loopPose.set(d.id, { x: hit.base.x, y: d.rest, z: hit.base.z, ry: hit.base.ry });
+    place(d.id);
+  }
+
   let last = 0;
   return {
     root,
     anchors,
-    screens,
-    get objectsMoved() { return objectsMoved; },
+    warnings,
+    screenIds: [...screens.keys()],
+    screenCorners(objectId) {
+      const sc = screens.get(objectId);
+      if (!sc) return undefined;
+      sc.holder.updateWorldMatrix(true, false);
+      return sc.local.map((v) => v.clone().applyMatrix4(sc.holder.matrixWorld));
+    },
+    setStructureVisible(visible) {
+      root.traverse((o) => {
+        const id = o.userData.objectId as string | undefined;
+        const structural = o.userData.sky === true || (typeof id === "string" && !groups.has(id));
+        if (structural && (o as Three.Mesh).isMesh) o.visible = visible;
+      });
+    },
+    pose(objectId, p) {
+      const hit = groups.get(objectId);
+      if (!hit) return false;
+      offsets.set(objectId, p);
+      place(objectId);
+      return true;
+    },
     tick(seconds: number) {
       if (!opts.motion) return false;
-      start ??= Number.isFinite(seconds) ? seconds : 0;
-      let moved = false;
-      for (const update of movers) if (update(seconds - start)) moved = true;
-      objectsMoved = moved;
-      if (!Number.isFinite(seconds)) return moved;
+      let changed = false;
       // Clouds drift slowly; 15 updates a second is smooth enough and keeps phones cool.
-      if (seconds - last < 1 / 15) return moved;
-      last = seconds;
-      sky.offset.x = (seconds * 0.012) % 1;
-      return true;
+      if (seconds - last >= 1 / 15) {
+        last = seconds;
+        sky.offset.x = (seconds * 0.012) % 1;
+        changed = true;
+      }
+      // Authored object animation (pendant swing, slow spin, drift) is smooth
+      // motion a viewer is meant to actually watch, so — unlike the sky — it
+      // updates every tick, not throttled to 15/s.
+      for (const { obj } of animatedFixtures) {
+        const pose = objectPoseAtTime(obj, seconds * 1000);
+        loopPose.set(obj.id, { x: pose.position[0], y: pose.position[1], z: pose.position[2], ry: (pose.rotationY * Math.PI) / 180 });
+        place(obj.id);
+        changed = true;
+      }
+      // Closed-form drop/bounce: exact impact-time solving, not stepped per
+      // frame, so it stays correct regardless of a slow device's frame rate.
+      for (const d of drops) {
+        const hit = groups.get(d.id);
+        if (!hit) continue;
+        const y = d.rest + dropHeight(d.release - d.rest, seconds - d.drop.delay, d.drop.restitution);
+        loopPose.set(d.id, { x: hit.base.x, y, z: hit.base.z, ry: hit.base.ry });
+        place(d.id);
+        changed = true;
+      }
+      return changed;
     },
     dispose() {
       root.traverse((o) => {
         const m = o as Three.Mesh;
         if (m.isMesh) m.geometry?.dispose();
-        if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
       });
-      disposeModels();
       for (const d of disposables) d.dispose();
     },
   };

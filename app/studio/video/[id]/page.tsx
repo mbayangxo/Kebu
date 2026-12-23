@@ -3,6 +3,7 @@
 import { mediaFilterCss } from "@/lib/studio/media-adjustments";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
+import { VideoBrandKitPanel } from "@/app/components/studio/video-brand-kit-panel";
 import Link from "next/link";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -1019,6 +1020,7 @@ export default function StudioVideoEditorPage() {
           className="bg-transparent font-display font-bold text-sm min-w-[140px] flex-1 border-b border-transparent focus:border-orange-500 outline-none"
         />
         <span className="text-[10px] uppercase tracking-wider opacity-50">{saveLabel}</span>
+        <VideoBrandKitPanel projectId={projectId} businessId={businessId} />
         {sourceDesignId ? (
           <div className="flex items-center gap-1">
             <Link

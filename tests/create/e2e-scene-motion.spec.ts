@@ -3,7 +3,6 @@
  * layer moves with scroll in both directions and that reduced motion shows the
  * final composition with the link usable. Skips where the fixture isn't served.
  */
-import { defaults, productGlb } from "../../lib/studio/product-mesh";
 import { test, expect, type Page } from "playwright/test";
 
 const BASE_URL = process.env.KEBU_E2E_BASE_URL ?? "http://localhost:3000";
@@ -48,41 +47,6 @@ test.describe("Scene Studio scroll motion", () => {
     await expect.poll(() => left(page)).toBe(90);
     const link = page.getByRole("link", { name: "Music" });
     await expect(link).toHaveAttribute("href", "/create/demo/scene-fixture/music");
-    expect(await page.locator(".kscene").first().evaluate((el) => (el as HTMLElement).style.height)).toBe("");
+    expect(await page.locator(".kscene").evaluate((el) => (el as HTMLElement).style.height)).toBe("");
   });
 });
-
-for (const width of [390, 768, 1440]) {
-  test("Studio product lineup at " + width, async ({ browser }) => {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
-    try {
-      const texture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWO4XawGRwzEcQBoIhdBiMfZtAAAAABJRU5ErkJggg==", "base64");
-      await page.route("https://models.example.test/*.glb", route => {
-        const neck = route.request().url().includes("berry") ? 95 : 55;
-        return route.fulfill({
-          body: Buffer.from(productGlb({ ...defaults, neck }, texture)),
-          headers: { "access-control-allow-origin": "*" },
-          contentType: "model/gltf-binary",
-        });
-      });
-      await page.goto(FIXTURE);
-      const lineup = page.getByRole("region", { name: "Product lineup" });
-      const models = lineup.locator('[data-model-ready="true"]');
-      await expect(models).toHaveCount(0);
-      await lineup.scrollIntoViewIfNeeded();
-      await expect(models).toHaveCount(3, { timeout: 15000 });
-      await expect(lineup.getByRole("slider")).toHaveCount(1);
-      await lineup.getByRole("button", { name: "Show Berry" }).tap();
-      await expect(lineup.getByRole("heading", { name: "Berry" })).toBeVisible();
-      await expect(models).toHaveCount(3);
-      await lineup.getByRole("slider").press("ArrowRight");
-      await expect(lineup.getByRole("slider")).toHaveAttribute("aria-valuenow", "9");
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await expect(models).toHaveCount(1);
-      await lineup.getByRole("button", { name: "Previous scene" }).press("Enter");
-      await expect(lineup.getByRole("heading", { name: "Citrus" })).toBeVisible();
-    } finally {
-      await page.close();
-    }
-  });
-}

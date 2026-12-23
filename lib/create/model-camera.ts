@@ -46,6 +46,33 @@ export function modelFormat(url: string): "gltf" | "obj" {
 /** Upper bound for a fetched model, enforced while streaming. */
 export const MAX_MODEL_BYTES = 25 * 1024 * 1024;
 
+/**
+ * Streams a model with a hard byte cap, so an oversized upload can't stall
+ * the page. Shared by every three.js-based model viewer (`gltf-stage.tsx`,
+ * the immersive-space engine's own mesh import) — one streaming/cap
+ * implementation, not a copy per caller.
+ */
+export async function fetchModel(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+  if (!response.ok || !response.body) throw new Error("unavailable");
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > MAX_MODEL_BYTES) throw new Error("too-large");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_MODEL_BYTES) { await reader.cancel(); throw new Error("too-large"); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+  return out.buffer;
+}
+
 export const cameraKeysSchema=z.array(z.object({
   at:z.number().int().min(0).max(100),
   yaw:z.number().min(-720).max(720),

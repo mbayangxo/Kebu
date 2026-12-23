@@ -49,6 +49,14 @@ export const SITE_ASSET_SPECS = {
     // website_assets.kind keeps its existing vocabulary; the .glb URL identifies models.
     storageKind: "file" as const,
   },
+  space: {
+    label: "3D package",
+    hint: "A Kebu 3D environment, object or animation (.kebu-space.json) — up to 600 KB.",
+    accept: ".json,application/json",
+    maxBytes: 600_000,
+    // Validated against the 3D space schemas on upload; the .kebu-space.json URL identifies it.
+    storageKind: "file" as const,
+  },
   video: {
     label: "Video file",
     hint: "MP4 or WebM from your computer — up to 50 MB. Compress for slow networks.",

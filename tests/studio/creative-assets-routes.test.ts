@@ -9,6 +9,8 @@ import { GET as browseGet } from "@/app/api/studio/creative-assets/route";
 import { GET as devGet, POST as devPost } from "@/app/api/studio/creative-assets/developer/route";
 import { PATCH as statusPatch } from "@/app/api/studio/creative-assets/[id]/route";
 import { POST as acquirePost } from "@/app/api/studio/creative-assets/[id]/acquire/route";
+import { GET as reviewQueueGet } from "@/app/api/studio/creative-assets/review/route";
+import { POST as reviewPost } from "@/app/api/studio/creative-assets/review/[id]/route";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const devProfileId = "22222222-2222-4222-8222-222222222222";
@@ -210,5 +212,167 @@ describe("Studio creative assets — acquire route", () => {
     expect(body.alreadyOwned).toBe(false);
     expect(adminFrom).toHaveBeenCalledWith("creative_asset_library");
     expect(jokoCheckout).toHaveBeenCalledWith(expect.objectContaining({ amountXof: 2000, customerEmail: "buyer@example.test" }));
+  });
+});
+
+describe("Studio creative assets — reviewed kinds (model/environment/template)", () => {
+  it("routes a published model submission into pending_review instead of publishing instantly", async () => {
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") {
+        return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      }
+      if (table === "marketplace_creative_assets") {
+        return {
+          ...chain({ data: null, error: null }),
+          insert: vi.fn((row: { status: string }) => chain({ data: { ...assetRow, kind: "model", status: row.status }, error: null })),
+        };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", {
+        kind: "model", name: "Market stall 3D model", fileUrl: "https://files.example/stall.glb", publish: true,
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.item.status).toBe("pending_review");
+    expect(body.message).toMatch(/reviewer/i);
+  });
+
+  it("still publishes a model draft (publish:false) as 'draft', not pending_review", async () => {
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      if (table === "marketplace_creative_assets") {
+        return { ...chain({ data: null, error: null }), insert: vi.fn((row: { status: string }) => chain({ data: { ...assetRow, kind: "model", status: row.status }, error: null })) };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", { kind: "model", name: "WIP model", fileUrl: "https://files.example/stall.glb" }),
+    );
+    const body = await res.json();
+    expect(body.item.status).toBe("draft");
+  });
+
+  it("warns, but still accepts, a model submission whose file doesn't look like a GLB", async () => {
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      if (table === "marketplace_creative_assets") {
+        return { ...chain({ data: null, error: null }), insert: vi.fn((row: { status: string }) => chain({ data: { ...assetRow, kind: "model", status: row.status }, error: null })) };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", { kind: "model", name: "Suspicious model", fileUrl: "https://files.example/stall.zip", publish: true }),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.warning).toMatch(/\.glb/);
+  });
+
+  it("does not route an unreviewed kind (sticker) into pending_review", async () => {
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      if (table === "marketplace_creative_assets") {
+        return { ...chain({ data: null, error: null }), insert: vi.fn((row: { status: string }) => chain({ data: { ...assetRow, kind: "sticker", status: row.status }, error: null })) };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", { kind: "sticker", name: "Fire sticker", fileUrl: "https://files.example/fire.png", publish: true }),
+    );
+    const body = await res.json();
+    expect(body.item.status).toBe("published");
+    expect(body.message).toBeUndefined();
+  });
+});
+
+describe("Studio creative assets — quality-review queue route", () => {
+  it("lists the pending-review queue", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: [{ ...assetRow, id: "pending-1", kind: "model", status: "pending_review" }], error: null });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewQueueGet();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(rpc).toHaveBeenCalledWith("list_pending_creative_asset_reviews");
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].kind).toBe("model");
+  });
+
+  it("returns an empty queue (never leaks rows) for a non-reviewer — filtering happens in the database function", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewQueueGet();
+    const body = await res.json();
+    expect(body.items).toEqual([]);
+  });
+
+  it("surfaces a clear 503 when the rollout hasn't been applied yet", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'function public.list_pending_creative_asset_reviews() does not exist' } });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewQueueGet();
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/rollout/i);
+  });
+});
+
+describe("Studio creative assets — review decision route", () => {
+  it("approves a pending submission", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: assetId, status: "published" }, error: null });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(request(`https://kebu.test/api/studio/creative-assets/review/${assetId}`, "POST", { action: "approve" }), ctx);
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("review_creative_asset", { p_id: assetId, p_action: "approve", p_reason: null });
+    const body = await res.json();
+    expect(body.item.status).toBe("published");
+  });
+
+  it("rejects without a reason at the route layer, before ever calling the database", async () => {
+    const rpc = vi.fn();
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(request(`https://kebu.test/api/studio/creative-assets/review/${assetId}`, "POST", { action: "reject" }), ctx);
+    expect(res.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects with a reason", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: assetId, status: "rejected" }, error: null });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(
+      request(`https://kebu.test/api/studio/creative-assets/review/${assetId}`, "POST", { action: "reject", reason: "Low-poly mesh is broken" }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("review_creative_asset", { p_id: assetId, p_action: "reject", p_reason: "Low-poly mesh is broken" });
+  });
+
+  it("surfaces 403 when the database says the caller isn't a reviewer — the route trusts the database's authorization, not its own guess", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "Not authorized to review creative assets" } });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(request(`https://kebu.test/api/studio/creative-assets/review/${assetId}`, "POST", { action: "approve" }), ctx);
+    expect(res.status).toBe(403);
+  });
+
+  it("surfaces 409 when the submission isn't awaiting review any more", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "Only a submission awaiting review can be reviewed" } });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(request(`https://kebu.test/api/studio/creative-assets/review/${assetId}`, "POST", { action: "approve" }), ctx);
+    expect(res.status).toBe(409);
+  });
+
+  it("rejects an invalid asset id before touching the database", async () => {
+    const rpc = vi.fn();
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { rpc } });
+    const res = await reviewPost(
+      request(`https://kebu.test/api/studio/creative-assets/review/not-a-uuid`, "POST", { action: "approve" }),
+      { params: Promise.resolve({ id: "not-a-uuid" }) },
+    );
+    expect(res.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

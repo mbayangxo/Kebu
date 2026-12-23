@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
+import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREEN_OBJECT_TYPES, type Interactivity } from "./space-interactions";
 
 /**
  * KEBU immersive space — an editable, JSON-serialisable description of a 3D
@@ -57,29 +59,144 @@ const roomLayout = z.object({
 
 export const PRIMITIVE_TYPES = ["box", "cylinder", "sphere", "plane", "arch"] as const;
 
-export const spaceObjectSchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
-  type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "model", ...PRIMITIVE_TYPES]),
-  position: vec3,
-  modelUrl: z.string().url().max(2048).regex(/^https:\/\/[^\s\\]+\.glb(?:[?#].*)?$/i).optional(),
-  /** Rotation around the vertical axis, in degrees. */
-  rotationY: z.number().finite().default(0),
-  /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
-  size: vec3.optional(),
-  drop: z.object({
-    height: z.number().min(0.05).max(8),
-    restitution: z.number().min(0).max(0.9),
-    delay: z.number().min(0).max(20),
-    collide: z.boolean().optional(),
-  }).optional(),
-  material: z.enum(MATERIAL_KEYS).optional(),
-  /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
-  normal: vec3.optional(),
-  label: z.string().max(80).optional(),
+/**
+ * An object's authored animation: ordinary position/rotation keyframes on a
+ * loop, the same shape and easing as Studio's video/scene keyframes
+ * (lib/studio/keyframes.ts, lib/create/scene-tracks.ts) — no parallel
+ * interpolation system. A keyframe that omits `position` or `rotationY`
+ * inherits whichever the previous keyframe (or the object's own static
+ * field, for the first one) resolved to, same as those other systems'
+ * "inherit a missing field" convention.
+ */
+export const objectKeyframeSchema = z.object({
+  timeMs: z.number().int().min(0).max(60_000),
+  position: vec3.optional(),
+  rotationY: z.number().finite().optional(),
+  easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).default("linear"),
 });
+export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
+
+/**
+ * A GLB/glTF the author uploaded elsewhere in KEBU (the same validated
+ * "Model import" asset pipeline — size-capped, signature-checked at upload —
+ * not a new, separate upload path) and is placing inside this space.
+ */
+const modelUrlSchema = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path link.");
+
+export const spaceObjectSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
+    type: z.enum(["seat", "window", "door", "console", "table", "chair", "pendant", "counter", "television", "sofa", "rug", "floor-lamp", "shelf", "phone", "laptop", "billboard", "cinema-screen", "frame", "model", ...PRIMITIVE_TYPES]),
+    position: vec3,
+    /** Rotation around the vertical axis, in degrees. */
+    rotationY: z.number().finite().default(0),
+    /** Size for primitives (width, height, depth); ignored by built-in fixtures. */
+    size: vec3.optional(),
+    /** Closed-form vertical drop/bounce onto whatever real geometry is beneath this object. */
+    drop: z.object({
+      height: z.number().min(0.05).max(8),
+      restitution: z.number().min(0).max(0.9),
+      delay: z.number().min(0).max(20),
+      collide: z.boolean().optional(),
+    }).optional(),
+    material: z.enum(MATERIAL_KEYS).optional(),
+    /** Faces inward on a curved wall (windows): the wall normal, filled by the generator. */
+    normal: vec3.optional(),
+    label: z.string().max(80).optional(),
+    /** Required when `type` is "model": the uploaded GLB/glTF to place. */
+    modelUrl: modelUrlSchema.optional(),
+    /** Uniform size multiplier for an imported model, applied on top of its own authored (metres) scale. Ignored by every other type. */
+    scale: z.number().min(0.05).max(20).optional(),
+    /**
+     * Material edits on an imported model, keyed by the GLB/glTF's OWN
+     * material name (as authored in the file — Studio reads these names
+     * back from the model itself; it does not invent slot ids). Ignored by
+     * every other type. A key with no matching material in the file is
+     * simply never applied — not an error, since different authors' models
+     * use different material names and the override list travels with the
+     * object, not with a specific upload. This is a colour/finish edit, not
+     * geometry/vertex editing (moving or sculpting the mesh itself), which
+     * this spec does not support.
+     */
+    materialOverrides: z
+      .record(
+        z.string().min(1).max(80),
+        z.object({ color: hex.optional(), roughness: z.number().min(0).max(1).optional(), metalness: z.number().min(0).max(1).optional() }),
+      )
+      .optional(),
+    /**
+     * Part-level visibility on an imported model: the GLB/glTF's own named
+     * nodes (Studio reads these names back from the file, same convention
+     * as `materialOverrides`) that are hidden on this placement. Ignored by
+     * every other type. A name with no matching node in the file is simply
+     * never applied. Still not geometry/vertex editing — this hides a whole
+     * authored part, it does not reshape or move its mesh.
+     */
+    hiddenParts: z.array(z.string().min(1).max(80)).max(64).optional(),
+    /**
+     * Optional ambient animation: position/rotation keyframes that loop
+     * continuously over the last keyframe's `timeMs` (an authored swing, spin
+     * or drift, not a one-shot triggered by a scene event — there is no
+     * "scene start" in a static space otherwise). Absent or empty = this
+     * object never moves, exactly as before this field existed.
+     */
+    animation: z.array(objectKeyframeSchema).max(32).optional(),
+  })
+  .superRefine((o, ctx) => {
+    if (o.type === "model" && !o.modelUrl) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["modelUrl"], message: "A model object needs a modelUrl." });
+    }
+  });
 export type SpaceObject = z.infer<typeof spaceObjectSchema>;
 
-const cameraSchema = z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) });
+/** `animation`, sorted by time, with every keyframe's position/rotationY fully resolved (missing fields inherited from the previous point or the object's own static field). */
+function resolvedObjectKeyframes(obj: SpaceObject): { timeMs: number; position: Vec3; rotationY: number; easing: ObjectKeyframe["easing"] }[] {
+  const pts = [...(obj.animation ?? [])].sort((a, b) => a.timeMs - b.timeMs);
+  let prevPosition = obj.position;
+  let prevRotationY = obj.rotationY;
+  return pts.map((p) => {
+    const position = p.position ?? prevPosition;
+    const rotationY = p.rotationY ?? prevRotationY;
+    prevPosition = position;
+    prevRotationY = rotationY;
+    return { timeMs: p.timeMs, position, rotationY, easing: p.easing };
+  });
+}
+
+/**
+ * This object's position/rotation at `timeMs`, looping over its own
+ * animation's total duration (the last keyframe's `timeMs`) so an authored
+ * ambient motion repeats indefinitely. An object with no animation always
+ * returns its own static position/rotationY unchanged — this is purely
+ * additive over the pre-existing static behavior.
+ */
+export function objectPoseAtTime(obj: SpaceObject, timeMs: number): { position: Vec3; rotationY: number } {
+  const pts = resolvedObjectKeyframes(obj);
+  if (!pts.length) return { position: obj.position, rotationY: obj.rotationY };
+  const total = pts[pts.length - 1]!.timeMs;
+  // Wrap into [0, total): an exact multiple of `total` (other than literal
+  // 0) is the END of a completed cycle, not the start of the next one — so
+  // it resolves to the LAST keyframe's value, not back to the first. Without
+  // this, a plain non-looping-matched ramp (e.g. 0° to 90°, not a seamless
+  // swing) would snap back to its start value at the exact instant it
+  // should be holding its end value.
+  let local = total > 0 ? ((timeMs % total) + total) % total : 0;
+  if (total > 0 && local === 0 && timeMs !== 0) local = total;
+  if (local <= pts[0]!.timeMs) return { position: pts[0]!.position, rotationY: pts[0]!.rotationY };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    if (local <= b.timeMs) {
+      const span = Math.max(1, b.timeMs - a.timeMs);
+      const t = easeProgress((local - a.timeMs) / span, normalizeEasing(b.easing));
+      const position: Vec3 = [0, 1, 2].map((i) => a.position[i]! + (b.position[i]! - a.position[i]!) * t) as Vec3;
+      const rotationY = a.rotationY + (b.rotationY - a.rotationY) * t;
+      return { position, rotationY };
+    }
+  }
+  const last = pts[pts.length - 1]!;
+  return { position: last.position, rotationY: last.rotationY };
+}
 
 export const spaceStopSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
@@ -87,15 +204,18 @@ export const spaceStopSchema = z.object({
   heading: z.string().min(1).max(80),
   body: z.string().max(400),
   link: z.object({ label: z.string().min(1).max(60), href: z.string().url().refine((u) => u.startsWith("https://"), "Links must be https") }).optional(),
-  camera: cameraSchema,
+  camera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }),
   flightSeconds: z.number().min(0).max(30).optional(),
-  waypoints: z.array(cameraSchema).max(12).optional(),
+  /** A multi-stop camera flight through this stop's own waypoints, instead of one fixed shot. */
+  waypoints: z.array(z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) })).max(12).optional(),
   /** Optional framing for tall screens (phones in portrait); falls back to `camera`. */
   portraitCamera: z.object({ position: vec3, target: vec3, fov: z.number().min(20).max(90) }).optional(),
   /** Clickable marker pinned to an object (by id) with an optional offset. */
   hotspot: z.object({ objectId: z.string(), offset: vec3.default([0, 0, 0]), label: z.string().min(1).max(80) }).optional(),
 });
 export type SpaceStop = z.infer<typeof spaceStopSchema>;
+
+const stillUrl = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path image link.");
 
 export const immersiveSpaceSchema = z.object({
   version: z.literal(1),
@@ -121,7 +241,13 @@ export const immersiveSpaceSchema = z.object({
   /** Author-placed objects, added on top of the generated layout. */
   objects: z.array(spaceObjectSchema).max(120),
   stops: z.array(spaceStopSchema).min(1).max(12),
-});
+  /**
+   * Rendered stills per chapter (stop id → landscape/portrait image), made in
+   * the editor's Render panel and saved to the site's library. Shown to
+   * visitors who get the lightweight view (no 3D, Data Saver, slow devices).
+   */
+  stills: z.record(z.string().max(40), z.object({ landscape: stillUrl.optional(), portrait: stillUrl.optional() })).optional(),
+}).merge(interactivityFieldsSchema.partial());
 export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchema>;
 
 export type Vec3 = [number, number, number];
@@ -221,15 +347,18 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
   const objects = expandSpace(space);
   const ids = new Set(objects.map((o) => o.id));
   if (ids.size !== objects.length) return { ok: false, error: "Objects need unique names." };
-  if (space.objects.filter(o => o.type === "model").length > 6) return {ok:false, error:"Use up to six imported models per room."};
+  if (space.objects.filter((o) => o.type === "model").length > 6) return { ok: false, error: "Use up to six imported models per room." };
   for (const object of space.objects) {
     if (object.type === "model" && (!object.modelUrl || !object.size || object.size[1] <= 0 || object.size[1] > 20)) {
-      return {ok:false, error:"Choose an HTTPS .glb file and a model height up to 20 metres."};
+      return { ok: false, error: "Choose an HTTPS .glb file and a model height up to 20 metres." };
     }
     if (!object.drop) continue;
     const height = object.size?.[object.type === "sphere" ? 0 : 1] ?? 0.5;
-    if (!["sphere", "box", "cylinder", "model"].includes(object.type) || object.position[1] < 0 ||
-        object.position[1] + height + object.drop.height > space.shell.height + 1e-6) {
+    if (
+      !["sphere", "box", "cylinder", "model"].includes(object.type) ||
+      object.position[1] < 0 ||
+      object.position[1] + height + object.drop.height > space.shell.height + 1e-6
+    ) {
       return { ok: false, error: "Keep the drop between the floor and ceiling." };
     }
   }
@@ -237,7 +366,28 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
     if (s.hotspot && !ids.has(s.hotspot.objectId)) return { ok: false, error: `stops.${s.id}: hotspot points at "${s.hotspot.objectId}", which is not in the space` };
   }
   if (new Set(space.stops.map((s) => s.id)).size !== space.stops.length) return { ok: false, error: "stops: ids must be unique" };
+  const issues = lintInteractivity(interactivityOf(space), interactivityContext(space));
+  if (issues.length) return { ok: false, error: issues[0]! };
   return { ok: true, space };
+}
+
+export function interactivityOf(space: ImmersiveSpace): Interactivity {
+  return { surfaces: space.surfaces ?? [], interactions: space.interactions ?? [], timelines: space.timelines ?? [], state: space.state ?? {} };
+}
+
+/** What rules may point at in this space: objects, objects with a screen, chapters. */
+export function interactivityContext(space: ImmersiveSpace) {
+  const objects = expandSpace(space);
+  return {
+    objectIds: new Set(objects.map((o) => o.id)),
+    screenObjectIds: new Set(objects.filter((o) => (SCREEN_OBJECT_TYPES as readonly string[]).includes(o.type)).map((o) => o.id)),
+    stopIds: new Set(space.stops.map((st) => st.id)),
+  };
+}
+
+/** Remove references to things that no longer exist (use after deleting). */
+export function pruneSpace(space: ImmersiveSpace): ImmersiveSpace {
+  return { ...space, ...pruneInteractivity(interactivityOf(space), interactivityContext(space)) };
 }
 
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -255,29 +405,6 @@ export function cameraBetween(from: CameraPose, to: CameraPose, t: number): Came
   const position = lerp3(from.position, to.position, e);
   position[1] += Math.sin(Math.PI * e) * Math.min(0.35, Math.hypot(to.position[2] - from.position[2], to.position[0] - from.position[0]) * 0.06);
   return { position, target: lerp3(from.target, to.target, e), fov: lerp(from.fov, to.fov, e) };
-}
-
-/** Smoothly pass through authored camera positions and aim points without stopping at each key. */
-export function cameraFlight(from: CameraPose, to: CameraPose, points: CameraPose[], progress: number): CameraPose {
-  if (progress <= 0) return from;
-  if (progress >= 1) return to;
-  if (!points.length) return cameraBetween(from, to, progress);
-  const path = [from, ...points, to];
-  const at = easeInOutCubic(progress) * (path.length - 1);
-  const i = Math.min(path.length - 2, Math.floor(at));
-  const t = at - i;
-  const a = path[Math.max(0, i - 1)], b = path[i], c = path[i + 1], d = path[Math.min(i + 2, path.length - 1)];
-  function sample(key: "position" | "target", axis: number) {
-    const start = b[key][axis], end = c[key][axis];
-    const tangentIn = (end - a[key][axis]) / 2;
-    const tangentOut = (d[key][axis] - start) / 2;
-    return lerp(start, end, t*t*(3-2*t)) + tangentIn*t*(1-t)**2 - tangentOut*t*t*(1-t);
-  }
-  return {
-    position: [sample("position",0), sample("position",1), sample("position",2)],
-    target: [sample("target",0), sample("target",1), sample("target",2)],
-    fov: lerp(b.fov, c.fov, t*t*(3-2*t)),
-  };
 }
 
 /** Look-around: rotate the target around the camera by a normalised offset (-1..1). */
@@ -436,7 +563,94 @@ export function screeningRoom(): ImmersiveSpace {
   };
 }
 
-export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom } as const;
+/**
+ * Media gallery: every kind of screen object with surfaces, rules and
+ * timelines already wired — a starting point to restyle, not a fixed scene.
+ * All artwork and the reel are original procedural pieces.
+ */
+export function mediaGallery(): ImmersiveSpace {
+  const art = (n: number) => `/templates/spaces/media/work-${n}.svg`;
+  return {
+    version: 1,
+    name: "Media gallery",
+    shell: { kind: "box", length: 10, width: 8, height: 4.2 },
+    materials: {
+      shell: { color: "#ece7df", roughness: 0.92, metalness: 0, pattern: "panel" },
+      trim: { color: "#1c1c1e", roughness: 0.4, metalness: 0.3, pattern: "none" },
+      floor: { color: "#9a8f83", roughness: 0.45, metalness: 0, pattern: "grain" },
+      upholstery: { color: "#4a1d2a", roughness: 0.8, metalness: 0, pattern: "none" },
+      accent: { color: "#f5f1ea", roughness: 0.9, metalness: 0, pattern: "none" },
+      wood: { color: "#6b4a2f", roughness: 0.35, metalness: 0, pattern: "grain" },
+      metal: { color: "#c9ccd1", roughness: 0.25, metalness: 1, pattern: "none" },
+      light: { color: "#fff3df", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 1.2, daylight: 0.7, exposure: 1.05 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "cinema", type: "cinema-screen", position: [0, 0, -4.85], rotationY: 0, size: [4.4, 2.2, 0.1], label: "Cinema screen" },
+      { id: "art-left", type: "frame", position: [-3.95, 0, -1.6], rotationY: 90, size: [0.9, 1.1, 0.04], material: "wood", label: "Harmattan" },
+      { id: "art-left-2", type: "frame", position: [-3.95, 0, 0.6], rotationY: 90, size: [0.9, 1.1, 0.04], material: "wood", label: "Tide line" },
+      { id: "billboard", type: "billboard", position: [3.9, 0, -1.2], rotationY: -90, size: [2.6, 1.3, 0.2], label: "Billboard" },
+      { id: "desk", type: "table", position: [0.9, 0, 0.6], rotationY: 0, label: "Desk" },
+      { id: "laptop", type: "laptop", position: [0.9, 0.76, 0.6], rotationY: 0, label: "Laptop" },
+      { id: "plinth", type: "table", position: [-1.2, 0, 0.9], rotationY: 0, label: "Plinth" },
+      { id: "phone", type: "phone", position: [-1.2, 0.76, 0.9], rotationY: 0, label: "Phone" },
+      { id: "bench", type: "sofa", position: [0, 0, 2.9], rotationY: 180, label: "Bench" },
+    ],
+    stops: [
+      {
+        id: "hall", title: "Hall", heading: "The gallery",
+        body: "Click the cinema to pause it, the phone to swipe, the frames to change the work.",
+        camera: { position: [0.4, 1.6, 3.6], target: [0, 1.3, -2], fov: 58 },
+        portraitCamera: { position: [0.2, 1.5, 3.9], target: [0, 1.2, -2], fov: 72 },
+        hotspot: { objectId: "cinema", offset: [0, 3.2, 0.1], label: "Cinema" },
+      },
+      {
+        id: "desk", title: "Desk", heading: "Desk",
+        body: "The laptop plays the reel; the phone turns as you scroll.",
+        camera: { position: [-0.15, 1.5, 2.75], target: [-0.15, 0.95, 0.7], fov: 48 },
+        portraitCamera: { position: [-0.15, 1.6, 3.3], target: [-0.15, 0.95, 0.7], fov: 66 },
+        hotspot: { objectId: "laptop", offset: [0, 0.32, -0.1], label: "Laptop" },
+      },
+      {
+        id: "wall", title: "Wall", heading: "Wall works",
+        body: "Two frames, one rule each.",
+        camera: { position: [-0.2, 1.6, -0.5], target: [-3.9, 1.45, -0.5], fov: 52 },
+        portraitCamera: { position: [-0.6, 1.5, -0.5], target: [-3.9, 1.5, -0.5], fov: 66 },
+      },
+      {
+        id: "outside", title: "Billboard", heading: "Billboard",
+        body: "Rotates the campaign every few seconds.",
+        camera: { position: [0.4, 1.7, -0.9], target: [3.9, 2.9, -1.2], fov: 56 },
+        portraitCamera: { position: [-0.2, 1.6, -1.1], target: [3.9, 2.9, -1.2], fov: 72 },
+      },
+    ],
+    surfaces: [
+      { id: "cinema-feed", objectId: "cinema", fit: "cover", look: "clean", items: [{ src: art(5), videoSrc: "/templates/spaces/media/reel.mp4", title: "Reel" }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "laptop-feed", objectId: "laptop", fit: "cover", look: "clean", items: [{ src: art(6), videoSrc: "/templates/spaces/media/reel.mp4" }], playback: { autoplay: false, loop: true, muted: true, sync: "scroll" } },
+      { id: "phone-feed", objectId: "phone", fit: "cover", look: "clean", items: [{ src: art(1) }, { src: art(2) }, { src: art(3) }, { src: art(4) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "left-work", objectId: "art-left", fit: "cover", look: "clean", items: [{ src: art(1) }, { src: art(3) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "left-work-2", objectId: "art-left-2", fit: "cover", look: "clean", items: [{ src: art(2) }, { src: art(4) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+      { id: "billboard-feed", objectId: "billboard", fit: "cover", look: "led", items: [{ src: art(5) }, { src: art(6) }], playback: { autoplay: true, loop: true, muted: true, sync: "none" } },
+    ],
+    interactions: [
+      { id: "cinema-pause", name: "Click cinema: play / pause", trigger: { type: "click", target: "cinema" }, conditions: [], actions: [{ type: "toggle-play", surfaceId: "cinema-feed" }] },
+      { id: "phone-swipe", name: "Click phone: next picture", trigger: { type: "click", target: "phone" }, conditions: [], actions: [{ type: "next-item", surfaceId: "phone-feed" }] },
+      { id: "frame-1", name: "Click left frame: swap work", trigger: { type: "click", target: "art-left" }, conditions: [], actions: [{ type: "next-item", surfaceId: "left-work" }] },
+      { id: "frame-2", name: "Click second frame: swap work", trigger: { type: "click", target: "art-left-2" }, conditions: [], actions: [{ type: "next-item", surfaceId: "left-work-2" }] },
+      { id: "laptop-desk", name: "Click laptop: go to the desk", trigger: { type: "click", target: "laptop" }, conditions: [], actions: [{ type: "go-to-chapter", stopId: "desk" }] },
+      { id: "billboard-rotate", name: "Every 5 s: next campaign", trigger: { type: "timer", every: 5 }, conditions: [], actions: [{ type: "next-item", surfaceId: "billboard-feed" }] },
+      { id: "key-n", name: "Key N: next phone picture", trigger: { type: "key", key: "n" }, conditions: [], actions: [{ type: "next-item", surfaceId: "phone-feed" }] },
+    ],
+    timelines: [
+      { id: "phone-turn", name: "Phone turns with scroll", duration: 1, drive: "scroll", loop: false, autoplay: false, tracks: [{ objectId: "phone", property: "rotationY", keys: [{ t: 0, value: -35, ease: "in-out" }, { t: 1, value: 35, ease: "in-out" }] }] },
+    ],
+    state: {},
+  };
+}
+
+export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom, gallery: mediaGallery } as const;
 
 /**
  * CSS matrix3d that maps a w×h element onto a projected quad (TL, TR, BR, BL

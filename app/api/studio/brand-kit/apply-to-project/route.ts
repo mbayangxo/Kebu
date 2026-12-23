@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { BRAND_KIT_SELECT, brandKitToSeoPatch, brandKitToTheme } from "@/lib/studio/brand-kit";
 import { recalculateReadinessForProject } from "@/lib/kebu-id/recalculate-hooks";
+import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -37,12 +38,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input." }, { status: 400 });
   }
 
-  const { data: kit } = await supabase
-    .from("business_brand_kits")
-    .select(BRAND_KIT_SELECT)
-    .eq("id", parsed.data.brandKitId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  // Any teammate with real read access to this kit may *use* it — not just
+  // whoever happens to own the row. Scoped the same way GET /api/studio/brand-kit
+  // already is (personal kit: owner only; business kit: the active
+  // workspace), which matches what the real RLS SELECT policy allows once
+  // supabase/rollouts/business-brand-kit-permissions.sql is applied. Before
+  // this fix the hardcoded `.eq("owner_id", user.id)` meant a teammate who
+  // could genuinely read a shared kit still couldn't apply it to their own
+  // Builder project — a real gap, not a feature.
+  const workspace = await loadActiveWorkspaceScope(supabase, user.id);
+  let kitQuery = supabase.from("business_brand_kits").select(BRAND_KIT_SELECT).eq("id", parsed.data.brandKitId);
+  kitQuery = workspace.activeBusinessId
+    ? kitQuery.eq("business_id", workspace.activeBusinessId)
+    : kitQuery.is("business_id", null).eq("owner_id", user.id);
+  const { data: kit } = await kitQuery.maybeSingle();
 
   if (!kit) {
     return NextResponse.json({ error: "Brand kit not found." }, { status: 404 });

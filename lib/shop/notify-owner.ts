@@ -30,6 +30,21 @@ export function resolveOrderChannel(opts: {
   return "web";
 }
 
+/** Values the `shop_orders.channel` column accepts (shop_orders_channel_check). */
+export type StoredOrderChannel = "whatsapp" | "demo" | "web" | "pos";
+
+/**
+ * The acquisition/payment hint above is richer than what an order row stores.
+ * `shop_orders.channel` only accepts whatsapp | demo | web | pos, so persisting
+ * "joko", "wave", "share", "social" or "qr" there made every such single-item
+ * order fail with a check-constraint violation (503 "Could not save order.").
+ * Keep the rich value for notifications, logs and the payment ledger; store this.
+ */
+export function storedOrderChannel(channel: ShopNotifyChannel): StoredOrderChannel {
+  if (channel === "whatsapp" || channel === "demo") return channel;
+  return "web";
+}
+
 async function recipientUserIds(
   svc: SupabaseClient,
   opts: { projectId: string; ownerId: string },

@@ -108,6 +108,7 @@ import {
   getResponsiveState,
   markResponsiveCustom,
   mergeDeviceAwareSectionProps,
+  readDeviceOverride,
   storeAutoOverrides,
 } from "@/lib/create/device-overrides";
 import { generateDeviceOverrides, COMPOSABLE_SECTION_TYPES } from "@/lib/create/responsive-composer";
@@ -184,6 +185,16 @@ type Section = {
   section_type: string;
   sort_order: number;
   props: Record<string, unknown>;
+};
+
+/** One "gallery" section item (a photo/scene shot), as the inspector edits it — named so
+ * it can be referenced before a `.map` callback's own `item` parameter is in scope (e.g.
+ * the per-device source array itself), not just inside the callback. */
+type GalleryBuilderItem = {
+  src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string;
+  action?: string; clipIn?: number; clipOut?: number; tracks?: SceneTrack[]; modelUrl?: string;
+  cameraKeys?: CameraKey[]; animationClip?: number; hotspots?: Hotspot[]; camera?: string;
+  objectMotion?: string; light?: number; foreground?: string; pinX?: number; pinY?: number;
 };
 
 type Project = {
@@ -4280,7 +4291,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             onChange={(e) => updateSectionPropsForDevice(section.id, { heading: e.target.value })}
                             aria-label="FAQ heading"
                           />
-                          {(Array.isArray(section.props.items) ? section.props.items : []).map(
+                          {/* Reads/writes go through the effective per-device items, not the raw
+                              desktop base — see the same fix on "gallery" items for why. */}
+                          {((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? []).map(
                             (item: { question?: string; answer?: string }, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: "#F4F2EC" }}>
                                 <input
@@ -4288,7 +4301,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   style={{ border: `1px solid ${BUILDER.border}` }}
                                   value={String(item?.question ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], question: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4300,7 +4313,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   style={{ border: `1px solid ${BUILDER.border}` }}
                                   value={String(item?.answer ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], answer: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4315,7 +4328,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             className="text-[11px] font-semibold underline"
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as { question?: string; answer?: string }[] | undefined) ?? []),
                                 { question: "New question?", answer: "Write a clear answer." },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
@@ -4633,11 +4646,11 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value="immersive">Immersive scenes · 3D &amp; film</option><option value="scroll-story">Scrolling chapters</option>
                               <option value="single">One photo (full width)</option>
                               <option value="featured">Featured + grid</option>
-
                               <option value="directional-world">Directional world</option>
                               <option value="space">3D space · cabin, dining room, lobby</option>
                               <option value="television-3d">3D television room · photos as channels</option>
                               <option value="board">Draggable campaign board · pan, zoom, cases</option>
+                              <option value="chapters">Visual chapters · pinned story, illustration per chapter</option>
                             </select>
                           </label>
                           {section.props.layout==="immersive"&&<fieldset className="space-y-3 p-3 border rounded-xl text-xs">
@@ -4649,7 +4662,8 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             {section.props.sceneMode==="lineup" && <p>Add a 3D model to each scene. The selected scene’s photo fills the background. Tap a side product to bring it forward, then drag it to rotate.</p>}
                             <p>Use one photo per scene. Add a short MP4 for a camera move or a transparent foreground for depth. Open Preview to test scrolling and links. Motion-sensitive visitors get manual controls.</p>
                           </fieldset>}
-                          {section.props.layout==="space" ? <ImmersiveSpaceInspector projectId={projectId} scope={productDraftScope} value={section.props.space ?? (typeof section.props.spacePreset === "string" && section.props.spacePreset in SPACE_PRESETS ? SPACE_PRESETS[section.props.spacePreset as keyof typeof SPACE_PRESETS]() : undefined)} onChange={space => updateSectionPropsForDevice(section.id, { space })} /> : (section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
+                          {section.props.layout==="space" ? <ImmersiveSpaceInspector projectId={projectId} value={section.props.space ?? (typeof section.props.spacePreset === "string" && section.props.spacePreset in SPACE_PRESETS ? SPACE_PRESETS[section.props.spacePreset as keyof typeof SPACE_PRESETS]() : undefined)} onChange={space => updateSectionPropsForDevice(section.id, { space })} /> : (section.props.layout==="directional-world" || (section.props.layout==="campaign-wall" && !!section.props.creativeWorld)) ? <CreativeWorldInspector value={section.props.creativeWorld} projectId={projectId} onChange={creativeWorld => updateSectionPropsForDevice(section.id, { creativeWorld })} /> : <>
+
                           <label className="block text-[10px] uppercase tracking-wider">
                             Columns
                             <select
@@ -4665,15 +4679,19 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                               <option value={3}>3</option>
                             </select>
                           </label>
-                          {(Array.isArray(section.props.items) ? section.props.items : []).map(
-                            (item: { src?: string; alt?: string; group?: string; copy?: string; href?: string; videoSrc?: string; action?:string;clipIn?:number;clipOut?:number;tracks?:SceneTrack[];modelUrl?:string;cameraKeys?:CameraKey[];animationClip?:number;hotspots?:Hotspot[];camera?:string;objectMotion?:string;light?:number; foreground?:string;pinX?:number;pinY?:number }, idx: number) => (
+                          {/* Reads/writes go through the effective per-device items (readDeviceOverride),
+                              not the raw desktop base — editing a photo, 3D field or a motion-editor
+                              track while Tablet/Mobile is selected now lands in that device's own
+                              override instead of silently overwriting the shared desktop composition. */}
+                          {((readDeviceOverride(section.props, device, "items") as GalleryBuilderItem[] | undefined) ?? []).map(
+                            (item: GalleryBuilderItem, idx: number) => (
                               <div key={idx} className="space-y-1 rounded-lg p-2" style={{ background: BUILDER.surfaceMuted }}>
                                 <SectionPhotoField
                                   projectId={projectId}
                                   label={`Photo ${idx + 1}`}
                                   value={String(item?.src ?? "")}
                                   onChange={(url) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], src: url, alt: items[idx]?.alt ?? "" };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4684,24 +4702,36 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   placeholder="Caption (optional)"
                                   value={String(item?.alt ?? "")}
                                   onChange={(e) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], src: items[idx]?.src ?? "", alt: e.target.value };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
                                 />
+                                {section.props.layout==="chapters"&&<div className="space-y-1">
+                                  <textarea className="w-full text-xs rounded-lg px-2 py-1" style={{ border: `1px solid ${BUILDER.border}` }} rows={2} maxLength={480}
+                                    placeholder="Chapter words" aria-label={`Chapter ${idx + 1} words`} value={String((item as { copy?: string }).copy ?? "")}
+                                    onChange={(e) => { const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])]; items[idx] = { ...items[idx], src: items[idx]?.src ?? "", copy: e.target.value } as typeof item; updateSectionPropsForDevice(section.id, { items }); }} />
+                                  <label className="block text-xs">Illustration
+                                    <select className="block w-full border rounded p-2" aria-label={`Chapter ${idx + 1} illustration`} value={String((item as { art?: string }).art ?? "")}
+                                      onChange={(e) => { const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])]; items[idx] = { ...items[idx], src: items[idx]?.src ?? "", art: e.target.value || undefined } as typeof item; updateSectionPropsForDevice(section.id, { items }); }}>
+                                      <option value="">Pick from the words</option>
+                                      {["school","meal","clinic","groceries","home","jobs","art","mission","stories"].map((k) => <option key={k} value={k}>{k}</option>)}
+                                    </select></label>
+                                  <p className="text-[11px] opacity-70">The photo is optional; it appears as a small framed print beside the illustration.</p>
+                                </div>}
                                 {section.props.layout==="immersive"&&<div className="space-y-2">
                                   <details><summary>3D model and direction</summary>
                                   <p className="text-xs">Link a public HTTPS model with cross-origin access. GLB/glTF keeps its materials, textures and lighting (up to 25 MB) and supports hotspots. OBJ is drawn as a shaded form (up to 2 MB, 6,000 triangles). Use a cover photo as the backdrop.</p>
                                   <TrackEditor projectId={projectId} src={item.src} tracks={item.tracks} save={tracks=>{
- const items=[...(section.props.items as typeof item[])];
+ const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
  items[idx]={...item,tracks};
  updateSectionPropsForDevice(section.id,{items});
  }}/>
  {item.videoSrc&&(["clipIn","clipOut"] as const).map(k=><label key={k} className="block text-xs">Scroll film · {k==="clipIn"?"In":"Out"} {item[k]??(k==="clipIn"?0:100)}%
- <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...(section.props.items as typeof item[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
+ <input className="block w-full" type="range" min={k==="clipIn"?0:(item.clipIn??0)+1} max={k==="clipIn"?(item.clipOut??100)-1:100} value={item[k]??(k==="clipIn"?0:100)} onChange={e=>{const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];items[idx]={...item,[k]:Number(e.target.value)};updateSectionPropsForDevice(section.id,{items})}}/></label>)}
  {(["modelUrl","camera","objectMotion","light"] as const).map(field=>{
                                     const setValue=(v:string)=>{
-                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],...(field==="modelUrl"?{animationClip:undefined}:{}),[field]:field==="light"?Number(v):v};
                                       updateSectionPropsForDevice(section.id,{items});
                                     };
@@ -4711,23 +4741,23 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     <input className="block w-full border rounded p-2" type={field==="light"?"range":"url"} min={0} max={100} maxLength={500} value={item[field]??(field==="light"?65:"")} onChange={e=>setValue(e.target.value)}/>}</label>
                                   })}
                                   <ModelUploadButton key={`${device}:${section.id}:${idx}:${item.src ?? ""}`} projectId={projectId} draftScope={productDraftScope ?? undefined} onUploaded={url=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],modelUrl:url,animationClip:undefined};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>
                                   {item.modelUrl&&/^https:\/\//i.test(item.modelUrl)&&<CameraEditor url={item.modelUrl} cameraKeys={item.cameraKeys} animationClip={item.animationClip}
                                     path={item.camera} motion={item.objectMotion} light={item.light} save={patch=>{
-                                      const items=[...(section.props.items as typeof item[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],...patch};
                                       updateSectionPropsForDevice(section.id,{items});
                                     }}/>}
                                   {item.modelUrl&&/\.(glb|gltf)(?:[?#]|$)/i.test(item.modelUrl)?<HotspotEditor hotspots={item.hotspots} save={hotspots=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],hotspots};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/>:null}</details>
                                   <div className="text-xs"><AssetUrlPicker projectId={projectId} label="Foreground cutout" value={item.foreground??""} onChange={url=>{
-                                    const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                    const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                     items[idx]={...items[idx],foreground:url};
                                     updateSectionPropsForDevice(section.id,{items});
                                   }}/></div>
@@ -4736,7 +4766,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     return <label className="block text-xs" key={field}>{{action:"Link label",pinX:"Link left (%)",pinY:"Link top (%)"}[field]}
                                     <input className="block w-full border rounded p-2" type={numeric?"range":"text"} maxLength={field==="action"?32:500} min={field==="pinX"?20:15} max={field==="pinX"?80:60}
                                     value={item[field]??(field==="pinX"?68:field==="pinY"?35:"")} onChange={e=>{
-                                      const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                      const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                       items[idx]={...items[idx],[field]:numeric?Number(e.target.value):e.target.value};
                                       updateSectionPropsForDevice(section.id,{items});
                                     }}/></label>
@@ -4747,7 +4777,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                     {{group:"Category",copy:"Description",href:"Destination (https:// or /page)"}[field]}
                                     <input className="block w-full border rounded p-2" maxLength={{group:60,copy:480,href:300}[field]}
                                       value={item?.[field]??""} onChange={e=>{
-                                        const items=[...(Array.isArray(section.props.items)?section.props.items:[])];
+                                        const items=[...((readDeviceOverride(section.props,device,"items") as typeof item[] | undefined)??[])];
                                         items[idx]={...items[idx],[field]:e.target.value};
                                         updateSectionPropsForDevice(section.id,{items});
                                       }}/>
@@ -4755,7 +4785,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                 ))}
                                 <div className="text-xs">
                                   <AssetUrlPicker projectId={projectId} kind="video" label="Video file URL" value={item.videoSrc ?? ""} onChange={(videoSrc) => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items[idx] = { ...items[idx], videoSrc };
                                     updateSectionPropsForDevice(section.id, { items });
                                   }} />
@@ -4764,7 +4794,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                                   type="button"
                                   className="text-[10px] text-red-600"
                                   onClick={() => {
-                                    const items = [...(Array.isArray(section.props.items) ? section.props.items : [])];
+                                    const items = [...((readDeviceOverride(section.props, device, "items") as typeof item[] | undefined) ?? [])];
                                     items.splice(idx, 1);
                                     updateSectionPropsForDevice(section.id, { items });
                                   }}
@@ -4780,7 +4810,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             style={{ color: BUILDER.orange }}
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as GalleryBuilderItem[] | undefined) ?? []),
                                 { src: "", alt: "" },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
@@ -5074,7 +5104,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                             className="text-[11px] font-semibold underline"
                             onClick={() => {
                               const items = [
-                                ...(Array.isArray(section.props.items) ? section.props.items : []),
+                                ...((readDeviceOverride(section.props, device, "items") as { title: string; date: string; location: string; description: string; ticketUrl: string }[] | undefined) ?? []),
                                 { title: "New event", date: "2026-01-01", location: "", description: "", ticketUrl: "#" },
                               ];
                               updateSectionPropsForDevice(section.id, { items });
@@ -5250,7 +5280,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                           <textarea
                             className="w-full text-xs rounded-lg px-2.5 py-2 min-h-[80px]"
                             style={{ border: `1px solid ${BUILDER.border}` }}
-                            value={(Array.isArray(section.props.items) ? section.props.items : []).join("\n")}
+                            value={((readDeviceOverride(section.props, device, "items") as string[] | undefined) ?? []).join("\n")}
                             onChange={(e) => {
                               const items = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean);
                               updateSectionPropsForDevice(section.id, { items });

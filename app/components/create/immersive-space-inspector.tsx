@@ -1,29 +1,66 @@
 "use client";
 
-import { ModelUploadButton } from "./asset-url-picker";
-import { readSpaceCloudDraft, saveSpaceCloudDraft } from "@/lib/studio/product-cloud-draft";
-import { readSpaceDraft, saveSpaceDraft, type ProductDraftScope } from "@/lib/studio/product-draft";
 import { useRef, useState } from "react";
 import {
-  cameraBetween,
   MATERIAL_KEYS,
-  materialSchema,
   parseImmersiveSpace,
+  pruneSpace,
   PRIMITIVE_TYPES,
   SPACE_PRESETS,
   TIMES_OF_DAY,
   type ImmersiveSpace,
-  type CameraPose,
   type MaterialKey,
   type SpaceObject,
-  type SpaceMaterial,
 } from "@/lib/create/immersive-space";
+import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
+import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
+
+/** Screen objects customers can place, with a sensible size and height. */
+const SCREEN_ADD: { type: SpaceObject["type"]; label: string; size?: SpaceObject["size"]; y: number }[] = [
+  { type: "television", label: "Television", y: 0.5 },
+  { type: "phone", label: "Phone", y: 0.76 },
+  { type: "laptop", label: "Laptop", y: 0.76 },
+  { type: "frame", label: "Frame", size: [0.8, 1, 0.04], y: 0 },
+  { type: "billboard", label: "Billboard", size: [2.6, 1.3, 0.2], y: 0 },
+  { type: "cinema-screen", label: "Cinema screen", size: [4.4, 2.2, 0.1], y: 0 },
+];
+
+/** Mirrors the schema's own modelUrl rule exactly — an https:// link or a same-site path, never a bare relative string. */
+function isValidModelUrl(u: string): boolean {
+  return u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//"));
+}
 
 const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
-const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV" };
+const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard" };
+
+/**
+ * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
+ * path an ordinary user has to real object motion, without hand-authoring
+ * keyframe JSON (the same shape "preset bakes real keyframes" approach as
+ * `applyCameraMove`/`applyAudioReactivePreset` for video, before either had
+ * a full keyframe-by-keyframe editor). A swing/drift needs the loop's last
+ * keyframe to match its first so it repeats without a snap; a full spin
+ * doesn't (0° and 360° are the same angle already).
+ */
+const OBJECT_ANIMATION_PRESETS: Record<string, (o: SpaceObject) => NonNullable<SpaceObject["animation"]>> = {
+  Swing: (o) => [
+    { timeMs: 0, rotationY: o.rotationY - 15, easing: "ease_in_out" },
+    { timeMs: 1000, rotationY: o.rotationY + 15, easing: "ease_in_out" },
+    { timeMs: 2000, rotationY: o.rotationY - 15, easing: "ease_in_out" },
+  ],
+  Spin: (o) => [
+    { timeMs: 0, rotationY: o.rotationY, easing: "linear" },
+    { timeMs: 4000, rotationY: o.rotationY + 360, easing: "linear" },
+  ],
+  Drift: (o) => [
+    { timeMs: 0, position: o.position, easing: "ease_in_out" },
+    { timeMs: 1500, position: [o.position[0], o.position[1] + 0.12, o.position[2]], easing: "ease_in_out" },
+    { timeMs: 3000, position: o.position, easing: "ease_in_out" },
+  ],
+};
 
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -41,14 +78,43 @@ function download(name: string, blob: Blob) {
  * in the live preview and pressing "Use this view". Exports GLB for Blender
  * and JSON for reuse in another site.
  */
-export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: { projectId?: string; scope?: ProductDraftScope | null; value: unknown; onChange: (space: ImmersiveSpace) => void }) {
+export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value: unknown; onChange: (space: ImmersiveSpace) => void; projectId?: string }) {
   const parsed = parseImmersiveSpace(value ?? SPACE_PRESETS.restaurant());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const revision = useRef<{scope: string; value: number} | null>(null);
-  const [modelUrl, setModelUrl] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  // Material and part (node) names an imported model's own GLB/glTF
+  // actually defines, read on demand per object id (this editor has no live
+  // 3D view of its own to read them back from automatically — the preview
+  // pane is a separate component, so it asks the file itself, the same way
+  // the "Download GLB" export button already does a one-off three.js
+  // operation inline here). One fetch+parse serves both the Materials and
+  // Parts sections, rather than loading the same file twice.
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[] } | undefined>>({});
+  const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
+  const loadModelInfo = async (objectId: string, modelUrl: string) => {
+    setLoadingModelInfoFor(objectId);
+    try {
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+      const { fetchModel } = await import("@/lib/create/model-camera");
+      const data = await fetchModel(modelUrl, new AbortController().signal);
+      const base = modelUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      const gltf = await new GLTFLoader().parseAsync(data, base);
+      const materials = new Set<string>();
+      const parts = new Set<string>();
+      gltf.scene.traverse((node: unknown) => {
+        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
+        if (n !== gltf.scene && n.name) parts.add(n.name);
+        if (!n.isMesh) return;
+        for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
+      });
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts] } }));
+    } catch {
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [] } }));
+    } finally {
+      setLoadingModelInfoFor(null);
+    }
+  };
   const field = "w-full rounded border border-black/20 bg-white px-2 py-1.5 text-xs text-black";
   if (!parsed.ok) {
     return (
@@ -61,46 +127,10 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
   const space = parsed.space;
   /** Apply an edit only if the result is still a valid space; otherwise explain why. */
   const commit = (next: ImmersiveSpace) => {
-    setNotice("");
     const check = parseImmersiveSpace(next);
     if (!check.ok) return setError(check.error);
     setError(null);
     onChange(check.space);
-  };
-  async function cloud(action: "save" | "open", current: ImmersiveSpace, owner: ProductDraftScope) {
-    setBusy(true);
-    setNotice("");
-    const key = JSON.stringify([owner.userId, owner.businessId]);
-    try {
-      if (action === "save") {
-        const expected = revision.current?.scope === key ? revision.current.value : null;
-        const next = await saveSpaceCloudDraft(owner, JSON.stringify(current), expected);
-        if (next === null) return setNotice("A cloud draft already exists or changed. Save a device copy and open the cloud draft before replacing it.");
-        revision.current = {scope:key, value:next};
-        setNotice("Environment saved to your Kebu workspace.");
-        return;
-      }
-      const saved = await readSpaceCloudDraft(owner);
-      if (!saved) return setNotice("No environment saved in this workspace.");
-      const result = parseImmersiveSpace(JSON.parse(saved.draft));
-      if (!result.ok) return setNotice(result.error);
-      if (!window.confirm("Replace the current environment with “" + result.space.name + "” from your workspace?")) return;
-      commit(result.space);
-      revision.current = {scope:key, value:saved.revision};
-      setNotice("Opened the workspace environment.");
-    } catch {
-      setNotice("Cloud access failed. Keep a device copy or export JSON before retrying.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  const addModel = (url: string) => {
-    const next: ImmersiveSpace = {...space, objects: [...space.objects, {
-      id: "model-" + crypto.randomUUID(), type: "model", modelUrl: url.trim(),
-      position: [0, 0, 0], rotationY: 0, size: [1, 1, 1],
-    }]};
-    commit(next);
-    if (parseImmersiveSpace(next).ok) setModelUrl("");
   };
   const layout = space.layout;
   const setLayout = (patch: Record<string, unknown>) => commit({ ...space, layout: { ...layout, ...patch } as ImmersiveSpace["layout"] });
@@ -111,43 +141,7 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
   );
 
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-4 text-xs" data-testid="space-inspector">
-      {scope && <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
-        <legend className="font-semibold">Studio environment drafts</legend>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded bg-stone-900 px-3 py-2 text-white" onClick={async () => {
-            setBusy(true);
-            setNotice("");
-            try {
-              const previous = await readSpaceDraft(scope);
-              if (previous && previous !== JSON.stringify(space) && !window.confirm("Replace the saved environment on this device?")) return;
-              await saveSpaceDraft(scope, JSON.stringify(space));
-              setNotice("Saved “" + space.name + "” on this device.");
-            } catch { setNotice("Could not save here. Export a JSON copy below."); }
-            finally { setBusy(false); }
-          }}>Save to Studio</button>
-          <button type="button" className="rounded border px-3 py-2" onClick={async () => {
-            setBusy(true);
-            setNotice("");
-            try {
-              const draft = await readSpaceDraft(scope);
-              if (!draft) return setNotice("No environment saved here for this workspace.");
-              const result = parseImmersiveSpace(JSON.parse(draft));
-              if (!result.ok) return setNotice(result.error);
-              if (!window.confirm("Replace the current environment with “" + result.space.name + "”?")) return;
-              commit(result.space);
-              setNotice("Opened the saved environment.");
-            } catch { setNotice("Could not open this draft. Try importing a JSON copy below."); }
-            finally { setBusy(false); }
-          }}>Open Studio draft</button>
-        </div>
-        <p>Device drafts stay in this browser. Cloud drafts follow your account and workspace.</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded border px-3 py-2" onClick={() => cloud("save", space, scope)}>Save environment to cloud</button>
-          <button type="button" className="rounded border px-3 py-2" onClick={() => cloud("open", space, scope)}>Open cloud environment</button>
-        </div>
-        {notice && <p role="status">{notice}</p>}
-      </fieldset>}
+    <div className="space-y-4 text-xs" data-testid="space-inspector">
       <label className="block">Start from
         <select className={field} aria-label="Space preset" value="" onChange={(e) => {
           const id = e.target.value as keyof typeof SPACE_PRESETS;
@@ -186,8 +180,8 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
           {TIMES_OF_DAY.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
         {num("Interior lights", space.lighting.interior, 0, 3, 0.1, (interior) => commit({ ...space, lighting: { ...space.lighting, interior } }))}
         {num("Daylight", space.lighting.daylight, 0, 3, 0.1, (daylight) => commit({ ...space, lighting: { ...space.lighting, daylight } }))}
-        {num("Sun direction (degrees)", space.lighting.sunDirection ?? -80, -180, 180, 1, sunDirection => commit({ ...space, lighting: { ...space.lighting, sunDirection } }))}
-        {num("Sun elevation (degrees)", space.lighting.sunElevation ?? 35, 5, 85, 1, sunElevation => commit({ ...space, lighting: { ...space.lighting, sunElevation } }))}
+        {num("Sun direction (degrees)", space.lighting.sunDirection ?? -80, -180, 180, 1, (sunDirection) => commit({ ...space, lighting: { ...space.lighting, sunDirection } }))}
+        {num("Sun elevation (degrees)", space.lighting.sunElevation ?? 35, 5, 85, 1, (sunElevation) => commit({ ...space, lighting: { ...space.lighting, sunElevation } }))}
         {num("Exposure", space.lighting.exposure, 0.3, 2.5, 0.05, (exposure) => commit({ ...space, lighting: { ...space.lighting, exposure } }))}
       </fieldset>
 
@@ -202,13 +196,6 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
               <label>{MATERIAL_LABEL[key]} · shine {Math.round((1 - m.roughness) * 100)}%
                 <input className="w-full" type="range" min={0} max={1} step={0.05} value={1 - m.roughness} aria-label={`${MATERIAL_LABEL[key]} shine`} onChange={(e) => set({ roughness: Math.round((1 - Number(e.target.value)) * 100) / 100 })} />
               </label>
-              <div className="col-span-2 grid grid-cols-2 gap-2">
-                <label>Surface<select className={field} aria-label={MATERIAL_LABEL[key] + " surface"} value={m.pattern}
-                  onChange={e => set({pattern: e.target.value as SpaceMaterial["pattern"]})}>
-                  {materialSchema.shape.pattern.removeDefault().options.map(pattern => <option key={pattern}>{pattern}</option>)}
-                </select></label>
-                {num(MATERIAL_LABEL[key] + " metalness", m.metalness, 0, 1, 0.05, metalness => set({metalness}))}
-              </div>
             </div>
           );
         })}
@@ -218,46 +205,11 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
         <legend>Chapters</legend>
         <p className="opacity-70">To set a chapter’s camera, open it in the preview, frame the shot and press “Use this view”.</p>
         {space.stops.map((s, n) => {
-          const points = s.waypoints ?? [];
           const set = (patch: Partial<typeof s>) => commit({ ...space, stops: space.stops.map((x, k) => (k === n ? { ...x, ...patch } : x)) });
           return (
             <details key={s.id} className="rounded border p-2" open={n === 0}>
               <summary>{n + 1}. {s.title}</summary>
               <div className="mt-2 space-y-2">
-                <details className="rounded border p-2">
-                  <summary>Camera path</summary>
-                  {num("Travel time (seconds)", s.flightSeconds ?? 1.4, 0, 30, 0.1, flightSeconds => set({flightSeconds}))}
-                  <p>Zero seconds cuts directly to the destination. Switch chapters to preview.</p>
-                  {[...points, s.camera].map((pose, i) => {
-                    const destination = i === points.length;
-                    const title = destination ? "Destination" : "Waypoint " + (i + 1);
-                    function change(next: CameraPose) {
-                      if (destination) set({camera:next});
-                      else set({waypoints:points.map((point, index) => index === i ? next : point)});
-                    }
-                    return <fieldset key={i} className="my-2 rounded border p-2">
-                      <legend>{title}</legend>
-                      {(["position", "target"] as const).map(key => <div key={key} className="grid grid-cols-3 gap-1">
-                        {["X","Y","Z"].map((axis, j) => <label key={axis}>{key === "position" ? "Camera" : "Aim"} {axis}
-                          <input className={field} type="number" step="0.1" aria-label={title+" "+key+" "+axis}
-                            value={pose[key][j]} onChange={event => {
-                              const vector: CameraPose["position"] = [...pose[key]];
-                              vector[j] = event.target.valueAsNumber || 0;
-                              change({...pose,[key]:vector});
-                            }}/>
-                        </label>)}
-                      </div>)}
-                      {num(title+" field of view", pose.fov, 20, 90, 1, fov => change({...pose,fov}))}
-                      {!destination && <button type="button" onClick={() => set({waypoints:points.filter((_, k) => k !== i)})}>Remove waypoint</button>}
-                    </fieldset>;
-                  })}
-                  <button type="button" className="rounded border px-2 py-2" disabled={points.length >= 12}
-                    onClick={() => {
-                      const previous = points.at(-1) ?? space.stops[(n + space.stops.length - 1) % space.stops.length].camera;
-                      const middle = cameraBetween(previous, s.camera, 0.5);
-                      set({waypoints:[...points, middle]});
-                    }}>Add waypoint</button>
-                </details>
                 <label className="block">Menu label<input className={field} aria-label={`Chapter ${n + 1} menu label`} maxLength={40} value={s.title} onChange={(e) => set({ title: e.target.value || " " })} /></label>
                 <label className="block">Heading<input className={field} aria-label={`Chapter ${n + 1} heading`} maxLength={80} value={s.heading} onChange={(e) => set({ heading: e.target.value || " " })} /></label>
                 <label className="block">Text<textarea className={field} aria-label={`Chapter ${n + 1} text`} maxLength={400} value={s.body} onChange={(e) => set({ body: e.target.value })} /></label>
@@ -282,15 +234,6 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
 
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Your objects</legend>
-        <details className="rounded border p-2">
-          <summary>Place a 3D model</summary>
-          <label className="block">Public GLB link
-            <input type="url" className={field} placeholder="https://…/model.glb" value={modelUrl}
-              onChange={e => setModelUrl(e.target.value)} />
-          </label>
-          <button type="button" disabled={!modelUrl.trim()} className="my-2 rounded border px-3 py-2" onClick={() => addModel(modelUrl)}>Add model to room</button>
-          {projectId && <ModelUploadButton projectId={projectId} draftScope={scope ?? undefined} onUploaded={addModel}/>}
-        </details>
         {space.objects.map((o, n) => {
           const set = (patch: Partial<SpaceObject>) => commit({ ...space, objects: space.objects.map((x, k) => (k === n ? { ...x, ...patch } : x)) });
           return (
@@ -302,38 +245,102 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
                     onChange={(e) => { const p = [...o.position] as SpaceObject["position"]; p[a] = Number(e.target.value) || 0; set({ position: p }); }} /></label>
                 ))}
               </div>
-              {num("Rotation (degrees)", o.rotationY, -180, 180, 1, rotationY => set({rotationY}))}
-              {o.type === "model" && <>
-                <p className="break-all">{o.modelUrl}</p>
-                {num("Model height (m)", o.size![1], 0.05, 20, 0.05, height => set({size:[height,height,height]}))}
-              </>}
-              {o.type !== "model" && o.size && (["Width", "Height", "Depth"] as const).map((name, axis) => {
-                if ((o.type === "sphere" && axis > 0) || (o.type === "cylinder" && axis === 2) ||
-                    (o.type === "plane" && axis === 2) || (o.type === "arch" && axis === 1)) return null;
-                return num(name + " (m)", o.size![axis], 0.05, 5, 0.05, value => {
-                  const size: NonNullable<SpaceObject["size"]> = [...o.size!];
-                  size[axis] = value;
-                  if (o.type === "sphere") size.fill(value);
-                  set({size});
-                });
-              })}
-              {["sphere", "box", "cylinder", "model"].includes(o.type) && <>
-                <label className="flex gap-2"><input type="checkbox" checked={!!o.drop}
-                  onChange={e => set({drop: e.target.checked ? {height: 0.8, restitution: 0.55, delay: 0} : undefined})}/>
-                  Drop onto this position</label>
-                {o.drop && <>
+              <label className="block">Turn (°)<input className={field} type="number" step={15} aria-label={`${o.id} turn`} value={o.rotationY}
+                onChange={(e) => set({ rotationY: Number(e.target.value) || 0 })} /></label>
+              {o.type === "model" ? (
+                <>
+                  <label className="block">3D model URL (.glb/.gltf)<input className={field} type="url" aria-label={`${o.id} model URL`} defaultValue={o.modelUrl ?? ""} placeholder="https://"
+                    onBlur={(e) => { const url = e.target.value.trim(); if (url && isValidModelUrl(url)) set({ modelUrl: url }); else e.target.value = o.modelUrl ?? ""; }} /></label>
+                  <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
+                    onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
+                  <div className="space-y-1 rounded border p-1.5">
+                    <p className="opacity-70">Materials and parts, by the model file's own names. Not vertex/geometry editing — this tints a surface or hides a part exactly as authored, it never reshapes or moves the mesh.</p>
+                    <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingModelInfoFor === o.id}
+                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material & part names"}</button>
+                    {modelInfo[o.id] && modelInfo[o.id]!.materials.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.materials ?? []).map((name) => {
+                      const ov = o.materialOverrides?.[name];
+                      const setOv = (patch: { color?: string; roughness?: number | null; metalness?: number | null } | null) => {
+                        const next = { ...(o.materialOverrides ?? {}) };
+                        if (patch === null) {
+                          delete next[name];
+                        } else {
+                          const merged = { ...next[name] };
+                          if ("color" in patch) merged.color = patch.color;
+                          if ("roughness" in patch) { if (patch.roughness == null) delete merged.roughness; else merged.roughness = patch.roughness; }
+                          if ("metalness" in patch) { if (patch.metalness == null) delete merged.metalness; else merged.metalness = patch.metalness; }
+                          if (Object.keys(merged).length) next[name] = merged;
+                          else delete next[name];
+                        }
+                        set({ materialOverrides: Object.keys(next).length ? next : undefined });
+                      };
+                      return (
+                        <div key={name} className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-1">
+                          <span className="truncate" title={name}>{name}</span>
+                          <input type="color" aria-label={`${o.id} ${name} colour`} value={ov?.color ?? "#ffffff"} onChange={(e) => setOv({ color: e.target.value })} />
+                          <label className="text-[10px]">Rough<input className="w-12" type="number" min={0} max={1} step={0.05} aria-label={`${o.id} ${name} roughness`}
+                            value={ov?.roughness ?? ""} placeholder="—" onChange={(e) => setOv({ roughness: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                          <label className="text-[10px]">Metal<input className="w-12" type="number" min={0} max={1} step={0.05} aria-label={`${o.id} ${name} metalness`}
+                            value={ov?.metalness ?? ""} placeholder="—" onChange={(e) => setOv({ metalness: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                          {ov ? <button type="button" className="rounded border px-1" aria-label={`Reset ${name}`} onClick={() => setOv(null)}>Reset</button> : <span />}
+                        </div>
+                      );
+                    })}
+                    {modelInfo[o.id] && modelInfo[o.id]!.parts.length === 0 ? <p role="status">No named parts were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.parts ?? []).map((name) => {
+                      const shown = !(o.hiddenParts ?? []).includes(name);
+                      const toggle = () => {
+                        const hidden = new Set(o.hiddenParts ?? []);
+                        if (shown) hidden.add(name);
+                        else hidden.delete(name);
+                        set({ hiddenParts: hidden.size ? [...hidden] : undefined });
+                      };
+                      return (
+                        <label key={name} className="flex items-center gap-1">
+                          <input type="checkbox" aria-label={`Show ${name}`} checked={shown} onChange={toggle} />
+                          <span className="truncate" title={name}>{name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
+                  {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>
+              )}
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="opacity-70">Animate:</span>
+                {Object.keys(OBJECT_ANIMATION_PRESETS).map((name) => (
+                  <button key={name} type="button" aria-pressed={Boolean(o.animation?.length)}
+                    className="rounded border px-2 py-1" onClick={() => set({ animation: OBJECT_ANIMATION_PRESETS[name]!(o) })}>{name}</button>
+                ))}
+                {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" onClick={() => set({ animation: undefined })}>Stop</button> : null}
+              </div>
+              {(["sphere", "box", "cylinder", "model"] as const).includes(o.type as "sphere" | "box" | "cylinder" | "model") ? (
+                <div className="space-y-1 rounded border p-1.5">
                   <label className="flex gap-2">
-                    <input type="checkbox" checked={!!o.drop.collide} onChange={e => set({drop:{...o.drop!, collide:e.target.checked}})}/>
-                    Land on the first solid surface below the centre
+                    <input type="checkbox" aria-label={`${o.id} drop`} checked={!!o.drop}
+                      onChange={(e) => set({ drop: e.target.checked ? { height: 0.8, restitution: 0.55, delay: 0 } : undefined })} />
+                    Drop onto the room
                   </label>
-                  {num("Drop height (m)", o.drop.height, 0.05, space.shell.height, 0.05, height => set({drop:{...o.drop!, height}}))}
-                  {num("Bounce", o.drop.restitution, 0, 0.9, 0.05, restitution => set({drop:{...o.drop!, restitution}}))}
-                  {num("Delay (s)", o.drop.delay, 0, 20, 0.1, delay => set({drop:{...o.drop!, delay}}))}
-                </>}
-              </>}
-              {o.type !== "model" && <label className="block">Material<select className={field} aria-label={`${o.id} material`} value={o.material ?? "accent"} onChange={(e) => set({ material: e.target.value as MaterialKey })}>
-                {MATERIAL_KEYS.map((k) => <option key={k} value={k}>{MATERIAL_LABEL[k]}</option>)}</select></label>}
-              <button type="button" className="rounded border px-2 py-1" onClick={() => commit({ ...space, objects: space.objects.filter((_, k) => k !== n) })}>Delete</button>
+                  {o.drop ? (
+                    <>
+                      <label className="flex gap-2 text-[10px]">
+                        <input type="checkbox" aria-label={`${o.id} drop collide`} checked={!!o.drop.collide}
+                          onChange={(e) => set({ drop: { ...o.drop!, collide: e.target.checked } })} />
+                        Land on real furniture beneath it
+                      </label>
+                      <label className="block text-[10px]">Drop height (m)<input className={field} type="number" min={0.05} max={8} step={0.05} aria-label={`${o.id} drop height`} value={o.drop.height}
+                        onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set({ drop: { ...o.drop!, height: v } }); }} /></label>
+                      <label className="block text-[10px]">Bounce<input className={field} type="number" min={0} max={0.9} step={0.05} aria-label={`${o.id} drop bounce`} value={o.drop.restitution}
+                        onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set({ drop: { ...o.drop!, restitution: v } }); }} /></label>
+                      <label className="block text-[10px]">Delay (s)<input className={field} type="number" min={0} max={20} step={0.1} aria-label={`${o.id} drop delay`} value={o.drop.delay}
+                        onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set({ drop: { ...o.drop!, delay: v } }); }} /></label>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+              <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, objects: space.objects.filter((_, k) => k !== n), stops: space.stops.map((st) => (st.hotspot?.objectId === o.id ? { ...st, hotspot: undefined } : st)) }))}>Delete</button>
             </div>
           );
         })}
@@ -345,8 +352,29 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
               commit({ ...space, objects: [...space.objects, { id: `${t}-${k}`, type: t, position: [0, 0, 0], rotationY: 0, size: [0.6, 0.6, 0.6], material: "accent" }] });
             }}>+ {t}</button>
           ))}
+          {SCREEN_ADD.map((a) => (
+            <button key={a.type} type="button" className="rounded border px-2 py-1" disabled={space.objects.length >= 120} onClick={() => {
+              let k = space.objects.length + 1;
+              while (space.objects.some((o) => o.id === `${a.type}-${k}`)) k++;
+              const id = `${a.type}-${k}`;
+              commit({ ...space, objects: [...space.objects, { id, type: a.type, label: a.label, position: [0, a.y, 0], rotationY: 0, ...(a.size ? { size: a.size } : {}) }] });
+            }}>+ {a.label}</button>
+          ))}
         </div>
+        <label className="block">Add your own 3D model (.glb/.gltf)<input className={field} type="url" aria-label="New model URL" placeholder="https://…model.glb" disabled={space.objects.length >= 120}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            const url = e.currentTarget.value.trim();
+            if (!isValidModelUrl(url)) return;
+            let k = space.objects.length + 1;
+            while (space.objects.some((o) => o.id === `model-${k}`)) k++;
+            commit({ ...space, objects: [...space.objects, { id: `model-${k}`, type: "model", modelUrl: url, position: [0, 0, 0], rotationY: 0, scale: 1 }] });
+            e.currentTarget.value = "";
+          }} /></label>
       </fieldset>
+
+      <SpaceInteractionEditor space={space} commit={commit} field={field} />
+      <SpaceLibraryPanel space={space} commit={commit} field={field} projectId={projectId} />
 
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Export and import</legend>
@@ -382,6 +410,6 @@ export function ImmersiveSpaceInspector({ value, onChange, scope, projectId }: {
         </div>
       </fieldset>
       {error ? <p role="alert" className="text-red-700">{error}</p> : null}
-    </fieldset>
+    </div>
   );
 }

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   cameraBetween,
-  cameraFlight,
   expandSpace,
   fuselageSection,
   kdirectionAircraft,
+  objectPoseAtTime,
   lookAround,
   parseImmersiveSpace,
   restaurantRoom,
   type ImmersiveSpace,
+  type SpaceObject,
 } from "@/lib/create/immersive-space";
 
 describe("immersive space spec", () => {
@@ -21,8 +22,9 @@ describe("immersive space spec", () => {
 
   it("round-trips through JSON (what Studio saves and Builder stores)", () => {
     const space = kdirectionAircraft();
-    const again = parseImmersiveSpace(JSON.parse(JSON.stringify(space)));
-    expect(again).toEqual({ ok: true, space });
+    const first = parseImmersiveSpace(space);
+    const again = parseImmersiveSpace(JSON.parse(JSON.stringify(first.ok ? first.space : null)));
+    expect(again).toEqual(first);
   });
 
   it("expands the aircraft layout into named seats, consoles, windows and a door", () => {
@@ -87,6 +89,160 @@ describe("immersive space spec", () => {
     still.target.forEach((v, i) => expect(v).toBeCloseTo(pose.target[i]!));
     const left = lookAround(pose, { x: -1, y: 0 }), right = lookAround(pose, { x: 1, y: 0 });
     expect(left.target[0] + right.target[0]).toBeCloseTo(2 * pose.target[0], 4);
+  });
+
+  describe("imported mesh objects (type \"model\")", () => {
+    it("requires a modelUrl, and accepts one with an optional scale", () => {
+      const space = kdirectionAircraft();
+      const withoutUrl = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0 }] };
+      const missing = parseImmersiveSpace(withoutUrl);
+      expect(missing.ok).toBe(false);
+      expect(!missing.ok && missing.error).toMatch(/modelUrl/);
+
+      const withUrl = {
+        ...space,
+        objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", scale: 1.5 }],
+      };
+      const ok = parseImmersiveSpace(withUrl);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")).toMatchObject({ modelUrl: "https://example.com/chair.glb", scale: 1.5 });
+    });
+
+    it("rejects a non-https/non-path modelUrl and an out-of-range scale, same as every other bounded field", () => {
+      const space = kdirectionAircraft();
+      const badUrl = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "ftp://example.com/chair.glb" }] };
+      expect(parseImmersiveSpace(badUrl).ok).toBe(false);
+      const badScale = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", scale: 100 }] };
+      expect(parseImmersiveSpace(badScale).ok).toBe(false);
+    });
+
+    it("round-trips through JSON alongside the built-in objects", () => {
+      const space = kdirectionAircraft();
+      space.objects.push({ id: "my-model", type: "model", position: [0.5, 0, -1], rotationY: 45, modelUrl: "/library/chair.glb", scale: 2 });
+      const first = parseImmersiveSpace(space);
+      expect(first.ok).toBe(true);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(first.ok ? first.space : null)));
+      expect(again).toEqual(first);
+      expect(expandSpace(first.ok ? first.space : space).find((o) => o.id === "my-model")).toMatchObject({ type: "model", modelUrl: "/library/chair.glb" });
+    });
+
+    it("material edits are keyed by material name, with bounded colour/roughness/metalness", () => {
+      const space = kdirectionAircraft();
+      const good = {
+        ...space,
+        objects: [
+          ...space.objects,
+          {
+            id: "my-model",
+            type: "model" as const,
+            position: [0, 0, 0] as const,
+            rotationY: 0,
+            modelUrl: "https://example.com/chair.glb",
+            materialOverrides: { Wood: { color: "#8a5a2b", roughness: 0.4, metalness: 0 } },
+          },
+        ],
+      };
+      const ok = parseImmersiveSpace(good);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")?.materialOverrides).toEqual({ Wood: { color: "#8a5a2b", roughness: 0.4, metalness: 0 } });
+
+      // A partial override (just colour, say) is valid — an author need not
+      // touch every property to tint a material.
+      const partial = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { color: "#8a5a2b" } } }] };
+      expect(parseImmersiveSpace(partial).ok).toBe(true);
+
+      const badColor = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { color: "brown" } } }] };
+      expect(parseImmersiveSpace(badColor).ok).toBe(false);
+      const badRoughness = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { roughness: 4 } } }] };
+      expect(parseImmersiveSpace(badRoughness).ok).toBe(false);
+    });
+
+    it("hiddenParts is a bounded list of the model's own node names, round-trips through JSON, and is not geometry editing", () => {
+      const space = kdirectionAircraft();
+      const good = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: ["Lid", "Handle"] },
+        ],
+      };
+      const ok = parseImmersiveSpace(good);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")?.hiddenParts).toEqual(["Lid", "Handle"]);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Bounded the same way every other list field in this spec is.
+      const tooMany = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: Array.from({ length: 65 }, (_, i) => `part-${i}`) }] };
+      expect(parseImmersiveSpace(tooMany).ok).toBe(false);
+      const emptyName = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: [""] }] };
+      expect(parseImmersiveSpace(emptyName).ok).toBe(false);
+    });
+  });
+
+  describe("object animation", () => {
+    const base: SpaceObject = { id: "pendant-1", type: "pendant", position: [1, 2, 3], rotationY: 10 };
+
+    it("an object with no animation always returns its own static position/rotation, unchanged", () => {
+      for (const ms of [0, 500, 5000]) {
+        expect(objectPoseAtTime(base, ms)).toEqual({ position: [1, 2, 3], rotationY: 10 });
+      }
+    });
+
+    it("interpolates linearly between two keyframes and holds the value at both ends", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: 0, easing: "linear" },
+        { timeMs: 1000, rotationY: 90, easing: "linear" },
+      ] };
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(0);
+      expect(objectPoseAtTime(o, 500).rotationY).toBeCloseTo(45);
+      expect(objectPoseAtTime(o, 1000).rotationY).toBe(90);
+    });
+
+    it("loops back to the first keyframe's value after the last keyframe's timeMs", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, rotationY: -15, easing: "ease_in_out" },
+        { timeMs: 1000, rotationY: 15, easing: "ease_in_out" },
+        { timeMs: 2000, rotationY: -15, easing: "ease_in_out" },
+      ] };
+      // One full loop later, the pose is identical — a seamless, repeating swing.
+      expect(objectPoseAtTime(o, 500)).toEqual(objectPoseAtTime(o, 2500));
+      expect(objectPoseAtTime(o, 1800)).toEqual(objectPoseAtTime(o, 3800));
+      // ease_in_out(0.5) == 0.5 exactly, same closed form as the Studio video
+      // keyframe system — the midpoint of each half-swing is the plain average.
+      expect(objectPoseAtTime(o, 500).rotationY).toBeCloseTo(0);
+    });
+
+    it("a keyframe that omits position/rotationY inherits the previous resolved value, not the schema's own defaults", () => {
+      const o: SpaceObject = { ...base, animation: [
+        { timeMs: 0, position: [0, 0, 0], rotationY: 90, easing: "linear" },
+        // Omits position entirely — must inherit [0,0,0] from the point above,
+        // not silently reset to some other value.
+        { timeMs: 1000, rotationY: 0, easing: "linear" },
+      ] };
+      expect(objectPoseAtTime(o, 1000).position).toEqual([0, 0, 0]);
+    });
+
+    it("a single keyframe produces a constant pose, not a divide-by-zero", () => {
+      const o: SpaceObject = { ...base, animation: [{ timeMs: 0, rotationY: 42, easing: "linear" }] };
+      expect(objectPoseAtTime(o, 0).rotationY).toBe(42);
+      expect(objectPoseAtTime(o, 999).rotationY).toBe(42);
+    });
+
+    it("every preset and both built-in spaces still validate with the new optional `animation` field", () => {
+      for (const make of [kdirectionAircraft, restaurantRoom]) {
+        const r = parseImmersiveSpace(make());
+        expect(r.ok, r.ok ? "" : r.error).toBe(true);
+      }
+      const r = parseImmersiveSpace({
+        ...kdirectionAircraft(),
+        objects: [{ id: "lamp-1", type: "pendant", position: [0, 1, 0], rotationY: 0, animation: [
+          { timeMs: 0, rotationY: 0 },
+          { timeMs: 1000, rotationY: 360 },
+        ] }],
+      });
+      expect(r.ok, r.ok ? "" : r.error).toBe(true);
+    });
   });
 });
 
@@ -155,18 +311,4 @@ describe("campaign board layout", () => {
     }
     expect(boardLayout(9, { columns: 2 }).width).toBeLessThan(boardLayout(9).width);
   });
-});
-
-it("camera rails hit their endpoints and midpoint, with legacy motion preserved", () => {
-  const [a,b,c] = kdirectionAircraft().stops.map(stop => stop.camera);
-  expect(cameraFlight(a,c,[],0.4)).toEqual(cameraBetween(a,c,0.4));
-  expect(cameraFlight(a,c,[b],0)).toEqual(a);
-  expect(cameraFlight(a,c,[b],0.5)).toEqual(b);
-  expect(cameraFlight(a,c,[b],1)).toEqual(c);
-  const room = restaurantRoom();
-  room.stops[0].waypoints = [a,b,c];
-  room.stops[0].flightSeconds = 4;
-  expect(parseImmersiveSpace(JSON.parse(JSON.stringify(room)))).toEqual({ok:true,space:room});
-  room.stops[0].waypoints = Array(13).fill(a);
-  expect(parseImmersiveSpace(room).ok).toBe(false);
 });

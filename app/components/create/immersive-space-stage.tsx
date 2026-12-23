@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import type * as Three from "three";
 import "./immersive-space.css";
 import {
-  cameraFlight,
+  cameraBetween,
   lookAround,
   quadMatrix3d,
   type CameraPose,
@@ -13,12 +13,30 @@ import {
 } from "@/lib/create/immersive-space";
 import type { BuiltSpace } from "@/lib/create/immersive-space-three";
 
+export type StageScreen = { objectId: string; width: number; height: number; children: ReactNode };
+
+export type StillRequest = {
+  width: number;
+  height: number;
+  /** Chapter to frame (its portrait camera when taller than wide); omitted = the current view. */
+  stop?: number;
+  /** Transparent background; with hideRoom, a product render of just the objects. */
+  transparent?: boolean;
+  hideRoom?: boolean;
+  /** Draw what is on the screens (pictures and current video frames) into the render. */
+  includeScreens?: boolean;
+  type?: "image/png" | "image/webp" | "image/jpeg";
+  quality?: number;
+};
+export type StillResult = { blob: Blob; width: number; height: number; skippedScreens: string[] };
+
 export type SpaceStageHandle = {
+  /** Render any view at any size (independent of the on-page canvas), for downloads and the asset library. */
+  renderStill: (req: StillRequest) => Promise<StillResult | null>;
   /** Binary glTF of the current scene (for Blender and other 3D tools). */
   exportGlb: () => Promise<Blob | null>;
   /** The camera as the visitor sees it now (for "use this view" in the editor). */
   currentPose: () => CameraPose | null;
-  cameraStream: () => MediaStream | undefined;
   /**
    * Render the current view to an image, with each chapter's marker position
    * (0–1 of the frame). Used to make original stills of a space, e.g. a
@@ -41,14 +59,12 @@ type Runtime = {
   envTarget: Three.WebGLRenderTarget;
 };
 
-/** The Three.js renderer requires WebGL 2. Release the capability probe immediately. */
+/** True when this browser can draw WebGL at all (checked once, cheaply). */
 export function canUseWebGL(): boolean {
   if (typeof document === "undefined") return false;
   try {
     const c = document.createElement("canvas");
-    const context = c.getContext("webgl2");
-    context?.getExtension("WEBGL_lose_context")?.loseContext();
-    return context !== null;
+    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
   } catch {
     return false;
   }
@@ -74,11 +90,24 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   /** Hotspot buttons duplicate other controls: keep them out of the tab order. */
   hotspotsInTabOrder?: boolean;
   /** Live HTML pinned onto a television screen in the scene, with true perspective. */
-  screen?: { objectId: string; width: number; height: number; children: ReactNode };
-}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen }, ref) {
-  const screenEl = useRef<HTMLDivElement>(null);
-  const screenRef = useRef(screen);
-  screenRef.current = screen;
+  screen?: StageScreen;
+  /** Live HTML pinned onto any number of screens (phones, laptops, billboards, frames…). */
+  screens?: StageScreen[];
+  /** Object offsets from timelines (see BuiltSpace.pose). */
+  poses?: Record<string, Partial<Record<"x" | "y" | "z" | "rotationY" | "scale", number>>>;
+  /** Any click on a scene object (after the hotspot→chapter behaviour). */
+  onObjectClick?: (objectId: string) => void;
+  /** Pointer rests on a scene object (mouse/pen only); null when it leaves. */
+  onObjectHover?: (objectId: string | null) => void;
+  /** Objects that react to clicks (shown with a pointer cursor). */
+  interactiveIds?: string[];
+}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen, screens, poses, onObjectClick, onObjectHover, interactiveIds }, ref) {
+  const allScreens = screens ?? (screen ? [screen] : []);
+  const screenEls = useRef<(HTMLDivElement | null)[]>([]);
+  const screensRef = useRef(allScreens);
+  screensRef.current = allScreens;
+  const posesRef = useRef(poses);
+  posesRef.current = poses;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spots = useRef<(HTMLButtonElement | null)[]>([]);
@@ -88,9 +117,6 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     from: null as CameraPose | null,
     to: null as CameraPose | null,
     startedAt: 0,
-    duration: 1400,
-    chapter: "",
-    waypoints: [] as CameraPose[],
     look: { x: 0, y: 0 },
     wantLook: look,
     frame: 0,
@@ -102,15 +128,14 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     gap: 0,
     lastRender: 0,
   });
-  const callbacks = useRef({ onSelectStop, onReady, onFail });
-  callbacks.current = { onSelectStop, onReady, onFail };
+  const callbacks = useRef({ onSelectStop, onReady, onFail, onObjectClick, onObjectHover });
+  callbacks.current = { onSelectStop, onReady, onFail, onObjectClick, onObjectHover };
   const [ready, setReady] = useState(false);
   const spaceKey = JSON.stringify(space);
 
   // Build (and rebuild when the spec changes — Studio edits stream in here).
   useEffect(() => {
     let cancelled = false;
-    const controller = new AbortController();
     const el = canvas.current;
     if (!el) return;
     (async () => {
@@ -119,20 +144,14 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
         const { buildSpace } = await import("@/lib/create/immersive-space-three");
         if (cancelled) return;
-        const parsedSpace = JSON.parse(spaceKey) as ImmersiveSpace;
-        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion, signal: controller.signal });
-        if (cancelled) {
-          built.dispose();
-          return;
-        }
         let rt = runtime.current;
         if (!rt) {
-          const renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
+          const renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
           renderer.outputColorSpace = THREE.SRGBColorSpace;
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFShadowMap;
-          // Refresh shadows on geometry changes and during object motion.
+          // The space is static: compute shadows once per build, not every frame.
           renderer.shadowMap.autoUpdate = false;
           renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
           const scene = new THREE.Scene();
@@ -146,6 +165,16 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
           rt.scene.remove(rt.built.root);
           rt.built.dispose();
         }
+        const parsedSpace = JSON.parse(spaceKey) as ImmersiveSpace;
+        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion });
+        if (cancelled) {
+          built.dispose();
+          return;
+        }
+        // Non-fatal (e.g. an imported model that failed to load, rendered as
+        // a placeholder box instead) — the space still renders, but this
+        // must not be silently invisible to whoever is debugging it.
+        for (const w of built.warnings) console.warn("[immersive-space]", w);
         rt.built = built;
         rt.scene.add(built.root);
         rt.renderer.shadowMap.needsUpdate = true;
@@ -162,20 +191,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     })();
     return () => {
       cancelled = true;
-      controller.abort();
     };
   }, [spaceKey, reducedMotion]);
-
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const onContextLost = () => {
-      setReady(false);
-      callbacks.current.onFail?.("webgl context lost");
-    };
-    el.addEventListener("webglcontextlost", onContextLost);
-    return () => el.removeEventListener("webglcontextlost", onContextLost);
-  }, []);
 
   // Full teardown on unmount.
   useEffect(() => () => {
@@ -195,14 +212,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     const portrait = el ? el.clientHeight > el.clientWidth * 1.15 : false;
     const target = (portrait && chosen.portraitCamera) || chosen.camera;
     const to: CameraPose = { position: [...target.position] as Vec3, target: [...target.target] as Vec3, fov: target.fov };
-    const entering = s.chapter !== chosen.id && !!s.pose;
-    s.chapter = chosen.id;
-    s.waypoints = entering ? chosen.waypoints ?? [] : [];
-    s.duration = entering ? (chosen.flightSeconds ?? 1.4) * 1000 : 0;
-    s.from = s.duration && !reducedMotion ? s.pose : null;
+    s.from = s.pose ?? to;
     s.to = to;
     s.startedAt = performance.now();
-    if (!s.from) s.pose = to;
+    if (reducedMotion || !s.pose) s.pose = to;
     s.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, spaceKey, reducedMotion]);
@@ -211,6 +224,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     state.current.wantLook = look;
     state.current.dirty = true;
   }, [look]);
+  // Re-render when timeline poses move objects.
+  useEffect(() => { state.current.dirty = true; }, [poses]);
 
   // Render loop: runs only while the camera moves, the look eases or the sky drifts.
   useEffect(() => {
@@ -240,19 +255,15 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       if (!rt || !visible || !s.to) return;
       let moving = false;
       if (s.from && !reducedMotion) {
-        const t = Math.min(1, (now - s.startedAt) / s.duration);
-        s.pose = cameraFlight(s.from, s.to, s.waypoints, t);
+        const t = Math.min(1, (now - s.startedAt) / 1400);
+        s.pose = cameraBetween(s.from, s.to, t);
         if (t < 1) moving = true; else s.from = null;
       } else s.pose = s.to;
       const k = reducedMotion ? 1 : 0.14;
       s.look.x += (s.wantLook.x - s.look.x) * k;
       s.look.y += (s.wantLook.y - s.look.y) * k;
       if (Math.abs(s.wantLook.x - s.look.x) + Math.abs(s.wantLook.y - s.look.y) > 0.0005) moving = true;
-      const skyMoved = rt.built.tick(s.lite ? Infinity : now / 1000) && !s.lite;
-      if (rt.built.objectsMoved) {
-        rt.renderer.shadowMap.needsUpdate = true;
-        moving = true;
-      }
+      const skyMoved = !s.lite && rt.built.tick(now / 1000);
       if (!moving && !skyMoved && !s.dirty) return;
       s.dirty = false;
       const pose = lookAround(s.pose!, s.look);
@@ -260,6 +271,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       rt.camera.fov = pose.fov;
       rt.camera.updateProjectionMatrix();
       rt.camera.lookAt(...pose.target);
+      const ps = posesRef.current;
+      if (ps) for (const [id, p] of Object.entries(ps)) rt.built.pose(id, p);
       const t0 = performance.now();
       rt.renderer.render(rt.scene, rt.camera);
       s.cost = s.cost * 0.85 + (performance.now() - t0) * 0.15;
@@ -271,15 +284,16 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         rt.renderer.setPixelRatio(1);
         resize();
       }
-      // Pin live screen content onto the TV glass.
-      const sc = screenRef.current, el = screenEl.current;
-      const corners = sc ? rt.built.screens.get(sc.objectId) : undefined;
-      if (sc && el && corners) {
-        const pts = corners.map((c) => c.clone().project(rt.camera));
+      // Pin live content onto every screen.
+      screensRef.current.forEach((sc, k) => {
+        const el = screenEls.current[k];
+        const corners = rt.built.screenCorners(sc.objectId);
+        if (!el || !corners) return;
+        const pts = corners.map((c) => c.project(rt.camera));
         const inFront = pts.every((p) => p.z < 1);
         const m = inFront ? quadMatrix3d(sc.width, sc.height, pts.map((p) => [((p.x + 1) / 2) * box.w, ((1 - p.y) / 2) * box.h])) : null;
         el.style.transform = m ?? "scale(0)";
-      }
+      });
       // Pin hotspot buttons to their 3D anchors.
       space.stops.forEach((st, i) => {
         const btn = spots.current[i];
@@ -308,14 +322,11 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       const { exportSpaceGlb } = await import("@/lib/create/immersive-space-three");
       return exportSpaceGlb(rt.THREE, rt.built);
     },
-    cameraStream() {
-      state.current.dirty = true;
-      return runtime.current?.renderer.domElement.captureStream(30);
-    },
     currentPose() {
       const s = state.current;
       return s.pose ? lookAround(s.pose, s.look) : null;
     },
+    renderStill: (req) => renderStillRef.current(req),
     captureStill(type = "image/webp", quality = 0.82) {
       const rt = runtime.current, s = state.current;
       if (!rt || !s.pose) return null;
@@ -340,19 +351,114 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     },
   }), [space.stops]);
 
+async function renderStillImpl(req: StillRequest): Promise<StillResult | null> {
+    const rt = runtime.current, s = state.current;
+    if (!rt || !s.pose) return null;
+    const max = Math.min(4096, rt.renderer.capabilities.maxTextureSize || 4096);
+    const width = Math.max(16, Math.min(max, Math.round(req.width)));
+    const height = Math.max(16, Math.min(max, Math.round(req.height)));
+    const r = rt.renderer;
+    const prevSize = r.getSize(new rt.THREE.Vector2());
+    const prevRatio = r.getPixelRatio();
+    const prevBg = rt.scene.background;
+    const prevAspect = rt.camera.aspect;
+    let pose: CameraPose;
+    if (req.stop != null) {
+      const st = space.stops[Math.max(0, Math.min(space.stops.length - 1, req.stop))]!;
+      const portrait = height > width * 1.15 && Boolean(st.portraitCamera);
+      const cam = (portrait && st.portraitCamera) || st.camera;
+      // Chapter cameras are framed for 16:9 (portrait ones for 9:16). For a narrower frame, widen the
+      // vertical angle so the same width of the scene stays in shot instead of cropping the subject.
+      const designed = portrait ? 9 / 16 : 16 / 9, aspect = width / height;
+      const fov = aspect < designed
+        ? Math.min(100, (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * (designed / aspect)) * 180) / Math.PI)
+        : cam.fov;
+      pose = { position: [...cam.position] as Vec3, target: [...cam.target] as Vec3, fov };
+    } else pose = lookAround(s.pose, s.look);
+    try {
+      r.setPixelRatio(1);
+      r.setSize(width, height, false);
+      rt.camera.aspect = width / height;
+      rt.camera.position.set(...pose.position);
+      rt.camera.fov = pose.fov;
+      rt.camera.updateProjectionMatrix();
+      rt.camera.lookAt(...pose.target);
+      if (req.transparent) { rt.scene.background = null; r.setClearColor(0x000000, 0); }
+      if (req.hideRoom) rt.built.setStructureVisible(false);
+      r.shadowMap.needsUpdate = true;
+      r.render(rt.scene, rt.camera);
+      // Copy out in the same task (the drawing buffer isn't preserved).
+      const out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext("2d")!;
+      ctx.drawImage(r.domElement, 0, 0, width, height);
+      const skippedScreens: string[] = [];
+      if (req.includeScreens) {
+        screensRef.current.forEach((sc, k) => {
+          const corners = rt.built.screenCorners(sc.objectId);
+          const media = screenEls.current[k]?.querySelector("video, img") as HTMLVideoElement | HTMLImageElement | null;
+          if (!corners || !media) return;
+          const pts = corners.map((c) => c.project(rt.camera));
+          if (!pts.every((p) => p.z < 1)) return;
+          const quad = pts.map((p) => [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] as [number, number]);
+          try { drawQuad(ctx, media, quad); } catch { skippedScreens.push(sc.objectId); }
+        });
+      }
+      const type = req.type ?? (req.transparent ? "image/png" : "image/webp");
+      const blob = await new Promise<Blob | null>((res) => {
+        try { out.toBlob(res, type, req.quality ?? 0.86); } catch { res(null); }
+      });
+      if (!blob) {
+        // A screen drew a picture from another site without permission, which blocks export: retry without screens.
+        if (req.includeScreens) return renderStillImpl({ ...req, includeScreens: false }).then((x: StillResult | null) => (x ? { ...x, skippedScreens: screensRef.current.map((sc) => sc.objectId) } : x));
+        return null;
+      }
+      return { blob, width, height, skippedScreens };
+    } finally {
+      if (req.hideRoom) rt.built.setStructureVisible(true);
+      rt.scene.background = prevBg;
+      r.setPixelRatio(prevRatio);
+      r.setSize(prevSize.x, prevSize.y, false);
+      rt.camera.aspect = prevAspect;
+      rt.camera.updateProjectionMatrix();
+      r.shadowMap.needsUpdate = true;
+      s.dirty = true;
+    }
+  }
+
+  const renderStillRef = useRef(renderStillImpl);
+  useEffect(() => { renderStillRef.current = renderStillImpl; });
+
   // Click on the 3D scene: if it hits an object that a stop points at, go there.
   const down = useRef<{ x: number; y: number } | null>(null);
-  function pick(clientX: number, clientY: number) {
+  function hitAt(clientX: number, clientY: number): string | undefined {
     const rt = runtime.current, el = host.current;
-    if (!rt || !el) return;
+    if (!rt || !el) return undefined;
     const r = el.getBoundingClientRect();
     const ray = new rt.THREE.Raycaster();
     ray.setFromCamera(new rt.THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), rt.camera);
     const hit = ray.intersectObject(rt.built.root, true).find((h) => typeof h.object.userData.objectId === "string");
-    const id = hit?.object.userData.objectId as string | undefined;
+    return hit?.object.userData.objectId as string | undefined;
+  }
+  const hover = useRef<{ id: string | null; at: number }>({ id: null, at: 0 });
+  function move(e: React.PointerEvent) {
+    if (e.pointerType === "touch" || down.current) return;
+    const now = performance.now();
+    if (now - hover.current.at < 120) return;
+    hover.current.at = now;
+    const id = hitAt(e.clientX, e.clientY) ?? null;
+    if (host.current) host.current.style.cursor = id && (interactiveIds?.includes(id) || space.stops.some((st) => st.hotspot?.objectId === id)) ? "pointer" : "";
+    if (id === hover.current.id) return;
+    hover.current.id = id;
+    callbacks.current.onObjectHover?.(id);
+  }
+  function pick(clientX: number, clientY: number) {
+    const id = hitAt(clientX, clientY);
     if (!id) return;
     const i = space.stops.findIndex((st) => st.hotspot?.objectId === id);
     if (i >= 0) callbacks.current.onSelectStop?.(i);
+    callbacks.current.onObjectClick?.(id);
   }
 
   return (
@@ -362,6 +468,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       data-ready={ready ? "true" : "false"}
       data-testid="space-stage"
       onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerMove={move}
+      onPointerLeave={() => { if (hover.current.id) { hover.current.id = null; callbacks.current.onObjectHover?.(null); } }}
       onPointerUp={(e) => {
         const d = down.current;
         down.current = null;
@@ -370,12 +478,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       style={{ position: "absolute", inset: 0, overflow: "hidden" }}
     >
       <canvas ref={canvas} role="img" aria-label={label} style={{ display: "block", width: "100%", height: "100%" }} />
-      {screen ? (
-        <div ref={screenEl} className="kebu-space-screen" data-testid="space-screen"
-          style={{ position: "absolute", left: 0, top: 0, width: screen.width, height: screen.height, transformOrigin: "0 0", transform: "scale(0)", pointerEvents: "none" }}>
-          {screen.children}
+      {allScreens.map((sc, k) => (
+        <div key={sc.objectId} ref={(el) => { screenEls.current[k] = el; }} className="kebu-space-screen" data-testid="space-screen" data-object={sc.objectId}
+          style={{ position: "absolute", left: 0, top: 0, width: sc.width, height: sc.height, transformOrigin: "0 0", transform: "scale(0)", pointerEvents: "none" }}>
+          {sc.children}
         </div>
-      ) : null}
+      ))}
       {space.stops.map((st, i) => st.hotspot ? (
         <button
           key={st.id}
@@ -396,3 +504,53 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     </div>
   );
 });
+
+/**
+ * Draw a picture or video frame into a perspective quad (TL TR BR BL) on a 2D
+ * canvas: the quad is split into a grid of small triangles, each mapped with
+ * an affine transform, which is visually exact at this subdivision.
+ */
+function drawQuad(ctx: CanvasRenderingContext2D, media: HTMLImageElement | HTMLVideoElement, quad: [number, number][]) {
+  const sw = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
+  const sh = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
+  if (!sw || !sh) return;
+  // Cover-fit the source into the screen's aspect.
+  const qw = Math.hypot(quad[1]![0] - quad[0]![0], quad[1]![1] - quad[0]![1]);
+  const qh = Math.hypot(quad[3]![0] - quad[0]![0], quad[3]![1] - quad[0]![1]);
+  const target = qw / Math.max(1, qh), src = sw / sh;
+  let cw = sw, ch = sh;
+  if (src > target) cw = sh * target; else ch = sw / target;
+  const ox = (sw - cw) / 2, oy = (sh - ch) / 2;
+  const N = 10;
+  const at = (u: number, v: number): [number, number] => {
+    // Bilinear position inside the quad.
+    const [a, b, c, d] = quad as [[number, number], [number, number], [number, number], [number, number]];
+    const top = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    const bot = [d[0] + (c[0] - d[0]) * u, d[1] + (c[1] - d[1]) * u];
+    return [top[0]! + (bot[0]! - top[0]!) * v, top[1]! + (bot[1]! - top[1]!) * v];
+  };
+  const tri = (s0: [number, number], s1: [number, number], s2: [number, number], d0: [number, number], d1: [number, number], d2: [number, number]) => {
+    const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+    if (!den) return;
+    const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+    const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+    const c = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+    const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+    ctx.save();
+    ctx.beginPath();
+    // Grow each triangle a hair so neighbours don't leave seams.
+    const cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3;
+    const g = (p: [number, number]) => [p[0] + Math.sign(p[0] - cx) * 0.6, p[1] + Math.sign(p[1] - cy) * 0.6] as const;
+    ctx.moveTo(...g(d0)); ctx.lineTo(...g(d1)); ctx.lineTo(...g(d2)); ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(a, b, c, d, d0[0] - a * s0[0] - c * s0[1], d0[1] - b * s0[0] - d * s0[1]);
+    ctx.drawImage(media, 0, 0, sw, sh);
+    ctx.restore();
+  };
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const u0 = i / N, u1 = (i + 1) / N, v0 = j / N, v1 = (j + 1) / N;
+    const s = (u: number, v: number): [number, number] => [ox + u * cw, oy + v * ch];
+    tri(s(u0, v0), s(u1, v0), s(u1, v1), at(u0, v0), at(u1, v0), at(u1, v1));
+    tri(s(u0, v0), s(u1, v1), s(u0, v1), at(u0, v0), at(u1, v1), at(u0, v1));
+  }
+}

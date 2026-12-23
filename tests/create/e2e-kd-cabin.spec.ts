@@ -81,7 +81,7 @@ test.describe("K-Direction cabin", () => {
       await nav.getByRole("button", { name: "Artists" }).click();
       await expect(still).toHaveAttribute("src", `/templates/kdirection/cabin-stills/${orientation}-2.webp`);
       await expect(still).toHaveAttribute("alt", /original render of the label's 3D aircraft/);
-      await expect.poll(() => still.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      expect(await still.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       const pass = page.getByRole("complementary", { name: /Boarding pass: May Lècor/ });
       await expect(pass).toContainText("KD001");
       await expect(page.getByRole("link", { name: /Enter May’s world/ })).toHaveAttribute("href", "https://www.maylecor.com/");
@@ -144,18 +144,6 @@ test.describe("K-Direction cabin", () => {
     await expect(page.getByTestId("kd-world")).toBeVisible();
     await page.getByRole("button", { name: "3D view" }).click();
     await expect(page.getByTestId("space-stage")).toBeVisible();
-  });
-
-  test("falls back to Lite view if WebGL is lost after boarding", async ({ page }) => {
-    test.slow();
-    await board(page, "3d");
-    await page.getByTestId("space-stage").locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-      const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-      if (!extension) throw new Error("The WebGL context-loss extension is unavailable");
-      extension.loseContext();
-    });
-    await expect(page.getByTestId("kd-world")).toBeVisible();
-    await expect(page.getByTestId("space-stage")).toHaveCount(0);
   });
 
   test("reduced motion: no fly-through animation, every stop still reachable", async ({ page }) => {

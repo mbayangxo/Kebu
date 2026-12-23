@@ -45,6 +45,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/shop/notify-owner", () => ({
   resolveOrderChannel: () => "web",
+  storedOrderChannel: (channel: string) => (channel === "whatsapp" || channel === "demo" ? channel : "web"),
   notifyShopOwnerOfOrder: async () => {},
 }));
 vi.mock("@/lib/shop/payment-ledger", () => ({
@@ -180,6 +181,9 @@ function cartRequest(body: Record<string, unknown>) {
 }
 const params = { params: Promise.resolve({ subdomain: "store" }) };
 
+// A physical product travels, so guest checkout carries an Africa-first
+// delivery address (lib/shop/delivery-address.ts) — still no account needed.
+const deliveryAddress = { phone: "221770000000", countryCode: "SN", city: "Dakar", area: "Médina", landmark: "Opposite the Grande Mosquée" };
 const baseOrderBody = {
   attemptId: ATTEMPT_ID,
   productId: PRODUCT_ID,
@@ -188,6 +192,10 @@ const baseOrderBody = {
   customerNote: "",
   // "Book" is a physical product in this fixture (no is_digital on its mocked
   // row) — a real delivery address is required since 20261217120000.
+  // This matches app/api/public/sites/[subdomain]/orders/route.ts's flat
+  // ShopDeliveryAddress shape (deliveryAddressColumnsForInsert), which is
+  // what this route still uses post-merge — not the structured
+  // DeliveryAddress shape used by the cart/checkout route below.
   deliveryAddress: { city: "Dakar", addressLine: "Sacré-Coeur 3, Villa 12", landmark: "", instructions: "" },
 };
 const baseCartBody = {
@@ -196,6 +204,7 @@ const baseCartBody = {
   customerName: "Awa",
   customerPhone: "221770000000",
   customerNote: "",
+  deliveryAddress,
 };
 
 beforeEach(() => {
@@ -262,6 +271,20 @@ describe("guest checkout — single-item buy now (app/api/public/sites/[subdomai
 
     expect(res.status).toBe(200);
     expect(admin.from).not.toHaveBeenCalledWith("shop_checkout_email_otps");
+  });
+
+  it("asks a guest for a delivery address on a physical product, without creating the order", async () => {
+    const admin = makeAdmin("none", { data: null, error: null });
+    adminMocks.createServiceClient.mockReturnValue(admin);
+    const { POST } = await import("@/app/api/public/sites/[subdomain]/orders/route");
+    const { deliveryAddress: _omit, ...noAddress } = baseOrderBody;
+    void _omit;
+
+    const res = await POST(ordersRequest(noAddress), params);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "delivery_address_required" });
+    expect(admin.rpc).not.toHaveBeenCalled();
   });
 
   it("does not require a token when the signed-in shopper uses their own account email", async () => {

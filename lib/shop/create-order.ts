@@ -1,3 +1,4 @@
+import { deliveryFieldsSchema } from "@/lib/shop/delivery-address";
 import { z } from "zod";
 import {
   normalizeWhatsAppPhone,
@@ -67,7 +68,8 @@ export const shopOrderInputSchema = z
     deliveryAddress: shopDeliveryAddressSchema.optional(),
   })
   .and(shopGiftFieldsSchema)
-  .and(orderTypeFieldsSchema);
+  .and(orderTypeFieldsSchema)
+  .and(deliveryFieldsSchema);
 
 export type ShopOrderInput = z.infer<typeof shopOrderInputSchema>;
 

@@ -68,3 +68,23 @@ describe("commerce insights order + visitor sources", () => {
     expect(summary.visitorSources.referrers.some((r) => r.referrer === "wa.me")).toBe(true);
   });
 });
+
+describe("storedOrderChannel", () => {
+  it("only ever stores values shop_orders_channel_check accepts", async () => {
+    const { storedOrderChannel } = await import("@/lib/shop/notify-owner");
+    const allowed = new Set(["whatsapp", "demo", "web", "pos"]);
+    for (const pay of ["joko", "mobile_money", "whatsapp", "paypal", "card", undefined]) {
+      for (const hint of ["joko", "wave", "share", "social", "qr", "web", "demo", undefined]) {
+        expect(allowed.has(storedOrderChannel(resolveOrderChannel({ paymentPreference: pay, clientChannel: hint })))).toBe(true);
+      }
+    }
+  });
+  it("keeps WhatsApp and demo orders as they were and files JOKO/Wave/share orders as web", async () => {
+    const { storedOrderChannel } = await import("@/lib/shop/notify-owner");
+    expect(storedOrderChannel("whatsapp")).toBe("whatsapp");
+    expect(storedOrderChannel("demo")).toBe("demo");
+    expect(storedOrderChannel("joko")).toBe("web");
+    expect(storedOrderChannel("wave")).toBe("web");
+    expect(storedOrderChannel("qr")).toBe("web");
+  });
+});

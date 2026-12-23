@@ -24,7 +24,7 @@ import { startShopOrderProviderCheckout } from "@/lib/shop/adapter-checkout";
 import { allocateShopOrderNumber } from "@/lib/shop/codes";
 import { createServiceClient } from "@/lib/opportunity/admin";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
-import { notifyShopOwnerOfOrder, resolveOrderChannel } from "@/lib/shop/notify-owner";
+import { notifyShopOwnerOfOrder, resolveOrderChannel, storedOrderChannel } from "@/lib/shop/notify-owner";
 import {
   railFromPaymentPreference,
   recordPaymentLedgerEvent,
@@ -33,6 +33,7 @@ import { quoteShippingCorridor } from "@/lib/shop/shipping-corridors";
 import { enrollInFlows } from "@/lib/email/automation-flows";
 import { assertCheckoutEmailVerified } from "@/lib/shop/checkout-email-otp";
 import { orderTypeColumnsForInsert } from "@/lib/shop/order-type";
+import { resolveCheckoutDelivery, saveAddressToBook } from "@/lib/shop/checkout-fulfilment";
 
 export const dynamic = "force-dynamic";
 
@@ -194,6 +195,17 @@ export async function POST(req: Request, { params }: Params) {
   // file.
   const fingerprint = createHash("sha256").update(JSON.stringify([customerUserId, input])).digest("hex");
 
+  // Physical goods travelling to the buyer need a delivery address; digital,
+  // pickup and dine-in orders never store one (lib/shop/checkout-fulfilment.ts).
+  const delivery = await resolveCheckoutDelivery({
+    admin: svc,
+    projectId: dep.project_id,
+    productIds: [sold.id],
+    orderType: input.orderType ?? null,
+    deliveryAddress: input.deliveryAddress,
+  });
+  if (!delivery.ok) return NextResponse.json(delivery.body, { status: delivery.status });
+
   const productUpc =
     typeof (sold as { upc?: string | null }).upc === "string"
       ? (sold as { upc: string }).upc
@@ -242,7 +254,7 @@ export async function POST(req: Request, { params }: Params) {
       .slice(0, 400),
     payment_preference: input.paymentPreference ?? "whatsapp",
     status: "pending" as const,
-    channel: orderChannel,
+    channel: storedOrderChannel(orderChannel),
     order_number: orderNumber,
     ...giftColumnsForInsert(input),
   };
@@ -264,6 +276,7 @@ export async function POST(req: Request, { params }: Params) {
     insertBase.shipping_quote_version = shippingQuote.quoteVersion;
   }
   Object.assign(insertBase, orderTypeColumnsForInsert(input));
+  if (delivery.snapshot) insertBase.delivery_address = delivery.snapshot;
 
   // A delivery address is required once the ordered product is physical
   // (non-digital) — gated the same way the cart checkout gates it. A
@@ -349,6 +362,10 @@ export async function POST(req: Request, { params }: Params) {
       },
       { headers: kebuTransferHeaders(bodyBytes0, "place_order", parseDataModeHeader(req)) },
     );
+  }
+
+  if (customerUserId && input.saveDeliveryAddress && input.deliveryAddress && delivery.snapshot) {
+    await saveAddressToBook(await createServerSupabase(), customerUserId, input.deliveryAddress);
   }
 
   async function afterOrderSaved(

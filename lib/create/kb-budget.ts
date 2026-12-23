@@ -141,6 +141,7 @@ export function kebuTransferHeaders(usedBytes: number, action: KbAction, mode: D
 export function maxUploadBytesForMode(kind: SiteAssetKind, mode: DataMode): number {
   const base = SITE_ASSET_SPECS[kind].maxBytes;
   if (mode === "normal") return base;
+  if (kind === "space") return base; // small validated JSON; the cap is already tight
   if (kind === "audio" || kind === "video" || kind === "model") {
     return mode === "ultra" || mode === "offline" ? Math.min(base, 8_000_000) : Math.min(base, 15_000_000);
   }

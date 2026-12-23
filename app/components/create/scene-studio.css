@@ -2,11 +2,6 @@
 .kscene .ks-stage{top:0;height:100svh;min-height:450px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#34373c,#090a0c);touch-action:pan-y pinch-zoom;color:white}
 .ks-space,.ks-shot,.ks-shot>img,.ks-shot>video{position:absolute;inset:0;width:100%;height:100%!important}
 .ks-space{overflow:hidden}
-.kscene .ks-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.kscene .ks-backdrop + .ks-space .ks-shot>img{object-fit:contain;top:9%;height:min(44cqw,61svh)!important}
-.ks-shot:has(.ks-model)>.ks-side-cover{display:none}
-.kscene .ks-side-product{position:absolute;top:9%;width:27%;height:min(44cqw,61svh);background:transparent;border:0;cursor:pointer}
-.kscene .ks-side-product:focus-visible{outline-offset:-4px}
 .ks-shot{transform-style:preserve-3d;transition-property:transform,opacity;transition-timing-function:cubic-bezier(.2,.78,.13,1)}
 .ks-shot>img,.ks-shot>video{object-fit:cover}
 .ks-shot>.ks-front{object-fit:contain;pointer-events:none}
@@ -64,6 +59,8 @@
 
 .ks-layer.ks-trigger{pointer-events:auto;cursor:pointer;background:transparent;border:0;padding:0;min-width:44px;min-height:44px;z-index:3}
 .ks-layer.ks-trigger:focus-visible,.ks-layer.ks-trigger[aria-pressed=true]{outline:3px solid white;outline-offset:3px;box-shadow:0 0 0 7px #201833;border-radius:8px}
+/* Locked by an unmet trigger condition — visible, not hidden, honestly inert. */
+.ks-layer.ks-trigger:disabled{cursor:not-allowed;opacity:.45;filter:grayscale(.6)}
 
 .ks-readable{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.ks-layer .ks-unit{transform:none!important;opacity:1!important}}
@@ -79,3 +76,8 @@
 
 .ks-camera-preview{position:relative;overflow:hidden;aspect-ratio:1}
 .ks-camera-preview .ks-model{width:88%;inset:0;margin:auto}
+.kscene .ks-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kscene .ks-backdrop + .ks-space .ks-shot>img{object-fit:contain;top:9%;height:min(44cqw,61svh)!important}
+.ks-shot:has(.ks-model)>.ks-side-cover{display:none}
+.kscene .ks-side-product{position:absolute;top:9%;width:27%;height:min(44cqw,61svh);background:transparent;border:0;cursor:pointer}
+.kscene .ks-side-product:focus-visible{outline-offset:-4px}

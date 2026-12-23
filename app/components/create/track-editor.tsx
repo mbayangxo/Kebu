@@ -26,17 +26,16 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  const track=tracks[index];
  const frame=track && pose(track.frames,at);
  const exists=track?.frames.some(f=>f.at===at);
+ const nextFrame=track?.frames.find(f=>f.at>at);
  function change(patch:Partial<Track>){
    play(false);
-   save(tracks.map((t,i)=>i===index?{...t,...patch}:t));
+   // A layer saved before conditions existed has no id yet — give it one the
+   // moment it's actually edited, not just from opening the editor.
+   save(tracks.map((t,i)=>i===index?{...t,...(t.id?{}:{id:crypto.randomUUID()}),...patch}:t));
  }
  function key(patch:Partial<Frame>){
    const frames=track.frames.filter(f=>f.at!==at);
-   // A curved segment can travel outside the editable canvas between its keys.
-   const next = {...frame, ...patch, at};
-   next.x = Math.min(100, Math.max(0, next.x));
-   next.y = Math.min(100, Math.max(0, next.y));
-   change({frames:[...frames,next].sort((a,b)=>a.at-b.at)});
+   change({frames:[...frames,{...frame,...patch,at}].sort((a,b)=>a.at-b.at)});
  }
  return <details className="my-3 rounded-xl border p-3 text-xs">
  <summary className="cursor-pointer font-semibold">Layer timeline · {tracks.length}/8</summary>
@@ -50,7 +49,7 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  <div className="flex flex-wrap gap-2 my-2">
  {(["image","text","link"] as const).map(kind=><button type="button" className="rounded border p-2" key={kind} disabled={tracks.length>=8} onClick={()=>{
    select(tracks.length);play(false);seek(0);
-   save([...tracks,{kind,label:kind==="link"?"Explore":kind==="text"?"Headline":"",url:"",frames:[{...start}]}]);
+   save([...tracks,{id:crypto.randomUUID(),kind,label:kind==="link"?"Explore":kind==="text"?"Headline":"",url:"",frames:[{...start}]}]);
  }}>+ {kind}</button>)}</div>
  <details>
  <summary>Animated stickers</summary>
@@ -58,7 +57,7 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  {["🎀","🦋","✨","🌸","💿","📸","🎬","🎧","🌍","✈️","💌","🪩"].map(icon=>
  <button key={icon} type="button" className="p-2 text-xl" aria-label={"Add "+icon} disabled={tracks.length>=8} onClick={()=>{
    select(tracks.length);seek(0);play(true);
-   save([...tracks,{kind:"text",url:"",label:icon,frames:[
+   save([...tracks,{id:crypto.randomUUID(),kind:"text",url:"",label:icon,frames:[
      {...start,x:30,y:48,rotation:-15,scale:.8},
      {...start,at:50,x:38,y:26,rotation:12,scale:1.35},
      {...start,at:100,x:46,y:38,rotation:0}
@@ -80,7 +79,7 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  {track&&<>
  <div className="flex flex-wrap gap-2">
  <button type="button" disabled={tracks.length>=8} onClick={()=>{
- play(false);save([...tracks,{...track}]);select(tracks.length);
+ play(false);save([...tracks,{...track,id:crypto.randomUUID()}]);select(tracks.length);
  }}>Duplicate layer</button>
  {[-1,1].map(delta=><button type="button" key={delta} disabled={!tracks[index+delta]} onClick={()=>{
  const next=tracks.slice();next[index]=tracks[index+delta];next[index+delta]=track;
@@ -108,8 +107,37 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  <option value="none">None</option><option value="click">Click or tap</option><option value="hover">Hover or tap</option>
  </select></label>
  {track.trigger&&<><label>Show other layers at {track.trigger.goto}%
- <input className="block w-full" type="range" min="0" max="100" value={track.trigger.goto} onChange={e=>change({trigger:{on:track.trigger!.on,goto:+e.target.value}})}/></label>
- <p>The control stays in place. Activate again or press Escape to reset. Scroll to resume the timeline.</p></>}
+ <input className="block w-full" type="range" min="0" max="100" value={track.trigger.goto} onChange={e=>change({trigger:{...track.trigger!,goto:+e.target.value}})}/></label>
+ <p>The control stays in place. Activate again or press Escape to reset. Scroll to resume the timeline.</p>
+ <label>Condition<select className="block w-full border p-2" value={track.trigger.requires?.track??"none"} onChange={e=>{
+   const other=e.target.value;
+   change({trigger:other==="none"?{...track.trigger!,requires:undefined}:{...track.trigger!,requires:{track:other,state:track.trigger!.requires?.state??"active",otherwise:track.trigger!.requires?.otherwise}}});
+ }}>
+ <option value="none">Always available</option>
+ {tracks.filter(o=>o.id&&o.id!==track.id).map(o=><option key={o.id} value={o.id}>Only react to "{o.label||o.kind}"</option>)}
+ </select></label>
+ {track.trigger.requires&&<>
+ <label>Required state<select className="block w-full border p-2" value={track.trigger.requires.state} onChange={e=>change({trigger:{...track.trigger!,requires:{...track.trigger!.requires!,state:e.target.value==="inactive"?"inactive":"active"}}})}>
+ <option value="active">is currently open</option><option value="inactive">is currently closed</option>
+ </select></label>
+ <label className="flex items-center gap-2"><input type="checkbox" checked={track.trigger.requires.otherwise!==undefined} onChange={e=>change({trigger:{...track.trigger!,requires:{...track.trigger!.requires!,otherwise:e.target.checked?(at<50?100:0):undefined}}})}/>Go somewhere else when the condition isn't met</label>
+ {track.trigger.requires.otherwise!==undefined&&<label>Otherwise, go to {track.trigger.requires.otherwise}%
+ <input className="block w-full" type="range" min="0" max="100" value={track.trigger.requires.otherwise} onChange={e=>change({trigger:{...track.trigger!,requires:{...track.trigger!.requires!,otherwise:+e.target.value}}})}/></label>}
+ <p>{track.trigger.requires.otherwise!==undefined?"A real branch: it jumps to a different place depending on the condition.":"Locked and shown dimmed until the condition is met — nothing happens if activated early."}</p>
+ </>}
+ {track.trigger.on==="click"&&<label>Also open a page when activated (optional)<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.trigger.open??""} onChange={e=>change({trigger:{...track.trigger!,open:e.target.value||undefined}})}/></label>}
+ {track.trigger.open&&<p>Navigates there the moment this control actually acts — locked, it still does nothing.</p>}
+ </>}
+ <label>Mask<select className="block w-full border p-2" value={track.mask?.shape??"none"} onChange={e=>{
+   const shape=e.target.value;
+   change({mask:shape==="none"?undefined:{shape:shape as NonNullable<Track["mask"]>["shape"]}});
+ }}>
+ <option value="none">None (fully visible)</option>
+ <option value="circle">Circle</option><option value="diamond">Diamond</option>
+ <option value="rect-left">Wipe from left</option><option value="rect-right">Wipe from right</option>
+ <option value="rect-up">Wipe from bottom</option><option value="rect-down">Wipe from top</option>
+ </select></label>
+ {track.mask&&<p>Set "Reveal" below for each keyframe — 0% hides the layer behind the mask shape, 100% shows it fully.</p>}
  </>}
  {track.kind==="link"&&<label>Destination<input className="block w-full border p-2" maxLength={500} placeholder="https://… or /path" value={track.url} onChange={e=>change({url:e.target.value})}/></label>}
  {track.kind==="image"&&<AssetUrlPicker projectId={projectId} label="Cutout" value={track.url} onChange={url=>change({url})}/>}
@@ -121,13 +149,20 @@ export function TrackEditor({src,tracks=[],save,projectId}:{src?:string;tracks?:
  if(frames!==track.frames){change({frames});seek(next)}
  }}/></label>}
  <fieldset disabled={!exists&&track.frames.length>=20}>
- {controls.map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
+ {(track.mask?[...controls,["maskReveal","Mask reveal (%)",0,100,1] as const]:controls).map(([prop,label,min,max,step])=><label className="block mt-2" key={prop}>{label} · {Number(frame[prop].toFixed(2))}
  <input className="block w-full" type="range" min={min} max={max} step={step} value={frame[prop]} onChange={e=>key({[prop]:+e.target.value})}/></label>)}
- {exists && at < track.frames[track.frames.length-1].at && <label className="block">Path bend · {frame.bend ?? 0}%
- <input className="block w-full" aria-label="Path bend" type="range" min="-100" max="100" value={frame.bend ?? 0} onChange={e=>key({bend:Number(e.target.value)})}/></label>}
  <label>Motion to next frame<select className="block w-full border p-2" value={frame.ease} onChange={e=>key({ease:e.target.value as Frame["ease"]})}>{["linear","smooth","in","out","hold","settle","bounce"].map(v=><option key={v}>{v}</option>)}</select></label>
+ {nextFrame&&<label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={!!frame.curve} onChange={e=>key({curve:e.target.checked?{x:(frame.x+nextFrame.x)/2,y:(frame.y+nextFrame.y)/2}:undefined})}/>Curve toward a point on the way to the next keyframe</label>}
+ {nextFrame&&frame.curve&&<>
+ <label className="block mt-2">Curve point · across {Number(frame.curve.x.toFixed(2))}%<input className="block w-full" type="range" min={0} max={100} value={frame.curve.x} onChange={e=>key({curve:{...frame.curve!,x:+e.target.value}})}/></label>
+ <label className="block mt-2">Curve point · down {Number(frame.curve.y.toFixed(2))}%<input className="block w-full" type="range" min={0} max={100} value={frame.curve.y} onChange={e=>key({curve:{...frame.curve!,y:+e.target.value}})}/></label>
+ </>}
  </fieldset>
- <button type="button" className="mt-3 underline" onClick={()=>save(tracks.filter((_,i)=>i!==index))}>Remove layer</button>
+ <button type="button" className="mt-3 underline" onClick={()=>{
+   const removedId=track.id;
+   save(tracks.filter((_,i)=>i!==index)
+     .map(t=>t.trigger?.requires?.track===removedId?{...t,trigger:{...t.trigger!,requires:undefined}}:t));
+ }}>Remove layer</button>
  </>}
  </details>
 }

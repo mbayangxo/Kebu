@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type * as Three from "three";
-import { fetchModel } from "@/lib/create/fetch-model";
-import { directedPose, type CameraKey, type Hotspot } from "@/lib/create/model-camera";
+import { directedPose, type CameraKey, fetchModel, type Hotspot } from "@/lib/create/model-camera";
 
 const noHotspots:Hotspot[]=[];
 type Runtime = {

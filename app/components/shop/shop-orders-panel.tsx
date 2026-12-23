@@ -9,6 +9,8 @@ import { deliveryLabel, nextDeliveryStatuses, type LocalDeliveryStatus } from "@
 import { prepLabel, nextPrepStatuses } from "@/lib/shop/prep-progress";
 import type { PrepStatus } from "@/lib/shop/order-type";
 import { orderTypeLabel, type ShopOrderType } from "@/lib/create/site-commerce";
+import { formatDeliveryAddressLines, readStoredDeliveryAddress } from "@/lib/shop/delivery-address";
+import { OrderReceiptDialog } from "@/app/components/shop/order-receipt-dialog";
 
 type ShopOrder = {
   id: string;
@@ -52,6 +54,7 @@ type ShopOrder = {
   archived_at?: string | null;
   customer_notified_at?: string | null;
   created_at: string;
+  delivery_address?: unknown;
   items?: {
     product_name: string;
     product_upc?: string | null;
@@ -118,6 +121,7 @@ export function ShopOrdersPanel({
   const [filter, setFilter] = useState<FilterTab>("open");
   const [celebrating, setCelebrating] = useState<1 | 2 | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [receiptFor, setReceiptFor] = useState<ShopOrder | null>(null);
   const [demoBusy, setDemoBusy] = useState<1 | 2 | null>(null);
   const [demoHint, setDemoHint] = useState<string | null>(null);
   const [draft, setDraft] = useState<
@@ -443,28 +447,31 @@ export function ShopOrdersPanel({
                 {order.customer_note ? (
                   <p className="mt-1 text-xs opacity-80">{order.customer_note}</p>
                 ) : null}
-                {order.delivery_address_line || order.delivery_city ? (
-                  <section className="mt-2 rounded-lg border border-black/10 bg-white p-2 text-xs">
-                    <p className="text-[10px] font-bold uppercase tracking-wider opacity-50">
-                      Deliver to
-                    </p>
-                    <p className="mt-0.5 font-semibold">
-                      {order.delivery_recipient_name || order.customer_name}
-                      {order.delivery_phone ? ` · ${order.delivery_phone}` : ""}
-                    </p>
-                    <p className="opacity-80">
-                      {[order.delivery_address_line, order.delivery_city, order.delivery_country_code]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </p>
-                    {order.delivery_landmark ? (
-                      <p className="opacity-70">Landmark: {order.delivery_landmark}</p>
-                    ) : null}
-                    {order.delivery_instructions ? (
-                      <p className="opacity-70">Note: {order.delivery_instructions}</p>
-                    ) : null}
-                  </section>
-                ) : null}
+                {(() => {
+                  const address = readStoredDeliveryAddress(order.delivery_address);
+                  if (!address) return null;
+                  const [contact, ...rest] = formatDeliveryAddressLines(address);
+                  return (
+                    <div className="mt-2 rounded-lg border border-black/10 bg-white p-2 text-xs" data-testid="order-delivery-address">
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.muted }}>Deliver to</p>
+                      <p className="font-semibold">{contact}</p>
+                      {rest.map((l, i) => (
+                        <p key={i} className={l.startsWith("Landmark:") ? "font-medium" : "opacity-80"}>{l}</p>
+                      ))}
+                      {address.lat !== undefined && address.lng !== undefined ? (
+                        <a
+                          className="underline"
+                          style={{ color: KEBU.orange }}
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`https://www.openstreetmap.org/?mlat=${address.lat}&mlon=${address.lng}#map=18/${address.lat}/${address.lng}`}
+                        >
+                          Open map pin
+                        </a>
+                      ) : null}
+                    </div>
+                  );
+                })()}
                 {order.tracking_number || order.tracking_url ? (
                   <p className="mt-1 text-[11px]">
                     Track: {order.carrier ? `${order.carrier} · ` : ""}
@@ -489,9 +496,19 @@ export function ShopOrdersPanel({
                     ) : null}
                   </p>
                 ) : null}
-                <p className="mt-1 text-[10px] uppercase tracking-wider opacity-50">
-                  {new Date(order.created_at).toLocaleString()}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="text-[10px] uppercase tracking-wider opacity-50">
+                    {new Date(order.created_at).toLocaleString()}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setReceiptFor(order)}
+                    className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ border: `1px solid ${KEBU.border}`, background: "#fff" }}
+                  >
+                    Receipt
+                  </button>
+                </div>
 
                 {deliveryTrackingAvailable && (
                   order.delivery_status || order.status === "pending" || order.status === "contacted"
@@ -705,6 +722,15 @@ export function ShopOrdersPanel({
           })}
         </ul>
       )}
+      {receiptFor ? (
+        <OrderReceiptDialog
+          projectId={projectId}
+          orderId={receiptFor.id}
+          orderNumber={receiptFor.order_number ?? receiptFor.id.slice(0, 8).toUpperCase()}
+          customerEmail={receiptFor.customer_email ?? null}
+          onClose={() => setReceiptFor(null)}
+        />
+      ) : null}
     </section>
   );
 }

@@ -1,0 +1,49 @@
+/* Visual chapters — pinned scroll story with layered original illustrations. */
+.vch{position:relative;color:inherit}
+.vch-heading{font-size:clamp(1.6rem,3vw,2.6rem);font-weight:700;letter-spacing:-.02em;margin:0 0 1rem}
+.vch-num{display:inline-flex;align-items:baseline;gap:.2rem;font-weight:700;font-size:.95rem;color:var(--ch-a);letter-spacing:.08em}
+.vch-num small{opacity:.55;font-size:.8em}
+.vch-words h3{font-size:clamp(1.8rem,4.2vw,3.6rem);line-height:1.02;letter-spacing:-.03em;margin:.4rem 0 .8rem;font-weight:800}
+.vch-words p{font-size:clamp(1rem,1.35vw,1.2rem);line-height:1.6;max-width:34ch;opacity:.82;margin:0 0 1.1rem}
+.vch-words a{display:inline-flex;gap:.4rem;align-items:center;font-weight:700;color:var(--ch-b);text-decoration:none;border-bottom:2px solid var(--ch-a);padding-bottom:2px}
+.vch-words a:hover span{transform:translateX(4px)}
+.vch-words a span{transition:transform .2s}
+.vch-art{position:relative;aspect-ratio:1;width:min(100%,520px);margin-inline:auto}
+.vch-scene{width:100%;height:100%;overflow:visible}
+.vch-l{transform-box:fill-box;transform-origin:center;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.vch-photo{position:absolute;right:2%;bottom:4%;width:34%;aspect-ratio:4/5;object-fit:cover;border-radius:18px;border:6px solid #fff;box-shadow:0 18px 40px #0003;transform:rotate(4deg)}
+
+/* Pinned (desktop, motion allowed): one viewport per chapter, all chapters stacked in the sticky frame. */
+.vch[data-pinned=true]{height:calc(var(--vch-n) * 100svh)}
+.vch[data-pinned=true] .vch-sticky{position:sticky;top:0;height:100svh;display:grid;grid-template-rows:auto 1fr;padding:clamp(1.5rem,4vw,3.5rem) clamp(1.25rem,6vw,6rem) 1.5rem;box-sizing:border-box;overflow:hidden}
+.vch[data-pinned=true] .vch-chapters{position:relative}
+.vch[data-pinned=true] .vch-chapter{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:clamp(1.5rem,5vw,5rem);
+  --a:clamp(0,calc(1.5 - 2 * max(var(--d,0),calc(var(--d,0) * -1))),1);pointer-events:none}
+.vch[data-pinned=true] .vch-chapter[data-active=true]{pointer-events:auto}
+.vch[data-pinned=true] .vch-words{transform:translateY(calc(var(--d,0) * -90px));opacity:clamp(0,calc(1 - 2.5 * max(var(--d,0),calc(var(--d,0) * -1))),1)}
+/* The next scene opens as a growing circle over the current one, which fades as it leaves. */
+.vch[data-pinned=true] .vch-art{clip-path:circle(clamp(0%,calc((1 + min(var(--d,0),0) * 2) * 75%),75%) at 50% 50%);opacity:clamp(0,calc(1.5 - 2 * max(var(--d,0),0)),1)}
+.vch[data-pinned=true] .vch-l-back{transform:translateY(calc(var(--d,0) * 40px)) scale(calc(.9 + var(--a) * .1))}
+.vch[data-pinned=true] .vch-l-main{transform:translateY(calc(var(--d,0) * -90px)) rotate(calc(var(--d,0) * -8deg))}
+.vch[data-pinned=true] .vch-l-detail{transform:translateY(calc(var(--d,0) * -170px)) rotate(calc(var(--d,0) * 14deg))}
+.vch[data-pinned=true] .vch-l{transition:none}
+.vch[data-pinned=true] .vch-photo{transform:translateY(calc(var(--d,0) * -120px)) rotate(calc(4deg + var(--d,0) * 6deg))}
+.vch-rail{position:absolute;right:clamp(.5rem,2vw,1.5rem);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:.35rem}
+.vch-rail button{display:flex;align-items:center;gap:.5rem;justify-content:flex-start;background:none;border:0;padding:.3rem;cursor:pointer;color:inherit;font:inherit;flex-direction:row-reverse}
+.vch-dot{width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.28;transition:transform .25s,opacity .25s}
+.vch-rail button[aria-current] .vch-dot{opacity:1;background:var(--ch-a);transform:scale(1.5)}
+.vch-rail-label{font-size:.78rem;font-weight:600;opacity:0;transform:translateX(6px);transition:.2s;white-space:nowrap}
+.vch-rail button:hover .vch-rail-label,.vch-rail button:focus-visible .vch-rail-label,.vch-rail button[aria-current] .vch-rail-label{opacity:.9;transform:none}
+
+/* Stacked (narrow screens, reduced motion): chapters in order; scenes settle in once. */
+.vch[data-pinned=false] .vch-sticky{padding:2.5rem clamp(1.25rem,5vw,3rem)}
+.vch[data-pinned=false] .vch-chapter{display:grid;gap:1.25rem;padding:1.5rem 0 2.5rem;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.vch[data-pinned=false] .vch-art{width:min(100%,340px);order:-1}
+.vch[data-pinned=false] .vch-rail{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .vch[data-pinned=false] .vch-chapter:not([data-seen=true]) .vch-l-back{transform:scale(.85);opacity:0}
+  .vch[data-pinned=false] .vch-chapter:not([data-seen=true]) .vch-l-main{transform:translateY(30px);opacity:0}
+  .vch[data-pinned=false] .vch-chapter:not([data-seen=true]) .vch-l-detail{transform:translateY(50px) rotate(10deg);opacity:0}
+  .vch[data-pinned=false] .vch-l-main{transition-delay:.08s}
+  .vch[data-pinned=false] .vch-l-detail{transition-delay:.16s}
+}

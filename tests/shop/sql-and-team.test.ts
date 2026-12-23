@@ -24,6 +24,12 @@ describe("team invite roles", () => {
     expect(isInviteRole("founder")).toBe(false);
     expect(inviteRoleLabel("manager")).toMatch(/Manager/i);
   });
+
+  it("includes a brand_manager role for shared Brand Kit write access (PR #33)", () => {
+    expect(INVITE_ROLES).toContain("brand_manager");
+    expect(isInviteRole("brand_manager")).toBe(true);
+    expect(inviteRoleLabel("brand_manager")).toMatch(/Brand manager/i);
+  });
 });
 
 describe("demo orders", () => {

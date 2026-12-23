@@ -57,11 +57,8 @@ test.describe("glTF 3D stage", () => {
     await slider.focus();
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
     await expect(slider).toHaveAttribute("aria-valuenow", "34");
-    expect(before).not.toBeNull();
-    await expect.poll(async () => {
-      const after = await page.locator(".ks-hotspot").first().boundingBox();
-      return after && before ? Math.abs(after.x - before.x) : 0;
-    }).toBeGreaterThan(5);
+    const after = await page.locator(".ks-hotspot").first().boundingBox();
+    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeGreaterThan(5);
     expect(errors).toEqual([]);
   });
 
