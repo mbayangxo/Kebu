@@ -20,4 +20,12 @@ describe("content security policy", () => {
   test("local development keeps eval for the dev server", () => {
     expect(contentSecurityPolicy("development", undefined)).toContain("'unsafe-eval'");
   });
+  test("local development allows Vercel Analytics' dev-mode debug script origin", () => {
+    const csp = contentSecurityPolicy("development", undefined);
+    expect(csp).toContain("https://va.vercel-scripts.com");
+  });
+  test("production never allows the analytics debug-script origin", () => {
+    const csp = contentSecurityPolicy("production", "production");
+    expect(csp).not.toContain("va.vercel-scripts.com");
+  });
 });
