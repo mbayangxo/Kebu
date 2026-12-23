@@ -1583,3 +1583,87 @@ test("a marketplace custom font actually loads in the browser and renders on a t
   await expect.poll(() => fixture.server().canvas!.pages[0]!.layers[0]!.fontFamily).toBe("Kente Display");
   expect(fixture.errors).toEqual([]);
 });
+
+// ── Yande conversational canvas edits — real browser, mocked only at the AI
+//    boundary (the design/save backend above is the same real fixture every
+//    other test in this file already uses). ───────────────────────────────
+
+async function mockYandeEdit(page: Page, response: { patch?: Record<string, unknown> } | { error: string; status?: number }) {
+  await page.route("**/api/studio/canvas-edit-suggestion", (route) =>
+    "error" in response
+      ? route.fulfill({ status: response.status ?? 502, json: { error: response.error } })
+      : route.fulfill({ json: { patch: response.patch ?? {} } }),
+  );
+}
+
+test("Ask Yande box appears only for a single selection, and applies, undoes, redoes and persists a real suggested patch", async ({ page }) => {
+  const fixture = await setup(page);
+  const title = page.locator('[data-studio-layer-id="title"]');
+  const askBox = page.getByPlaceholder('Ask Yande to edit "Title"…');
+
+  await expect(askBox).not.toBeVisible(); // nothing selected yet
+  await title.click();
+  await expect(askBox).toBeVisible();
+
+  await mockYandeEdit(page, { patch: { color: "#ff8800", fontSize: 48 } });
+  await askBox.fill("make this bigger and orange");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+
+  await expect(title.locator("p")).toHaveCSS("font-size", "48px");
+  await expect(title.locator("p")).toHaveCSS("color", "rgb(255, 136, 0)");
+  await expect(page.getByText("Applied", { exact: false })).toBeVisible();
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(title.locator("p")).toHaveCSS("font-size", "32px");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(title.locator("p")).toHaveCSS("font-size", "48px");
+
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect.poll(() => fixture.server().canvas!.pages[0]!.layers[0]!.fontSize).toBe(48);
+  await expect.poll(() => fixture.server().canvas!.pages[0]!.layers[0]!.color).toBe("#ff8800");
+  await page.reload();
+  await expect(page.locator('[data-studio-layer-id="title"]').locator("p")).toHaveCSS("font-size", "48px");
+  expect(fixture.errors).toEqual([]);
+});
+
+test("Ask Yande box disappears again once the selection is cleared or widened to two layers", async ({ page }) => {
+  await setup(page);
+  const title = page.locator('[data-studio-layer-id="title"]');
+  await title.click();
+  await expect(page.getByPlaceholder('Ask Yande to edit "Title"…')).toBeVisible();
+
+  const box = await sceneBox(page);
+  await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.95); // empty click clears selection
+  await expect(page.getByPlaceholder('Ask Yande to edit "Title"…')).not.toBeVisible();
+
+  await dragMarquee(page, [0, 0], [400, 400]); // selects both real layers
+  await expect(page.getByText("2 layers selected.", { exact: false })).toBeVisible();
+  await expect(page.getByPlaceholder(/Ask Yande to edit/)).not.toBeVisible();
+});
+
+test("an honest empty patch is shown plainly and never creates a spurious undo entry", async ({ page }) => {
+  const fixture = await setup(page);
+  await page.locator('[data-studio-layer-id="title"]').click();
+  await mockYandeEdit(page, { patch: {} });
+  const askBox = page.getByPlaceholder('Ask Yande to edit "Title"…');
+  await askBox.fill("do something vague");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByText("wasn't sure what to change", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("a failed suggestion shows a plain error and never writes or crashes the editor", async ({ page }) => {
+  const fixture = await setup(page);
+  await page.locator('[data-studio-layer-id="title"]').click();
+  await mockYandeEdit(page, { error: "Yande couldn't suggest that edit right now. Try again in a moment.", status: 502 });
+  const askBox = page.getByPlaceholder('Ask Yande to edit "Title"…');
+  await askBox.fill("make this orange");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByText("Yande couldn't suggest that edit right now.", { exact: false })).toBeVisible();
+  await expect(page.locator('[data-studio-layer-id="title"]').locator("p")).toHaveCSS("color", "rgb(17, 17, 17)"); // #111111 unchanged
+  expect(fixture.writes).toHaveLength(0);
+  expect(fixture.errors).toEqual([]);
+});
