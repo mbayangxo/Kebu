@@ -49,7 +49,17 @@ export default async function PublicSiteLayout({
       ) : null}
       {children}
       {deployment && agentProject?.enabled ? (
-        <YandeCustomerWidget subdomain={subdomain.trim().toLowerCase()} businessTitle={deployment.definition.title} />
+        <YandeCustomerWidget
+          subdomain={subdomain.trim().toLowerCase()}
+          businessTitle={deployment.definition.title}
+          // The pre-existing keyword-routing "Shop Assistant" widget
+          // (public-shop-assistant-widget.tsx) renders at this exact same
+          // fixed bottom-right position when commerce.assistantEnabled is
+          // on — a genuinely different, already-shipped feature (routes a
+          // message to a real mailbox, no AI), not something to replace or
+          // duplicate. Stack above it instead of silently overlapping.
+          offsetForOtherWidget={Boolean(deployment.seo.commerce?.assistantEnabled)}
+        />
       ) : null}
     </>
   );

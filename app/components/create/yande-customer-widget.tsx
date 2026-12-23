@@ -16,7 +16,23 @@ const ACCENT = "#ff6b35";
  * way a third-party chat widget would be — it must stay legible over any
  * merchant theme, light or dark.
  */
-export function YandeCustomerWidget({ subdomain, businessTitle }: { subdomain: string; businessTitle: string }) {
+export function YandeCustomerWidget({
+  subdomain,
+  businessTitle,
+  offsetForOtherWidget = false,
+}: {
+  subdomain: string;
+  businessTitle: string;
+  /**
+   * True when this site also has the pre-existing keyword-routing "Shop
+   * Assistant" widget (app/components/create/public-shop-assistant-widget.tsx,
+   * commerce.assistantEnabled) turned on — a genuinely different feature
+   * (routes a visitor's message to a real mailbox, no AI involved), but one
+   * that renders at the exact same fixed bottom-right position. Stack this
+   * one above it instead of silently overlapping.
+   */
+  offsetForOtherWidget?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -56,8 +72,10 @@ export function YandeCustomerWidget({ subdomain, businessTitle }: { subdomain: s
     }
   }
 
+  const basePosition = offsetForOtherWidget ? 86 : 16;
+
   return (
-    <div style={{ position: "fixed", bottom: 16, right: 16, zIndex: 2147483000, fontFamily: "system-ui, sans-serif" }}>
+    <div style={{ position: "fixed", bottom: basePosition, right: 16, zIndex: 2147483000, fontFamily: "system-ui, sans-serif" }}>
       {open && (
         <div
           role="dialog"

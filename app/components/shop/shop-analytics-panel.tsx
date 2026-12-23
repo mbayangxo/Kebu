@@ -89,6 +89,39 @@ export function ShopAnalyticsPanel({
   const [title, setTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Yande Finance — a real, grounded Q&A over this same summary, not a
+  // separate re-derived data source.
+  const [financeMessages, setFinanceMessages] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [financeDraft, setFinanceDraft] = useState("");
+  const [financeBusy, setFinanceBusy] = useState(false);
+  const [financeError, setFinanceError] = useState<string | null>(null);
+
+  async function askYandeFinance() {
+    const message = financeDraft.trim();
+    if (!message || financeBusy) return;
+    setFinanceBusy(true);
+    setFinanceError(null);
+    const history = financeMessages;
+    setFinanceMessages((prev) => [...prev, { role: "user", content: message }]);
+    setFinanceDraft("");
+    try {
+      const res = await fetch(`/api/projects/${projectId}/yande-finance`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, history, days }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Couldn't get a reply.");
+      setFinanceMessages((prev) => [...prev, { role: "assistant", content: String(data.reply ?? "") }]);
+    } catch (cause) {
+      setFinanceError(cause instanceof Error ? cause.message : "Couldn't get a reply.");
+      setFinanceMessages((prev) => prev.slice(0, -1));
+      setFinanceDraft(message);
+    } finally {
+      setFinanceBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -519,18 +552,67 @@ export function ShopAnalyticsPanel({
         style={{ border: `1px solid ${KEBU.border}`, background: KEBU.cream }}
       >
         <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: KEBU.orange }}>
-          Kebu Business Copilot
+          Yande Finance
         </p>
         <h3 className="mt-1 text-base font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
-          Ask · prioritize · act (when assigned)
+          Ask about your real numbers
         </h3>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: KEBU.muted }}>
-          Copilot will read authorized shop + site data — not generic chat. Example:{" "}
-          &ldquo;How is my business doing?&rdquo; &rarr; revenue, margin, traffic by country &rarr; prioritized
-          actions &rarr; you confirm before Kebu executes campaigns, discounts, or localized pages.
+          Answers only from this shop&apos;s real orders and revenue for the last {days} days — the same numbers
+          shown above, never invented. It cannot issue a refund, change a price, or take any action; for that, use
+          the tabs above directly.
         </p>
+        {financeMessages.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {financeMessages.map((m, i) => (
+              <li
+                key={i}
+                className="rounded-xl p-2.5 text-sm"
+                style={{
+                  background: m.role === "user" ? "#fff" : KEBU.white,
+                  border: `1px solid ${KEBU.border}`,
+                  marginLeft: m.role === "user" ? "20%" : 0,
+                  marginRight: m.role === "assistant" ? "20%" : 0,
+                }}
+              >
+                {m.content}
+              </li>
+            ))}
+            {financeBusy && <li className="text-xs" style={{ color: KEBU.muted }}>…</li>}
+          </ul>
+        )}
+        {financeError && (
+          <p role="alert" className="mt-2 text-xs" style={{ color: "#B91C1C" }}>
+            {financeError}
+          </p>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void askYandeFinance();
+          }}
+          className="mt-3 flex flex-wrap gap-2"
+        >
+          <input
+            value={financeDraft}
+            onChange={(e) => setFinanceDraft(e.target.value)}
+            placeholder="e.g. How much did I make this week?"
+            disabled={financeBusy}
+            className="min-w-[200px] flex-1 rounded-lg border px-3 py-2 text-sm"
+            style={{ borderColor: KEBU.border }}
+          />
+          <button
+            type="submit"
+            disabled={financeBusy || !financeDraft.trim()}
+            className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            style={{ background: KEBU.orange }}
+          >
+            Ask
+          </button>
+        </form>
         <p className="mt-3 text-[11px]" style={{ color: KEBU.muted }}>
-          Today: use Insights above and open linked tabs. Copilot execution coming soon.
+          Not yet available: cart-abandonment / traffic Q&amp;A, and taking actions (campaigns, discounts, localized
+          pages) on your confirmation — coming later.
         </p>
       </section>
     </div>

@@ -28,7 +28,7 @@ Do **not** ship one generic chatbot that pretends to do everything.
 | **Yande Customer** | Site customer-service agent | **Live, first real slice (2026-12-23)** — real chat on the published site, grounded only in the real Shop catalog + published FAQ/Shipping/Returns/Privacy/Terms pages; refuses to invent facts or take dangerous actions (orders/refunds/payments). Merchant turns it on/off per site in Builder settings. See `docs/KEBU_COMPLETION_REGISTRY.md` §10 for evidence. Not yet done: a knowledge-source picker (it always uses whatever real content exists, with no manual sub-selection), hosted/real-browser verification, and a Playwright test of the widget itself. |
 | **Yande Sales** | Recommend / convert | **NOT IMPLEMENTED** |
 | **Yande Marketing** | Campaigns, landing pages | **NOT IMPLEMENTED** (improve copy exists) |
-| **Yande Finance** | Cash / sales analysis | **NOT IMPLEMENTED** (needs real events) |
+| **Yande Finance** | Cash / sales analysis | **Live, first real slice (2026-12-23)** — "Ask about your real numbers" in the Shop → Analytics tab, grounded only in the same real `buildCommerceAnalytics()` orders/revenue/insights the dashboard itself shows; owner/team-only, never customer-facing; cannot take any action (refund, price change). See `docs/KEBU_COMPLETION_REGISTRY.md` §12. Not yet done: cart-abandonment/traffic Q&A, and the originally-imagined "prioritized actions you confirm before Kebu executes" (campaigns, discounts, localized pages). |
 | **Yande Research** | Markets, suppliers, grants | Opportunity OS later — sourced only |
 | **Yande Code** | Build apps onto Kebu stack | [Private source-workspace slice](product/KEBU-CODE.md) implemented on development branch; hosted acceptance and store-app runtime remain open |
 
