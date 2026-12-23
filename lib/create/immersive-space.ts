@@ -154,6 +154,21 @@ export const spaceObjectSchema = z
      */
     hiddenParts: z.array(z.string().min(1).max(80)).max(64).optional(),
     /**
+     * Morph-target (blend-shape) weights on an imported model, keyed by the
+     * GLB/glTF's OWN morph target name (Studio reads these names back from
+     * the file, same convention as `materialOverrides`/`hiddenParts` — it
+     * never invents slot ids). A weight blends linearly from the mesh's
+     * base shape (0) to that target's fully-applied shape (1); a name with
+     * no matching target in the file is simply never applied. A static,
+     * author-set pose, like every other model-editing field here — not
+     * animated over time (that would need its own keyframe/clip mechanism,
+     * which this does not attempt). Unlike `vertexEdits`, this moves a
+     * target's OWN authored deformation, not an arbitrary vertex the author
+     * picks — a sculptor's "visemes"/expressions use case, not free-form
+     * reshaping.
+     */
+    morphTargets: z.record(z.string().min(1).max(80), z.number().min(0).max(1)).optional(),
+    /**
      * Geometry-level edits on an imported model: a moved vertex-position
      * GROUP, keyed by `"<part name>::" + vertexGroupKey(x,y,z)` — the
      * nearest named part/node (same name `hiddenParts` uses) PLUS that

@@ -99,7 +99,7 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
   // operation inline here). One fetch+parse serves the Materials, Parts and
   // Animation clips sections together, rather than loading the same file
   // three times.
-  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[]; clipDurations: number[] } | undefined>>({});
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[]; clips: string[]; clipDurations: number[]; morphTargets: string[] } | undefined>>({});
   const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
   const loadModelInfo = async (objectId: string, modelUrl: string) => {
     setLoadingModelInfoFor(objectId);
@@ -111,18 +111,20 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
       const gltf = await new GLTFLoader().parseAsync(data, base);
       const materials = new Set<string>();
       const parts = new Set<string>();
+      const morphTargets = new Set<string>();
       gltf.scene.traverse((node: unknown) => {
-        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
+        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[]; morphTargetDictionary?: Record<string, number> };
         if (n !== gltf.scene && n.name) parts.add(n.name);
         if (!n.isMesh) return;
         for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
+        for (const name of Object.keys(n.morphTargetDictionary ?? {})) morphTargets.add(name);
       });
       const animClips = (gltf.animations as { name?: string; duration?: number }[]).slice(0, 64);
       const clips = animClips.map((c, i) => c.name || `Animation ${i + 1}`);
       const clipDurations = animClips.map((c) => (Number.isFinite(c.duration) && (c.duration ?? 0) > 0 ? c.duration! : 1));
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips, clipDurations } }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts], clips, clipDurations, morphTargets: [...morphTargets] } }));
     } catch {
-      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [], clipDurations: [] } }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [], clips: [], clipDurations: [], morphTargets: [] } }));
     } finally {
       setLoadingModelInfoFor(null);
     }
@@ -309,6 +311,23 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                         <label key={name} className="flex items-center gap-1">
                           <input type="checkbox" aria-label={`Show ${name}`} checked={shown} onChange={toggle} />
                           <span className="truncate" title={name}>{name}</span>
+                        </label>
+                      );
+                    })}
+                    {modelInfo[o.id] && modelInfo[o.id]!.morphTargets.length === 0 ? <p role="status">No morph targets (blend shapes) were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.morphTargets ?? []).map((name) => {
+                      const weight = o.morphTargets?.[name] ?? 0;
+                      const setWeight = (v: number) => {
+                        const next = { ...(o.morphTargets ?? {}) };
+                        if (v <= 0) delete next[name];
+                        else next[name] = Math.min(1, v);
+                        set({ morphTargets: Object.keys(next).length ? next : undefined });
+                      };
+                      return (
+                        <label key={name} className="flex items-center gap-1">
+                          <span className="w-20 truncate" title={name}>{name}</span>
+                          <input type="range" min={0} max={1} step={0.01} aria-label={`${o.id} ${name} weight`} value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+                          <span className="w-8 text-right text-[10px]">{Math.round(weight * 100)}%</span>
                         </label>
                       );
                     })}

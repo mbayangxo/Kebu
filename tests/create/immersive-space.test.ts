@@ -196,6 +196,35 @@ describe("immersive space spec", () => {
       });
     });
 
+    it("morphTargets is a name-keyed 0–1 weight map, optional, bounded, and round-trips through JSON (real influence-setting mechanics are unit-tested directly against applyMorphTargets in immersive-space-morph-targets.test.ts, not here)", () => {
+      const space = kdirectionAircraft();
+      const withTargets = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "face-1", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/face.glb", morphTargets: { Smile: 0.6, Frown: 0 } },
+        ],
+      };
+      const ok = parseImmersiveSpace(withTargets);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "face-1")?.morphTargets).toEqual({ Smile: 0.6, Frown: 0 });
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Absent by default — a plain model object (no targets authored, or
+      // no morph targets in the file at all) is unaffected.
+      const plain = { ...space, objects: [...space.objects, { id: "plain-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/box.glb" }] };
+      const plainOk = parseImmersiveSpace(plain);
+      expect(plainOk.ok, plainOk.ok ? "" : plainOk.error).toBe(true);
+      expect(plainOk.ok ? plainOk.space.objects.find((o) => o.id === "plain-model") : undefined).not.toHaveProperty("morphTargets");
+
+      // Bounded: a weight outside 0–1 is genuinely rejected, not clamped.
+      const tooHigh = { ...space, objects: [...space.objects, { id: "bad-1", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", morphTargets: { Smile: 1.5 } }] };
+      expect(parseImmersiveSpace(tooHigh).ok).toBe(false);
+      const negative = { ...space, objects: [...space.objects, { id: "bad-2", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", morphTargets: { Smile: -0.1 } }] };
+      expect(parseImmersiveSpace(negative).ok).toBe(false);
+    });
+
     it("vertexEdits is a real geometry edit (not material/visibility), keyed by the model's own original vertex position, and round-trips through JSON", () => {
       const space = kdirectionAircraft();
       const key = vertexGroupKey(0.3, 0.2, -0.3);

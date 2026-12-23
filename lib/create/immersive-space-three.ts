@@ -236,6 +236,38 @@ export function setupModelAnimations(
   return actions;
 }
 
+/**
+ * Applies morph-target (blend-shape) weights onto every mesh under `root`
+ * that has a matching named target, by the GLB/glTF's own target names
+ * (GLTFLoader builds `mesh.morphTargetDictionary` from the file's own
+ * `extras.targetNames`, same convention `materialOverrides`/`hiddenParts`
+ * already use — a name with no match on a given mesh is simply skipped on
+ * that mesh). Exported standalone (no DOM dependency — `morphTargetDictionary`/
+ * `morphTargetInfluences` are plain object-graph state three.js keeps on
+ * the mesh, not something that needs a renderer to read or write) so this
+ * exact lookup/clamping logic is unit-testable headlessly; `buildSpace()`
+ * calls this same function. Each placement's own clone carries an
+ * independent `morphTargetInfluences` array (confirmed directly: neither
+ * a plain clone nor `SkeletonUtils.clone()` shares it across instances),
+ * so setting weights on one placement never affects another sharing the
+ * same `modelUrl`. A weight is clamped to 0–1 defensively, even though the
+ * schema already bounds it.
+ */
+export function applyMorphTargets(root: Three.Object3D, weights: Record<string, number> | undefined): void {
+  if (!weights) return;
+  const names = Object.entries(weights);
+  if (!names.length) return;
+  root.traverse((n) => {
+    const m = n as Three.Mesh;
+    if (!m.isMesh || !m.morphTargetDictionary || !m.morphTargetInfluences) return;
+    for (const [name, weight] of names) {
+      const idx = m.morphTargetDictionary[name];
+      if (idx === undefined || idx >= m.morphTargetInfluences.length) continue;
+      m.morphTargetInfluences[idx] = Math.max(0, Math.min(1, weight));
+    }
+  });
+}
+
 /* ---------------- procedural canvas textures ---------------- */
 
 function canvas(w: number, h: number) {
@@ -952,6 +984,9 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
             if (hidden.has(n.name)) n.visible = false;
           });
         }
+        // Morph-target (blend-shape) weights, matched by the GLB's OWN
+        // target names — a static authored pose, not animated over time.
+        applyMorphTargets(holder, o.morphTargets);
         holder.traverse((n) => {
           n.userData.objectId = o.id;
           const m = n as Three.Mesh;

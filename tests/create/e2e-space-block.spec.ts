@@ -581,6 +581,77 @@ test.describe("Builder 3D space block", () => {
     await expect.poll(async () => (await json(page)).objects[0].animationScrub).toBeUndefined();
   });
 
+  test("morph targets: a model's own named blend shape genuinely deforms the mesh by weight, and resets cleanly", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // morph-box.glb (a generated fixture committed for this test) is a
+    // real 0.6m box with a real glTF morph target named "Squish" that
+    // halves its own height at full weight — confirmed by reading the
+    // file's own glTF JSON directly (a real `targets` array and
+    // `extras.targetNames: ["Squish"]`), not assumed.
+    await page.getByLabel("New model URL").fill("/demo/3d/morph-box.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    const sample = async () => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      return sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    };
+    // Scoped to the box's own upper silhouette, where a height squish
+    // actually changes pixels (located empirically: squishing from the
+    // top down, floor-anchored, so the box's lower half and everything
+    // below it never moves) — confirmed by directly sampling a vertical
+    // scan line through the box before/after squishing, not guessed.
+    const diffCount = (a: { data: Buffer; info: { width: number; channels: number } }, b: { data: Buffer }) => {
+      let n = 0;
+      for (let y = 405; y < 490; y++) {
+        for (let x = 460; x < 500; x++) {
+          const i = (y * a.info.width + x) * a.info.channels;
+          let d = 0;
+          for (let c = 0; c < 3; c++) d += Math.abs(a.data[i + c]! - b.data[i + c]!);
+          if (d > 30) n++;
+        }
+      }
+      return n;
+    };
+
+    await panel.getByRole("button", { name: "Read material, part & animation names" }).click();
+    const weightSlider = page.getByLabel("model-1 Squish weight");
+    await expect(weightSlider).toBeVisible();
+    await expect(weightSlider).toHaveValue("0"); // default: unsquished, matching "absent from saved JSON"
+    await expect.poll(async () => (await json(page)).objects[0].morphTargets).toBeUndefined();
+
+    // Negative control FIRST: at the default weight, two captures apart in
+    // time show the box static — this is a NON-animated, author-set pose,
+    // not something that drifts on its own.
+    const before1 = await sample();
+    await page.waitForTimeout(600);
+    const before2 = await sample();
+    expect(diffCount(before1, before2)).toBeLessThan(20);
+
+    await weightSlider.fill("1");
+    await expect.poll(async () => (await json(page)).objects[0].morphTargets).toEqual({ Squish: 1 });
+    await page.waitForTimeout(500);
+    const squished = await sample();
+    // Genuine, large deformation — not a cosmetic no-op.
+    expect(diffCount(before2, squished)).toBeGreaterThan(1000);
+
+    // Resetting the weight to 0 reverts the mesh to its original shape
+    // (removes the field from saved JSON, same "0 = default, not stored"
+    // convention the inspector's own UI documents) and the rendered pixels
+    // genuinely match the pre-squish baseline again, not just the JSON.
+    await weightSlider.fill("0");
+    await expect.poll(async () => (await json(page)).objects[0].morphTargets).toBeUndefined();
+    await page.waitForTimeout(500);
+    const reset = await sample();
+    expect(diffCount(before2, reset)).toBeLessThan(20);
+  });
+
   test("physics: a box genuinely falls under gravity once enabled, and settles instead of jittering forever", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(FIXTURE, { waitUntil: "networkidle" });
