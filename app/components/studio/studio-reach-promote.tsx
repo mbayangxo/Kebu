@@ -16,9 +16,36 @@ export function StudioReachPromote({
   const [destinationUrl, setDestinationUrl] = useState("");
   const [projectId, setProjectId] = useState("");
   const [budgetNote, setBudgetNote] = useState("");
+  const [creativeNote, setCreativeNote] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdPath, setCreatedPath] = useState<string | null>(null);
+
+  async function suggestWithYande() {
+    setSuggesting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/reach/creative-suggestion", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: designTitle.slice(0, 120) || "Studio promote",
+          destinationUrl: destinationUrl.trim() || undefined,
+          projectId: projectId || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.suggestion) {
+        setError(typeof data.error === "string" ? data.error : "Could not get a suggestion right now.");
+        return;
+      }
+      setCreativeNote(data.suggestion.creativeNote ?? "");
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   async function promote(e: React.FormEvent) {
     e.preventDefault();
@@ -44,7 +71,7 @@ export function StudioReachPromote({
           designId,
           projectId: projectId || null,
           budgetNote: budgetNote.trim() || null,
-          creativeNote: "Created from Kebu Studio",
+          creativeNote: creativeNote.trim() || "Created from Kebu Studio",
           activate: true,
         }),
       });
@@ -114,6 +141,25 @@ export function StudioReachPromote({
             placeholder="e.g. 2,000 XOF WhatsApp boost this week"
             className="mt-1 w-full rounded-lg border border-black/10 px-2 py-1.5 text-sm bg-white"
           />
+        </label>
+        <label className="block text-xs font-semibold">
+          Creative note (optional — shown when you share the link)
+          <textarea
+            value={creativeNote}
+            onChange={(e) => setCreativeNote(e.target.value)}
+            placeholder="Created from Kebu Studio"
+            rows={2}
+            maxLength={500}
+            className="mt-1 w-full rounded-lg border border-black/10 px-2 py-1.5 text-sm bg-white"
+          />
+          <button
+            type="button"
+            disabled={suggesting}
+            onClick={() => void suggestWithYande()}
+            className="mt-1 text-[11px] font-bold underline disabled:opacity-50"
+          >
+            {suggesting ? "Asking Yande…" : "Suggest with Yande"}
+          </button>
         </label>
         <button
           type="submit"

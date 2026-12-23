@@ -9,6 +9,7 @@ type Campaign = {
   status: ReachCampaignStatus;
   public_slug: string;
   destination_url: string;
+  project_id?: string | null;
   promotePath: string;
   budget_note: string | null;
   board_enabled?: boolean;
@@ -36,6 +37,32 @@ export function ReachCampaignsPanel() {
   const [bid, setBid] = useState(1);
   const [cap, setCap] = useState(20);
   const [headline, setHeadline] = useState("");
+  const [suggestingId, setSuggestingId] = useState<string | null>(null);
+
+  async function suggestHeadline(c: Campaign) {
+    setSuggestingId(c.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/reach/creative-suggestion", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: c.title,
+          destinationUrl: c.destination_url,
+          projectId: c.project_id ?? null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.suggestion) {
+        setError(typeof data.error === "string" ? data.error : "Could not get a suggestion right now.");
+        return;
+      }
+      setHeadline(data.suggestion.headline ?? headline);
+    } finally {
+      setSuggestingId(null);
+    }
+  }
 
   async function load() {
     const res = await fetch("/api/reach/campaigns", { credentials: "include" });
@@ -185,6 +212,14 @@ export function ReachCampaignsPanel() {
                     className="mt-1 block w-48 rounded-lg border border-black/10 px-2 py-1.5"
                     maxLength={120}
                   />
+                  <button
+                    type="button"
+                    disabled={suggestingId === c.id}
+                    onClick={() => void suggestHeadline(c)}
+                    className="mt-1 block text-[11px] font-bold underline disabled:opacity-50"
+                  >
+                    {suggestingId === c.id ? "Asking Yande…" : "Suggest with Yande"}
+                  </button>
                 </label>
                 <label className="text-xs font-semibold">
                   CPC bid (Cauris)
