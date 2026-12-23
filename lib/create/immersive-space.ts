@@ -179,6 +179,41 @@ export const spaceObjectSchema = z
      * object never moves, exactly as before this field existed.
      */
     animation: z.array(objectKeyframeSchema).max(32).optional(),
+    /**
+     * Real rigid-body physics for this object: falls under gravity, and
+     * collides with the room's own floor/walls/ceiling (approximated as the
+     * shell's flat outer bounding box — a curved fuselage wall is not
+     * matched exactly) and with every other physics-enabled object, using a
+     * real physics engine (cannon-es: an actual mass/gravity/collision
+     * simulation), not a cosmetic preset. Supported on the "box", "sphere"
+     * and "cylinder" primitives (their own authored `size` is the collision
+     * shape) and on "model" objects (the imported mesh's own computed
+     * footprint, scaled by `scale`) — ignored on every other type, since a
+     * built-in fixture or a "plane"/"arch" primitive has no well-defined
+     * solid shape to derive a collision body from. When present, physics
+     * owns this object's position/rotation every tick from its authored
+     * `position` onward (the SIMULATION'S STARTING pose, not a fixed one);
+     * it does not combine with `animation` — an object is either keyframed
+     * or physically simulated, never both, since only one mechanism can own
+     * its transform at once (physics wins when both are set).
+     */
+    physics: z
+      .object({
+        /** kg. 0 = a static/immovable body other physics objects still collide with, but gravity never moves it and a tether would have nothing to swing against. */
+        mass: z.number().min(0).max(500).default(1),
+        /** Bounciness of a collision: 0 = none (default), 1 = near-perfectly elastic. */
+        restitution: z.number().min(0).max(1).optional(),
+        /** Surface friction against the floor/walls/other bodies; 0 = frictionless. */
+        friction: z.number().min(0).max(1).optional(),
+        /**
+         * A fixed anchor point (room-local metres) this object is tethered
+         * to by a real distance constraint, instead of falling freely —
+         * lets it hang and swing under gravity like a physical pendulum.
+         * Ignored when mass is 0 (a static body has nothing to swing).
+         */
+        tetherTo: vec3.optional(),
+      })
+      .optional(),
   })
   .superRefine((o, ctx) => {
     if (o.type === "model" && !o.modelUrl) {

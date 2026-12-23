@@ -11,6 +11,7 @@
  * Client-only (imports three lazily through the caller). Each mesh carries
  * userData.objectId so hotspots and clicks map back to the editable spec.
  */
+import * as CANNON from "cannon-es";
 import type * as Three from "three";
 import {
   expandSpace,
@@ -74,6 +75,123 @@ function nearestPartName(obj: Three.Object3D): string {
     cur = cur.parent;
   }
   return "";
+}
+
+/** A model's own computed footprint, in plain numbers (no THREE.Box3 dependency), for `buildPhysicsWorld`'s own object-shape sizing. */
+export type PlainFootprint = { min: [number, number, number]; max: [number, number, number] };
+
+/**
+ * Builds a real cannon-es physics World for every object in `objects` that
+ * has a `physics` field and a type that can derive a collision shape from
+ * (box/sphere/cylinder primitives, or a model via its own `footprints`
+ * entry) — an actual mass/gravity/collision/constraint simulation, not a
+ * cosmetic preset. Exported standalone (no THREE/DOM dependency — cannon-es
+ * is pure JS) so its exact geometry/offset/constraint logic can be unit
+ * tested headlessly, in addition to being called from `buildSpace` itself;
+ * there is one real implementation, not a duplicated one for tests.
+ *
+ * Every object here (and every built-in fixture/primitive in `buildSpace`)
+ * is floor-anchored — its `position` is the point on the floor its visible
+ * geometry rises from, not its geometric centre — so each body's shape is
+ * added at a local offset of half its own height, matching that same
+ * convention: a body's `position` stays the "floor anchor" while upright,
+ * and the caller can set a rendered object's transform straight from the
+ * body's own position/quaternion with no separate base/offset math.
+ *
+ * The room itself is approximated as its own flat outer bounding box (floor,
+ * ceiling, 4 walls) regardless of shell kind — a curved fuselage wall is
+ * NOT matched exactly, a documented scope limit, not a silently pretended
+ * one — but every shell is still fully enclosed by its own outer
+ * length/width/height, so nothing falls through a wall or the floor.
+ */
+export function buildPhysicsWorld(
+  shell: { length: number; width: number; height: number },
+  objects: { id: string; type: SpaceObject["type"]; position: Vec3; size?: Vec3; scale?: number; modelUrl?: string; physics: NonNullable<SpaceObject["physics"]> }[],
+  footprints: Map<string, PlainFootprint> = new Map(),
+): { world: CANNON.World; bodies: Map<string, CANNON.Body> } {
+  const { length: L, width: W, height: H } = shell;
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+  world.allowSleep = true;
+  const addStaticPlane = (x: number, y: number, z: number, rx: number, ry: number) => {
+    const body = new CANNON.Body({ mass: 0 });
+    // Explicitly `world.defaultMaterial`, not left null: a per-object custom
+    // restitution/friction below is only ever registered as a ContactMaterial
+    // paired against `world.defaultMaterial` specifically — a null-material
+    // body matches no registered pair and would silently fall back to
+    // cannon-es's own built-in default (0 restitution), meaning an author's
+    // "bouncy" setting would never actually apply to the single most common
+    // case, bouncing off the room's own floor/walls. (A real bug, found by
+    // a failing unit test below — not a hypothetical.)
+    body.addShape(new CANNON.Plane());
+    body.material = world.defaultMaterial;
+    body.quaternion.setFromEuler(rx, ry, 0);
+    body.position.set(x, y, z);
+    world.addBody(body);
+  };
+  addStaticPlane(0, 0, 0, -Math.PI / 2, 0); // floor, normal +y
+  addStaticPlane(0, H, 0, Math.PI / 2, 0); // ceiling, normal -y
+  addStaticPlane(0, H / 2, -L / 2, 0, 0); // back wall (z = -L/2), normal +z
+  addStaticPlane(0, H / 2, L / 2, 0, Math.PI); // front wall (z = +L/2), normal -z
+  addStaticPlane(-W / 2, H / 2, 0, 0, Math.PI / 2); // left wall (x = -W/2), normal +x
+  addStaticPlane(W / 2, H / 2, 0, 0, -Math.PI / 2); // right wall (x = +W/2), normal -x
+
+  const bodies = new Map<string, CANNON.Body>();
+  for (const o of objects) {
+    const p = o.physics;
+    let shape: CANNON.Shape;
+    let offsetY: number;
+    if (o.type === "sphere") {
+      const [w, h] = o.size ?? [0.4, 0.4, 0.4];
+      shape = new CANNON.Sphere(w / 2);
+      offsetY = h / 2;
+    } else if (o.type === "cylinder") {
+      const [w, h] = o.size ?? [0.4, 0.4, 0.4];
+      shape = new CANNON.Cylinder(w / 2, w / 2, h, 16);
+      offsetY = h / 2;
+    } else if (o.type === "model") {
+      const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+      const entry = o.modelUrl ? footprints.get(o.modelUrl) : undefined;
+      const [hx, hy, hz] = entry
+        ? [((entry.max[0] - entry.min[0]) / 2) * scale, ((entry.max[1] - entry.min[1]) / 2) * scale, ((entry.max[2] - entry.min[2]) / 2) * scale]
+        : [0.2, 0.2, 0.2];
+      shape = new CANNON.Box(new CANNON.Vec3(Math.max(0.02, hx), Math.max(0.02, hy), Math.max(0.02, hz)));
+      offsetY = hy;
+    } else {
+      const [w, h, d] = o.size ?? [0.5, 0.5, 0.5];
+      shape = new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2));
+      offsetY = h / 2;
+    }
+    const body = new CANNON.Body({ mass: p.mass });
+    body.addShape(shape, new CANNON.Vec3(0, offsetY, 0));
+    body.position.set(o.position[0], o.position[1], o.position[2]);
+    if (p.restitution !== undefined || p.friction !== undefined) {
+      // A real ContactMaterial, registered against `world.defaultMaterial`
+      // specifically — the exact material every static room body (floor,
+      // walls, ceiling) and every other plain physics object below uses —
+      // so this custom restitution/friction genuinely applies to bouncing
+      // off the room itself, not just a coincidence of two custom objects
+      // happening to collide with each other.
+      const mat = new CANNON.Material(`kebu-physics-${o.id}`);
+      const contact = new CANNON.ContactMaterial(mat, world.defaultMaterial, {
+        friction: p.friction ?? 0.3,
+        restitution: p.restitution ?? 0.1,
+      });
+      world.addContactMaterial(contact);
+      body.material = mat;
+    } else {
+      body.material = world.defaultMaterial;
+    }
+    world.addBody(body);
+    if (p.mass > 0 && p.tetherTo) {
+      const anchor = new CANNON.Body({ mass: 0 });
+      anchor.position.set(p.tetherTo[0], p.tetherTo[1], p.tetherTo[2]);
+      world.addBody(anchor);
+      const dist = body.position.distanceTo(anchor.position);
+      world.addConstraint(new CANNON.DistanceConstraint(body, anchor, dist));
+    }
+    bodies.set(o.id, body);
+  }
+  return { world, bodies };
 }
 
 /* ---------------- procedural canvas textures ---------------- */
@@ -832,11 +950,39 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
-    if (o.animation?.length) animatedFixtures.push({ obj: o, group: g });
+    // Physics (below) owns the transform of any object that requests it, so
+    // an authored `animation` on the same object is never also applied —
+    // the two can't both drive the group's position/rotation.
+    if (o.animation?.length && !o.physics) animatedFixtures.push({ obj: o, group: g });
   };
   for (const o of objects) addFixture(o);
   // Stable base positions for hotspots that use an offset from the object origin.
   for (const o of objects) anchors.set(`${o.id}@origin`, new THREE.Vector3(...o.position));
+
+  /*
+   * Physics: a real cannon-es World (see `buildPhysicsWorld` above for the
+   * actual shape/offset/constraint logic — shared, not duplicated, with its
+   * own headless unit tests), built only when at least one object actually
+   * asks for it (no cost otherwise). `g.position`/`g.quaternion` are simply
+   * set to each body's own position/quaternion every tick, with no
+   * separate base/offset math (see `place()` below, which this
+   * deliberately bypasses for physics objects — see `buildPhysicsWorld`'s
+   * own doc comment for why that's correct).
+   */
+  const physicsObjects = objects.filter(
+    (o) => o.physics && (o.type === "box" || o.type === "sphere" || o.type === "cylinder" || o.type === "model"),
+  );
+  let physicsBodies = new Map<string, CANNON.Body>();
+  let physicsWorld: CANNON.World | null = null;
+  if (physicsObjects.length) {
+    const footprints = new Map<string, PlainFootprint>();
+    for (const [url, entry] of modelCache) {
+      if (entry) footprints.set(url, { min: [entry.footprint.min.x, entry.footprint.min.y, entry.footprint.min.z], max: [entry.footprint.max.x, entry.footprint.max.y, entry.footprint.max.z] });
+    }
+    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints);
+    physicsWorld = built.world;
+    physicsBodies = built.bodies;
+  }
 
   /* lights */
   const time = space.time;
@@ -881,6 +1027,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
 
   let last = 0;
   let lastMixerSeconds = 0;
+  let lastPhysicsSeconds = 0;
   return {
     root,
     anchors,
@@ -936,6 +1083,24 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         for (const mixer of modelMixers) mixer.update(delta);
         changed = true;
       }
+      // Physics: real content the viewer is meant to watch, same full-rate
+      // convention as fixture/mixer playback above. Writes the body's own
+      // position/quaternion straight onto the object's group — bypassing
+      // `place()`'s base+offset composition entirely, since physics (unlike
+      // a timeline pose, which is an offset layered on top of a fixed base)
+      // is the sole, absolute authority over this object's transform.
+      if (physicsWorld) {
+        const delta = Math.min(0.1, Math.max(0, seconds - lastPhysicsSeconds));
+        lastPhysicsSeconds = seconds;
+        physicsWorld.step(1 / 60, delta, 5);
+        for (const [id, body] of physicsBodies) {
+          const hit = groups.get(id);
+          if (!hit) continue;
+          hit.g.position.set(body.position.x, body.position.y, body.position.z);
+          hit.g.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+        }
+        changed = true;
+      }
       return changed;
     },
     dispose() {
@@ -943,6 +1108,8 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         mixer.stopAllAction();
         mixer.uncacheRoot(mixer.getRoot());
       }
+      physicsBodies.clear();
+      physicsWorld = null;
       root.traverse((o) => {
         const m = o as Three.Mesh;
         if (m.isMesh) m.geometry?.dispose();

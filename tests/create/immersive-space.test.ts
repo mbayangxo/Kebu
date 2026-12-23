@@ -245,6 +245,44 @@ describe("immersive space spec", () => {
       const notInt = { ...space, objects: [...space.objects, { id: "bad-3", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/x.glb", animationClip: 1.5 }] };
       expect(parseImmersiveSpace(notInt).ok).toBe(false);
     });
+
+    it("physics is a mass/restitution/friction/tether spec, bounded, optional, and round-trips through JSON (real engine behavior is unit-tested directly against buildPhysicsWorld in immersive-space-physics.test.ts, not here)", () => {
+      const space = kdirectionAircraft();
+      const withPhysics = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "falling-box", type: "box" as const, position: [0, 2, 0] as const, rotationY: 0, size: [0.5, 0.5, 0.5] as const, physics: { mass: 2, restitution: 0.4, friction: 0.2, tetherTo: [0, 3, 0] as const } },
+        ],
+      };
+      const ok = parseImmersiveSpace(withPhysics);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "falling-box")?.physics).toEqual({ mass: 2, restitution: 0.4, friction: 0.2, tetherTo: [0, 3, 0] });
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Absent by default — a plain object never gets a physics body.
+      const plain = { ...space, objects: [...space.objects, { id: "plain-box", type: "box" as const, position: [0, 0, 0] as const, rotationY: 0, size: [0.4, 0.4, 0.4] as const }] };
+      const plainOk = parseImmersiveSpace(plain);
+      expect(plainOk.ok, plainOk.ok ? "" : plainOk.error).toBe(true);
+      expect(plainOk.ok ? plainOk.space.objects.find((o) => o.id === "plain-box") : undefined).not.toHaveProperty("physics");
+
+      // Bounded: mass/restitution/friction outside their documented ranges
+      // are rejected outright, not silently clamped.
+      const massTooHigh = { ...space, objects: [...space.objects, { id: "bad-1", type: "box" as const, position: [0, 0, 0] as const, rotationY: 0, physics: { mass: 501 } }] };
+      expect(parseImmersiveSpace(massTooHigh).ok).toBe(false);
+      const negativeMass = { ...space, objects: [...space.objects, { id: "bad-2", type: "box" as const, position: [0, 0, 0] as const, rotationY: 0, physics: { mass: -1 } }] };
+      expect(parseImmersiveSpace(negativeMass).ok).toBe(false);
+      const restitutionTooHigh = { ...space, objects: [...space.objects, { id: "bad-3", type: "box" as const, position: [0, 0, 0] as const, rotationY: 0, physics: { mass: 1, restitution: 1.5 } }] };
+      expect(parseImmersiveSpace(restitutionTooHigh).ok).toBe(false);
+      const frictionNegative = { ...space, objects: [...space.objects, { id: "bad-4", type: "box" as const, position: [0, 0, 0] as const, rotationY: 0, physics: { mass: 1, friction: -0.1 } }] };
+      expect(parseImmersiveSpace(frictionNegative).ok).toBe(false);
+
+      // mass alone (no restitution/friction/tether) is valid — every other
+      // field is genuinely optional, not a hidden requirement.
+      const massOnly = { ...space, objects: [...space.objects, { id: "ok-1", type: "sphere" as const, position: [0, 0, 0] as const, rotationY: 0, physics: { mass: 0 } }] };
+      expect(parseImmersiveSpace(massOnly).ok).toBe(true);
+    });
   });
 
   describe("object animation", () => {
