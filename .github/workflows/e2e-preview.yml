@@ -1,7 +1,22 @@
 name: Preview E2E
 
+# Restricted to explicitly authorized runs (owner instruction, 2026-12-23):
+# every deployment previously re-ran this suite automatically, which
+# compounded the uncontrolled-deployment request-volume incident. The
+# automatic deployment_status trigger now only runs when the
+# KEBU_PREVIEW_E2E_ENABLED repository variable is set to '1' (same gating
+# convention as hosted-builder-acceptance.yml's KEBU_HOSTED_QA_ENABLED). A
+# manual, explicitly authorized run is always available via workflow_dispatch.
 on:
   deployment_status:
+  workflow_dispatch:
+    inputs:
+      environment_url:
+        description: "Preview URL to test (required for a manual run)"
+        required: true
+      sha:
+        description: "Commit SHA to check out (defaults to the triggering ref)"
+        required: false
 
 env:
   NODE_VERSION: "20"
@@ -13,13 +28,15 @@ jobs:
   preview-e2e:
     name: Exact Vercel preview E2E
     if: >
-      github.event.deployment_status.state == 'success' &&
-      github.event.deployment_status.environment_url != ''
+      github.event_name == 'workflow_dispatch' ||
+      (vars.KEBU_PREVIEW_E2E_ENABLED == '1' &&
+       github.event.deployment_status.state == 'success' &&
+       github.event.deployment_status.environment_url != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.deployment.sha }}
+          ref: ${{ inputs.sha || github.event.deployment.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -35,6 +52,6 @@ jobs:
       - name: Run preview E2E
         run: npm run test:e2e
         env:
-          KEBU_E2E_BASE_URL: ${{ github.event.deployment_status.environment_url }}
+          KEBU_E2E_BASE_URL: ${{ inputs.environment_url || github.event.deployment_status.environment_url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           KEBU_E2E_SHOP_SUBDOMAIN: ${{ vars.KEBU_E2E_SHOP_SUBDOMAIN || 'kdirection' }}
