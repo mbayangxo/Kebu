@@ -492,6 +492,23 @@ test.describe("Builder 3D space block", () => {
   });
 
   test("rigged playback: a second clip can be blended in by weight, and the whole thing can be paused at an exact point instead of looping", async ({ page }) => {
+    // This is the single heaviest animation workload in the file (two
+    // clips' bone matrices updated and blended every frame, under this
+    // sandbox's software/SwiftShader WebGL rendering — no real GPU). Root-
+    // caused a real, repeated "GPU stall due to ReadPixels" driver warning
+    // (confirmed via a Playwright trace) on exactly this test: each
+    // `locator.screenshot()` forces a synchronous GPU-pipeline readback
+    // against a renderer that is simultaneously mid-frame on a genuinely
+    // expensive animated scene, and under momentary extra load the stall
+    // time compounds across the sampling loop's own repeated screenshots
+    // until it can exceed even a generous test timeout — manifesting as
+    // whichever Playwright action happens to be in flight at that moment
+    // (a screenshot call itself, a checkbox's own stability wait, or, in
+    // the worst case, the page looking unresponsive enough to report the
+    // element as detached). Mitigated below with fewer, more widely-spaced
+    // samples (less cumulative readback pressure) and extra timeout
+    // headroom — not by weakening what the test actually verifies.
+    test.setTimeout(300_000);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(FIXTURE, { waitUntil: "networkidle" });
     await ready(page);
@@ -551,17 +568,21 @@ test.describe("Builder 3D space block", () => {
 
     // Positive case: with both clips blended and playing, the rig genuinely
     // moves — sampled across several frames and taking the largest
-    // consecutive-pair diff, widened to 8 samples/300ms over the same
-    // reasoning the single-clip rigging test above was fixed with (a
-    // periodic swing's own direction-reversal point can make a short
-    // window of consecutive pairs all land near it at once, by unlucky
-    // wall-clock phase — not this test's own first run, but caught while
-    // fixing that exact flake in the sibling test during this same batch).
-    await page.waitForTimeout(400);
+    // consecutive-pair diff (the same reasoning the single-clip rigging
+    // test above was fixed with: a periodic swing's own direction-reversal
+    // point can make a short window of consecutive pairs all land near it
+    // at once, by unlucky wall-clock phase). Two blended clips with
+    // different periods and rotation axes already make a simultaneous
+    // near-zero-velocity moment on BOTH less likely than the single-clip
+    // case, so 6 samples/600ms (rather than 8/300ms) still safely covers
+    // more than a full cycle of each while roughly halving the number of
+    // screenshot-forced GPU readbacks and giving the renderer real time to
+    // drain between them (see the GPU-stall root cause noted above).
+    await page.waitForTimeout(500);
     const playingFrames: Awaited<ReturnType<typeof sample>>[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       playingFrames.push(await sample());
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(600);
     }
     const playingDiffs = playingFrames.slice(1).map((f, i) => diffCount(playingFrames[i]!, f));
     expect(Math.max(...playingDiffs)).toBeGreaterThan(80);
