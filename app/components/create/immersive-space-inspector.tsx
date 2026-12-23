@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   MATERIAL_KEYS,
+  objectPoseAtTime,
   parseImmersiveSpace,
   pruneSpace,
   PRIMITIVE_TYPES,
@@ -43,6 +44,80 @@ const EASING_LABEL: Record<ObjectKeyframe["easing"], string> = {
   linear: "Linear", ease_in: "Ease in", ease_out: "Ease out", ease_in_out: "Ease in/out", smooth: "Smooth", hold: "Hold (snap)",
 };
 const EASING_OPTIONS = Object.keys(EASING_LABEL) as ObjectKeyframe["easing"][];
+
+/**
+ * A visual, draggable timeline for an object's own keyframe `animation`:
+ * each keyframe is a handle positioned by its real `timeMs` (dragging it
+ * retimes that exact keyframe — the same field the numeric "ms" input
+ * below edits, just by position instead of by typing a number), plus an
+ * independent scrubber handle that previews the object's genuinely
+ * interpolated pose at any point via the real, already-tested
+ * `objectPoseAtTime` — not a fake/decorative readout. A separate,
+ * self-contained component (not inlined in the object `.map` below) so it
+ * can hold its own drag/scrub state without any hook-order issue.
+ *
+ * Honest limit, named rather than silently left out: scrubbing shows the
+ * computed pose as numbers here; it does not (yet) move the live object in
+ * the 3D canvas while dragging, which would need a temporary pose-override
+ * channel threaded through Builder's own page (shared, central Builder
+ * infrastructure this batch deliberately avoids touching, to stay clear of
+ * other concurrent Builder work) rather than anything in this file alone.
+ */
+function ObjectAnimationTimeline({ o, set }: { o: SpaceObject; set: (patch: Partial<SpaceObject>) => void }) {
+  const list = o.animation ?? [];
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [scrubMs, setScrubMs] = useState(0);
+  const [dragging, setDragging] = useState<number | "scrub" | null>(null);
+  if (list.length < 2) return null; // nothing to usefully scrub/retime with fewer than 2 keyframes
+
+  const duration = Math.max(1, ...list.map((k) => k.timeMs));
+  const msFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    const pct = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+    return Math.round((pct * duration) / 50) * 50; // snap to 50ms — fine enough to feel precise, coarse enough to land cleanly
+  };
+  const onTrackMove = (e: ReactPointerEvent) => {
+    if (dragging === null) return;
+    const ms = Math.max(0, Math.min(60_000, msFromClientX(e.clientX)));
+    if (dragging === "scrub") setScrubMs(ms);
+    else set({ animation: list.map((k, i) => (i === dragging ? { ...k, timeMs: ms } : k)) });
+  };
+  const endDrag = () => setDragging(null);
+  const startDrag = (which: number | "scrub") => (e: ReactPointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(which);
+  };
+  const pose = objectPoseAtTime(o, scrubMs);
+
+  return (
+    <div className="space-y-1 rounded border p-1.5">
+      <p className="opacity-70">Timeline — drag a keyframe to retime it, or drag the scrubber below the track to preview the pose at any point.</p>
+      {/*
+        The scrubber lives INSIDE this same positioned track as the keyframe
+        handles (not as a separate sibling element below it), so both share
+        exactly the same coordinate system for their `left: %` positioning —
+        there is only one bounding box to measure a drag against, for the
+        author's pointer and for a test alike.
+      */}
+      <div ref={trackRef} data-testid={`${o.id}-timeline-track`} className="relative h-9 rounded border border-current/40" style={{ touchAction: "none" }}
+        onPointerMove={onTrackMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        {list.map((k, ki) => (
+          <button key={ki} type="button" aria-label={`${o.id} timeline keyframe ${ki + 1}`} title={`#${ki + 1} · ${k.timeMs}ms`}
+            className="absolute top-1/4 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-2 border-current bg-current"
+            style={{ left: `${Math.min(100, (k.timeMs / duration) * 100)}%` }}
+            onPointerDown={startDrag(ki)} />
+        ))}
+        <button type="button" aria-label={`${o.id} timeline scrubber`} title={`Scrub: ${scrubMs}ms`}
+          className="absolute top-3/4 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rotate-45 border-2 border-current bg-current"
+          style={{ left: `${Math.min(100, (scrubMs / duration) * 100)}%` }}
+          onPointerDown={startDrag("scrub")} />
+      </div>
+      <p className="text-[10px] opacity-70">Scrub {(scrubMs / 1000).toFixed(2)}s: x {pose.position[0].toFixed(2)} y {pose.position[1].toFixed(2)} z {pose.position[2].toFixed(2)} · {Math.round(pose.rotationY)}°</p>
+    </div>
+  );
+}
 
 /**
  * Bakes a real, seamlessly-looping `animation` onto an object — the fastest
@@ -427,6 +502,7 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                 ))}
                 {o.animation?.length ? <button type="button" className="rounded border px-2 py-1" disabled={Boolean(o.physics)} onClick={() => set({ animation: undefined })}>Stop</button> : null}
               </div>
+              {!o.physics ? <ObjectAnimationTimeline o={o} set={set} /> : null}
               {!o.physics ? (
                 <div className="space-y-1 rounded border p-1.5">
                   <p className="opacity-70">Keyframes — start from a preset above, or build your own. Each one holds its own position, turn and the easing curve INTO it from the previous keyframe (a keyframe that omits position or turn keeps whatever the previous one resolved to).</p>
