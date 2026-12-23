@@ -5,6 +5,7 @@
  * GLB/JSON export, presets, and the text fallback.
  */
 import { test, expect, type Page } from "playwright/test";
+import { objectPoseAtTime } from "@/lib/create/immersive-space";
 
 const BASE_URL = process.env.KEBU_E2E_BASE_URL ?? "http://localhost:3000";
 const FIXTURE = `${BASE_URL}/create/demo/space-fixture`;
@@ -492,6 +493,23 @@ test.describe("Builder 3D space block", () => {
   });
 
   test("rigged playback: a second clip can be blended in by weight, and the whole thing can be paused at an exact point instead of looping", async ({ page }) => {
+    // This is the single heaviest animation workload in the file (two
+    // clips' bone matrices updated and blended every frame, under this
+    // sandbox's software/SwiftShader WebGL rendering — no real GPU). Root-
+    // caused a real, repeated "GPU stall due to ReadPixels" driver warning
+    // (confirmed via a Playwright trace) on exactly this test: each
+    // `locator.screenshot()` forces a synchronous GPU-pipeline readback
+    // against a renderer that is simultaneously mid-frame on a genuinely
+    // expensive animated scene, and under momentary extra load the stall
+    // time compounds across the sampling loop's own repeated screenshots
+    // until it can exceed even a generous test timeout — manifesting as
+    // whichever Playwright action happens to be in flight at that moment
+    // (a screenshot call itself, a checkbox's own stability wait, or, in
+    // the worst case, the page looking unresponsive enough to report the
+    // element as detached). Mitigated below with fewer, more widely-spaced
+    // samples (less cumulative readback pressure) and extra timeout
+    // headroom — not by weakening what the test actually verifies.
+    test.setTimeout(300_000);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(FIXTURE, { waitUntil: "networkidle" });
     await ready(page);
@@ -551,17 +569,21 @@ test.describe("Builder 3D space block", () => {
 
     // Positive case: with both clips blended and playing, the rig genuinely
     // moves — sampled across several frames and taking the largest
-    // consecutive-pair diff, widened to 8 samples/300ms over the same
-    // reasoning the single-clip rigging test above was fixed with (a
-    // periodic swing's own direction-reversal point can make a short
-    // window of consecutive pairs all land near it at once, by unlucky
-    // wall-clock phase — not this test's own first run, but caught while
-    // fixing that exact flake in the sibling test during this same batch).
-    await page.waitForTimeout(400);
+    // consecutive-pair diff (the same reasoning the single-clip rigging
+    // test above was fixed with: a periodic swing's own direction-reversal
+    // point can make a short window of consecutive pairs all land near it
+    // at once, by unlucky wall-clock phase). Two blended clips with
+    // different periods and rotation axes already make a simultaneous
+    // near-zero-velocity moment on BOTH less likely than the single-clip
+    // case, so 6 samples/600ms (rather than 8/300ms) still safely covers
+    // more than a full cycle of each while roughly halving the number of
+    // screenshot-forced GPU readbacks and giving the renderer real time to
+    // drain between them (see the GPU-stall root cause noted above).
+    await page.waitForTimeout(500);
     const playingFrames: Awaited<ReturnType<typeof sample>>[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       playingFrames.push(await sample());
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(600);
     }
     const playingDiffs = playingFrames.slice(1).map((f, i) => diffCount(playingFrames[i]!, f));
     expect(Math.max(...playingDiffs)).toBeGreaterThan(80);
@@ -783,5 +805,82 @@ test.describe("Builder 3D space block", () => {
     await expect.poll(async () => (await json(page)).objects[0].animation).toHaveLength(1);
     await page.getByLabel("Remove keyframe 1").click();
     await expect.poll(async () => (await json(page)).objects[0].animation).toBeUndefined();
+  });
+
+  test("drag-to-scrub timeline: dragging a keyframe retimes it by pointer, and the scrubber previews the real interpolated pose", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    const panel = page.getByTestId("space-inspector");
+    // "Drift" bakes 3 real keyframes (0 / 1500 / 3000ms) with a distinct
+    // middle position — a real starting animation, not a hand-crafted
+    // fixture shaped to make the drag math convenient.
+    await panel.getByRole("button", { name: "Drift" }).click();
+    let saved = await json(page);
+    expect(saved.objects[0].animation).toEqual([
+      { timeMs: 0, position: [0, 0, 0], easing: "ease_in_out" },
+      { timeMs: 1500, position: [0, 0.12, 0], easing: "ease_in_out" },
+      { timeMs: 3000, position: [0, 0, 0], easing: "ease_in_out" },
+    ]);
+
+    const track = panel.getByTestId("box-1-timeline-track");
+    const trackBox = await track.boundingBox();
+    if (!trackBox) throw new Error("timeline track has no bounding box");
+
+    // Drag keyframe #2 (authored at 1500ms, 50% along the current 3000ms
+    // track) to 80% along the track with a REAL pointer drag (mouse down on
+    // the handle, multi-step move, mouse up) — not a direct field edit, the
+    // thing a numeric-only editor could never do. 80% of 3000ms is already
+    // an exact multiple of the component's own 50ms snap, so the result is
+    // deterministic: 2400ms.
+    const kf2 = panel.getByLabel("box-1 timeline keyframe 2");
+    const kf2Box = await kf2.boundingBox();
+    if (!kf2Box) throw new Error("keyframe handle has no bounding box");
+    const handleY = kf2Box.y + kf2Box.height / 2;
+    await page.mouse.move(kf2Box.x + kf2Box.width / 2, handleY);
+    await page.mouse.down();
+    await page.mouse.move(trackBox.x + trackBox.width * 0.8, handleY, { steps: 5 });
+    await page.mouse.up();
+    saved = await json(page);
+    expect(saved.objects[0].animation[1].timeMs).toBe(2400);
+    // The drag only ever touches timeMs — position and easing are untouched.
+    expect(saved.objects[0].animation[1].position).toEqual([0, 0.12, 0]);
+    expect(saved.objects[0].animation[1].easing).toBe("ease_in_out");
+    // The other two keyframes are completely unaffected by dragging this one.
+    expect(saved.objects[0].animation[0]).toEqual({ timeMs: 0, position: [0, 0, 0], easing: "ease_in_out" });
+    expect(saved.objects[0].animation[2]).toEqual({ timeMs: 3000, position: [0, 0, 0], easing: "ease_in_out" });
+
+    // Drag the scrubber to 40% along the (still 3000ms) track — 1200ms —
+    // and confirm the readout shows the REAL interpolated pose at that
+    // exact point, computed independently here with the SAME pure function
+    // the component itself calls (objectPoseAtTime), not a value hand-typed
+    // to match whatever the UI happens to show.
+    const scrubber = panel.getByLabel("box-1 timeline scrubber");
+    const scrubBox = await scrubber.boundingBox();
+    if (!scrubBox) throw new Error("scrubber has no bounding box");
+    const scrubY = scrubBox.y + scrubBox.height / 2;
+    await page.mouse.move(scrubBox.x + scrubBox.width / 2, scrubY);
+    await page.mouse.down();
+    await page.mouse.move(trackBox.x + trackBox.width * 0.4, scrubY, { steps: 5 });
+    await page.mouse.up();
+
+    const expectedPose = objectPoseAtTime(saved.objects[0], 1200);
+    const text = (await panel.locator("p", { hasText: /^Scrub / }).textContent()) ?? "";
+    expect(text).toContain("Scrub 1.20s");
+    expect(text).toContain(`x ${expectedPose.position[0].toFixed(2)}`);
+    expect(text).toContain(`y ${expectedPose.position[1].toFixed(2)}`);
+    expect(text).toContain(`z ${expectedPose.position[2].toFixed(2)}`);
+    // A real, non-trivial interpolated value (not 0/0/0, which a broken or
+    // always-fallback readout would also happen to show for this object).
+    expect(expectedPose.position[1]).toBeGreaterThan(0);
+
+    // Dragging either handle never commits a spurious extra keyframe or
+    // touches the animation array's own length.
+    expect((await json(page)).objects[0].animation).toHaveLength(3);
   });
 });
