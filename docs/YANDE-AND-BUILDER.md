@@ -25,7 +25,7 @@ Do **not** ship one generic chatbot that pretends to do everything.
 | Role | Job | Status |
 |------|-----|--------|
 | **Yande Business** | Advisor/operator for the owner (“what do I do next?”) | Partial — improve + create; no fake ops dashboard |
-| **Yande Customer** | Site customer-service agent | **NOT IMPLEMENTED** — no live agent until catalog + policies + authz |
+| **Yande Customer** | Site customer-service agent | **Live, first real slice (2026-12-23)** — real chat on the published site, grounded only in the real Shop catalog + published FAQ/Shipping/Returns/Privacy/Terms pages; refuses to invent facts or take dangerous actions (orders/refunds/payments). Merchant turns it on/off per site in Builder settings. See `docs/KEBU_COMPLETION_REGISTRY.md` §10 for evidence. Not yet done: a knowledge-source picker (it always uses whatever real content exists, with no manual sub-selection), hosted/real-browser verification, and a Playwright test of the widget itself. |
 | **Yande Sales** | Recommend / convert | **NOT IMPLEMENTED** |
 | **Yande Marketing** | Campaigns, landing pages | **NOT IMPLEMENTED** (improve copy exists) |
 | **Yande Finance** | Cash / sales analysis | **NOT IMPLEMENTED** (needs real events) |
@@ -36,11 +36,13 @@ Dangerous actions (refunds, cancel orders, spend money) require **explicit permi
 
 ---
 
-## Yande Customer Agent (Builder — later slice)
+## Yande Customer Agent (Builder — first real slice live)
 
-When assigned: **+ Add Yande** → Customer Service → choose knowledge (products, policies, FAQs, shipping) → where it appears (site / store).  
+Current shape: a single on/off toggle in Builder's site settings ("Yande — Customer Service"), not yet the originally-imagined per-knowledge-source picker or a separate site/store placement choice — it always reads whatever real catalog + policy/FAQ content the project actually has, and appears only on the published site (not `/store/*`) for now.
 
-Must read **real** Shop catalog + settings. If data is missing, say so. No empty “Add Yande” button until the backend exists.
+Reads **real** Shop catalog (`project_products`) + the project's own published FAQ, Shipping Policy, Returns & Refunds, Privacy Policy and Terms of Service pages, as last published. If a section hasn't been published, the agent says so plainly rather than inventing it. Cannot place orders, issue refunds, cancel orders, or touch payment/account data — those stay explicit, human actions.
+
+Still open: a real knowledge-source picker (products / policies / FAQ / shipping individually), a store-surface placement option, hosted and real-browser verification, and a Playwright test of the widget.
 
 ---
 

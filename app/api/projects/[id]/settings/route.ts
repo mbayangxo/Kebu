@@ -39,6 +39,8 @@ const settingsSchema = z.object({
     launchAt: z.iso.datetime().nullable(),
     message: z.string().trim().max(240).nullable(),
   }).optional(),
+  /** Yande Customer Agent — live toggle, takes effect immediately, no re-publish needed. */
+  yandeCustomerAgentEnabled: z.boolean().optional(),
 });
 
 /** Update publish subdomain + SEO/favicon settings for an owned project. */
@@ -84,7 +86,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
   const { data: project } = await db
     .from("projects")
-    .select("id, owner_id, title, subdomain, seo, theme, site_password_enabled, site_password_hash, site_visibility, published_at")
+    .select("id, owner_id, title, subdomain, seo, theme, site_password_enabled, site_password_hash, site_visibility, published_at, yande_customer_agent_enabled")
     .eq("id", id)
     .maybeSingle();
 
@@ -203,6 +205,10 @@ export async function PATCH(req: Request, { params }: Params) {
     patch.site_password_enabled = parsed.data.sitePasswordEnabled;
   }
 
+  if (parsed.data.yandeCustomerAgentEnabled !== undefined) {
+    patch.yande_customer_agent_enabled = parsed.data.yandeCustomerAgentEnabled;
+  }
+
   const visibility = parsed.data.visibility;
   if (visibility) {
     if (visibility.launchAt && (visibility.mode !== "coming_soon" || Date.parse(visibility.launchAt) <= Date.now() || !project.published_at)) {
@@ -225,7 +231,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .from("projects")
     .update(patch)
     .eq("id", id)
-    .select("id, subdomain, seo, theme, updated_at, site_password_enabled, site_password_hash, site_visibility, site_launch_at, site_visibility_message")
+    .select("id, subdomain, seo, theme, updated_at, site_password_enabled, site_password_hash, site_visibility, site_launch_at, site_visibility_message, yande_customer_agent_enabled")
     .single();
 
   if (error || !updated) {
@@ -257,6 +263,10 @@ export async function PATCH(req: Request, { params }: Params) {
     publicPath,
     sitePasswordEnabled: Boolean(updated.site_password_enabled),
     sitePasswordSet: Boolean(updated.site_password_hash),
-    message: visibility ? "Visibility updated. No draft changes were published." : "Settings saved. Publish again to update your live site.",
+    message: visibility
+      ? "Visibility updated. No draft changes were published."
+      : parsed.data.yandeCustomerAgentEnabled !== undefined && parsed.data.subdomain === undefined && !parsed.data.seo && !parsed.data.theme
+        ? (parsed.data.yandeCustomerAgentEnabled ? "Yande customer chat is live on your published site." : "Yande customer chat is turned off.")
+        : "Settings saved. Publish again to update your live site.",
   });
 }

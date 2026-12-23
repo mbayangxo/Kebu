@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { loadPublicDeployment } from "@/lib/create/public-site-loader";
 import { siteMetadataFromDefinition } from "@/lib/create/site-seo";
 import { SiteJsonLd } from "@/app/components/create/site-json-ld";
+import { YandeCustomerWidget } from "@/app/components/create/yande-customer-widget";
+import { loadCustomerAgentProject } from "@/lib/yande/customer-knowledge";
 
 type Params = { params: Promise<{ subdomain: string }> };
 
@@ -29,7 +31,10 @@ export default async function PublicSiteLayout({
   params: Promise<{ subdomain: string }>;
 }) {
   const { subdomain } = await params;
-  const deployment = await loadPublicDeployment(subdomain);
+  const [deployment, agentProject] = await Promise.all([
+    loadPublicDeployment(subdomain),
+    loadCustomerAgentProject(subdomain.trim().toLowerCase()),
+  ]);
 
   return (
     <>
@@ -43,6 +48,9 @@ export default async function PublicSiteLayout({
         />
       ) : null}
       {children}
+      {deployment && agentProject?.enabled ? (
+        <YandeCustomerWidget subdomain={subdomain.trim().toLowerCase()} businessTitle={deployment.definition.title} />
+      ) : null}
     </>
   );
 }

@@ -50,6 +50,10 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
   const [newPassword, setNewPassword] = useState("");
   const [pwState, setPwState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [pwNote, setPwNote] = useState<string | null>(null);
+  // Yande Customer Agent
+  const [yandeCustomerEnabled, setYandeCustomerEnabled] = useState(false);
+  const [yandeState, setYandeState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [yandeNote, setYandeNote] = useState<string | null>(null);
 
   const canonicalDns = customDomainDnsTarget(subdomain || "site");
   const livePath = subdomain.trim() ? kebuSitePreviewPath(subdomain.trim()) : null;
@@ -87,6 +91,7 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
       setVisibilityMessage(project?.site_visibility_message ?? "");
       setPublished(Boolean(project?.published_at));
       setPasswordSet(Boolean(project?.site_password_set));
+      setYandeCustomerEnabled(Boolean(project?.yande_customer_agent_enabled));
 
       if (domRes.ok) {
         const list = Array.isArray(dom.domains) ? dom.domains : [];
@@ -178,6 +183,27 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
     } catch (error) {
       setPwState("error");
       setPwNote(error instanceof Error ? error.message : "Could not save visibility.");
+    }
+  }
+
+  async function saveYandeCustomerAgent(next: boolean) {
+    setYandeState("saving");
+    setYandeNote(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/settings`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ yandeCustomerAgentEnabled: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not save.");
+      setYandeCustomerEnabled(Boolean(data.project?.yande_customer_agent_enabled));
+      setYandeState("saved");
+      setYandeNote(typeof data.message === "string" ? data.message : null);
+    } catch (error) {
+      setYandeState("error");
+      setYandeNote(error instanceof Error ? error.message : "Could not save.");
     }
   }
 
@@ -582,6 +608,32 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
           {subdomain && <a href={`/sites/${subdomain}`} target="_blank" rel="noreferrer" className="text-sm underline">Open visitor view</a>}
         </div>
         {pwNote && <p role={pwState === "error" ? "alert" : "status"} className="text-sm">{pwNote}</p>}
+      </section>
+
+      <section className="rounded-2xl p-5 space-y-4 bg-white border" style={{ borderColor: KEBU.border }}>
+        <h3 className="text-sm font-bold uppercase tracking-wider">Yande — Customer Service</h3>
+        <p className="text-xs" style={{ color: KEBU.muted }}>
+          A live chat on your published site that answers from your real product catalog and your published FAQ,
+          Shipping, Returns, Privacy and Terms pages — nothing invented. It never places orders, issues refunds,
+          cancels orders, or accesses payment or account details; it points customers to checkout or to you directly
+          for any of that.
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={yandeCustomerEnabled}
+            disabled={yandeState === "saving"}
+            onChange={(e) => void saveYandeCustomerAgent(e.target.checked)}
+          />
+          <span>Show Yande customer chat on the published site</span>
+        </label>
+        {yandeCustomerEnabled && (
+          <p className="text-xs" style={{ color: KEBU.muted }}>
+            It knows your products as they are now, and your policy pages as last published — not unpublished draft
+            edits. Publish again after editing those pages to update what it can answer.
+          </p>
+        )}
+        {yandeNote && <p role={yandeState === "error" ? "alert" : "status"} className="text-sm">{yandeNote}</p>}
       </section>
     </div>
   );
