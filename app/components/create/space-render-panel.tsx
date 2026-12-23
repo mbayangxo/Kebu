@@ -21,12 +21,26 @@ const ext = (t: string) => (t === "image/png" ? "png" : t === "image/jpeg" ? "jp
  * download, save to the site's library, and one-click lightweight stills for
  * visitors without 3D (saved on the space, shown in its light view).
  */
-export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch }: {
+export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch, onUpload, uploadLabel }: {
   api: RefObject<SpaceStageHandle | null>;
   space: ImmersiveSpace;
   currentStop: number;
   projectId?: string;
-  onPatch: (space: ImmersiveSpace) => void;
+  /** Builder-only: saves `space.stills` back onto a saved project. Unused (never called) when `onUpload` is provided instead of `projectId` — there is no "site" to attach a light view to. */
+  onPatch?: (space: ImmersiveSpace) => void;
+  /**
+   * Overrides how a single render is saved, for a caller with no Builder
+   * `projectId` (e.g. Studio, which has no site-asset library to attach to)
+   * — the exact same render pipeline and controls, pointed at a different
+   * save path instead of a second, duplicated panel. When provided, the
+   * per-render save button is enabled without `projectId`; "Make
+   * light-view stills" stays Builder-only (it needs a saved project's own
+   * `space.stills` to write into, which doesn't exist for a one-off
+   * render), so it's unaffected and still requires `projectId`.
+   */
+  onUpload?: (r: { blob: Blob; label: string }) => Promise<string>;
+  /** Label for the per-render save button when `onUpload` is used. Defaults to Builder's own wording. */
+  uploadLabel?: string;
 }) {
   const [size, setSize] = useState<string>("desktop");
   const [w, setW] = useState(1920);
@@ -79,6 +93,7 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch }
   const labelFor = (stop: number | undefined) => (stop == null ? "Current view" : space.stops[stop]!.title);
 
   const upload = async (r: Render): Promise<string> => {
+    if (onUpload) return onUpload({ blob: r.blob, label: r.label });
     if (!projectId) throw new Error("Open this site in Builder to save to its library.");
     const form = new FormData();
     form.append("file", new File([r.blob], `${(space.name + "-" + r.label).replace(/×/g, "x").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${ext(r.blob.type)}`, { type: r.blob.type }));
@@ -158,7 +173,7 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch }
               const url = await upload(r);
               if (r.stopId) stills[r.stopId] = { ...(stills[r.stopId] ?? {}), [r.orientation]: url };
             }
-            onPatch({ ...space, stills });
+            onPatch?.({ ...space, stills });
             setMessage({ tone: "ok", text: `Saved ${made.length} light-view stills; visitors without 3D now see them.` });
           } catch (e) {
             setMessage({ tone: "error", text: e instanceof Error ? e.message : "Could not save the stills." });
@@ -176,15 +191,15 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch }
               {r.note ? <small>{r.note}</small> : null}
               <span className="kebu-space-render-row">
                 <a className={btn} href={r.url} download={`${(space.name + "-" + r.label).replace(/×/g, "x").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${ext(r.blob.type)}`}>Download</a>
-                <button type="button" className={btn} disabled={!projectId || !!r.saved || !!busy} onClick={async () => {
+                <button type="button" className={btn} disabled={(!projectId && !onUpload) || !!r.saved || !!busy} onClick={async () => {
                   setBusy("save");
                   try {
                     const url = await upload(r);
                     setRenders((all) => all.map((x) => (x.key === r.key ? { ...x, saved: url } : x)));
-                    setMessage({ tone: "ok", text: "Saved to this site's library." });
+                    setMessage({ tone: "ok", text: onUpload ? "Saved." : "Saved to this site's library." });
                   } catch (e) { setMessage({ tone: "error", text: e instanceof Error ? e.message : "Could not save." }); }
                   finally { setBusy(null); }
-                }}>{r.saved ? "Saved" : "Save to library"}</button>
+                }}>{r.saved ? "Saved" : (uploadLabel ?? "Save to library")}</button>
               </span>
             </li>
           ))}
