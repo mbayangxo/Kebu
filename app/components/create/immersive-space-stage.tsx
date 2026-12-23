@@ -30,9 +30,34 @@ export type StillRequest = {
 };
 export type StillResult = { blob: Blob; width: number; height: number; skippedScreens: string[] };
 
+export type VideoRequest = {
+  width: number;
+  height: number;
+  /** Chapters to fly through, in order; omitted or empty = every chapter. */
+  stops?: number[];
+  /** Seconds to hold the camera at each chapter before flying to the next (min 0.5s). */
+  secondsPerStop?: number;
+  /** Frames per second of the recording (clamped 10-60). */
+  fps?: number;
+};
+export type VideoResult = { blob: Blob; width: number; height: number; mimeType: string; durationMs: number };
+
 export type SpaceStageHandle = {
   /** Render any view at any size (independent of the on-page canvas), for downloads and the asset library. */
   renderStill: (req: StillRequest) => Promise<StillResult | null>;
+  /**
+   * Record a flythrough video of the space's own chapters, in order, reusing
+   * the same eased camera flight the live visitor navigation uses between
+   * stops. Browser-native (canvas.captureStream + MediaRecorder): webm only
+   * (vp9, falling back to vp8 or plain webm by what the browser actually
+   * supports) — mp4 is deliberately not offered, since real-world
+   * MediaRecorder mp4 support is inconsistent across browsers even where a
+   * given browser reports it as supported. Captures the WebGL canvas only:
+   * not the surrounding chapter text/nav chrome, and — unlike renderStill —
+   * not live screen content composited per frame (named V1 limits, not
+   * silent gaps). Returns null if no supported video MIME type exists.
+   */
+  recordFlythrough: (req: VideoRequest) => Promise<VideoResult | null>;
   /** Binary glTF of the current scene (for Blender and other 3D tools). */
   exportGlb: () => Promise<Blob | null>;
   /** The camera as the visitor sees it now (for "use this view" in the editor). */
@@ -129,6 +154,14 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     /** Gap between consecutive rendered frames (catches a slow GPU, not just slow JS). */
     gap: 0,
     lastRender: 0,
+    /**
+     * True while `recordFlythrough` owns the camera/renderer for a video
+     * export — the live loop below must not also drive the camera or call
+     * `render()` during that window (it would otherwise race the
+     * recording's own camera path, since both run on the same
+     * requestAnimationFrame clock and the same renderer/canvas).
+     */
+    recording: false,
   });
   const callbacks = useRef({ onSelectStop, onReady, onFail, onObjectClick, onObjectHover });
   callbacks.current = { onSelectStop, onReady, onFail, onObjectClick, onObjectHover };
@@ -254,7 +287,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     const loop = (now: number) => {
       s.frame = requestAnimationFrame(loop);
       const rt = runtime.current;
-      if (!rt || !visible || !s.to) return;
+      if (!rt || !visible || !s.to || s.recording) return;
       let moving = false;
       if (s.from && !reducedMotion) {
         const t = Math.min(1, (now - s.startedAt) / 1400);
@@ -339,6 +372,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       return runtime.current?.renderer.domElement.captureStream(30);
     },
     renderStill: (req) => renderStillRef.current(req),
+    recordFlythrough: (req) => recordFlythroughRef.current(req),
     captureStill(type = "image/webp", quality = 0.82) {
       const rt = runtime.current, s = state.current;
       if (!rt || !s.pose) return null;
@@ -441,6 +475,111 @@ async function renderStillImpl(req: StillRequest): Promise<StillResult | null> {
 
   const renderStillRef = useRef(renderStillImpl);
   useEffect(() => { renderStillRef.current = renderStillImpl; });
+
+  /**
+   * Fly the camera through the space's own chapters in authored order,
+   * recording the WebGL canvas with MediaRecorder. Reuses `cameraBetween` —
+   * the exact eased flight (and duration) the live chapter-to-chapter
+   * navigation already uses — so the recorded motion matches what a visitor
+   * actually sees, rather than inventing a new camera path.
+   *
+   * Sets `state.current.recording = true` for the duration: the live render
+   * loop (above) early-returns while this flag is set, so only this function
+   * drives the camera and calls `render()` during the recording — otherwise
+   * the two would race on the same renderer/canvas and the next animation
+   * frame of the live loop would stomp the recording's own camera pose.
+   */
+  async function recordFlythroughImpl(req: VideoRequest): Promise<VideoResult | null> {
+    const rt = runtime.current, s = state.current;
+    if (!rt) return null;
+    const stopIndices = req.stops?.length ? req.stops : space.stops.map((_, i) => i);
+    if (!stopIndices.length) return null;
+
+    const mimeTypeCandidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const mimeType = mimeTypeCandidates.find(
+      (t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t),
+    );
+    if (!mimeType) return null; // No supported video codec: an honest failure, not a faked result.
+
+    const max = Math.min(4096, rt.renderer.capabilities.maxTextureSize || 4096);
+    const width = Math.max(16, Math.min(max, Math.round(req.width)));
+    const height = Math.max(16, Math.min(max, Math.round(req.height)));
+    const fps = Math.max(10, Math.min(60, Math.round(req.fps ?? 30)));
+    const holdMs = Math.max(500, (req.secondsPerStop ?? 2) * 1000);
+    const FLIGHT_MS = 1400; // Same eased-flight duration the live chapter nav uses.
+
+    const r = rt.renderer;
+    const prevSize = r.getSize(new rt.THREE.Vector2());
+    const prevRatio = r.getPixelRatio();
+    const prevAspect = rt.camera.aspect;
+
+    if (s.recording) return null; // Already recording: refuse rather than race a second capture.
+    s.recording = true;
+    try {
+      r.setPixelRatio(1);
+      r.setSize(width, height, false);
+      rt.camera.aspect = width / height;
+      rt.camera.updateProjectionMatrix();
+      r.shadowMap.needsUpdate = true;
+
+      const stream = r.domElement.captureStream(fps);
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+      recorder.start();
+
+      const startTime = performance.now();
+      const frameDelay = 1000 / fps;
+      const poseAt = (stopIdx: number): CameraPose => {
+        const st = space.stops[Math.max(0, Math.min(space.stops.length - 1, stopIdx))]!;
+        return st.camera;
+      };
+      const drawPose = (pose: CameraPose) => {
+        rt.camera.position.set(...pose.position);
+        rt.camera.fov = pose.fov;
+        rt.camera.updateProjectionMatrix();
+        rt.camera.lookAt(...pose.target);
+        rt.built.tick((performance.now() - startTime) / 1000);
+        r.render(rt.scene, rt.camera);
+      };
+
+      for (let i = 0; i < stopIndices.length; i++) {
+        const to = poseAt(stopIndices[i]!);
+        if (i > 0) {
+          const from = poseAt(stopIndices[i - 1]!);
+          const flightStart = performance.now();
+          let t = 0;
+          while (t < 1) {
+            t = Math.min(1, (performance.now() - flightStart) / FLIGHT_MS);
+            drawPose(cameraBetween(from, to, t));
+            await new Promise((res) => setTimeout(res, frameDelay));
+          }
+        }
+        const holdStart = performance.now();
+        do {
+          drawPose(to);
+          await new Promise((res) => setTimeout(res, frameDelay));
+        } while (performance.now() - holdStart < holdMs);
+      }
+
+      recorder.stop();
+      await stopped;
+      const blob = new Blob(chunks, { type: mimeType });
+      return { blob, width, height, mimeType, durationMs: performance.now() - startTime };
+    } finally {
+      s.recording = false;
+      r.setPixelRatio(prevRatio);
+      r.setSize(prevSize.x, prevSize.y, false);
+      rt.camera.aspect = prevAspect;
+      rt.camera.updateProjectionMatrix();
+      r.shadowMap.needsUpdate = true;
+      s.dirty = true;
+    }
+  }
+
+  const recordFlythroughRef = useRef(recordFlythroughImpl);
+  useEffect(() => { recordFlythroughRef.current = recordFlythroughImpl; });
 
   // Click on the 3D scene: if it hits an object that a stop points at, go there.
   const down = useRef<{ x: number; y: number } | null>(null);

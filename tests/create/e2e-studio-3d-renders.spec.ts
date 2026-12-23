@@ -70,6 +70,35 @@ test.describe("Studio 3D space renders", () => {
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toHaveLength(0);
   });
 
+  test("records a flythrough video with the real pipeline and saves it through Studio's own upload route", async ({ page }) => {
+    let uploadedFileType: string | undefined;
+    await page.route("**/api/studio/upload", async (route) => {
+      const body = route.request().postDataBuffer();
+      uploadedFileType = body && body.length > 1000 ? "real-video-bytes" : "too-small";
+      await route.fulfill({ json: { url: "https://example.com/fake-flythrough.webm" } });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(PAGE_URL, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Private aircraft cabin" }).click();
+    await page.waitForSelector('[data-testid="space-stage"][data-ready="true"]', { timeout: 120_000 });
+
+    // Same shared SpaceRenderPanel as the still-render test above — the video
+    // section is additive to that one component, not a second panel.
+    await page.getByTestId("space-video-render").locator("summary").click();
+    await page.getByLabel("Video width").fill("320");
+    await page.getByLabel("Video height").fill("240");
+    await page.getByLabel("Seconds per chapter").fill("0.5");
+    await page.getByRole("button", { name: "Record flythrough" }).click();
+    await expect(page.getByRole("status")).toHaveText(/Video ready \(/, { timeout: 30_000 });
+
+    const saveButton = page.getByRole("button", { name: "Save to my Studio uploads" });
+    await expect(saveButton).toBeEnabled(); // enabled without a Builder projectId, via onUpload
+    await saveButton.click();
+    await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
+    await expect.poll(() => uploadedFileType).toBe("real-video-bytes");
+  });
+
   test("an invalid space file shows a plain-language error instead of a blank failure, for both bad JSON and JSON that fails the real schema", async ({ page }) => {
     await page.goto(PAGE_URL, { waitUntil: "networkidle" });
 

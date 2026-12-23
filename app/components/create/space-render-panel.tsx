@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import type { ImmersiveSpace } from "@/lib/create/immersive-space";
-import type { SpaceStageHandle, StillRequest } from "@/app/components/create/immersive-space-stage";
+import type { SpaceStageHandle, StillRequest, VideoResult } from "@/app/components/create/immersive-space-stage";
 
 const SIZES = [
   { id: "desktop", label: "Desktop 16:9", w: 1920, h: 1080 },
@@ -14,6 +14,14 @@ const SIZES = [
 
 type Render = { key: string; label: string; url: string; blob: Blob; width: number; height: number; stopId?: string; orientation: "landscape" | "portrait"; saved?: string; note?: string };
 const ext = (t: string) => (t === "image/png" ? "png" : t === "image/jpeg" ? "jpg" : "webp");
+
+const VIDEO_SIZES = [
+  { id: "desktop", label: "Desktop 16:9", w: 1280, h: 720 },
+  { id: "mobile", label: "Mobile 9:16", w: 720, h: 1280 },
+  { id: "square", label: "Square 1:1", w: 1080, h: 1080 },
+] as const;
+
+type Video = { key: string; url: string; blob: Blob; width: number; height: number; mimeType: string; durationMs: number; saved?: string };
 
 /**
  * Still renders of a 3D space, in the editor: any view or chapter at any
@@ -54,8 +62,16 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch, 
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
+  const [videoSize, setVideoSize] = useState<string>("desktop");
+  const [vw, setVw] = useState(1280);
+  const [vh, setVh] = useState(720);
+  const [secondsPerStop, setSecondsPerStop] = useState(2);
+  const [video, setVideo] = useState<Video | null>(null);
+  const [videoMessage, setVideoMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
   // Free preview URLs when renders are replaced or the panel closes.
   useEffect(() => () => renders.forEach((r) => URL.revokeObjectURL(r.url)), [renders]);
+  useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
 
   const one = async (req: StillRequest, label: string): Promise<Render> => {
     const out = await api.current?.renderStill(req);
@@ -92,6 +108,33 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch, 
   const views = () => (view === "current" ? [undefined] : view === "all" ? space.stops.map((_, n) => n) : [Number(view)]);
   const labelFor = (stop: number | undefined) => (stop == null ? "Current view" : space.stops[stop]!.title);
 
+  const videoExt = (m: string) => (m.includes("mp4") ? "mp4" : "webm");
+
+  const uploadVideo = async (v: Video): Promise<string> => {
+    if (onUpload) return onUpload({ blob: v.blob, label: "Flythrough" });
+    if (!projectId) throw new Error("Open this site in Builder to save to its library.");
+    const form = new FormData();
+    form.append("file", new File([v.blob], `${space.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-flythrough.${videoExt(v.mimeType)}`, { type: v.mimeType }));
+    form.append("kind", "section");
+    const res = await fetch(`/api/projects/${projectId}/assets/upload`, { method: "POST", body: form, headers: { "X-Kebu-Data-Mode": "normal" } });
+    const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!res.ok || !json.url) throw new Error(json.error ?? "Could not save the video.");
+    return json.url;
+  };
+
+  const recordVideo = async () => {
+    setBusy("video");
+    setVideoMessage(null);
+    try {
+      const out: VideoResult | null = await api.current?.recordFlythrough({ width: vw, height: vh, secondsPerStop, fps: 30 }) ?? null;
+      if (!out) throw new Error("This browser couldn't record a video. Try again with the 3D view open.");
+      setVideo({ key: `video-${Date.now()}`, url: URL.createObjectURL(out.blob), blob: out.blob, width: out.width, height: out.height, mimeType: out.mimeType, durationMs: out.durationMs });
+      setVideoMessage({ tone: "ok", text: `Video ready (${Math.round(out.durationMs / 100) / 10}s, ${Math.max(1, Math.round(out.blob.size / 1024))} KB).` });
+    } catch (e) {
+      setVideoMessage({ tone: "error", text: e instanceof Error ? e.message : "Recording failed." });
+    } finally { setBusy(null); }
+  };
+
   const upload = async (r: Render): Promise<string> => {
     if (onUpload) return onUpload({ blob: r.blob, label: r.label });
     if (!projectId) throw new Error("Open this site in Builder to save to its library.");
@@ -108,6 +151,7 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch, 
   const field = "rounded border border-white/30 bg-black/40 px-2 py-1 text-white";
 
   return (
+    <>
     <details className="kebu-space-render" data-testid="space-render">
       <summary>Render stills</summary>
       <div className="kebu-space-render-grid">
@@ -206,5 +250,47 @@ export function SpaceRenderPanel({ api, space, currentStop, projectId, onPatch, 
         </ul>
       ) : null}
     </details>
+    <details className="kebu-space-render" data-testid="space-video-render">
+      <summary>Record a flythrough video</summary>
+      <div className="kebu-space-render-grid">
+        <label>Size
+          <select className={field} aria-label="Video size" value={videoSize} onChange={(e) => {
+            setVideoSize(e.target.value);
+            const p = VIDEO_SIZES.find((x) => x.id === e.target.value);
+            if (p) { setVw(p.w); setVh(p.h); }
+          }}>
+            {VIDEO_SIZES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+        <label>Width<input className={field} type="number" min={16} max={1920} aria-label="Video width" value={vw} onChange={(e) => { setVideoSize("custom"); setVw(Number(e.target.value) || 16); }} /></label>
+        <label>Height<input className={field} type="number" min={16} max={1920} aria-label="Video height" value={vh} onChange={(e) => { setVideoSize("custom"); setVh(Number(e.target.value) || 16); }} /></label>
+        <label>Seconds per chapter<input className={field} type="number" min={0.5} max={10} step={0.5} aria-label="Seconds per chapter" value={secondsPerStop} onChange={(e) => setSecondsPerStop(Number(e.target.value) || 2)} /></label>
+      </div>
+      <p><small>Flies through every chapter in order, using the same camera motion as the live site. Captures the 3D view only (not chapter text or the Previous/Next controls, and not live screen content). Saved as WebM.</small></p>
+      <div className="kebu-space-render-actions">
+        <button type="button" className={btn} disabled={!!busy} onClick={recordVideo}>{busy === "video" ? "Recording…" : "Record flythrough"}</button>
+      </div>
+      {videoMessage ? <p role={videoMessage.tone === "error" ? "alert" : "status"}>{videoMessage.text}</p> : null}
+      {video ? (
+        <div className="kebu-space-render-list" data-testid="space-video-item">
+          <video src={video.url} controls width={Math.min(480, video.width)} />
+          <span>Flythrough · {video.width}×{video.height} · {Math.round(video.durationMs / 100) / 10}s · {Math.max(1, Math.round(video.blob.size / 1024))} KB</span>
+          <span className="kebu-space-render-row">
+            <a className={btn} href={video.url} download={`${space.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-flythrough.${videoExt(video.mimeType)}`}>Download</a>
+            <button type="button" className={btn} disabled={(!projectId && !onUpload) || !!video.saved || !!busy} onClick={async () => {
+              setBusy("save-video");
+              try {
+                const url = await uploadVideo(video);
+                setVideo((v) => (v ? { ...v, saved: url } : v));
+                setVideoMessage({ tone: "ok", text: onUpload ? "Saved." : "Saved to this site's library." });
+              } catch (e) { setVideoMessage({ tone: "error", text: e instanceof Error ? e.message : "Could not save." }); }
+              finally { setBusy(null); }
+            }}>{video.saved ? "Saved" : (uploadLabel ?? "Save to library")}</button>
+          </span>
+        </div>
+      ) : null}
+    </details>
+    </>
   );
 }
