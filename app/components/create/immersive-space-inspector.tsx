@@ -83,32 +83,36 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  // Material names an imported model's own GLB/glTF actually defines, read
-  // on demand per object id (this editor has no live 3D view of its own to
-  // read them back from automatically — the preview pane is a separate
-  // component, so it asks the file itself, the same way the "Download GLB"
-  // export button already does a one-off three.js operation inline here).
-  const [materialNames, setMaterialNames] = useState<Record<string, string[] | undefined>>({});
-  const [loadingMaterialsFor, setLoadingMaterialsFor] = useState<string | null>(null);
-  const loadMaterialNames = async (objectId: string, modelUrl: string) => {
-    setLoadingMaterialsFor(objectId);
+  // Material and part (node) names an imported model's own GLB/glTF
+  // actually defines, read on demand per object id (this editor has no live
+  // 3D view of its own to read them back from automatically — the preview
+  // pane is a separate component, so it asks the file itself, the same way
+  // the "Download GLB" export button already does a one-off three.js
+  // operation inline here). One fetch+parse serves both the Materials and
+  // Parts sections, rather than loading the same file twice.
+  const [modelInfo, setModelInfo] = useState<Record<string, { materials: string[]; parts: string[] } | undefined>>({});
+  const [loadingModelInfoFor, setLoadingModelInfoFor] = useState<string | null>(null);
+  const loadModelInfo = async (objectId: string, modelUrl: string) => {
+    setLoadingModelInfoFor(objectId);
     try {
       const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
       const { fetchModel } = await import("@/lib/create/model-camera");
       const data = await fetchModel(modelUrl, new AbortController().signal);
       const base = modelUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
       const gltf = await new GLTFLoader().parseAsync(data, base);
-      const names = new Set<string>();
+      const materials = new Set<string>();
+      const parts = new Set<string>();
       gltf.scene.traverse((node: unknown) => {
-        const m = node as { isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
-        if (!m.isMesh) return;
-        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat?.name) names.add(mat.name);
+        const n = node as { name?: string; isMesh?: boolean; material?: { name?: string } | { name?: string }[] };
+        if (n !== gltf.scene && n.name) parts.add(n.name);
+        if (!n.isMesh) return;
+        for (const mat of Array.isArray(n.material) ? n.material : [n.material]) if (mat?.name) materials.add(mat.name);
       });
-      setMaterialNames((prev) => ({ ...prev, [objectId]: [...names] }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [...materials], parts: [...parts] } }));
     } catch {
-      setMaterialNames((prev) => ({ ...prev, [objectId]: [] }));
+      setModelInfo((prev) => ({ ...prev, [objectId]: { materials: [], parts: [] } }));
     } finally {
-      setLoadingMaterialsFor(null);
+      setLoadingModelInfoFor(null);
     }
   };
   const field = "w-full rounded border border-black/20 bg-white px-2 py-1.5 text-xs text-black";
@@ -248,11 +252,11 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                   <label className="block">Size × <input className={field} type="number" min={0.05} max={20} step={0.1} aria-label={`${o.id} scale`} value={o.scale ?? 1}
                     onChange={(e) => { const v = Number(e.target.value); set({ scale: Number.isFinite(v) && v > 0 ? v : 1 }); }} /></label>
                   <div className="space-y-1 rounded border p-1.5">
-                    <p className="opacity-70">Materials · colour, roughness and shine, by the model file's own material names. Not vertex/geometry editing.</p>
-                    <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingMaterialsFor === o.id}
-                      onClick={() => o.modelUrl && loadMaterialNames(o.id, o.modelUrl)}>{loadingMaterialsFor === o.id ? "Reading the model…" : "Read material names"}</button>
-                    {materialNames[o.id]?.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
-                    {(materialNames[o.id] ?? []).map((name) => {
+                    <p className="opacity-70">Materials and parts, by the model file's own names. Not vertex/geometry editing — this tints a surface or hides a part exactly as authored, it never reshapes or moves the mesh.</p>
+                    <button type="button" className="rounded border px-2 py-1" disabled={!o.modelUrl || loadingModelInfoFor === o.id}
+                      onClick={() => o.modelUrl && loadModelInfo(o.id, o.modelUrl)}>{loadingModelInfoFor === o.id ? "Reading the model…" : "Read material & part names"}</button>
+                    {modelInfo[o.id] && modelInfo[o.id]!.materials.length === 0 ? <p role="status">No named materials were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.materials ?? []).map((name) => {
                       const ov = o.materialOverrides?.[name];
                       const setOv = (patch: { color?: string; roughness?: number | null; metalness?: number | null } | null) => {
                         const next = { ...(o.materialOverrides ?? {}) };
@@ -278,6 +282,22 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId }: { value:
                             value={ov?.metalness ?? ""} placeholder="—" onChange={(e) => setOv({ metalness: e.target.value === "" ? null : Number(e.target.value) })} /></label>
                           {ov ? <button type="button" className="rounded border px-1" aria-label={`Reset ${name}`} onClick={() => setOv(null)}>Reset</button> : <span />}
                         </div>
+                      );
+                    })}
+                    {modelInfo[o.id] && modelInfo[o.id]!.parts.length === 0 ? <p role="status">No named parts were found in this file.</p> : null}
+                    {(modelInfo[o.id]?.parts ?? []).map((name) => {
+                      const shown = !(o.hiddenParts ?? []).includes(name);
+                      const toggle = () => {
+                        const hidden = new Set(o.hiddenParts ?? []);
+                        if (shown) hidden.add(name);
+                        else hidden.delete(name);
+                        set({ hiddenParts: hidden.size ? [...hidden] : undefined });
+                      };
+                      return (
+                        <label key={name} className="flex items-center gap-1">
+                          <input type="checkbox" aria-label={`Show ${name}`} checked={shown} onChange={toggle} />
+                          <span className="truncate" title={name}>{name}</span>
+                        </label>
                       );
                     })}
                   </div>

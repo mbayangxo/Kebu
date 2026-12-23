@@ -118,6 +118,15 @@ export const spaceObjectSchema = z
       )
       .optional(),
     /**
+     * Part-level visibility on an imported model: the GLB/glTF's own named
+     * nodes (Studio reads these names back from the file, same convention
+     * as `materialOverrides`) that are hidden on this placement. Ignored by
+     * every other type. A name with no matching node in the file is simply
+     * never applied. Still not geometry/vertex editing — this hides a whole
+     * authored part, it does not reshape or move its mesh.
+     */
+    hiddenParts: z.array(z.string().min(1).max(80)).max(64).optional(),
+    /**
      * Optional ambient animation: position/rotation keyframes that loop
      * continuously over the last keyframe's `timeMs` (an authored swing, spin
      * or drift, not a one-shot triggered by a scene event — there is no

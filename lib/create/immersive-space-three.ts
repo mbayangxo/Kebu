@@ -695,6 +695,18 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
             if (changed) m.material = Array.isArray(m.material) ? next : next[0]!;
           });
         }
+        // Part-level hide/show, matched by the GLB's OWN node name — not
+        // geometry/vertex editing: this hides a whole authored part exactly
+        // as the file defined it, it does not reshape or move its mesh.
+        // Hiding a node also hides everything under it (three.js skips a
+        // whole invisible subtree), which is the intuitive behaviour for a
+        // named "part" that may itself be a small group, not only a mesh.
+        if (o.hiddenParts?.length) {
+          const hidden = new Set(o.hiddenParts);
+          holder.traverse((n) => {
+            if (hidden.has(n.name)) n.visible = false;
+          });
+        }
         holder.traverse((n) => {
           n.userData.objectId = o.id;
           const m = n as Three.Mesh;

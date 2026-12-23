@@ -214,7 +214,7 @@ test.describe("Builder 3D space block", () => {
     // Before reading material names, there is nothing to edit yet — the
     // button is the real gate, not a fixed list baked into the editor.
     await expect(panel.getByLabel(/Checker colour/)).toHaveCount(0);
-    await panel.getByRole("button", { name: "Read material names" }).click();
+    await panel.getByRole("button", { name: "Read material & part names" }).click();
     await expect(panel.getByLabel("model-1 Checker colour")).toBeVisible();
 
     const stage = page.getByTestId("space-stage").locator("canvas");
@@ -260,5 +260,70 @@ test.describe("Builder 3D space block", () => {
     expect(Math.abs(reset.r - before.r)).toBeLessThan(25);
     expect(Math.abs(reset.g - before.g)).toBeLessThan(25);
     expect(Math.abs(reset.b - before.b)).toBeLessThan(25);
+  });
+
+  test("part-level hide/show: an imported model's own named parts can be hidden independently, and each is a real pixel change", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // two-part-box.glb (a generated fixture committed for this test) is two
+    // stacked boxes, each its own named node — "Base" (blue, lower) and
+    // "Lid" (orange, upper) — so hiding either leaves an unambiguous gap,
+    // confirmed by reading the file's own glTF JSON, not guessed.
+    await page.getByLabel("New model URL").fill("/demo/3d/two-part-box.glb");
+    await page.getByLabel("New model URL").press("Enter");
+    await page.waitForTimeout(2000);
+    const panel = page.getByTestId("space-inspector");
+
+    // Before reading the model's own details, there is nothing to toggle —
+    // the button is the real gate, not a fixed list baked into the editor.
+    await expect(panel.getByLabel("Show Lid")).toHaveCount(0);
+    await panel.getByRole("button", { name: "Read material & part names" }).click();
+    await expect(panel.getByLabel("Show Base")).toBeVisible();
+    await expect(panel.getByLabel("Show Lid")).toBeVisible();
+    // Both parts start shown — nothing hidden until the author acts.
+    await expect(panel.getByLabel("Show Base")).toBeChecked();
+    await expect(panel.getByLabel("Show Lid")).toBeChecked();
+
+    const stage = page.getByTestId("space-stage").locator("canvas");
+    const sample = async (x: number, y: number) => {
+      const buf = await stage.screenshot();
+      const sharp = (await import("sharp")).default;
+      const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+      const i = (y * info.width + x) * info.channels;
+      return { r: data[i]!, g: data[i + 1]!, b: data[i + 2]! };
+    };
+    // Sampled empirically against this exact fixture/camera: one point that
+    // is genuinely part of "Lid" (hiding Lid changes it sharply, hiding
+    // Base alone does not move it at all) and one genuinely part of "Base"
+    // (the reverse) — not just "the model moved" but the two parts toggle
+    // independently of one another.
+    const lidPoint = { x: 424, y: 398 };
+    const basePoint = { x: 472, y: 466 };
+    const bothShown = { lid: await sample(lidPoint.x, lidPoint.y), base: await sample(basePoint.x, basePoint.y) };
+
+    await panel.getByLabel("Show Lid").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].hiddenParts).toEqual(["Lid"]);
+    await page.waitForTimeout(1200);
+    const lidHidden = { lid: await sample(lidPoint.x, lidPoint.y), base: await sample(basePoint.x, basePoint.y) };
+    // Lid's own point darkens sharply (it is genuinely gone, revealing the
+    // dim cabin behind it) while Base's own point is untouched.
+    expect(bothShown.lid.r - lidHidden.lid.r).toBeGreaterThan(100);
+    expect(Math.abs(bothShown.base.b - lidHidden.base.b)).toBeLessThan(10);
+
+    await panel.getByLabel("Show Lid").check();
+    await panel.getByLabel("Show Base").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].hiddenParts).toEqual(["Base"]);
+    await page.waitForTimeout(1200);
+    const baseHidden = { lid: await sample(lidPoint.x, lidPoint.y), base: await sample(basePoint.x, basePoint.y) };
+    // Base's own point loses its blue (it is genuinely gone) while Lid's
+    // own point — rechecked, so it should be exactly back — is untouched.
+    expect(bothShown.base.b - baseHidden.base.b).toBeGreaterThan(40);
+    expect(Math.abs(bothShown.lid.r - baseHidden.lid.r)).toBeLessThan(10);
+
+    await panel.getByLabel("Show Base").check();
+    await expect.poll(async () => (await json(page)).objects[0].hiddenParts).toBeUndefined();
   });
 });

@@ -156,6 +156,28 @@ describe("immersive space spec", () => {
       const badRoughness = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", materialOverrides: { Wood: { roughness: 4 } } }] };
       expect(parseImmersiveSpace(badRoughness).ok).toBe(false);
     });
+
+    it("hiddenParts is a bounded list of the model's own node names, round-trips through JSON, and is not geometry editing", () => {
+      const space = kdirectionAircraft();
+      const good = {
+        ...space,
+        objects: [
+          ...space.objects,
+          { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: ["Lid", "Handle"] },
+        ],
+      };
+      const ok = parseImmersiveSpace(good);
+      expect(ok.ok, ok.ok ? "" : ok.error).toBe(true);
+      expect(ok.ok && ok.space.objects.find((o) => o.id === "my-model")?.hiddenParts).toEqual(["Lid", "Handle"]);
+      const again = parseImmersiveSpace(JSON.parse(JSON.stringify(ok.ok ? ok.space : null)));
+      expect(again).toEqual(ok);
+
+      // Bounded the same way every other list field in this spec is.
+      const tooMany = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: Array.from({ length: 65 }, (_, i) => `part-${i}`) }] };
+      expect(parseImmersiveSpace(tooMany).ok).toBe(false);
+      const emptyName = { ...space, objects: [...space.objects, { id: "my-model", type: "model" as const, position: [0, 0, 0] as const, rotationY: 0, modelUrl: "https://example.com/chair.glb", hiddenParts: [""] }] };
+      expect(parseImmersiveSpace(emptyName).ok).toBe(false);
+    });
   });
 
   describe("object animation", () => {
