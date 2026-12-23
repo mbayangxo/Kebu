@@ -9,11 +9,48 @@
  * canvas-to-WebM recorder, which is kept as-is for quick offline preview export.
  *
  * Honest v1 scope (documented, not hidden):
- *  - Clip position/scale/rotation/opacity/volume are the clip's own static
- *    fields, not interpolated per-keyframe in the server render yet (keyframed
- *    motion already renders correctly in the browser preview/export — porting
- *    that interpolation into the ffmpeg filter graph is tracked separately,
- *    consistent with the existing "Not full NLE" status note).
+ *  - Transitions (fade/dissolve/slide) between two *media* (image/video)
+ *    clips ARE rendered for real, using the exact same windows and easing as
+ *    `transitionEffect()` (lib/studio/video-motion.ts), the single function
+ *    the browser preview/export already use — fade dips through black,
+ *    dissolve crossfades with the outgoing clip still visible beneath, slide
+ *    pushes the incoming clip in from the right while the outgoing clip
+ *    slides out to the left. A transition where either side is a design
+ *    layer (text/rect/shape) or a caption is not yet covered and still
+ *    produces an explicit warning instead of silently rendering as a cut.
+ *  - Keyframed x/y position, rotation and opacity ARE interpolated for real in
+ *    the server render, mirroring `interpolateKeyframes()`/`clipTransformAtTime()`
+ *    (lib/studio/keyframes.ts) exactly — same easing curves, same per-segment
+ *    math, expressed as closed-form ffmpeg filter expressions (`rotate`'s own
+ *    native per-frame `t`, `overlay`'s `x=`/`y=` with `eval=frame`, and `geq`
+ *    for a per-frame alpha ramp — `colorchannelmixer`'s `aa` option is a
+ *    static double with no per-frame `t` support, so it stays the fast path
+ *    for a plain *non*-keyframed opacity, same as before).
+ *  - Keyframed scale (zoom) on an image/video clip IS now interpolated too,
+ *    matching the browser preview/export's own `ctx.scale(xf.scale, xf.scale)`
+ *    anchor exactly: centered for a plain media-track clip (it translates to
+ *    the canvas center before scaling), top-left-anchored for a design-layer
+ *    clip (it translates to (x,y) *then* scales, so the box grows down-right
+ *    from that point, never toward a center). Neither ffmpeg's `scale` filter
+ *    nor `crop` re-evaluates width/height per frame in the bundled build
+ *    (confirmed directly — both only accept `t`/`n` at filter-*init* time, not
+ *    per frame), so true dynamic resizing of the overlay's own pixel
+ *    dimensions is not available. Instead: the clip is pre-scaled ONCE to the
+ *    largest box its keyframes ever reach, padded (transparently) to that
+ *    fixed size, and a `geq` stage remaps every output pixel back to the
+ *    correctly-scaled source pixel for the current frame's real scale value
+ *    (sampling outside the currently-visible, smaller box is forced fully
+ *    transparent) — the same "fixed oversized canvas + per-pixel remap"
+ *    technique as a crop-based zoom, expressed through `geq` instead of
+ *    `crop` since `crop`'s own width/height can't take `t`/`n` either. A
+ *    clip's own *static* `scale` field (no keyframes) IS also applied to its
+ *    box dimensions — it was previously silently ignored even without any
+ *    keyframes at all, a real, separate bug fixed alongside the transitions
+ *    batch. Keyframed scale on a text/shape/caption clip (drawn via
+ *    `drawtext`/`drawbox`, never through this overlay path) is a separate,
+ *    still-open gap and still produces an explicit warning.
+ *  - Volume is unaffected by this; keyframed audio volume automation is a
+ *    separate, still-open item (as before).
  *  - designLayer shapes "rect" render as real drawn boxes. "ellipse", "line",
  *    "icon" and "frame" designLayer kinds are not yet drawn by the server
  *    renderer — such clips are skipped and reported back in `warnings` rather
@@ -154,6 +191,109 @@ function trackKindFor(composition: StudioComposition, clip: CompositionClip) {
 
 const UNSUPPORTED_SHAPE_KINDS = new Set(["ellipse", "line", "icon", "frame"]);
 
+/** Only real image/video media clips go through the `overlay` filter path the transition math below targets. */
+function isMediaOverlayClip(composition: StudioComposition, clip: CompositionClip): boolean {
+  if (clip.designLayer) return clip.designLayer.type === "image" || clip.designLayer.type === "video";
+  const kind = trackKindFor(composition, clip);
+  return Boolean(clip.sourceUrl) && (kind === "video" || kind === "overlay");
+}
+
+type ResolvedTransition = { kind: "fade" | "dissolve" | "slide"; durationMs: number };
+
+/** A transition is only covered by this renderer when both sides are real media clips. */
+function transitionIsCoverable(composition: StudioComposition, t: StudioComposition["transitions"][number]): boolean {
+  const from = composition.clips.find((c) => c.id === t.fromClipId);
+  const to = composition.clips.find((c) => c.id === t.toClipId);
+  if (!from || !to) return false;
+  return isMediaOverlayClip(composition, from) && isMediaOverlayClip(composition, to);
+}
+
+function incomingTransitionFor(composition: StudioComposition, clip: CompositionClip): ResolvedTransition | null {
+  const t = composition.transitions.find((tx) => tx.toClipId === clip.id && tx.kind !== "cut" && tx.durationMs > 0);
+  if (!t || t.kind === "cut" || !transitionIsCoverable(composition, t)) return null;
+  return { kind: t.kind, durationMs: t.durationMs };
+}
+
+function outgoingTransitionFor(composition: StudioComposition, clip: CompositionClip): ResolvedTransition | null {
+  const t = composition.transitions.find((tx) => tx.fromClipId === clip.id && tx.kind !== "cut" && tx.durationMs > 0);
+  if (!t || t.kind === "cut" || !transitionIsCoverable(composition, t)) return null;
+  return { kind: t.kind, durationMs: t.durationMs };
+}
+
+/**
+ * How much of a transition's window (ms) is an opacity ramp, mirroring
+ * `transitionEffect()` exactly: fade splits its dip evenly between the
+ * outgoing clip's fade-out and the incoming clip's fade-in; dissolve ramps
+ * only the incoming clip in (the outgoing clip stays fully visible beneath
+ * it); slide has no opacity change at all (it only pushes position).
+ */
+function transitionFadeMs(kind: ResolvedTransition["kind"], durationMs: number, role: "incoming" | "outgoing"): number {
+  if (kind === "slide") return 0;
+  if (kind === "fade") return Math.round(durationMs / 2);
+  return role === "incoming" ? durationMs : 0; // dissolve
+}
+
+/**
+ * An ffmpeg overlay-`x`-expression term for the "slide" transition's offsetX,
+ * closed-form identical to `transitionEffect()`'s `easeProgress(u, "smooth")`
+ * (u*u*(3-2*u)) windowed to [windowStartSec, windowStartSec+durationMs]. `W`
+ * is ffmpeg's own builtin for the main input's width, so no numeric width
+ * needs to be threaded through. Evaluates to exactly 0 outside the window
+ * (`clip()` saturates u to 0 or 1), so it is safe to add unconditionally.
+ */
+function slideOffsetTerm(windowStartSec: number, durationMs: number, direction: "in" | "out"): string {
+  const dSec = Math.max(0.001, durationMs / 1000);
+  const u = `clip((t-${windowStartSec.toFixed(3)})/${dSec.toFixed(3)},0,1)`;
+  const smooth = `(${u})*(${u})*(3-2*(${u}))`;
+  return direction === "in" ? `(1-(${smooth}))*W` : `-(${smooth})*W`;
+}
+
+type KeyframePoint = { timeSec: number; value: number; easing: "linear" | "ease_in" | "ease_out" | "ease_in_out" };
+type KeyframeProperty = "opacity" | "x" | "y" | "rotation" | "scale";
+
+/** This clip's own keyframes for one property, clip-local seconds, sorted ascending — the same filter `interpolateKeyframes()` (lib/studio/keyframes.ts) applies. */
+function keyframePointsFor(composition: StudioComposition, clipId: string, property: KeyframeProperty): KeyframePoint[] {
+  return composition.keyframes
+    .filter((k) => k.clipId === clipId && k.property === property)
+    .map((k) => ({ timeSec: k.timeMs / 1000, value: k.value, easing: k.easing }))
+    .sort((a, b) => a.timeSec - b.timeSec);
+}
+
+/** `easeProgress()` (lib/create/motion-core.ts)'s closed forms, as an ffmpeg expression over `u` (already clamped to [0,1]). */
+function easingExpr(u: string, easing: KeyframePoint["easing"]): string {
+  if (easing === "linear") return u;
+  if (easing === "ease_in") return `((${u})*(${u}))`;
+  if (easing === "ease_out") return `(1-(1-(${u}))*(1-(${u})))`;
+  // ease_in_out: u<0.5 ? 2*u*u : 1-pow(-2*u+2,2)/2 — ffmpeg's `if()` plays the same role as the ternary.
+  return `(if(lte(${u},0.5),2*(${u})*(${u}),1-pow(-2*(${u})+2,2)/2))`;
+}
+
+/**
+ * The exact piecewise interpolation `interpolateKeyframes()` computes, as one
+ * ffmpeg expression over `timeVar` (clip-local or absolute seconds, chosen by
+ * the caller to match where in the filter chain this expression lands): a
+ * nested `if(lte(t,T), segment, …)` built from the last keyframe backward, so
+ * before the first point it holds that point's value, between two points it
+ * blends by the LATER point's easing (mirroring `interpolateKeyframes()`'s own
+ * `a.value + (b.value - a.value) * ease(u, b.easing)`), and after the last
+ * point it holds that point's value. An empty list returns the clip's own
+ * static fallback unchanged — the exact previous (non-keyframed) behavior.
+ */
+function keyframeExpr(points: KeyframePoint[], fallback: number, timeVar: string): string {
+  if (!points.length) return fallback.toFixed(4);
+  let expr = points[points.length - 1]!.value.toFixed(4);
+  for (let i = points.length - 1; i >= 1; i--) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const span = Math.max(0.001, b.timeSec - a.timeSec);
+    const u = `clip((${timeVar}-${a.timeSec.toFixed(3)})/${span.toFixed(3)},0,1)`;
+    const delta = b.value - a.value;
+    const segment = `(${a.value.toFixed(4)}+(${delta.toFixed(4)})*${easingExpr(u, b.easing)})`;
+    expr = `if(lte(${timeVar},${b.timeSec.toFixed(3)}),${segment},${expr})`;
+  }
+  return `if(lte(${timeVar},${points[0]!.timeSec.toFixed(3)}),${points[0]!.value.toFixed(4)},${expr})`;
+}
+
 export async function renderCompositionToVideoFile(
   composition: StudioComposition,
   opts: RenderOptions,
@@ -163,6 +303,32 @@ export async function renderCompositionToVideoFile(
   const warnings: string[] = [];
 
   if (!composition.clips.length) return { ok: false, error: "Nothing to render — add clips to the timeline first." };
+
+  // Transitions between two real media clips are rendered for real (see the
+  // module doc comment). Say so instead of silently dropping the rest —
+  // transitions touching a design/shape/caption clip, which this renderer
+  // does not yet cover.
+  const uncoveredTransitions = composition.transitions.filter(
+    (t) => t.kind !== "cut" && t.durationMs > 0 && !transitionIsCoverable(composition, t),
+  );
+  if (uncoveredTransitions.length) {
+    warnings.push(`${uncoveredTransitions.length} transition${uncoveredTransitions.length === 1 ? "" : "s"} (fade, dissolve or slide) touching a text/shape/caption clip are not in the server MP4 yet and render as cuts. Use Export video in the editor to keep them.`);
+  }
+  // x/y position, rotation, opacity AND NOW scale keyframes are rendered for
+  // real (see the module doc comment and keyframeExpr()/the geq-remap section
+  // below) — but only for real image/video media clips, which go through the
+  // `overlay` filter path this all targets. A text/shape/caption clip's scale
+  // keyframes are not covered (it is drawn via `drawtext`/`drawbox`, which
+  // never reads `clip.scale` at all, static or keyframed — a separate,
+  // pre-existing gap, not newly introduced or newly hidden here).
+  const uncoveredScaleKeyframes = composition.keyframes.filter((k) => {
+    if (k.property !== "scale") return false;
+    const clip = composition.clips.find((c) => c.id === k.clipId);
+    return !clip || !isMediaOverlayClip(composition, clip);
+  });
+  if (uncoveredScaleKeyframes.length) {
+    warnings.push("Keyframed scale (zoom) on a text/shape/caption clip is not in the server MP4 yet; that clip keeps its own fixed scale. Keyframed scale on an image/video clip now renders, along with x/y position, rotation and opacity keyframes. Use Export video in the editor to keep scale motion on an unsupported clip.");
+  }
 
   const solo = composition.tracks.some((t) => t.solo);
   const active = composition.clips.filter((clip) => {
@@ -211,7 +377,17 @@ export async function renderCompositionToVideoFile(
       const kind = trackKindFor(composition, clip);
       return kind === "video" || kind === "overlay" || kind === "caption";
     })
-    .sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
+    .map((clip, index) => ({ clip, index }))
+    // Later-starting clips draw above earlier ones on the same track, matching
+    // `activeClipsInDrawOrder()` (lib/studio/preview-layers.ts), so an incoming
+    // dissolve/slide actually sits over the outgoing clip instead of under it.
+    .sort(
+      (a, b) =>
+        (trackOrder.get(a.clip.trackId) ?? 0) - (trackOrder.get(b.clip.trackId) ?? 0) ||
+        a.clip.startMs - b.clip.startMs ||
+        a.index - b.index,
+    )
+    .map(({ clip }) => clip);
 
   let current = `[${base}]`;
   let stageIndex = 0;
@@ -285,32 +461,166 @@ export async function renderCompositionToVideoFile(
       inputArgs.push("-ss", sourceInSec.toFixed(3), "-t", (localDurSec * clip.speed).toFixed(3), "-i", media.path);
     }
 
-    const boxW = Math.max(1, Math.round(clip.designWidth ?? W));
-    const boxH = Math.max(1, Math.round(clip.designHeight ?? H));
+    // A clip with NO keyframes but a non-1 `scale` field used to be silently
+    // ignored (a real, separate bug, fixed alongside the transitions batch):
+    // its static scale now actually sizes the box, same as the browser
+    // preview's own `clipTransformAtTime().scale`.
+    const sanitizeScale = (v: number) => (Number.isFinite(v) && v > 0 ? v : 1);
+    const staticScale = sanitizeScale(clip.scale);
+    const scalePts = keyframePointsFor(composition, clip.id, "scale");
+    const scaleKeyframed = scalePts.length > 0;
+    // Keyframed scale: pre-scale to the LARGEST box the clip's keyframes ever
+    // reach (same "compute the bounding box in JS, once" idea as rotation's
+    // ow/oh below — neither `scale` nor `crop`'s own width/height expressions
+    // re-evaluate per frame in this ffmpeg build, confirmed directly), then a
+    // `geq` stage (further down) remaps every pixel back to the real,
+    // currently-smaller size and makes everything outside it transparent.
+    const maxScale = scaleKeyframed ? Math.max(staticScale, ...scalePts.map((p) => sanitizeScale(p.value))) : staticScale;
+    const boxW = Math.max(1, Math.round((clip.designWidth ?? W) * maxScale));
+    const boxH = Math.max(1, Math.round((clip.designHeight ?? H) * maxScale));
     const chain: string[] = [];
     if (!isImage && clip.speed !== 1) chain.push(`setpts=(PTS-STARTPTS)/${clip.speed}`);
     else chain.push(`setpts=PTS-STARTPTS`);
     chain.push(`scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`);
     chain.push("format=rgba");
-    if (clip.rotation) {
-      chain.push(`rotate=${(clip.rotation * Math.PI) / 180}:fillcolor=black@0.0:ow=rotw(${(clip.rotation * Math.PI) / 180}):oh=roth(${(clip.rotation * Math.PI) / 180})`);
+    if (scaleKeyframed) {
+      // Anchor matches the browser exactly (see the module doc comment): a
+      // design-layer clip translates to (x,y) and scales from there, so its
+      // box must grow/shrink from the TOP-LEFT corner (0,0) — padding (and
+      // the geq remap's own center point) goes to the bottom-right only. A
+      // plain media-track clip translates to the canvas center first, so it
+      // scales from its own CENTER — padding is symmetric.
+      const anchorTopLeft = Boolean(clip.designLayer);
+      const padX = anchorTopLeft ? "0" : "(ow-iw)/2";
+      const padY = anchorTopLeft ? "0" : "(oh-ih)/2";
+      chain.push(`pad=${boxW}:${boxH}:${padX}:${padY}:color=black@0.0`);
+      const cx = anchorTopLeft ? "0" : (boxW / 2).toFixed(3);
+      const cy = anchorTopLeft ? "0" : (boxH / 2).toFixed(3);
+      // geq has no `t` constant in this ffmpeg build (same finding as the
+      // opacity ramp above) — `N/fps` is the same clip-local elapsed seconds.
+      const scaleExpr = keyframeExpr(scalePts, staticScale, `(N/${fps})`);
+      // ratio = currentScale/maxScale, always in (0,1] since maxScale is the
+      // largest value by construction; clamped away from exactly 0 so the
+      // division below never blows up for a clip authored with scale 0.
+      const ratioExpr = `clip((${scaleExpr})/${maxScale.toFixed(6)},0.001,1)`;
+      // Sample the pre-scaled (max-size) source at the point that, scaled
+      // DOWN by the current ratio around the anchor, would land on (X,Y) —
+      // i.e. the inverse of "shrink toward the anchor by ratio".
+      const ix = `(${cx}+(X-(${cx}))/(${ratioExpr}))`;
+      const iy = `(${cy}+(Y-(${cy}))/(${ratioExpr}))`;
+      const validExpr = `(between(${ix},0,${boxW - 1})*between(${iy},0,${boxH - 1}))`;
+      chain.push(
+        `geq=r='${validExpr}*r(${ix},${iy})':g='${validExpr}*g(${ix},${iy})':b='${validExpr}*b(${ix},${iy})':a='${validExpr}*alpha(${ix},${iy})'`,
+      );
     }
-    if (clip.opacity < 1) chain.push(`colorchannelmixer=aa=${clamp(clip.opacity, 0, 1)}`);
+    // Rotation keyframes: the `rotate` filter's own angle parameter correctly
+    // re-evaluates per frame (confirmed by actually running it) — but its
+    // `ow`/`oh` (bounding-box) expressions do NOT reliably do the same: tested
+    // directly against the bundled ffmpeg, a time-conditional `ow`/`oh` picks
+    // one branch at filter-configure time and never changes, even though the
+    // angle itself tracks `t` correctly on every frame. So for a keyframed
+    // rotation, `ow`/`oh` are computed once in JS instead — fixed numbers
+    // (not a per-frame expression) large enough to contain the rotated box at
+    // EVERY angle the clip's own keyframes (plus its resting angle) actually
+    // use, via the exact same rotw/roth formula `rotate` itself uses
+    // (|w·cos a| + |h·sin a|, |w·sin a| + |h·cos a|). A non-keyframed clip is
+    // unaffected — its angle is a plain number with no `t` in it at all, so
+    // `rotw(${radians})`/`roth(${radians})` evaluate correctly as before.
+    const rotationPts = keyframePointsFor(composition, clip.id, "rotation");
+    if (clip.rotation || rotationPts.length) {
+      const degExpr = rotationPts.length ? keyframeExpr(rotationPts, clip.rotation, "t") : `${clip.rotation}`;
+      const radExpr = `((${degExpr})*PI/180)`;
+      let owExpr: string;
+      let ohExpr: string;
+      if (rotationPts.length) {
+        const allDeg = [clip.rotation, ...rotationPts.map((p) => p.value)];
+        let maxW = 0;
+        let maxH = 0;
+        for (const deg of allDeg) {
+          const rad = (deg * Math.PI) / 180;
+          maxW = Math.max(maxW, Math.abs(boxW * Math.cos(rad)) + Math.abs(boxH * Math.sin(rad)));
+          maxH = Math.max(maxH, Math.abs(boxW * Math.sin(rad)) + Math.abs(boxH * Math.cos(rad)));
+        }
+        owExpr = `${Math.ceil(maxW)}`;
+        ohExpr = `${Math.ceil(maxH)}`;
+      } else {
+        owExpr = `rotw(${radExpr})`;
+        ohExpr = `roth(${radExpr})`;
+      }
+      chain.push(`rotate='${radExpr}':fillcolor=black@0.0:ow='${owExpr}':oh='${ohExpr}'`);
+    }
+    // Opacity keyframes: `colorchannelmixer`'s `aa` option is a static double
+    // with no per-frame `t` support, so a keyframed opacity instead goes
+    // through `geq`, which evaluates its alpha expression per pixel per frame
+    // — slower than colorchannelmixer, but the only correct way to get a
+    // dynamic alpha ramp here. A plain (non-keyframed) opacity<1 keeps the
+    // cheap, exact-as-before `colorchannelmixer` path.
+    const opacityPts = keyframePointsFor(composition, clip.id, "opacity");
+    if (opacityPts.length) {
+      // geq has no `t` constant (confirmed against the bundled ffmpeg build by
+      // actually running it, not assumed from docs) — `N/fps` (frame number
+      // over frame rate) is the same clip-local elapsed seconds `t` gives
+      // everywhere else in this chain, just computed from what geq does have.
+      const opacityExpr = keyframeExpr(opacityPts, clip.opacity, `(N/${fps})`);
+      chain.push(`geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(${opacityExpr},0,1)'`);
+    } else if (clip.opacity < 1) {
+      chain.push(`colorchannelmixer=aa=${clamp(clip.opacity, 0, 1)}`);
+    }
     if (clip.fadeInMs > 0) chain.push(`fade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}:alpha=1`);
     if (clip.fadeOutMs > 0) {
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
       chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}:alpha=1`);
     }
+    // Real transitions (see the module doc comment and transitionFadeMs/slideOffsetTerm):
+    // these are additional, separate fade stages on top of any editorial fade above,
+    // which chain multiplicatively — exactly matching the browser's
+    // `xf.opacity * fx.opacity` combination in preview-layers.ts.
+    const incomingTransition = incomingTransitionFor(composition, clip);
+    const outgoingTransition = outgoingTransitionFor(composition, clip);
+    const incomingFadeMs = incomingTransition ? transitionFadeMs(incomingTransition.kind, incomingTransition.durationMs, "incoming") : 0;
+    const outgoingFadeMs = outgoingTransition ? transitionFadeMs(outgoingTransition.kind, outgoingTransition.durationMs, "outgoing") : 0;
+    if (incomingFadeMs > 0) chain.push(`fade=t=in:st=0:d=${(incomingFadeMs / 1000).toFixed(3)}:alpha=1`);
+    if (outgoingFadeMs > 0) {
+      const fadeStart = Math.max(0, localDurSec - outgoingFadeMs / 1000);
+      chain.push(`fade=t=out:st=${fadeStart.toFixed(3)}:d=${(outgoingFadeMs / 1000).toFixed(3)}:alpha=1`);
+    }
     chain.push(`tpad=start_duration=${startSec.toFixed(3)}:color=black@0.0`);
     const srcLabel = `src${idx}`;
     filterParts.push(`[${idx}:v]${chain.join(",")}[${srcLabel}]`);
 
-    const designX = clip.designLayer ? Math.round(clip.x) : null;
-    const designY = clip.designLayer ? Math.round(clip.y) : null;
-    const overlayX = designX ?? `(W/2+${Math.round(clip.x)}-w/2)`;
-    const overlayY = designY ?? `(H/2+${Math.round(clip.y)}-h/2)`;
+    // x/y keyframes: evaluated at the overlay stage, where ffmpeg's own `t` is
+    // the absolute composition time, not the clip-local time keyframes are
+    // stored in — so every reference to it below is `(t-startSec)` instead.
+    const localTimeVar = `(t-${startSec.toFixed(3)})`;
+    const xPts = keyframePointsFor(composition, clip.id, "x");
+    const yPts = keyframePointsFor(composition, clip.id, "y");
+    const xBase = xPts.length ? keyframeExpr(xPts, clip.x, localTimeVar) : `${Math.round(clip.x)}`;
+    const yBase = yPts.length ? keyframeExpr(yPts, clip.y, localTimeVar) : `${Math.round(clip.y)}`;
+    const baseOverlayX = clip.designLayer ? xBase : `(W/2+${xBase}-w/2)`;
+    const overlayY = clip.designLayer ? yBase : `(H/2+${yBase}-h/2)`;
+    const slideTerms: string[] = [];
+    if (incomingTransition?.kind === "slide") slideTerms.push(slideOffsetTerm(startSec, incomingTransition.durationMs, "in"));
+    if (outgoingTransition?.kind === "slide") {
+      const ownEndSec = startSec + clip.durationMs / 1000;
+      slideTerms.push(slideOffsetTerm(ownEndSec - outgoingTransition.durationMs / 1000, outgoingTransition.durationMs, "out"));
+    }
+    const overlayX = slideTerms.length ? `(${baseOverlayX})+(${slideTerms.join("+")})` : baseOverlayX;
+    // `eval=frame` is needed whenever x or y actually varies by `t` (slide push,
+    // or x/y keyframes) — and also whenever a keyframed rotation makes the
+    // overlay input's own `w`/`h` change frame to frame (via rotate's dynamic
+    // ow/oh), since `overlayX`/`overlayY` reference `w`/`h` even when they have
+    // no `t` of their own; without this, ffmpeg freezes x/y at the FIRST
+    // frame's w/h instead of tracking the actual incoming frame size (caught
+    // by the rotation test itself rendering the pre-rotation frame off-position,
+    // not by inspection). Every other clip keeps the original, cheaper
+    // init-once evaluation unchanged.
+    const evalFrame = slideTerms.length || xPts.length || yPts.length || rotationPts.length ? ":eval=frame" : "";
     const label = nextLabel();
-    filterParts.push(`${current}[${srcLabel}]overlay=x=${overlayX}:y=${overlayY}:enable='${enable}'[${label}]`);
+    // x/y must be quoted whenever they can contain a comma (the slide expression
+    // does): ffmpeg's filtergraph syntax splits on bare commas to separate chained
+    // filters, so an unquoted comma inside the expression gets misread as the end
+    // of this filter and the start of a bogus new one ("No such filter: '0'").
+    filterParts.push(`${current}[${srcLabel}]overlay=x='${overlayX}':y='${overlayY}':enable='${enable}'${evalFrame}[${label}]`);
     current = `[${label}]`;
 
     videoLabels.push({ label: srcLabel, clip, startMs: clip.startMs, endMs: clip.startMs + clip.durationMs });

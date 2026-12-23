@@ -217,7 +217,12 @@ export const DEVICE_OVERRIDE_KEYS: Partial<Record<string, readonly string[]>> = 
   "category-tiles": ["heading", "columns"],
   text: ["heading", "body"],
   image: ["src", "alt", "caption"],
-  gallery: ["heading", "layout", "columns", "creativeWorld"],
+  // "items" covers the per-shot motion-editor tracks (masks, curved paths, trigger
+  // conditions) too — a phone-specific layer rearrangement no longer silently
+  // overwrites the shared desktop composition (real bug: the save path routed every
+  // "items" edit, tracks included, to base props regardless of which device was
+  // being edited, because "items" was missing from this list).
+  gallery: ["heading", "layout", "columns", "creativeWorld", "items"],
   video: ["heading", "layout", "columns"],
   audio: ["heading"],
   features: ["heading", "subheading", "layout"],

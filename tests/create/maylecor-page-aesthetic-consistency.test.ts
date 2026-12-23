@@ -29,13 +29,14 @@ describe("May Lecor — page aesthetic consistency (customCss)", () => {
     // path reference here would slip past that guard entirely. The texture itself is generic
     // (plain pink scratched paper, no movie imagery) but now lives under /templates/maylecor/.
     expect(css).not.toContain("/templates/legally-blonde/");
-    expect(css).toContain("/templates/maylecor/paper-texture-bg.png");
+    // Original Kebu texture (Dec 2026); the earlier file matched the Behance reference byte for byte.
+    expect(css).toContain("/templates/maylecor/pink-paper-original.webp");
     // The root element also carries an inline `background: theme.background` style
     // (site-renderer.tsx), which always wins the cascade over a plain class rule —
     // !important is load-bearing here, not optional polish. Catches a silent
     // regression where someone "cleans up" the !important and the fix goes dark
     // again without any test failing elsewhere.
-    expect(css).toMatch(/background-image:\s*url\([^)]*maylecor\/paper-texture-bg\.png[^)]*\)\s*!important/);
+    expect(css).toMatch(/background-image:\s*url\([^)]*maylecor\/pink-paper-original\.webp[^)]*\)\s*!important/);
   });
 
   it("carries a torn-paper divider between consecutive sections", () => {

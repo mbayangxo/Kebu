@@ -181,7 +181,7 @@ describe("For The Mayjor Good foundation site", () => {
       "opportunity",
       "service",
       "impact",
-      "give",
+      "updates",
       "contact",
     ]);
   });

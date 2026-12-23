@@ -5,6 +5,11 @@ import type { WebsiteDefinition } from "./website-schema";
  * Living as an example of God’s love through art, opportunity, and service.
  * Focus: school supplies, SST & talibés, food & shower, medical, monthly groceries,
  * clinic visits, orphans, and job opportunities for youth.
+ *
+ * Owner direction (kebu-sites/collection/PROJECTS.md, Dec 14): a separate site that
+ * shares May's visual identity. It carries information and member updates, with
+ * no donations. This is the starter definition for new projects and the template
+ * preview. A saved project is never overwritten from it.
  */
 export const MAYJOR_GOOD_AESTHETIC_ID = "mayjor-grace" as const;
 
@@ -26,6 +31,8 @@ export function mayjorGoodTheme(): WebsiteDefinition["theme"] {
     headingScale: "lg",
     letterSpacing: "normal",
     aestheticId: MAYJOR_GOOD_AESTHETIC_ID,
+    // Cinematic home and chapters; ordinary pages stay quiet and readable.
+    experience: "hybrid",
   };
 }
 
@@ -35,8 +42,8 @@ export const MAYJOR_GOOD_NAV = [
   { label: "Art", href: "/art" },
   { label: "Opportunity", href: "/opportunity" },
   { label: "Service", href: "/service" },
-  { label: "Impact", href: "/impact" },
-  { label: "Give", href: "/give" },
+  { label: "Stories", href: "/impact" },
+  { label: "Updates", href: "/updates" },
   { label: "Contact", href: "/contact" },
 ] as const;
 
@@ -56,7 +63,7 @@ function footerSection(pageId: string) {
       text: "For The Mayjor Good — youth · school · care · jobs. God’s love in action.",
       links: [
         { label: "Mission", href: "/mission" },
-        { label: "Give", href: "/give" },
+        { label: "Member updates", href: "/updates" },
         { label: "Contact", href: "/contact" },
       ],
     },
@@ -77,17 +84,153 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
         sections: [
           navSection("home"),
           {
+            // Opening scene: May's cutout arcs across her city on a curved path as a
+            // masked title wipes in; two click layers (Discover → See the moment) let
+            // a visitor jump ahead, the second genuinely locked until the first is used.
+            // Scroll-driven on the immersive/hybrid site; reduced motion shows the final frame.
+            id: "mayjor-home-scene",
+            type: "gallery",
+            props: {
+              heading: "For The Mayjor Good",
+              layout: "immersive",
+              sceneMode: "timeline",
+              tempo: 900,
+              depth: 45,
+              items: [
+                {
+                  src: "/templates/maylecor/city-skyline.png",
+                  alt: "Art, opportunity, service",
+                  group: "May Lècor’s foundation",
+                  copy: "School supplies, everyday care and a first step into work.",
+                  tracks: [
+                    {
+                      id: "mayjor-figure",
+                      kind: "image",
+                      label: "May Lècor",
+                      url: "/templates/maylecor/may-figure.png",
+                      // A real curved path (not a straight line): she starts off to the
+                      // left and sweeps to a rest position on the right, the control point
+                      // bowing the path below the title's own band (y 24-34) so the arc
+                      // never cuts through it — "crosses her city" made literal.
+                      frames: [
+                        { at: 0, x: 15, y: 74, rotation: -6, scale: 0.82, opacity: 100, ease: "smooth", curve: { x: 25, y: 65 } },
+                        { at: 100, x: 72, y: 55, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
+                      ],
+                    },
+                    {
+                      kind: "text",
+                      label: "For The Mayjor Good",
+                      url: "",
+                      // Wipes in left-to-right instead of a plain fade — a circle mask reads
+                      // as a messy partial-glyph clip on a wide, short heading like this one;
+                      // a side wipe keeps every revealed letter whole.
+                      mask: { shape: "rect-left" },
+                      frames: [
+                        { at: 0, x: 35, y: 27, rotation: -2, scale: 0.94, opacity: 100, maskReveal: 0, ease: "out" },
+                        { at: 60, x: 38, y: 24, rotation: 0, scale: 1.15, opacity: 100, maskReveal: 100, ease: "linear" },
+                      ],
+                    },
+                    {
+                      kind: "link",
+                      label: "Our mission",
+                      url: "/mission",
+                      frames: [
+                        { at: 0, x: 26, y: 42, rotation: 0, scale: 1, opacity: 100, ease: "smooth" },
+                        { at: 70, x: 22, y: 36, rotation: 0, scale: 1, opacity: 100, ease: "linear" },
+                      ],
+                    },
+                    {
+                      // Always available: jumps ahead to the resting arrangement. A pill
+                      // (not plain 6cqw heading-sized text) keeps it a legible, self-
+                      // contained control against a busy photo backdrop — stacked on the
+                      // right, clear of the title, "Our mission" and the bottom info panel.
+                      // scale 0.32 tames the layer system's headline-sized 6cqw font down
+                      // to an ordinary small-button size (the transform scales the pill's
+                      // painted size, confirmed in the browser — see the PR evidence).
+                      id: "mayjor-discover",
+                      kind: "text",
+                      label: "Discover ↓",
+                      url: "",
+                      sticker: { shape: "pill", fill: "#E9006B" },
+                      trigger: { on: "click", goto: 60 },
+                      frames: [
+                        { at: 0, x: 84, y: 48, rotation: 0, scale: 0.32, opacity: 0, ease: "smooth" },
+                        { at: 30, x: 84, y: 48, rotation: 0, scale: 0.32, opacity: 100, ease: "out" },
+                      ],
+                    },
+                    {
+                      // A genuine lock, not a lesser visual treatment: this control is
+                      // `disabled` (see scene-layers.tsx) until "Discover" has been used.
+                      kind: "text",
+                      label: "See the moment",
+                      url: "",
+                      sticker: { shape: "pill", fill: "#E9006B" },
+                      trigger: { on: "click", goto: 100, requires: { track: "mayjor-discover", state: "active" } },
+                      frames: [
+                        { at: 0, x: 84, y: 62, rotation: 0, scale: 0.32, opacity: 0, ease: "smooth" },
+                        { at: 30, x: 84, y: 62, rotation: 0, scale: 0.32, opacity: 100, ease: "out" },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          {
             id: "mayjor-hero",
             type: "hero",
             props: {
               minHeight: "auto",
-              heading: "For The Mayjor Good",
+              heading: "Love you can see",
               subheading:
-                "We help youth with school supplies, care for SST & talibés, food and showers, medical and clinic visits, monthly groceries, support for orphans, and real job opportunities.",
+                "A school bag for the first day. Groceries for the month. A visit to the clinic. Our work starts with what a young person needs today.",
               buttonLabel: "Our mission",
               buttonHref: "/mission",
               align: "center",
               background: MAYJOR_CREAM,
+            },
+          },
+          {
+            id: "mayjor-home-marquee",
+            type: "marquee",
+            props: {
+              items: ["School supplies", "SST & talibés", "Food & showers", "Clinic visits", "Monthly groceries", "Orphans", "Youth jobs"],
+              speed: 28,
+              separator: "✦",
+              background: "#A50848",
+              color: MAYJOR_CREAM,
+            },
+          },
+          {
+            // Editorial chapters: the three ways the foundation works.
+            id: "mayjor-home-chapters",
+            type: "gallery",
+            props: {
+              heading: "Three ways we show up",
+              layout: "chapters",
+              items: [
+                {
+                  src: "/templates/maylecor/portrait.jpg",
+                  alt: "Art",
+                  art: "art",
+                  copy: "Creative expression that builds confidence, alongside the core care work of school, food, health and jobs.",
+                  href: "/art",
+                },
+                {
+                  src: "/templates/maylecor/hero-collage.png",
+                  alt: "Opportunity",
+                  art: "jobs",
+                  copy: "Job opportunities and pathways so young people can earn and grow.",
+                  href: "/opportunity",
+                },
+                {
+                  src: "/templates/maylecor/press-photoshoot.png",
+                  alt: "Service",
+                  art: "home",
+                  copy: "School supplies, SST and talibés care, food and showers, clinic days, monthly groceries and care for orphans.",
+                  href: "/service",
+                },
+              ],
             },
           },
           {
@@ -97,36 +240,12 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               heading: "How we help youth",
               layout: "moodboard",
               items: [
-                {
-                  title: "School supplies",
-                  body: "Bags, books, uniforms, and tools so students can show up ready to learn.",
-                  href: "/service",
-                },
-                {
-                  title: "SST & talibés",
-                  body: "Dignity and care for talibés and SST — food, showers, and steady support.",
-                  href: "/service",
-                },
-                {
-                  title: "Food · shower · medical",
-                  body: "Daily care basics plus clinic visits and medical help when needed.",
-                  href: "/service",
-                },
-                {
-                  title: "Monthly groceries",
-                  body: "Grocery supplies every month for students and families we walk with.",
-                  href: "/service",
-                },
-                {
-                  title: "Orphans",
-                  body: "Steady care for orphans — school, food, and belonging.",
-                  href: "/service",
-                },
-                {
-                  title: "Youth jobs",
-                  body: "Job opportunities and pathways so young people can earn and grow.",
-                  href: "/opportunity",
-                },
+                { title: "School supplies", body: "Bags, books, uniforms, and tools so students can show up ready to learn.", href: "/service" },
+                { title: "SST & talibés", body: "Dignity and care for talibés and SST — food, showers, and steady support.", href: "/service" },
+                { title: "Food · shower · medical", body: "Daily care basics plus clinic visits and medical help when needed.", href: "/service" },
+                { title: "Monthly groceries", body: "Grocery supplies every month for students and families we walk with.", href: "/service" },
+                { title: "Orphans", body: "Steady care for orphans — school, food, and belonging.", href: "/service" },
+                { title: "Youth jobs", body: "Job opportunities and pathways so young people can earn and grow.", href: "/opportunity" },
               ],
             },
           },
@@ -134,33 +253,19 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-home-about",
             type: "text",
             props: {
-              heading: "Love you can see",
+              heading: "May Lècor’s foundation",
               body:
-                "For The Mayjor Good is May Lecor’s foundation. We live as an example of God’s love through art, opportunity, and service — with a clear goal: help youth. School supplies, SST and talibés care, food and showers, medical and monthly clinic visits, monthly groceries for students, care for orphans, and job opportunities for youth.",
+                "For The Mayjor Good lives as an example of God’s love through art, opportunity, and service — with a clear goal: help youth.",
             },
           },
           {
-            id: "mayjor-home-cta",
-            type: "features",
+            id: "mayjor-home-updates",
+            type: "newsletter",
             props: {
-              heading: "Walk with us",
-              items: [
-                {
-                  title: "Give",
-                  body: "Fund school kits, groceries, clinic days, and youth job pathways.",
-                  href: "/give",
-                },
-                {
-                  title: "Serve",
-                  body: "Join food, shower, medical, and supply days with dignity.",
-                  href: "/service",
-                },
-                {
-                  title: "Partner",
-                  body: "Schools, clinics, and employers who want to help youth with us.",
-                  href: "/contact",
-                },
-              ],
+              heading: "Member updates",
+              subheading: "Supply days, care days, clinic visits and youth job openings — occasional, respectful emails.",
+              buttonLabel: "Join the updates",
+              successMessage: "Thank you — you’re on the member list.",
             },
           },
           footerSection("home"),
@@ -233,7 +338,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
                 {
                   question: "How is this different from May’s artist site?",
                   answer:
-                    "May Lecor’s music site is her artistry. For The Mayjor Good is the foundation — giving, service, and youth impact.",
+                    "May Lecor’s music site is her artistry. For The Mayjor Good is the foundation — service, opportunity and youth care.",
                 },
                 {
                   question: "Is faith part of the work?",
@@ -259,8 +364,8 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               heading: "Art that uplifts youth",
               subheading:
                 "Creative expression that builds confidence — while our core care work stays school, food, health, and jobs.",
-              buttonLabel: "Get involved",
-              buttonHref: "/give",
+              buttonLabel: "Get member updates",
+              buttonHref: "/updates",
               align: "left",
               background: MAYJOR_CREAM,
             },
@@ -327,27 +432,16 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             },
           },
           {
-            id: "mayjor-opp-features",
-            type: "features",
+            id: "mayjor-opp-chapters",
+            type: "gallery",
             props: {
               heading: "What opportunity looks like",
+              layout: "chapters",
               items: [
-                {
-                  title: "Youth jobs",
-                  body: "Openings, apprenticeships, and paid work we help youth find or create.",
-                },
-                {
-                  title: "Learn for work",
-                  body: "Practical skills tied to real employers and creative careers.",
-                },
-                {
-                  title: "Student support",
-                  body: "Monthly groceries for students so hunger does not kill the chance to learn.",
-                },
-                {
-                  title: "Build",
-                  body: "Help youth start small projects and habits that lead to income.",
-                },
+                { src: "", alt: "Youth jobs", art: "jobs", copy: "Openings, apprenticeships, and paid work we help youth find or create.", href: "/contact" },
+                { src: "", alt: "Learn for work", art: "school", copy: "Practical skills tied to real employers and creative careers.", href: "/contact" },
+                { src: "", alt: "Student support", art: "groceries", copy: "Monthly groceries for students so hunger does not kill the chance to learn.", href: "/service" },
+                { src: "", alt: "Build", art: "mission", copy: "Help youth start small projects and habits that lead to income.", href: "/contact" },
               ],
             },
           },
@@ -383,36 +477,19 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             },
           },
           {
-            id: "mayjor-service-features",
-            type: "features",
+            // Interactive visual chapters: each service, its own original illustration, pinned scroll on desktop.
+            id: "mayjor-service-chapters",
+            type: "gallery",
             props: {
               heading: "How we serve",
-              layout: "moodboard",
+              layout: "chapters",
               items: [
-                {
-                  title: "School supplies",
-                  body: "Kits for classrooms — bags, books, pens, uniforms when needed.",
-                },
-                {
-                  title: "SST & talibés",
-                  body: "Food, showers, and steady care for talibés and SST with respect.",
-                },
-                {
-                  title: "Food & shower",
-                  body: "Meals and clean water / shower days so dignity comes first.",
-                },
-                {
-                  title: "Medical & clinics",
-                  body: "Medical help and monthly clinic visits — not one emergency only.",
-                },
-                {
-                  title: "Monthly groceries",
-                  body: "Grocery supplies monthly for families and students we walk with.",
-                },
-                {
-                  title: "Orphans",
-                  body: "Ongoing support for orphans — school, food, health, belonging.",
-                },
+                { src: "", alt: "School supplies", art: "school", copy: "Kits for classrooms — bags, books, pens, uniforms when needed.", href: "/contact" },
+                { src: "", alt: "SST & talibés", art: "mission", copy: "Food, showers, and steady care for talibés and SST with respect.", href: "/contact" },
+                { src: "", alt: "Food & shower", art: "meal", copy: "Meals and clean water / shower days so dignity comes first.", href: "/contact" },
+                { src: "", alt: "Medical & clinics", art: "clinic", copy: "Medical help and monthly clinic visits — not one emergency only.", href: "/contact" },
+                { src: "", alt: "Monthly groceries", art: "groceries", copy: "Grocery supplies monthly for families and students we walk with.", href: "/contact" },
+                { src: "", alt: "Orphans", art: "home", copy: "Ongoing support for orphans — school, food, health, belonging.", href: "/contact" },
               ],
             },
           },
@@ -421,7 +498,7 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
       },
       {
         slug: "impact",
-        title: "Impact",
+        title: "Stories",
         sections: [
           navSection("impact"),
           {
@@ -429,11 +506,11 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             type: "hero",
             props: {
               minHeight: "auto",
-              heading: "Helping youth — honestly",
+              heading: "Stories, told honestly",
               subheading:
                 "We track school kits, meals, showers, clinic days, groceries, orphan care, and youth jobs. We only publish what we can stand behind.",
-              buttonLabel: "Support the work",
-              buttonHref: "/give",
+              buttonLabel: "Get member updates",
+              buttonHref: "/updates",
               align: "left",
               background: MAYJOR_CREAM,
             },
@@ -442,9 +519,9 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
             id: "mayjor-impact-body",
             type: "text",
             props: {
-              heading: "Honest impact",
+              heading: "Why there are no numbers here yet",
               body:
-                "This page will hold real stories, photos (with consent), and counts: school supply packs given, SST/talibé care days, showers and meals, clinic visits, monthly grocery runs, orphans supported, and youth placed into jobs or training. Until then, we will not invent statistics.",
+                "Stories and photos are shared only with the consent of the young people and families involved, and counts only once they are verified. We would rather publish nothing than publish an estimate. Members hear first when new stories are ready.",
             },
           },
           {
@@ -472,91 +549,51 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               ],
             },
           },
-          {
-            id: "mayjor-impact-quotes",
-            type: "testimonials",
-            props: {
-              heading: "Voices from community",
-              items: [
-                {
-                  quote:
-                    "Replace with a real story from a student, talibé caregiver, or youth who found work — with permission.",
-                  name: "Community member",
-                },
-                {
-                  quote: "School supplies and groceries helped me stay in class.",
-                  name: "Student (sample — swap for real)",
-                },
-              ],
-            },
-          },
           footerSection("impact"),
         ],
       },
       {
-        slug: "give",
-        title: "Give",
+        slug: "updates",
+        title: "Member updates",
         sections: [
-          navSection("give"),
+          navSection("updates"),
           {
-            id: "mayjor-give-hero",
+            id: "mayjor-updates-hero",
             type: "hero",
             props: {
               minHeight: "auto",
-              heading: "Give toward the Mayjor Good",
+              heading: "Member updates",
               subheading:
-                "Fund school supplies, SST & talibés care, food and showers, medical and clinic days, monthly groceries, orphan care, and youth jobs. No fake “paid” buttons.",
-              buttonLabel: "Contact to give",
-              buttonHref: "/contact",
+                "Be the first to hear about school supply days, SST & talibés care days, clinic visits, monthly grocery runs and youth job openings.",
+              buttonLabel: "Join below",
+              buttonHref: "#mayjor-updates-signup",
               align: "left",
               background: MAYJOR_CREAM,
             },
           },
           {
-            id: "mayjor-give-body",
-            type: "text",
-            props: {
-              heading: "How giving works today",
-              body:
-                "Reach us on WhatsApp or email to give or partner. When donation adapters (mobile money, card, bank) are connected on Kebu, this page will link to them with clear receipts. Until then, we take gifts the honest way — direct conversation.",
-            },
-          },
-          {
-            id: "mayjor-give-features",
+            id: "mayjor-updates-what",
             type: "features",
             props: {
-              heading: "Your gift can support",
+              heading: "What members receive",
               items: [
-                {
-                  title: "School supplies",
-                  body: "Kits so youth can learn with what they need.",
-                },
-                {
-                  title: "Care & health",
-                  body: "Food, showers, medical help, and monthly clinic visits.",
-                },
-                {
-                  title: "Groceries",
-                  body: "Monthly grocery supplies for students and families.",
-                },
-                {
-                  title: "Youth jobs",
-                  body: "Training and pathways into real work.",
-                },
+                { title: "Service days", body: "Dates and places for supply, food, shower and care days." },
+                { title: "Youth jobs", body: "Job and training openings for young people we walk with." },
+                { title: "Stories", body: "Consented stories from the work, when they are ready." },
               ],
             },
           },
           {
-            id: "mayjor-give-whatsapp",
-            type: "whatsapp",
+            id: "mayjor-updates-signup",
+            type: "newsletter",
             props: {
-              label: "Message about giving",
-              phone: "+221770000000",
-              message:
-                "Hello For The Mayjor Good — I want to give toward school supplies / talibés care / groceries / clinic / youth jobs.",
+              heading: "Join the member updates",
+              subheading: "Occasional emails. Leave any time.",
+              buttonLabel: "Join",
+              successMessage: "Thank you — you’re on the member list.",
             },
           },
-          footerSection("give"),
+          footerSection("updates"),
         ],
       },
       {
@@ -572,36 +609,34 @@ export function mayjorGoodWebsiteDefinition(): WebsiteDefinition {
               heading: "Contact",
               subheading:
                 "School supply drives, SST & talibés care, clinic days, groceries, orphan support, youth jobs, partnerships, and prayer — write clearly.",
-              buttonLabel: "WhatsApp",
-              buttonHref: "#whatsapp",
+              buttonLabel: "Write to us",
+              buttonHref: "#mayjor-contact-form",
               align: "left",
               background: MAYJOR_CREAM,
             },
           },
           {
-            id: "mayjor-contact",
-            type: "contact",
+            // Messages go to the site owner's Kebu inbox. No invented phone or email.
+            id: "mayjor-contact-form",
+            type: "form",
             props: {
-              heading: "Reach the foundation",
-              email: "hello@forthemayjorgood.org",
-              phone: "+221 77 000 00 00",
-              address: "Helping youth · Africa & diaspora",
-            },
-          },
-          {
-            id: "mayjor-contact-whatsapp",
-            type: "whatsapp",
-            props: {
-              label: "Chat on WhatsApp",
-              phone: "+221770000000",
-              message: "Hello For The Mayjor Good —",
+              heading: "Write to the foundation",
+              subheading: "School partnerships, clinic days, youth jobs, volunteering and prayer. We reply by email.",
+              buttonLabel: "Send message",
+              successMessage: "Thank you — your message reached the foundation.",
+              fields: [
+                { id: "name", label: "Your name", type: "text", required: true, placeholder: "", options: [] },
+                { id: "email", label: "Email", type: "email", required: true, placeholder: "", options: [] },
+                { id: "topic", label: "About", type: "select", required: false, placeholder: "", options: ["School partnership", "Clinic or health", "Youth jobs", "Volunteering", "Prayer", "Something else"] },
+                { id: "message", label: "Message", type: "textarea", required: true, placeholder: "", options: [] },
+              ],
             },
           },
           {
             id: "mayjor-contact-newsletter",
             type: "newsletter",
             props: {
-              heading: "Stay close to the work",
+              heading: "Member updates",
               subheading: "Supply drives, care days, and youth job updates — respectful, occasional emails.",
               buttonLabel: "Subscribe",
               successMessage: "Thank you — you’re on the list.",

@@ -6,6 +6,11 @@ import { requireUser } from "@/lib/create/auth";
 import { BRAND_KIT_SELECT, brandKitSchema } from "@/lib/studio/brand-kit";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { builderRateLimit } from "@/lib/api-guard";
+import {
+  canCreateBusinessBrandKit,
+  canEditBusinessBrandKit,
+  roleCanManageBrandKitEditors,
+} from "@/lib/studio/brand-kit-permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +48,18 @@ export async function GET(req: Request) {
     );
   }
 
-  return NextResponse.json({ kits: kits ?? [] });
+  // Personal workspace: everything here belongs to this user, so they can
+  // always edit it. Business workspace: the grant (not just role) is
+  // business-wide, not per-kit, so the same check that gates creating a new
+  // kit also correctly answers "show write controls at all" here.
+  const canEdit = await canCreateBusinessBrandKit(supabase, {
+    userId: user.id,
+    businessId: workspace.activeBusinessId,
+    callerRole: workspace.role,
+  });
+  const canManageEditors = Boolean(workspace.activeBusinessId) && roleCanManageBrandKitEditors(workspace.role);
+
+  return NextResponse.json({ kits: kits ?? [], canEdit, canManageEditors, role: workspace.role });
 }
 
 export async function POST(req: Request) {
@@ -69,6 +85,18 @@ export async function POST(req: Request) {
   }
   if ((parsed.data.businessId ?? null) !== workspace.activeBusinessId) {
     return NextResponse.json({ error: "Brand kit must be saved inside the active Kebu space." }, { status: 409 });
+  }
+
+  const allowedToCreate = await canCreateBusinessBrandKit(supabase, {
+    userId: user.id,
+    businessId: workspace.activeBusinessId,
+    callerRole: workspace.role,
+  });
+  if (!allowedToCreate) {
+    return NextResponse.json(
+      { error: "Only the business owner, an administrator, a brand manager, or someone granted Brand Kit edit access can create a brand kit here." },
+      { status: 403 },
+    );
   }
 
   if(parsed.data.isDefault)await clearDefault(supabase,user.id,workspace.activeBusinessId);
@@ -124,6 +152,28 @@ export async function PATCH(req: Request) {
   if (parsed.data.businessId !== undefined && (parsed.data.businessId ?? null) !== workspace.activeBusinessId) {
     return NextResponse.json({ error: "Brand kit cannot be moved outside the active Kebu space." }, { status: 409 });
   }
+
+  let existingQuery = supabase.from("business_brand_kits").select("id, owner_id, business_id").eq("id", parsed.data.id);
+  existingQuery = workspace.activeBusinessId
+    ? existingQuery.eq("business_id", workspace.activeBusinessId)
+    : existingQuery.is("business_id", null).eq("owner_id", user.id);
+  const { data: existing } = await existingQuery.maybeSingle();
+  if (!existing) {
+    return NextResponse.json({ error: "Brand kit not found." }, { status: 404 });
+  }
+  const allowedToEdit = await canEditBusinessBrandKit(supabase, {
+    userId: user.id,
+    businessId: existing.business_id,
+    ownerId: existing.owner_id,
+    callerRole: workspace.role,
+  });
+  if (!allowedToEdit) {
+    return NextResponse.json(
+      { error: "Only the business owner, an administrator, a brand manager, or someone granted Brand Kit edit access can update this brand kit." },
+      { status: 403 },
+    );
+  }
+
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if(parsed.data.isDefault)await clearDefault(supabase,user.id,workspace.activeBusinessId,parsed.data.id);
   if (parsed.data.name !== undefined) patch.name = parsed.data.name;
@@ -153,4 +203,70 @@ export async function PATCH(req: Request) {
   }
 
   return NextResponse.json({ kit });
+}
+
+const deleteKitSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * Write authorization: the kit's own creator, an owner/administrator/
+ * brand_manager business member, or someone holding an explicit
+ * `business_brand_kit_editors` grant — see lib/studio/brand-kit-permissions.ts
+ * and supabase/rollouts/business-brand-kit-permissions.sql (RLS enforces
+ * the same rule server-side; this app-layer check exists only to return a
+ * clean 403 before the request ever reaches the database). A kit
+ * referenced by a studio_campaign_projects row has that reference set to
+ * NULL on delete (schema default), not blocked. The delete itself is
+ * captured in business_brand_kit_versions by a trigger, so the audit trail
+ * survives even though the row doesn't.
+ */
+export async function DELETE(req: Request) {
+  const originBlocked = assertSameOriginMutation(req);
+  if (originBlocked) return originBlocked;
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
+
+  const url = new URL(req.url);
+  const parsed = deleteKitSchema.safeParse({ id: url.searchParams.get("id") });
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Brand kit id required." }, { status: 400 });
+  }
+
+  const workspace = await loadActiveWorkspaceScope(supabase, user.id);
+  let existingQuery = supabase.from("business_brand_kits").select("id, owner_id, business_id").eq("id", parsed.data.id);
+  existingQuery = workspace.activeBusinessId
+    ? existingQuery.eq("business_id", workspace.activeBusinessId)
+    : existingQuery.is("business_id", null).eq("owner_id", user.id);
+  const { data: existing } = await existingQuery.maybeSingle();
+  if (!existing) {
+    return NextResponse.json({ error: "Brand kit not found." }, { status: 404 });
+  }
+  const allowedToDelete = await canEditBusinessBrandKit(supabase, {
+    userId: user.id,
+    businessId: existing.business_id,
+    ownerId: existing.owner_id,
+    callerRole: workspace.role,
+  });
+  if (!allowedToDelete) {
+    return NextResponse.json(
+      { error: "Only the business owner, an administrator, a brand manager, or someone granted Brand Kit edit access can delete this brand kit." },
+      { status: 403 },
+    );
+  }
+
+  const { data: deleted, error } = await supabase
+    .from("business_brand_kits")
+    .delete()
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: "Could not delete brand kit." }, { status: 500 });
+  }
+  if (!deleted) {
+    return NextResponse.json({ error: "Brand kit not found." }, { status: 404 });
+  }
+
+  return NextResponse.json({ deleted: true, id: deleted.id });
 }

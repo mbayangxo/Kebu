@@ -7,8 +7,9 @@ import {
 import { applyStudioCanvasFill, studioCanvasCompositeOperation } from "@/lib/studio/layer-paint";
 import {
   clipTransformAtTime,
-  transitionOpacityBoost,
 } from "@/lib/studio/keyframes";
+import { transitionEffect } from "@/lib/studio/video-motion";
+import { activeClipsInDrawOrder } from "@/lib/studio/preview-layers";
 
 type PreparedVisual =
   | { kind: "image"; element: HTMLImageElement }
@@ -126,7 +127,8 @@ function drawSemanticLayer(
   const layer = clip.designLayer;
   if (!layer) return;
   const xf = clipTransformAtTime(composition, clip, timeMs);
-  const transition = transitionOpacityBoost(composition, clip.id, timeMs);
+  const effect = transitionEffect(composition, clip, timeMs);
+  const transition = effect.opacity;
   const width = Math.max(1, clip.designWidth ?? 200);
   const height = Math.max(1, clip.designHeight ?? Math.max(48, layer.fontSize ?? 48));
   const opacity = Math.max(0, Math.min(1, xf.opacity * transition));
@@ -135,7 +137,7 @@ function drawSemanticLayer(
   ctx.save();
   ctx.globalAlpha = opacity;
     ctx.globalCompositeOperation = studioCanvasCompositeOperation(undefined);
-  ctx.translate(xf.x, xf.y);
+  ctx.translate(xf.x + effect.offsetX * composition.width, xf.y);
   ctx.rotate((xf.rotation * Math.PI) / 180);
   ctx.scale(xf.scale, xf.scale);
 
@@ -260,17 +262,9 @@ async function drawFrame(
   ctx.fillRect(0, 0, composition.width, composition.height);
   ctx.restore();
 
-  const orderedTracks = [...composition.tracks].sort((a, b) => a.order - b.order);
-  const solo = orderedTracks.some((track) => track.solo);
-  const trackOrder = new Map(orderedTracks.map((track, index) => [track.id, index]));
-
-  const active = composition.clips
-    .filter((clip) => timeMs >= clip.startMs && timeMs < clip.startMs + clip.durationMs)
-    .filter((clip) => {
-      const track = composition.tracks.find((item) => item.id === clip.trackId);
-      return track && !track.muted && (!solo || track.solo);
-    })
-    .sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
+  const solo = composition.tracks.some((track) => track.solo);
+  // Same stacking as the editor preview (lib/studio/preview-layers.ts).
+  const active = activeClipsInDrawOrder(composition, timeMs);
 
   for (const clip of active) {
     if (clip.designLayer) {
@@ -290,10 +284,11 @@ async function drawFrame(
       await seekVideo(media.element, local / 1000);
     }
     const xf = clipTransformAtTime(composition, clip, timeMs);
-    const opacity = Math.max(0, Math.min(1, xf.opacity * transitionOpacityBoost(composition, clip.id, timeMs)));
+    const effect = transitionEffect(composition, clip, timeMs);
+    const opacity = Math.max(0, Math.min(1, xf.opacity * effect.opacity));
     ctx.save();
     ctx.globalAlpha = opacity;
-    ctx.translate(composition.width / 2 + xf.x, composition.height / 2 + xf.y);
+    ctx.translate(composition.width / 2 + xf.x + effect.offsetX * composition.width, composition.height / 2 + xf.y);
     ctx.rotate((xf.rotation * Math.PI) / 180);
     ctx.scale(xf.scale, xf.scale);
     const source = media.element;

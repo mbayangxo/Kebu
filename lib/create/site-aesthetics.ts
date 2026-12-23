@@ -1,3 +1,4 @@
+import { readableTextOn } from "./color-contrast";
 import type { ThemeTokens } from "./website-schema";
 import { cssFontStack } from "./site-theme-fonts";
 
@@ -282,6 +283,8 @@ export function themeToCssVars(theme: ThemeTokens): Record<string, string> {
     ["--kebu-bg" as string]: theme.background,
     ["--kebu-text" as string]: theme.text,
     ["--kebu-accent" as string]: theme.accent,
+    // Text on accent-filled buttons stays readable on light brand colours.
+    ["--kebu-on-accent" as string]: readableTextOn(theme.accent),
     ["--kebu-primary" as string]: theme.primary,
     ["--kebu-surface" as string]: surface,
     ["--kebu-link" as string]: link,

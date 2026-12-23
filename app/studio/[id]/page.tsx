@@ -868,6 +868,47 @@ export default function StudioEditorPage() {
     }
   }
 
+  /**
+   * Exports the current page's render into the shared Kebu Studio upload
+   * library (studio_uploads, via the same /api/studio/upload route this
+   * page already uses for "Send to video" — matching that call's own
+   * fetch(dataUrl).then(blob) conversion, not a different mechanism), so
+   * it becomes visible from the Builder's Studio library tab for the same
+   * Kebu space. Closes the previously-missing half of "Studio → Builder
+   * asset transfer" (docs/STUDIO-IMMERSIVE-CHECKLIST.md): the other half —
+   * a file uploaded *inside* a design's own canvas editor — already lands
+   * in the same shared library automatically.
+   */
+  async function saveToSharedLibrary() {
+    if (!doc) return;
+    if (!canEdit) {
+      setExportNote("View-only — ask the owner for edit access to save to the shared library.");
+      return;
+    }
+    setExportNote("Rendering…");
+    const exportDoc = documentWithResolvedMedia(doc);
+    const imageDataUrl = await exportCanvasToPngDataUrlAsync(exportDoc, 1, activePageId || undefined);
+    if (!imageDataUrl) {
+      setExportNote("Could not render PNG.");
+      return;
+    }
+    const blob = await fetch(imageDataUrl).then((response) => response.blob());
+    if (blob.size > 5 * 1024 * 1024) {
+      setExportNote("This page is too large to save (max 5 MB). Reduce large images and try again.");
+      return;
+    }
+    const uploadForm = new FormData();
+    uploadForm.set("designId", designId);
+    uploadForm.set("file", new File([blob], `${(design?.title || "studio-design").slice(0, 64)}.png`, { type: "image/png" }));
+    const res = await fetch("/api/studio/upload", { method: "POST", credentials: "include", body: uploadForm });
+    const data = await res.json().catch(() => ({}));
+    setExportNote(
+      res.ok && typeof data.url === "string"
+        ? "Saved to your shared library — it's now available from the Builder's Studio library tab too."
+        : (data.error ?? "Could not save to the shared library."),
+    );
+  }
+
   async function sendToShop() {
     if (!doc || !exportProjectId) {
       setExportNote("Choose a shop project first.");
@@ -1087,6 +1128,22 @@ export default function StudioEditorPage() {
                 </button>
               </div>
               {exportNote ? <p className="text-xs opacity-80">{exportNote}</p> : null}
+            </div>
+          ) : null}
+          {canEdit ? (
+            <div className="space-y-2 border-t border-black/5 pt-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600">Shared library</p>
+              <p className="text-[11px] opacity-70">
+                Save this page's render to your Kebu Studio library — it becomes available from the Builder&apos;s Studio library tab too, for any site in this Kebu space.
+              </p>
+              <button
+                type="button"
+                onClick={() => void saveToSharedLibrary()}
+                className="rounded-full px-4 py-2 text-xs font-bold text-white"
+                style={{ background: "#E05A2B" }}
+              >
+                Save to shared library
+              </button>
             </div>
           ) : null}
         </div>

@@ -9,21 +9,13 @@ import {
   type StudioComposition,
 } from "@/lib/studio/composition";
 import { energyAtTimeMs } from "@/lib/studio/music-analysis";
+import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
 
 export type KeyframeProperty = "opacity" | "x" | "y" | "scale" | "volume" | "rotation";
 
+/** Studio easing names map onto the shared motion core (ease_in_out keeps its quadratic curve). */
 function ease(t: number, easing: string): number {
-  const u = Math.max(0, Math.min(1, t));
-  switch (easing) {
-    case "ease_in":
-      return u * u;
-    case "ease_out":
-      return 1 - (1 - u) * (1 - u);
-    case "ease_in_out":
-      return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-    default:
-      return u;
-  }
+  return easeProgress(t, normalizeEasing(easing));
 }
 
 export function interpolateKeyframes(

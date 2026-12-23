@@ -3,6 +3,10 @@
 import { CreativeWorld } from "./creative-world";
 import { LabelFlight } from "./label-flight";
 import { SceneStudio } from "./scene-studio";
+import { SpaceSection } from "./space-section";
+import { TelevisionRoom } from "./television-room";
+import { VisualChapters } from "@/app/components/create/visual-chapters";
+import { CampaignBoard } from "./campaign-board";
 import { InteractiveGallery } from "./interactive-gallery";
 import { ArtistArchive, MayListeningRoom, mayProject } from "./owner-story";
 import { MayPageEffects } from "./may-page-effects";
@@ -2141,11 +2145,28 @@ const LegacySectionView = memo(function LegacySectionView({
           case "gallery": {
             const p = _ep as {
               heading?: string;
-              items?: { src: string; alt?: string; href?: string }[];
-              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive"; sceneMode?:string;tempo?:number;depth?:number;
+              items?: { src: string; alt?: string; href?: string; copy?: string; art?: import("@/app/components/create/chapter-illustrations").ChapterArt }[];
+              layout?: "grid" | "single" | "featured" | "campaign-wall" | "directional-world" | "immersive" | "space" | "television-3d" | "board" | "chapters"; sceneMode?:string;tempo?:number;depth?:number;
               creativeWorld?: unknown;
               columns?: 1 | 2 | 3;
             };
+            if (p.layout === "board") {
+              const boardItems = (p.items ?? []).filter((item) => item.src);
+              if (boardItems.length) return wrap(<div key={key} id={anchor}><CampaignBoard items={boardItems} heading={p.heading} /></div>);
+            }
+            if (p.layout === "chapters") {
+              const chapterItems = (p.items ?? []).filter((item) => item.alt || item.copy);
+              if (chapterItems.length) return wrap(<div key={key} id={anchor}><VisualChapters heading={p.heading} items={chapterItems} palette={{ a: theme.accent ?? theme.primary, b: theme.primary, c: theme.surface }} /></div>);
+            }
+            if (p.layout === "television-3d") {
+              const tvItems = (p.items ?? []).filter((item) => item.src);
+              if (tvItems.length) return wrap(<div key={key} id={anchor}><TelevisionRoom channels={tvItems} heading={p.heading} space={(_ep as { space?: unknown }).space} /></div>);
+            }
+            if (p.layout === "space") {
+              const sp = _ep as { space?: unknown; spacePreset?: string };
+              return wrap(<div key={key} id={anchor}><SpaceSection value={sp.space} preset={sp.spacePreset} items={p.items} heading={p.heading}
+                editor={editor?.onPatchSection ? { onPatch: (patch) => editor.onPatchSection!(section.id ?? key, patch), projectId } : null} /></div>);
+            }
             if (p.layout === "directional-world" || (p.layout === "campaign-wall" && p.creativeWorld)) {
               return wrap(<div key={key} id={anchor}><CreativeWorld value={p.creativeWorld} layout={p.layout} siteBase={siteBase} /></div>);
             }

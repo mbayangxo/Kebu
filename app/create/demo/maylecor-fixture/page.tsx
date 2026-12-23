@@ -2,7 +2,10 @@ import { notFound } from "next/navigation";
 import { SiteRenderer } from "@/app/components/create/site-renderer";
 import { TEMPLATE_SEEDS } from "@/lib/create/templates-seed";
 
-type Props = { searchParams: Promise<{ page?: string }> };
+type Props = { searchParams: Promise<{ page?: string; owner?: string }> };
+
+/** May's real project id (inlined: owner-story is a client module). `?owner=1` renders the owner-only experience. */
+const MAY_PROJECT = "c11f9749-2d33-46d1-9649-8d762db4ce25";
 
 /**
  * Dev-only fixture: renders the real May Lècor SiteRenderer output with zero Supabase
@@ -18,7 +21,7 @@ export default async function MaylecorFixturePage({ searchParams }: Props) {
   const seed = TEMPLATE_SEEDS.find((t) => t.slug === "musician-maylecor-ksendr");
   if (!seed) notFound();
 
-  const { page } = await searchParams;
+  const { page, owner } = await searchParams;
   const slug = page && seed.definition.pages.some((p) => p.slug === page) ? page : "home";
 
   return (
@@ -28,6 +31,7 @@ export default async function MaylecorFixturePage({ searchParams }: Props) {
         mode="preview"
         pageSlug={slug}
         siteBase="/create/demo/maylecor-fixture"
+        projectId={owner === "1" ? MAY_PROJECT : undefined}
       />
     </div>
   );

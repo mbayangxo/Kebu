@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
+import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
+import { resolveClientDataMode } from "@/lib/create/data-mode";
+import { isModelAssetUrl } from "@/lib/create/site-asset-upload";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 import {
   GalaxyEmptyState,
@@ -21,6 +25,15 @@ type AssetRow = {
   url: string;
   kind: string;
   alt: string | null;
+  created_at: string;
+};
+
+type StudioLibraryRow = {
+  id: string;
+  url: string;
+  kind: string;
+  file_name: string | null;
+  mime: string | null;
   created_at: string;
 };
 
@@ -45,6 +58,14 @@ export function SiteAssetsPanel({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "image" | "video" | "audio">("all");
   const [uploadExpanded, setUploadExpanded] = useState(false);
+  /** null = closed; "" = open with no photo yet (choose from device). */
+  const [cutoutSource, setCutoutSource] = useState<string | null>(null);
+
+  /** "site" = this project's own website_assets; "studio" = the shared Kebu Studio library for this project's business/owner. */
+  const [source, setSource] = useState<"site" | "studio">("site");
+  const [studioAssets, setStudioAssets] = useState<StudioLibraryRow[]>([]);
+  const [studioLoaded, setStudioLoaded] = useState(false);
+  const [studioError, setStudioError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,9 +86,31 @@ export function SiteAssetsPanel({
     }
   }, [projectId]);
 
+  const loadStudioLibrary = useCallback(async () => {
+    setStudioError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/assets/studio-library`, { credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStudioError(typeof data.error === "string" ? data.error : "Could not load the Studio library.");
+        setStudioAssets([]);
+        return;
+      }
+      setStudioAssets(Array.isArray(data.assets) ? data.assets : []);
+    } catch {
+      setStudioError("Network error.");
+    } finally {
+      setStudioLoaded(true);
+    }
+  }, [projectId]);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (source === "studio" && !studioLoaded) void loadStudioLibrary();
+  }, [source, studioLoaded, loadStudioLibrary]);
 
   function applyAsset(url: string, kind: KebuDragAsset["kind"]) {
     onPickUrl?.(url, kind);
@@ -81,6 +124,7 @@ export function SiteAssetsPanel({
   }
 
   const visible = assets.filter((a) => {
+    if (isModelAssetUrl(a.url)) return filter === "all";
     const k = assetMediaKind(a.kind);
     return filter === "all" || filter === k;
   });
@@ -116,6 +160,14 @@ export function SiteAssetsPanel({
               onChange={(url) => onUploaded(url, "image")}
               label="Photo / cutout / logo"
             />
+            <button
+              type="button"
+              className="w-full rounded-lg border px-3 py-2 text-left text-[10px] font-semibold"
+              style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+              onClick={() => setCutoutSource("")}
+            >
+              ✂ Cut out a photo from your device
+            </button>
             <SiteMediaUpload
               projectId={projectId}
               kind="video"
@@ -136,6 +188,34 @@ export function SiteAssetsPanel({
         ) : null}
       </div>
 
+      {/* Source toggle — this project's own uploads, or the shared Studio library for its business/owner */}
+      <div className="flex gap-1" role="tablist" aria-label="Asset source">
+        {(
+          [
+            ["site", "This site"],
+            ["studio", "Studio library"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={source === id}
+            className="min-h-8 flex-1 rounded-md px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide outline-none focus-visible:ring-2 focus-visible:ring-[#FF6A00]"
+            style={{
+              background: source === id ? BUILDER.action : BUILDER.surfaceMuted,
+              color: source === id ? BUILDER.onAction : BUILDER.muted,
+              border: `1px solid ${BUILDER.border}`,
+            }}
+            onClick={() => setSource(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {source === "site" ? (
+        <>
       {/* Filter tabs */}
       <div className="flex gap-1">
         {(
@@ -169,6 +249,17 @@ export function SiteAssetsPanel({
         <div className="grid grid-cols-2 gap-2">
           {visible.map((a) => {
             const kind = assetMediaKind(a.kind);
+            if (isModelAssetUrl(a.url)) {
+              // GLB models are used from a scene's "3D model" field, not dropped on the page.
+              return (
+                <div key={a.id} className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border p-2 text-center"
+                  style={{ borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink }}>
+                  <span className="text-[18px]" aria-hidden>◆</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider">3D model</span>
+                  <button type="button" className="text-[9px] underline" onClick={() => void navigator.clipboard?.writeText(a.url)}>Copy link</button>
+                </div>
+              );
+            }
             return (
               <div
                 key={a.id}
@@ -200,15 +291,26 @@ export function SiteAssetsPanel({
                     {kind}
                   </span>
                 </div>
-                <div className="p-1.5">
+                <div className="flex gap-1 p-1.5">
                   <button
                     type="button"
-                    className="w-full rounded-full py-1 text-[9px] font-bold uppercase tracking-wider text-white"
+                    className="flex-1 rounded-full py-1 text-[9px] font-bold uppercase tracking-wider text-white"
                     style={{ background: BUILDER.action, color: BUILDER.onAction }}
                     onClick={() => applyAsset(a.url, kind)}
                   >
                     Add
                   </button>
+                  {kind === "image" ? (
+                    <button
+                      type="button"
+                      aria-label={`Cut out ${a.alt || "this photo"}`}
+                      className="rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wider"
+                      style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+                      onClick={() => setCutoutSource(a.url)}
+                    >
+                      Cut out
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );
@@ -220,7 +322,79 @@ export function SiteAssetsPanel({
           detail="Upload a photo, video, logo, or song above. It will stay available for this site."
         />
       ) : null}
+        </>
+      ) : (
+        <>
+          {studioError ? <GalaxyStatus tone="error">{studioError}</GalaxyStatus> : null}
+          {!studioLoaded ? <GalaxyStatus tone="neutral">Loading your Studio library…</GalaxyStatus> : null}
+          {studioLoaded && studioAssets.length > 0 ? (
+            <div className="grid grid-cols-2 gap-2">
+              {studioAssets.map((a) => {
+                const kind = assetMediaKind(a.kind);
+                return (
+                  <div
+                    key={a.id}
+                    className="overflow-hidden rounded-xl border"
+                    style={{ borderColor: BUILDER.border, background: BUILDER.surface }}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(
+                        KEBU_ASSET_DRAG_MIME,
+                        JSON.stringify({ url: a.url, kind } satisfies KebuDragAsset),
+                      );
+                      e.dataTransfer.setData("text/uri-list", a.url);
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                  >
+                    <div className="relative aspect-square bg-black/5">
+                      {kind === "image" ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={a.url} alt={a.file_name ?? ""} loading="lazy" decoding="async" className="h-full w-full object-cover pointer-events-none" />
+                      ) : kind === "video" ? (
+                        <video src={a.url} className="h-full w-full object-cover pointer-events-none" muted />
+                      ) : (
+                        <div className="flex h-full items-center justify-center">
+                          <span className="text-[10px] font-bold uppercase tracking-wider opacity-40">♪ Audio</span>
+                        </div>
+                      )}
+                      <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[8px] font-bold uppercase text-white">
+                        {kind}
+                      </span>
+                    </div>
+                    <div className="flex gap-1 p-1.5">
+                      <button
+                        type="button"
+                        className="flex-1 rounded-full py-1 text-[9px] font-bold uppercase tracking-wider text-white"
+                        style={{ background: BUILDER.action, color: BUILDER.onAction }}
+                        onClick={() => applyAsset(a.url, kind)}
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : studioLoaded ? (
+            <GalaxyEmptyState
+              title="No shared Studio uploads yet"
+              detail="Files uploaded in Kebu Studio for this Kebu space will show up here too — one library, not two."
+            />
+          ) : null}
+        </>
+      )}
       </div>
+      {cutoutSource !== null ? (
+        <CutoutStudio
+          src={cutoutSource || undefined}
+          upload={(file) => uploadProjectAsset(projectId, file, "section", resolveClientDataMode())}
+          onClose={() => setCutoutSource(null)}
+          onSaved={(url) => {
+            setCutoutSource(null);
+            onUploaded(url, "image");
+          }}
+        />
+      ) : null}
     </div>
   );
 }

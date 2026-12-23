@@ -223,4 +223,23 @@ describe("inspector edits while Tablet/Phone is edited (C4)", () => {
     expect(mergeDeviceAwareSectionProps(next, "tablet").heading).toBe("Tablet heading");
     expect(getResponsiveState(next, "hero")).toBe("custom");
   });
+
+  // "items" specifically — this is the exact key the Builder's gallery/faq/events/marquee
+  // inspector panels edit with a per-item "const items = [...section.props.items]; ...;
+  // updateSectionPropsForDevice(id, {items})" pattern. Confirms the write side these panels
+  // rely on was (gallery) or already is (faq/events/marquee) correctly device-scoped, not
+  // silently landing in the shared desktop base — the exact C4 bug, for the key these
+  // panels actually use, not just "heading".
+  for (const type of ["faq", "gallery", "events", "marquee"] as const) {
+    it(`"items" is device-overridable for ${type} — a Tablet items edit lands in deviceOverrides.tablet, not shared base`, () => {
+      const base = { items: ["a"] } as Record<string, unknown>;
+      const patch = deviceScopedPatch(type, base, "tablet", { items: ["tablet-only"] });
+      expect(patch).not.toHaveProperty("items"); // not written to the shared base part of the patch
+      const next = { ...base, ...patch };
+      expect(next.items).toEqual(["a"]); // desktop/base untouched
+      expect(mergeDeviceAwareSectionProps(next, "tablet").items).toEqual(["tablet-only"]);
+      expect(mergeDeviceAwareSectionProps(next, "mobile").items).toEqual(["a"]); // mobile still inherits base
+      expect(mergeDeviceAwareSectionProps(next, "desktop").items).toEqual(["a"]);
+    });
+  }
 });

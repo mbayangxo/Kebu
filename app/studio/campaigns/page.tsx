@@ -12,6 +12,7 @@ export default function StudioCampaignsPage() {
   const [campaigns, setCampaigns] = useState<StudioCampaignProjectRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,6 +39,45 @@ export default function StudioCampaignsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function duplicate(id: string) {
+    setBusyId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/studio/campaigns/${id}/duplicate`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Duplicate failed.");
+        return;
+      }
+      if (data.campaign?.id) router.push(`/studio/campaigns/${data.campaign.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm("Delete this campaign? Linked designs and videos are not deleted. This cannot be undone.")) return;
+    setBusyId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/studio/campaigns/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Delete failed.");
+        return;
+      }
+      await load();
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <AppShell title="Campaigns">
@@ -91,18 +131,37 @@ export default function StudioCampaignsPage() {
 
         <ul className="space-y-3">
           {campaigns.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/studio/campaigns/${c.id}`}
-                className="block rounded-2xl p-4"
-                style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
-              >
+            <li
+              key={c.id}
+              className="rounded-2xl p-4"
+              style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
+            >
+              <Link href={`/studio/campaigns/${c.id}`} className="block">
                 <p className="font-bold">{c.title}</p>
                 <p className="text-[11px] mt-1" style={{ color: KEBU.muted }}>
                   {c.status} · {c.design_ids.length} designs
                   {c.goal ? ` · ${c.goal}` : ""}
                 </p>
               </Link>
+              <div className="mt-2 flex gap-3 border-t pt-2" style={{ borderColor: KEBU.border }}>
+                <button
+                  type="button"
+                  className="text-[11px] font-bold underline"
+                  disabled={busyId === c.id}
+                  onClick={() => void duplicate(c.id)}
+                >
+                  Duplicate
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] font-bold underline"
+                  style={{ color: KEBU.red }}
+                  disabled={busyId === c.id}
+                  onClick={() => void remove(c.id)}
+                >
+                  Delete
+                </button>
+              </div>
             </li>
           ))}
         </ul>

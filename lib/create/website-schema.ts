@@ -1,3 +1,5 @@
+import { cameraKeysSchema, hotspotsSchema } from "./model-camera";
+import {tracksSchema} from "./scene-tracks";
 import { z } from "zod";
 import { collageVideosSchema } from "./collage-video";
 import { collageTextFields } from "./collage-text";
@@ -434,7 +436,11 @@ export const sectionPropsSchemas = {
           z.object({
             src: z.string().trim().max(500),
             alt: z.string().trim().max(160).default(""),
+            tracks:tracksSchema.optional(),
             modelUrl:z.string().trim().max(500).refine(v=>!v||/^https:\/\/[^\s\\]+$/i.test(v)).optional(),
+            hotspots:hotspotsSchema.optional(),
+            cameraKeys:cameraKeysSchema.optional(),
+            animationClip:z.number().int().min(0).max(255).optional(),
             camera:z.enum(["orbit","rise","push","sweep"]).optional(),
             objectMotion:z.enum(["still","turn","lift"]).optional(),
             clipIn:z.number().min(0).max(99).optional(),
@@ -446,6 +452,8 @@ export const sectionPropsSchemas = {
             foreground:z.string().trim().max(500).refine(v=>!v||/^(https:\/\/|\/(?!\/))[^\s\\]+$/i.test(v)).optional(),
             videoSrc: z.string().trim().max(500).refine(value => !value || /^(https:\/\/[^\s\\]+|\/(?![\/\\])[^\s\\]+)$/i.test(value), "Use an HTTPS or site-relative video URL.").optional(),
             group: z.string().trim().max(60).optional(),
+            /** Visual chapters: which original illustration to show (picked from the words when omitted). */
+            art: z.enum(["school", "meal", "clinic", "groceries", "home", "jobs", "art", "mission", "stories"]).optional(),
             copy: z.string().trim().max(480).optional(),
             href: safeHref.optional().default(""),
           }),
@@ -458,7 +466,11 @@ export const sectionPropsSchemas = {
      * carousel = horizontal scroll strip (LUXORA "Most-Loved Shades" pattern) ·
      * masonry = Pinterest-style unequal columns
      */
-    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world", "immersive"]).optional().default("grid")),
+    layout: z.preprocess(v => v === "boarding" ? "reveal" : v, z.enum(["grid", "single", "featured", "carousel", "masonry", "reveal", "television", "cinema", "campaign-wall", "scroll-story", "directional-world", "immersive", "space", "television-3d", "board", "chapters"]).optional().default("grid")),
+    /** layout "space": an editable 3D space (lib/create/immersive-space.ts). Validated where it is rendered and edited, so a bad value never blocks the whole site from loading. */
+    space: z.unknown().optional(),
+    /** Build It For Me may name a preset instead of writing a whole space. */
+    spacePreset: z.enum(["aircraft", "restaurant", "screening", "gallery"]).optional(),
     sceneMode: z.enum(["direct","orbit","timeline"]).optional(),
     tempo: z.number().min(150).max(2400).optional(),
     depth: z.number().min(0).max(100).optional(),
@@ -1511,6 +1523,7 @@ export function validateWebsiteDefinition(input: unknown): {
 }
 
 export const createWebsiteBriefSchema = z.object({
+  experience:z.enum(["traditional","immersive","hybrid"]).optional(),
   mode: z.enum(["blank", "template", "ai", "photos"]),
   /** Optional — link a Kebu ID business later from Business or project settings. */
   businessId: z.string().uuid().optional(),

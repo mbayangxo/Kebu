@@ -50,7 +50,7 @@ const PRESET_ACCENTS: Record<string, string> = {
 const MOSAIC = [
   { src: "/templates/maylecor/portrait.jpg", alt: "Portrait reference", className: "col-span-2 row-span-2" },
   { src: "/templates/maylecor/city-skyline.png", alt: "City reference", className: "col-span-1 row-span-1" },
-  { src: "/templates/legally-blonde/hero-photo.png", alt: "Editorial reference", className: "col-span-1 row-span-2" },
+  { src: "/templates/maylecor/may-figure.png", alt: "Cutout reference", className: "col-span-1 row-span-2" },
   { src: "/templates/kdirection/portrait.jpg", alt: "Artist reference", className: "col-span-1 row-span-1" },
 ];
 

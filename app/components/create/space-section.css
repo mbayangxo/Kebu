@@ -1,0 +1,37 @@
+/* Builder block: 3D space with chapter console. Uses the site's own type and accent. */
+.kebu-space-section{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--kebu-radius,18px);color:#fff;background:#0b1430;
+  min-height:min(86vh,820px);display:grid;grid-template-rows:auto 1fr auto;padding:clamp(16px,3vw,32px);gap:12px}
+.kebu-space-section[data-state=list],.kebu-space-section[data-state=invalid]{min-height:0;color:inherit;background:transparent;display:block;padding:clamp(16px,3vw,32px) 0}
+.kebu-space-viewport{position:absolute;inset:0;z-index:-1;touch-action:pan-y;cursor:grab}
+.kebu-space-viewport:active{cursor:grabbing}
+.kebu-space-section[data-state="3d"]::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#020919b0,#0000 20%,#0000 45%,#020919e6 96%)}
+.kebu-space-title{grid-row:1;margin:0;font-size:clamp(14px,1.4vw,16px);letter-spacing:.16em;text-transform:uppercase;font-weight:700;text-shadow:0 1px 12px #0008}
+.kebu-space-tools{position:absolute;top:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);display:flex;gap:8px}
+.kebu-space-console{grid-row:3;max-width:620px}
+.kebu-space-console h3{margin:0;font:italic 400 clamp(34px,6vw,72px)/1 Georgia,serif;letter-spacing:-.03em;text-shadow:0 2px 24px #0009}
+.kebu-space-console p{margin:10px 0 14px;max-width:440px;line-height:1.45;text-shadow:0 1px 10px #000a}
+.kebu-space-section :is(button,a){display:inline-block;padding:10px 16px;border-radius:999px;border:1px solid #ffffff90;background:#07152dbb;color:#fff;font:600 13px/1.2 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.kebu-space-section :is(button[aria-pressed=true],a,button:hover){background:#fff0cf;color:#112451}
+.kebu-space-section button:disabled{opacity:.45;cursor:not-allowed}
+.kebu-space-section :is(a,button):focus-visible{outline:3px solid #fff0cf;outline-offset:3px}
+.kebu-space-controls{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}.kebu-space-controls span{font:600 12px system-ui;letter-spacing:.14em}
+.kebu-space-console nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.kebu-space-author{margin-top:12px;display:grid;gap:6px;padding:10px;border-radius:12px;background:#000a}.kebu-space-author small{opacity:.8}
+.kebu-space-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:14px}.kebu-space-list h3{margin:0;font-size:1.2em}
+.kebu-space-list a{color:inherit;background:none;border:0;padding:0;text-decoration:underline}
+@media(max-width:620px){.kebu-space-section{min-height:88vh}.kebu-space-section :is(button,a){padding:9px 12px;font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.kebu-space-console>div{animation:kebu-space-in .6s both}@keyframes kebu-space-in{from{opacity:0;transform:translateY(12px)}}}
+@media(max-width:620px){.kebu-space-title{max-width:calc(100% - 190px);font-size:12px;letter-spacing:.1em;line-height:1.3}.kebu-space-tools{gap:6px}}
+.kebu-space-section:focus{outline:none}.kebu-space-section:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.kebu-space-still{display:block;margin:0 0 .75rem;border-radius:12px;overflow:hidden;background:#0003}.kebu-space-still img{display:block;width:100%;height:auto}
+/* Render stills (editor only) */
+.kebu-space-render{margin-top:.5rem;font-size:12px;max-height:60vh;overflow:auto;background:#000a;border-radius:10px;padding:.5rem}
+.kebu-space-render summary{cursor:pointer;font-weight:600}
+.kebu-space-render-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.4rem;margin:.5rem 0}
+.kebu-space-render-grid label{display:grid;gap:.2rem}
+.kebu-space-render-checks{display:flex;flex-wrap:wrap;gap:.25rem .9rem}
+.kebu-space-render-actions,.kebu-space-render-row{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0}
+.kebu-space-render-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem;list-style:none;padding:0;margin:.4rem 0 0}
+.kebu-space-render-list li{display:grid;gap:.25rem}
+.kebu-space-render-list img{width:100%;max-height:160px;object-fit:contain;border-radius:6px;background:repeating-conic-gradient(#888 0 25%,#bbb 0 50%) 0 0/14px 14px}
+.kebu-space-render-grid select,.kebu-space-render-grid input{width:100%;min-width:0}

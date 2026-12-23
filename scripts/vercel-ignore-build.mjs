@@ -11,7 +11,7 @@
 // likely driver of repeatedly exhausting Vercel's request/build quota.
 //
 // OWNER FREEZE (2026-12-22): explicit instruction to disable ALL automatic
-// git-triggered deployments, including main and this production-serving
+// git-triggered deployments, including main and the production-serving
 // branch, until the owner directly re-authorizes deployment. The project's
 // own `deploymentPolicy` API (the clean, project-level way to express this)
 // requires a Vercel Pro/Enterprise plan this account does not have

@@ -59,14 +59,6 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      // Fingerprinted Next assets — safe to cache forever.
-      {
-        source: "/_next/static/:path*",
-        headers: [
-          ...SECURITY_HEADERS,
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-        ],
-      },
       // Service workers must revalidate every time or kill-switch never runs.
       {
         source: "/sw.js",
@@ -122,6 +114,14 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [...SECURITY_HEADERS, { key: "Cache-Control", value: NO_STORE }],
+      },
+      // Fingerprinted Next assets — safe to cache forever.
+      {
+        source: "/_next/static/:path*",
+        headers: [
+          ...SECURITY_HEADERS,
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
       },
       // Room calls need real camera/mic access; everywhere else keeps the
       // default lockdown. Must come after the catch-all above — Next.js

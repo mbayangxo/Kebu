@@ -65,5 +65,25 @@ section{position:relative;isolation:isolate}section:before{content:"";position:a
 <div class="story-plan"><h3>How we’d start</h3><ol><li>Ask teachers and families which supplies children are missing.</li><li>Build the kit around that list and test it with a small group.</li><li>Ask families and teachers what they used and what should change.</li></ol><a href="#notes">Read field notes ↓</a></div>
 </article>
 <div id="notes"><h2>Field notes</h2><p>Our first priority is listening to families and teachers. What would make the biggest difference on a school morning? This is where we’ll share the needs we hear about and the work that follows.</p></div><footer><small>FOR THE MAYJOR GOOD</small><a href="https://www.maylecor.com/">May Lècor ↗</a></footer></main><script>const book=document.getElementById('storybook'), prompts={all:book.querySelector('p').textContent,food:'What would help a family put a familiar breakfast on the table before school?',school:'A child opens a school bag. What does their teacher hope to find inside?',care:'Where can a child read, play and find someone to listen when the school day ends?'};
-book.querySelectorAll('button').forEach(b=>b.onclick=()=>{book.dataset.day=b.dataset.part;book.querySelector('p').textContent=prompts[b.dataset.part];book.querySelectorAll('button').forEach(other=>other.setAttribute('aria-pressed',String(other===b)))});
-const cards=document.querySelectorAll('#priorities details');['school','food','care'].forEach((id,i)=>{if(cards[i])cards[i].id=id});function openDay(){for(const card of cards)if(card.id&&'#'+card.id===location.hash)card.open=true}window.onhashchange=openDay;openDay()</script></html>
+const cards = document.querySelectorAll('#priorities details');
+const chapters = ['school','food','care'];
+chapters.forEach((id,i)=>{if(cards[i])cards[i].id=id});
+function openDay(){
+  const id = location.hash.slice(1);
+  const part = chapters.includes(id) ? id : 'all';
+  book.dataset.day = part;
+  book.querySelector('p').textContent = prompts[part];
+  book.querySelectorAll('button').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset.part===part));
+  });
+  if(part!=='all') chapters.forEach((key,i)=>{if(cards[i])cards[i].open=key===part});
+}
+book.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+  const hash = button.dataset.part==='all' ? '#storybook' : '#'+button.dataset.part;
+  if(location.hash!==hash)history.pushState(null,'',hash);
+  openDay();
+});
+window.addEventListener('popstate',openDay);
+window.addEventListener('hashchange',openDay);
+openDay();
+</script></html>

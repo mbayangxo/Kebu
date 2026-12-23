@@ -103,5 +103,9 @@ export async function POST(req: Request) {
       name: result.item.name,
       status: result.item.status,
     },
+    ...(result.fileHint ? { warning: result.fileHint } : {}),
+    ...(result.item.status === "pending_review"
+      ? { message: "Submitted for review. A Kebu reviewer checks model, environment and template listings before they go live." }
+      : {}),
   });
 }

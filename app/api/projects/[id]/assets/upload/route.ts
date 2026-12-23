@@ -1,3 +1,5 @@
+import { parseSpacePackageBytes } from "@/lib/create/space-package";
+import { validateGlb } from "@/lib/create/glb-validate";
 import { NextResponse } from "next/server";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
@@ -29,6 +31,8 @@ function safeExtForKind(kind: SiteAssetKind, fileName: string): string {
   const ext = fileName.split(".").pop()?.toLowerCase() || "bin";
   if (kind === "audio") return AUDIO_EXT.has(ext) ? ext : "mp3";
   if (kind === "video") return VIDEO_EXT.has(ext) ? ext : "mp4";
+  if (kind === "model") return "glb";
+  if (kind === "space") return "kebu-space.json";
   if (ext === "heic" || ext === "heif") return "jpg";
   return IMAGE_EXT.has(ext) ? (ext === "jpeg" ? "jpg" : ext) : "jpg";
 }
@@ -37,6 +41,12 @@ function friendlyUploadError(message: string | undefined): string {
   const m = (message ?? "").toLowerCase();
   if (m.includes("bucket not found")) {
     return "Photo storage is not set up yet. Apply Supabase migrations 023, 029, and 034.";
+  }
+  if (m.includes("model/gltf-binary")) {
+    return "3D model uploads aren't enabled on this server yet. Link a public HTTPS .glb instead.";
+  }
+  if (m.includes("application/json")) {
+    return "3D package uploads aren't enabled on this server yet. Apply the site_assets_space_packages migration.";
   }
   if (m.includes("mime type") || m.includes("not supported")) {
     return "That file type is not allowed. Use JPG, PNG, or WebP (not HEIC).";
@@ -107,7 +117,7 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  if (kind !== "audio" && kind !== "video" && isHeicLike(file)) {
+  if (kind !== "audio" && kind !== "video" && kind !== "model" && kind !== "space" && isHeicLike(file)) {
     return NextResponse.json(
       {
         error:
@@ -117,11 +127,26 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
+  let modelBytes: Buffer | null = null;
+  if (kind === "model") {
+    // The bytes decide, not the name or browser MIME type.
+    modelBytes = Buffer.from(await file.arrayBuffer());
+    const check = validateGlb(modelBytes);
+    if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+  }
+  let spaceBytes: Buffer | null = null;
+  if (kind === "space") {
+    // Same rule as models: the bytes decide. Only a package that passes the 3D space schemas is stored.
+    spaceBytes = Buffer.from(await file.arrayBuffer());
+    const check = parseSpacePackageBytes(spaceBytes);
+    if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+  }
+
   const safeExt = safeExtForKind(kind as SiteAssetKind, file.name);
   // Prefer the signed-in user folder so storage RLS matches; owners are always user.id.
   const folderUserId = access.via === "owner" ? user.id : ownerId;
   const objectPath = `${folderUserId}/${projectId}/${kind}-${Date.now()}.${safeExt}`;
-  const contentType = guessContentType(file);
+  const contentType = kind === "model" ? "model/gltf-binary" : kind === "space" ? "application/json" : guessContentType(file);
 
   if (contentType === "application/octet-stream") {
     return NextResponse.json(
@@ -130,7 +155,7 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const buffer = modelBytes ?? spaceBytes ?? Buffer.from(await file.arrayBuffer());
   // Service role bypasses storage RLS after we already authorized the editor.
   const storageClient = createServiceClient() ?? db;
   const { error: uploadErr } = await storageClient.storage.from("site-assets").upload(objectPath, buffer, {

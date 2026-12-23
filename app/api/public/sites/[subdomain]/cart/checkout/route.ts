@@ -26,6 +26,7 @@ import {
 } from "@/lib/shop/cart-order";
 import { assertCheckoutEmailVerified } from "@/lib/shop/checkout-email-otp";
 import { assertProjectPlanLimit } from "@/lib/billing/enforce-limits";
+import { resolveCheckoutDelivery, saveAddressToBook } from "@/lib/shop/checkout-fulfilment";
 
 export const dynamic = "force-dynamic";
 
@@ -138,6 +139,15 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: resolved.error }, { status: 400 });
   }
 
+  const delivery = await resolveCheckoutDelivery({
+    admin,
+    projectId: live.project_id,
+    productIds: resolved.lines.map((l) => l.productId),
+    orderType: parsed.data.orderType ?? null,
+    deliveryAddress: parsed.data.deliveryAddress,
+  });
+  if (!delivery.ok) return NextResponse.json(delivery.body, { status: delivery.status });
+
   if (parsed.data.sessionKey) {
     await upsertCartDraft({
       admin,
@@ -173,12 +183,17 @@ export async function POST(req: Request, { params }: Params) {
     buyerCountry: parsed.data.buyerCountry ?? null,
     sellerCountry: "SN",
     shippingOptionId: parsed.data.shippingOptionId ?? null,
+    deliveryAddress: delivery.snapshot,
   });
 
   if (!created.ok) {
     return NextResponse.json({error:created.error},{status:created.conflict?409:503});
   }
   if(created.replayed)return replayResponse(created.orderNumber);
+
+  if (customerUserId && parsed.data.saveDeliveryAddress && parsed.data.deliveryAddress && delivery.snapshot) {
+    await saveAddressToBook(await createServerSupabase(), customerUserId, parsed.data.deliveryAddress);
+  }
 
   const { data: bizProject } = await admin
     .from("projects")

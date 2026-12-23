@@ -1,5 +1,6 @@
 "use client";
 
+import { MarketplaceReadyPanel } from "./marketplace-ready-panel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DomainConnectWizard } from "@/app/components/create/domain-connect-wizard";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
@@ -291,6 +292,7 @@ export function SiteDomainSeoPanel({ projectId, embedded = false, initialDomain 
         <p className={embedded ? "text-[10px] leading-relaxed" : "text-sm"} style={{ color: KEBU.muted }}>
           Manage the site address, custom domain, search appearance, social sharing and privacy without leaving Builder.
         </p>
+        <MarketplaceReadyPanel key={projectId} projectId={projectId}/>
         <div className="flex flex-wrap gap-2 mt-3">
           {httpsLiveUrl ? (
             <a

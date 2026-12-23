@@ -581,7 +581,7 @@ export const TEMPLATE_SEEDS: TemplateSeed[] = [
      never reference the gated showcase template's asset folder by path, even for a
      generic non-movie texture, since isElleStockCutout() only scans structured image
      props, not raw CSS strings like this one. */
-  background-image: url('/templates/maylecor/paper-texture-bg.png') !important;
+  background-image: url('/templates/maylecor/pink-paper-original.webp') !important;
   background-size: 900px !important;
   background-repeat: repeat !important;
   background-attachment: fixed !important;

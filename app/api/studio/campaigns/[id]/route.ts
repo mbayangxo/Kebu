@@ -183,3 +183,28 @@ export async function PATCH(req: Request, { params }: Params) {
 
   return NextResponse.json({ campaign: rowToCampaign(row as Record<string, unknown>) });
 }
+
+export async function DELETE(req: Request, { params }: Params) {
+  const originBlocked = assertSameOriginMutation(req);
+  if (originBlocked) return originBlocked;
+
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
+  const { id } = await params;
+  const workspace = await loadActiveWorkspaceScope(supabase, user.id);
+
+  let deleteQuery = supabase
+    .from("studio_campaign_projects")
+    .delete()
+    .eq("id", id);
+  deleteQuery = workspace.activeBusinessId
+    ? deleteQuery.eq("business_id", workspace.activeBusinessId)
+    : deleteQuery.is("business_id", null);
+  const { error } = await deleteQuery;
+
+  if (error) {
+    return NextResponse.json({ error: "Could not delete campaign." }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true });
+}
