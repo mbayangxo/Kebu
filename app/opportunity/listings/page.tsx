@@ -30,6 +30,49 @@ export default function OpportunityListingsPage() {
   const [town, setTown] = useState("");
   const [q, setQ] = useState("");
   const [diasporaOnly, setDiasporaOnly] = useState(false);
+  // Yande Research — grounded only in whatever the current filters actually match.
+  const [researchMessages, setResearchMessages] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [researchDraft, setResearchDraft] = useState("");
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
+
+  async function askYandeResearch() {
+    const message = researchDraft.trim();
+    if (!message || researchBusy) return;
+    setResearchBusy(true);
+    setResearchError(null);
+    const history = researchMessages;
+    setResearchMessages((prev) => [...prev, { role: "user", content: message }]);
+    setResearchDraft("");
+    try {
+      const res = await fetch("/api/opportunity/yande-research", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message,
+          history,
+          filters: {
+            type: type || null,
+            country: country.trim() || null,
+            city: city.trim() || null,
+            town: town.trim() || null,
+            diaspora: diasporaOnly,
+            q: q.trim() || null,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Couldn't get a reply.");
+      setResearchMessages((prev) => [...prev, { role: "assistant", content: String(data.reply ?? "") }]);
+    } catch (cause) {
+      setResearchError(cause instanceof Error ? cause.message : "Couldn't get a reply.");
+      setResearchMessages((prev) => prev.slice(0, -1));
+      setResearchDraft(message);
+    } finally {
+      setResearchBusy(false);
+    }
+  }
 
   const query = useMemo(() => {
     const p = new URLSearchParams();
@@ -179,6 +222,69 @@ export default function OpportunityListingsPage() {
           ))}
         </ul>
       )}
+
+      {!loading && !error ? (
+        <div className="mt-8 rounded-2xl border p-5" style={{ borderColor: KEBU.border, background: "#FAF7F2" }}>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: KEBU.orange }}>
+            Yande Research
+          </p>
+          <h3 className="mt-1 text-base font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+            Ask about these listings
+          </h3>
+          <p className="mt-2 text-sm" style={{ color: KEBU.muted }}>
+            Answers only from the real, sourced listings matching your current filters above — never a web search,
+            never an invented grant. It always cites its real source.
+          </p>
+          {researchMessages.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {researchMessages.map((m, i) => (
+                <li
+                  key={i}
+                  className="rounded-xl p-2.5 text-sm whitespace-pre-wrap"
+                  style={{
+                    background: "#fff",
+                    border: `1px solid ${KEBU.border}`,
+                    marginLeft: m.role === "user" ? "15%" : 0,
+                    marginRight: m.role === "assistant" ? "15%" : 0,
+                  }}
+                >
+                  {m.content}
+                </li>
+              ))}
+              {researchBusy && <li className="text-xs" style={{ color: KEBU.muted }}>…</li>}
+            </ul>
+          )}
+          {researchError && (
+            <p role="alert" className="mt-2 text-xs" style={{ color: "#B91C1C" }}>
+              {researchError}
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void askYandeResearch();
+            }}
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            <input
+              value={researchDraft}
+              onChange={(e) => setResearchDraft(e.target.value)}
+              placeholder="e.g. Which of these can a 25-year-old apply for?"
+              disabled={researchBusy}
+              className="min-w-[220px] flex-1 rounded-lg border px-3 py-2 text-sm"
+              style={{ borderColor: KEBU.border }}
+            />
+            <button
+              type="submit"
+              disabled={researchBusy || !researchDraft.trim()}
+              className="rounded-full px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              style={{ background: KEBU.orange }}
+            >
+              Ask
+            </button>
+          </form>
+        </div>
+      ) : null}
 
       <p className="mt-10 text-xs text-center" style={{ color: KEBU.muted }}>
         <Link href="/opportunity" className="font-semibold underline">
