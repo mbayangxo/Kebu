@@ -8,7 +8,7 @@ import { KEBU } from "@/lib/kebu-brand";
 
 type DeveloperAsset = {
   id: string;
-  kind: "photo" | "font" | "pattern" | "texture" | "model" | "environment" | "animation" | "transition" | "template" | "sticker" | "effect";
+  kind: "photo" | "font" | "pattern" | "texture" | "model" | "environment" | "animation" | "transition" | "template" | "sticker" | "effect" | "motion_preset" | "component";
   name: string;
   status: "draft" | "pending_review" | "published" | "rejected" | "archived";
   acquireCount: number;
@@ -18,12 +18,19 @@ type DeveloperAsset = {
 /** model/environment/template go to a human reviewer instead of publishing instantly — see lib/studio/creative-assets-marketplace.ts. */
 const REVIEWED_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["model", "environment", "template"]);
 
+/** motion_preset/component are a saved template (payload), not a file — see PAYLOAD_CREATIVE_ASSET_KINDS. */
+const PAYLOAD_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["motion_preset", "component"]);
+
 const ASSET_KINDS: readonly DeveloperAsset["kind"][] = [
-  "photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect",
+  "photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect", "motion_preset", "component",
 ];
 function isAssetKind(value: string): value is DeveloperAsset["kind"] {
   return (ASSET_KINDS as readonly string[]).includes(value);
 }
+
+type SavedPreset = { id: string; name: string; sourceType: string; payload: unknown };
+type CodeProjectSummary = { id: string; title: string; revision: number };
+type ComponentTemplate = { id: string; name: string; html: string; css: string; props: unknown[] };
 
 type DeveloperProfile = { id: string; displayName: string; status: string } | null;
 
@@ -84,6 +91,48 @@ function StudioAssetSellInner() {
   const [fileUrl, setFileUrl] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [priceXof, setPriceXof] = useState("");
+
+  // motion_preset / component publish from the owner's own saved sources,
+  // never a hand-typed payload — see PAYLOAD_KINDS.
+  const [savedPresets, setSavedPresets] = useState<SavedPreset[] | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState("");
+  const [codeProjects, setCodeProjects] = useState<CodeProjectSummary[] | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [projectComponents, setProjectComponents] = useState<ComponentTemplate[] | null>(null);
+  const [selectedComponentId, setSelectedComponentId] = useState("");
+  const [componentsLoadedFor, setComponentsLoadedFor] = useState("");
+
+  useEffect(() => {
+    if (kind !== "motion_preset" || savedPresets !== null) return;
+    fetch("/api/create/presets", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setSavedPresets(Array.isArray(data.presets) ? data.presets : []))
+      .catch(() => setSavedPresets([]));
+  }, [kind, savedPresets]);
+
+  useEffect(() => {
+    if (kind !== "component" || codeProjects !== null) return;
+    fetch("/api/code", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setCodeProjects(Array.isArray(data.workspaces) ? data.workspaces : []))
+      .catch(() => setCodeProjects([]));
+  }, [kind, codeProjects]);
+
+  // Reset the stale component choice as soon as render sees a different project
+  // selected — not in an effect that would run an extra render cycle after the
+  // switch is already visible.
+  if (componentsLoadedFor !== selectedProjectId) {
+    setComponentsLoadedFor(selectedProjectId);
+    setSelectedComponentId("");
+    setProjectComponents(null);
+  }
+  useEffect(() => {
+    if (!selectedProjectId) return;
+    fetch(`/api/code?id=${selectedProjectId}`, { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setProjectComponents(Array.isArray(data.workspace?.components) ? data.workspace.components : []))
+      .catch(() => setProjectComponents([]));
+  }, [selectedProjectId]);
 
   const [payout, setPayout] = useState<PayoutSettings | null>(null);
   const [liveDisbursement, setLiveDisbursement] = useState<{ wave: boolean; orange_money: boolean } | null>(null);
@@ -205,6 +254,18 @@ function StudioAssetSellInner() {
       if (priceXof.trim() && (!Number.isFinite(priceCents) || priceCents <= 0)) {
         throw new Error("Price must be a positive XOF amount, or leave it blank for free.");
       }
+      let payload: unknown;
+      if (kind === "motion_preset") {
+        const preset = (savedPresets ?? []).find((p) => p.id === selectedPresetId);
+        if (!preset) throw new Error("Choose one of your saved presets to publish.");
+        payload = preset.payload;
+      } else if (kind === "component") {
+        const component = (projectComponents ?? []).find((c) => c.id === selectedComponentId);
+        if (!component) throw new Error("Choose one of your Kebu Code project's components to publish.");
+        const { id: _componentId, ...draft } = component;
+        void _componentId;
+        payload = draft;
+      }
       const res = await fetch("/api/studio/creative-assets/developer", {
         method: "POST",
         credentials: "include",
@@ -214,7 +275,8 @@ function StudioAssetSellInner() {
           kind,
           name: name.trim(),
           description: description.trim() || undefined,
-          fileUrl: fileUrl.trim(),
+          fileUrl: PAYLOAD_KINDS.has(kind) ? undefined : fileUrl.trim(),
+          payload: PAYLOAD_KINDS.has(kind) ? payload : undefined,
           previewUrl: previewUrl.trim() || undefined,
           priceCents,
           publish: true,
@@ -227,6 +289,9 @@ function StudioAssetSellInner() {
       setFileUrl("");
       setPreviewUrl("");
       setPriceXof("");
+      setSelectedPresetId("");
+      setSelectedProjectId("");
+      setSelectedComponentId("");
       const notes = [typeof data.message === "string" ? data.message : null, typeof data.warning === "string" ? data.warning : null].filter(Boolean);
       if (notes.length) setNote(notes.join(" "));
       await refresh();
@@ -403,6 +468,8 @@ function StudioAssetSellInner() {
                 <option value="model">3D model — reviewed before going live</option>
                 <option value="environment">3D environment — reviewed before going live</option>
                 <option value="template">Template — reviewed before going live</option>
+                <option value="motion_preset">Motion preset — from one of your saved presets</option>
+                <option value="component">Component — from one of your Kebu Code projects</option>
               </select>
               {REVIEWED_KINDS.has(kind) ? (
                 <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>
@@ -419,10 +486,49 @@ function StudioAssetSellInner() {
             <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Description (optional)</span>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="mt-2 w-full rounded-xl border p-3 text-sm" style={{ borderColor: KEBU.borders.default }} />
           </label>
-          <label className="block">
-            <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>File URL</span>
-            <input required type="url" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} placeholder="https://…" className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }} />
-          </label>
+          {kind === "motion_preset" ? (
+            <label className="block">
+              <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Your saved preset</span>
+              <select required value={selectedPresetId} onChange={(e) => setSelectedPresetId(e.target.value)} className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }}>
+                <option value="">Choose a saved preset…</option>
+                {(savedPresets ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              {savedPresets !== null && savedPresets.length === 0 ? (
+                <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>You have no saved presets yet — save one from Builder's inspector first.</span>
+              ) : null}
+            </label>
+          ) : kind === "component" ? (
+            <>
+              <label className="block">
+                <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Kebu Code project</span>
+                <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }}>
+                  <option value="">Choose a project…</option>
+                  {(codeProjects ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>{p.title}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Component</span>
+                <select required value={selectedComponentId} onChange={(e) => setSelectedComponentId(e.target.value)} disabled={!selectedProjectId} className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm disabled:opacity-40" style={{ borderColor: KEBU.borders.default }}>
+                  <option value="">Choose a component…</option>
+                  {(projectComponents ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                {selectedProjectId && projectComponents !== null && projectComponents.length === 0 ? (
+                  <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>This project has no components in its library yet — build one in Kebu Code first.</span>
+                ) : null}
+              </label>
+            </>
+          ) : (
+            <label className="block">
+              <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>File URL</span>
+              <input required type="url" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} placeholder="https://…" className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }} />
+            </label>
+          )}
           <label className="block">
             <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Preview image URL (optional)</span>
             <input type="url" value={previewUrl} onChange={(e) => setPreviewUrl(e.target.value)} placeholder="https://…" className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }} />
@@ -446,7 +552,16 @@ function StudioAssetSellInner() {
           <p className="rounded-[14px] border px-4 py-3 text-[11px]" style={{ borderColor: KEBU.borders.default, color: KEBU.muted }}>
             Buyers pay for a priced asset through a real Joko checkout — the same rail used for template purchases. Your payout is credited once a buyer completes payment and the webhook confirms it.
           </p>
-          <button type="submit" disabled={busy || !name.trim() || !fileUrl.trim()} className="min-h-11 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>
+          <button
+            type="submit"
+            disabled={
+              busy ||
+              !name.trim() ||
+              (kind === "motion_preset" ? !selectedPresetId : kind === "component" ? !selectedComponentId : !fileUrl.trim())
+            }
+            className="min-h-11 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40"
+            style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}
+          >
             {busy ? "Publishing…" : "Publish →"}
           </button>
         </form>

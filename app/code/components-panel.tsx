@@ -1,9 +1,74 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import type { CodeWorkspace } from "@/lib/kebu-code/workspace";
 import { COMPONENT_PROP_TYPES, type ComponentPropType } from "@/lib/kebu-code/components";
 import styles from "./workspace.module.css";
+
+type OwnedMarketplaceAsset = { id: string; acquiredAt: string; asset: { id: string; kind: string; name: string } };
+
+/**
+ * Lists the owner's already-acquired marketplace "component" listings
+ * (section G) and adds one into this project's own library on request,
+ * through the real ownership-checked addComponentFromMarketplace action —
+ * never trusts a client-read payload directly.
+ */
+function MarketplaceComponentPicker({
+  request,
+  onWorkspaceUpdated,
+  projectId,
+  base,
+  dirty,
+}: {
+  request: (path: string, body?: unknown) => Promise<{ workspace: CodeWorkspace }>;
+  onWorkspaceUpdated: (workspace: CodeWorkspace) => void;
+  projectId: string;
+  base: number;
+  dirty: boolean;
+}) {
+  const [items, setItems] = useState<OwnedMarketplaceAsset[] | null>(null);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/studio/creative-assets/library", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setItems(Array.isArray(data.items) ? data.items : []))
+      .catch(() => setError("Could not load your acquired marketplace components."));
+  }, []);
+
+  const components = (items ?? []).filter((i) => i.asset.kind === "component");
+
+  async function add(assetId: string) {
+    if (dirty || busyId) return;
+    setBusyId(assetId);
+    setError("");
+    try {
+      onWorkspaceUpdated((await request("", { action: "addComponentFromMarketplace", id: projectId, base, assetId })).workspace);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add this component.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (items !== null && components.length === 0) return null; // nothing acquired yet — no empty section to show
+  return (
+    <div className={styles.form}>
+      <h3>From the marketplace</h3>
+      {error ? <p className={styles.problem} role="alert">{error}</p> : null}
+      {items === null ? <p>Loading…</p> : null}
+      {components.map((item) => (
+        <div key={item.id} className={styles.toolbar}>
+          <span>{item.asset.name}</span>
+          <button type="button" className={styles.secondary} disabled={dirty || busyId !== null} onClick={() => void add(item.asset.id)}>
+            {busyId === item.asset.id ? "Adding…" : "Add to this project"}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type PropDraft = { key: string; label: string; type: ComponentPropType; default: string };
 const emptyProp = (): PropDraft => ({ key: "", label: "", type: "text", default: "" });
@@ -159,6 +224,8 @@ export function ComponentsPanel({
           </div>
         );
       })}
+
+      <MarketplaceComponentPicker request={request} onWorkspaceUpdated={onWorkspaceUpdated} projectId={project.id} base={project.revision} dirty={dirty} />
 
       <h3>Build a new component</h3>
       <form

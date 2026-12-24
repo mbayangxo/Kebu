@@ -34,6 +34,7 @@ export const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({action:z.literal("connectStore"),id:z.string().uuid(),base:rev,storeId:z.string().uuid().nullable()}),
   z.strictObject({action:z.literal("propose"),id:z.string().uuid(),base:rev,prompt:z.string().trim().min(1).max(1600),design:z.string().trim().max(1200).optional(),store:z.string().trim().max(63).regex(/^$|^[a-z0-9]+(?:-[a-z0-9]+)*$/)}),
   z.strictObject({action:z.literal("addComponent"),id:z.string().uuid(),base:rev,draft:componentDraftSchema}),
+  z.strictObject({action:z.literal("addComponentFromMarketplace"),id:z.string().uuid(),base:rev,assetId:z.string().uuid()}),
   z.strictObject({action:z.literal("removeComponent"),id:z.string().uuid(),base:rev,componentId:z.string().trim().min(1).max(40)}),
   z.strictObject({action:z.literal("insertComponentInstance"),id:z.string().uuid(),base:rev,componentId:z.string().trim().min(1).max(40),values:componentValuesSchema}),
   z.strictObject({action:z.literal("updateComponentInstance"),id:z.string().uuid(),base:rev,instanceId:z.string().trim().min(1).max(40),values:componentValuesSchema}),

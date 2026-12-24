@@ -8,10 +8,25 @@ import { aiRateLimit } from "@/lib/api-guard";
 import { loadPublicDeployment } from "@/lib/create/public-site-loader";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
 import { actionSchema, filesSchema, proposalSchema, saveSnapshot, starterFiles, workspaceSchema } from "@/lib/kebu-code/workspace";
-import { componentDefinitionSchema, insertComponentInstance, removeComponentInstance, updateComponentInstance } from "@/lib/kebu-code/components";
+import { componentDefinitionSchema, componentDraftSchema, insertComponentInstance, removeComponentInstance, updateComponentInstance } from "@/lib/kebu-code/components";
+import { getOwnedCreativeAssetPayload } from "@/lib/studio/creative-assets-marketplace";
+import type { CodeWorkspace } from "@/lib/kebu-code/workspace";
 
 export const dynamic = "force-dynamic";
 const columns="id,title,revision,files,history,updated_at,store_project_id,components,instances";
+
+/**
+ * Shared by both "addComponent" (a draft typed directly in the workspace) and
+ * "addComponentFromMarketplace" (a draft loaded from an owned marketplace
+ * listing) — one real validation/limit/dedupe path, not two that could drift.
+ */
+function prepareNewComponent(current:CodeWorkspace,draft:unknown){
+  const parsedDraft=componentDraftSchema.safeParse(draft);
+  if(!parsedDraft.success)return {ok:false as const,status:422,error:"This isn't a valid component template."};
+  if(current.components.length>=20)return {ok:false as const,status:422,error:"This project's component library is full (20 max). Remove one before adding another."};
+  if(current.components.some(c=>c.name.toLowerCase()===parsedDraft.data.name.toLowerCase()))return {ok:false as const,status:409,error:"You already have a component with this name."};
+  return {ok:true as const,definition:componentDefinitionSchema.parse({...parsedDraft.data,id:crypto.randomUUID()})};
+}
 const json=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 const error=(message:string,status:number)=>json({error:message},status);
 async function auth(){
@@ -188,11 +203,16 @@ export async function POST(req:NextRequest){
     if(row.error)return error("Could not restore this revision.",503);
     return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before restoring.",409);
   }
-  if(action.action==="addComponent"){
-    if(current.components.length>=20)return error("This project's component library is full (20 max). Remove one before adding another.",422);
-    if(current.components.some(c=>c.name.toLowerCase()===action.draft.name.toLowerCase()))return error("You already have a component with this name.",409);
-    const definition=componentDefinitionSchema.parse({...action.draft,id:crypto.randomUUID()});
-    const row=await db.from("kebu_code_workspaces").update({components:[...current.components,definition],revision:current.revision+1,updated_at:new Date().toISOString()})
+  if(action.action==="addComponent"||action.action==="addComponentFromMarketplace"){
+    let draft:unknown=action.action==="addComponent"?action.draft:null;
+    if(action.action==="addComponentFromMarketplace"){
+      const owned=await getOwnedCreativeAssetPayload(db,user.id,action.assetId,"component");
+      if(!owned.ok)return error(owned.error,owned.status);
+      draft=owned.payload; // already a full, schema-validated ComponentDraft (its own name, not the listing's title)
+    }
+    const prepared=prepareNewComponent(current,draft);
+    if(!prepared.ok)return error(prepared.error,prepared.status);
+    const row=await db.from("kebu_code_workspaces").update({components:[...current.components,prepared.definition],revision:current.revision+1,updated_at:new Date().toISOString()})
       .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
     if(row.error)return error("Could not save the component.",503);
     return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before adding a component.",409);

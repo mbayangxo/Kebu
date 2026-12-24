@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { starterFiles } from "@/lib/kebu-code/workspace";
 
-const mocks = vi.hoisted(() => ({ client: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn(), ownedPayload: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/lib/yande/gateway", () => ({ yandeConfigured: () => true, yandeStructured: vi.fn() }));
 vi.mock("@/lib/create/public-site-loader", () => ({ loadPublicDeployment: vi.fn() }));
 vi.mock("@/lib/api-guard", () => ({ aiRateLimit: () => null }));
+vi.mock("@/lib/studio/creative-assets-marketplace", () => ({ getOwnedCreativeAssetPayload: mocks.ownedPayload }));
 import { POST } from "@/app/api/code/route";
 
 const owner = "11111111-1111-4111-8111-111111111111";
@@ -142,5 +143,32 @@ describe("Kebu Code component actions", () => {
   it("a stale base revision is refused on every component action (same optimistic-concurrency rule as save)", async () => {
     db(workspaceRow({ revision: 5 }), null);
     expect((await action({ action: "addComponent", id, base: 2, draft: { name: "x", html: "<p></p>", css: "", props: [] } })).status).toBe(409);
+  });
+
+  it("adds a component sourced from an owned marketplace listing — the server-generated id never reuses the marketplace draft's own id", async () => {
+    const marketAssetId = "55555555-5555-4555-8555-555555555555";
+    mocks.ownedPayload.mockResolvedValue({ ok: true, name: "CTA button", payload: { name: "CTA button", html: cardComponent.html, css: cardComponent.css, props: cardComponent.props } });
+    const q = db(workspaceRow(), workspaceRow({ revision: 3, components: [cardComponent] }));
+    const res = await action({ action: "addComponentFromMarketplace", id, base: 2, assetId: marketAssetId });
+    expect(res.status).toBe(200);
+    expect(mocks.ownedPayload).toHaveBeenCalledWith(expect.anything(), owner, marketAssetId, "component");
+    const updateArg = q.update.mock.calls[0]![0] as { components: Array<{ id: string; name: string }> };
+    expect(updateArg.components[0]!.name).toBe("CTA button");
+  });
+
+  it("passes through a real ownership failure from the marketplace — never bypasses it", async () => {
+    mocks.ownedPayload.mockResolvedValue({ ok: false, status: 403, error: "You don't own this marketplace listing." });
+    const q = db(workspaceRow(), null);
+    const res = await action({ action: "addComponentFromMarketplace", id, base: 2, assetId: "55555555-5555-4555-8555-555555555555" });
+    expect(res.status).toBe(403);
+    expect(q.update).not.toHaveBeenCalled();
+  });
+
+  it("still enforces the 20-component limit and duplicate-name rule for a marketplace-sourced component", async () => {
+    mocks.ownedPayload.mockResolvedValue({ ok: true, name: "CTA button", payload: { name: "CTA button", html: cardComponent.html, css: cardComponent.css, props: cardComponent.props } });
+    const q = db(workspaceRow({ components: [cardComponent] }), null);
+    const res = await action({ action: "addComponentFromMarketplace", id, base: 2, assetId: "55555555-5555-4555-8555-555555555555" });
+    expect(res.status).toBe(409); // duplicate name, same rule as a hand-typed draft
+    expect(q.update).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getOrCreateDeveloperProfile, type DeveloperProfileRow } from "@/lib/create/aesthetics-marketplace";
 import type { KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
+import { creativePresetPayloadSchema, type CreativePresetPayload } from "@/lib/creative-core/creative-preset";
+import { componentDraftSchema, type ComponentDraft } from "@/lib/kebu-code/components";
 
 export { KEBU_CHECKOUT_METHODS, kebuCheckoutMethodsAvailable, type KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
 
@@ -10,12 +12,43 @@ export { getOrCreateDeveloperProfile, type DeveloperProfileRow };
 
 export const CREATIVE_ASSETS_TABLE_MISSING =
   "Creative assets tables missing. Apply the studio_creative_assets_marketplace migration.";
+export const CREATIVE_ASSETS_PAYLOAD_ROLLOUT_MISSING =
+  "Motion-preset and component listings aren't enabled here yet. Apply supabase/rollouts/creative-assets-marketplace-payload-kinds.sql.";
 
 export const CREATIVE_ASSET_KINDS = [
   "photo", "font", "pattern", "texture",
   "model", "environment", "animation", "transition", "template", "sticker", "effect",
+  "motion_preset", "component",
 ] as const;
 export type CreativeAssetKind = (typeof CREATIVE_ASSET_KINDS)[number];
+
+/**
+ * Kinds whose "file" is really a validated, structured JSON record, not a
+ * downloadable URL — section G's "motion presets... custom components".
+ * `motion_preset` is exactly lib/creative-core/creative-preset.ts's
+ * `CreativePresetPayload` (a saved Builder motion/interaction/parallax
+ * combination); `component` is exactly lib/kebu-code/components.ts's
+ * `ComponentDraft` (a reusable Kebu Code component template). These are
+ * self-publish, like every non-reviewed kind — a schema-validated payload
+ * carries none of the broken/misleading-file risk REVIEWED_CREATIVE_ASSET_KINDS
+ * exists for. Requires `supabase/rollouts/creative-assets-marketplace-payload-kinds.sql`
+ * (prepared, not applied — see that file) for `payload`/nullable `file_url`
+ * to exist at the database layer.
+ */
+export const PAYLOAD_CREATIVE_ASSET_KINDS = ["motion_preset", "component"] as const;
+export type PayloadCreativeAssetKind = (typeof PAYLOAD_CREATIVE_ASSET_KINDS)[number];
+export function isPayloadCreativeAssetKind(kind: string): kind is PayloadCreativeAssetKind {
+  return (PAYLOAD_CREATIVE_ASSET_KINDS as readonly string[]).includes(kind);
+}
+
+function validatePayloadForKind(kind: PayloadCreativeAssetKind, payload: unknown): { ok: true; value: CreativePresetPayload | ComponentDraft } | { ok: false; error: string } {
+  if (kind === "motion_preset") {
+    const parsed = creativePresetPayloadSchema.safeParse(payload);
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: "This isn't a valid saved motion/interaction/parallax preset." };
+  }
+  const parsed = componentDraftSchema.safeParse(payload);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: "This isn't a valid Kebu Code component template." };
+}
 
 /**
  * Kinds whose files carry more risk of being broken, oversized or misleading than a
@@ -81,7 +114,8 @@ export type CreativeAssetRow = {
   description: string | null;
   category: string | null;
   tags: string[];
-  file_url: string;
+  /** Null only for PAYLOAD_CREATIVE_ASSET_KINDS (motion_preset/component) — see `payload` below. */
+  file_url: string | null;
   preview_url: string | null;
   license_note: string;
   price_cents: number;
@@ -104,6 +138,13 @@ export type CreativeAssetRow = {
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   rejection_reason?: string | null;
+  /**
+   * Only populated by createCreativeAsset (for a payload kind) and
+   * getOwnedCreativeAssetPayload below — same deliberate omission from the base
+   * ASSET_COLUMNS list as license_type et al., so an un-rolled-out database never
+   * sees this column name in an existing listing query.
+   */
+  payload?: unknown;
 };
 
 export type CreativeAssetLibraryRow = {
@@ -207,11 +248,14 @@ export async function createCreativeAsset(
     description?: string;
     category?: string;
     tags?: string[];
-    fileUrl: string;
+    /** Required for every kind except PAYLOAD_CREATIVE_ASSET_KINDS. */
+    fileUrl?: string;
     previewUrl?: string;
     licenseNote?: string;
     priceCents?: number;
     publish?: boolean;
+    /** Required for, and only accepted for, PAYLOAD_CREATIVE_ASSET_KINDS — see validatePayloadForKind. */
+    payload?: unknown;
   },
 ): Promise<{ ok: true; item: CreativeAssetRow; fileHint?: string } | { ok: false; status: number; error: string }> {
   const profileRes = await getOrCreateDeveloperProfile(supabase, userId, {
@@ -224,7 +268,22 @@ export async function createCreativeAsset(
 
   const name = input.name.trim().slice(0, 80);
   if (!name) return { ok: false, status: 400, error: "Name is required." };
-  if (!input.fileUrl.trim()) return { ok: false, status: 400, error: "A file is required." };
+
+  let validatedPayload: CreativePresetPayload | ComponentDraft | undefined;
+  if (isPayloadCreativeAssetKind(input.kind)) {
+    if (input.fileUrl?.trim()) return { ok: false, status: 400, error: `A "${input.kind}" listing is a saved template, not a file — remove the file URL.` };
+    if (input.payload === undefined) return { ok: false, status: 400, error: "This listing needs a saved template to publish." };
+    const validated = validatePayloadForKind(input.kind, input.payload);
+    if (!validated.ok) return { ok: false, status: 422, error: validated.error };
+    validatedPayload = validated.value;
+  } else {
+    if (input.payload !== undefined) return { ok: false, status: 400, error: `A "${input.kind}" listing needs a file, not a saved template.` };
+    if (!input.fileUrl?.trim()) return { ok: false, status: 400, error: "A file is required." };
+  }
+  // Equivalent to isPayloadCreativeAssetKind(input.kind) — recomputed as a plain
+  // boolean (rather than called twice) so the narrowing above stays scoped to
+  // where it's actually needed.
+  const payloadKind = validatedPayload !== undefined;
 
   const priceCents = Math.max(0, Math.round(input.priceCents ?? 0));
   if (priceCents > 0) {
@@ -240,10 +299,11 @@ export async function createCreativeAsset(
   const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 8)}`;
   // Model/environment/template submissions go to a human reviewer instead of publishing
   // instantly — see REVIEWED_CREATIVE_ASSET_KINDS. Every other kind keeps today's
-  // existing instant self-publish, unchanged.
+  // existing instant self-publish, unchanged. Payload kinds are schema-validated
+  // structured data, not an arbitrary file — self-publish, same as photo/font/etc.
   const reviewed = (REVIEWED_CREATIVE_ASSET_KINDS as readonly string[]).includes(input.kind);
   const status = input.publish ? (reviewed ? "pending_review" : "published") : "draft";
-  const fileHint = input.publish ? creativeAssetFileUrlHint(input.kind, input.fileUrl) : null;
+  const fileHint = input.publish && !payloadKind ? creativeAssetFileUrlHint(input.kind, input.fileUrl!) : null;
 
   const { data, error } = await supabase
     .from("marketplace_creative_assets")
@@ -255,22 +315,23 @@ export async function createCreativeAsset(
       description: input.description?.trim().slice(0, 500) || null,
       category: input.category?.trim().slice(0, 40) || input.kind,
       tags: (input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 20),
-      file_url: input.fileUrl.trim(),
+      file_url: payloadKind ? null : input.fileUrl!.trim(),
+      payload: payloadKind ? validatedPayload : null,
       preview_url: input.previewUrl?.trim() || null,
       license_note: input.licenseNote?.trim().slice(0, 300) || "Free to use in your Kebu designs.",
       price_cents: priceCents,
       status,
     })
-    .select(ASSET_COLUMNS)
+    .select(payloadKind ? `${ASSET_COLUMNS}, payload` : ASSET_COLUMNS)
     .single();
 
   if (error && tableMissing(error.message)) {
-    return { ok: false, status: 503, error: CREATIVE_ASSETS_TABLE_MISSING };
+    return { ok: false, status: 503, error: payloadKind ? CREATIVE_ASSETS_PAYLOAD_ROLLOUT_MISSING : CREATIVE_ASSETS_TABLE_MISSING };
   }
   if (error || !data) {
     return { ok: false, status: 500, error: error?.message ?? "Could not publish this asset." };
   }
-  return { ok: true, item: data as CreativeAssetRow, ...(fileHint ? { fileHint } : {}) };
+  return { ok: true, item: data as unknown as CreativeAssetRow, ...(fileHint ? { fileHint } : {}) };
 }
 
 export async function setCreativeAssetStatus(
@@ -348,6 +409,8 @@ export async function acquireCreativeAsset(
       .from("marketplace_creative_assets")
       .update({ acquire_count: asset.acquire_count + 1 })
       .eq("id", assetId);
+
+    if (asset.kind === "motion_preset") await copyAcquiredMotionPresetIntoLibrary(supabase, userId, assetId, asset.name);
 
     return { ok: true, alreadyOwned: false, item: { id: asset.id, name: asset.name, kind: asset.kind } };
   }
@@ -429,7 +492,7 @@ export async function markCreativeAssetPurchasePaid(
   if (row.asset_id) {
     const { data: asset } = await supabase
       .from("marketplace_creative_assets")
-      .select("acquire_count")
+      .select("acquire_count, kind")
       .eq("id", row.asset_id)
       .maybeSingle();
     if (asset) {
@@ -437,6 +500,12 @@ export async function markCreativeAssetPurchasePaid(
         .from("marketplace_creative_assets")
         .update({ acquire_count: asset.acquire_count + 1 })
         .eq("id", row.asset_id);
+      // Find the actual buyer id from the library row we just confirmed, not the
+      // listing's own developer — a seller never ends up as the buyer here.
+      const { data: library } = await supabase.from("creative_asset_library").select("owner_id").eq("id", row.id).maybeSingle();
+      if (asset.kind === "motion_preset" && library?.owner_id) {
+        await copyAcquiredMotionPresetIntoLibrary(supabase, library.owner_id, row.asset_id, "Acquired preset");
+      }
     }
   }
 
@@ -517,5 +586,60 @@ export async function reviewCreativeAsset(
     return { ok: false, status: 400, error: error.message };
   }
   return { ok: true, item: data as CreativeAssetRow };
+}
+
+/**
+ * A motion-preset acquisition's real consumption path: copy the payload straight
+ * into the buyer's own private creative_presets library (the exact table
+ * lib/creative-core/creative-preset.ts and the Builder preset-apply UI already
+ * read from), so it shows up and is immediately applicable with zero new UI.
+ * Best-effort: ownership itself is already recorded in creative_asset_library
+ * by the caller regardless of whether this convenience copy succeeds.
+ */
+async function copyAcquiredMotionPresetIntoLibrary(supabase: SupabaseClient, buyerId: string, assetId: string, fallbackName: string): Promise<void> {
+  const { data, error } = await supabase.from("marketplace_creative_assets").select(`${ASSET_COLUMNS}, payload`).eq("id", assetId).maybeSingle();
+  if (error || !data) return;
+  const parsed = creativePresetPayloadSchema.safeParse((data as { payload?: unknown }).payload);
+  if (!parsed.success) return;
+  await supabase.from("creative_presets").insert({
+    owner_id: buyerId,
+    name: parsed.data.name || fallbackName,
+    source_type: parsed.data.sourceType,
+    payload: parsed.data,
+  });
+}
+
+/**
+ * A component acquisition's real consumption path: given an asset the caller
+ * genuinely owns (checked here, not trusted from the caller), return its
+ * validated template so it can be added into one of the caller's own Kebu
+ * Code projects. Unlike motion presets, a component has no single private
+ * destination table to auto-copy into — the caller (app/api/code's
+ * addComponentFromMarketplace action) picks which project it goes into.
+ */
+export async function getOwnedCreativeAssetPayload(
+  supabase: SupabaseClient,
+  userId: string,
+  assetId: string,
+  kind: PayloadCreativeAssetKind,
+): Promise<{ ok: true; name: string; payload: CreativePresetPayload | ComponentDraft } | { ok: false; status: number; error: string }> {
+  const { data: owned, error: ownedErr } = await supabase
+    .from("creative_asset_library")
+    .select("id")
+    .eq("owner_id", userId)
+    .eq("asset_id", assetId)
+    .eq("status", "owned")
+    .maybeSingle();
+  if (ownedErr) return { ok: false, status: 500, error: ownedErr.message };
+  if (!owned) return { ok: false, status: 403, error: "You don't own this marketplace listing." };
+
+  const { data, error } = await supabase.from("marketplace_creative_assets").select(`${ASSET_COLUMNS}, payload`).eq("id", assetId).maybeSingle();
+  if (error && tableMissing(error.message)) return { ok: false, status: 503, error: CREATIVE_ASSETS_PAYLOAD_ROLLOUT_MISSING };
+  if (error || !data) return { ok: false, status: 404, error: "Listing not found." };
+  const row = data as CreativeAssetRow;
+  if (row.kind !== kind) return { ok: false, status: 400, error: `This listing is a "${row.kind}" asset, not a "${kind}".` };
+  const validated = validatePayloadForKind(kind, row.payload);
+  if (!validated.ok) return { ok: false, status: 500, error: "This listing's saved template is invalid." };
+  return { ok: true, name: row.name, payload: validated.value };
 }
 
