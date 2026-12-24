@@ -73,7 +73,7 @@ try {
   console.log("MAYLECOR_SCROLL_RECORDING_RESULT", JSON.stringify(report.stats));
   const videos = findVideos(traces);
   for (const v of videos) console.log("MAYLECOR_SCROLL_VIDEO", v);
-  if (code !== 0 || videos.length < 2) throw Error("Recording run did not produce the expected videos");
+  if (code !== 0 || videos.length < 3) throw Error("Recording run did not produce the expected videos");
   if (interrupted) throw Error("Recording run interrupted");
   process.exitCode = 0;
 } finally {
