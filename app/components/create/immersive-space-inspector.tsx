@@ -35,6 +35,11 @@ function isValidModelUrl(u: string): boolean {
   return u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//"));
 }
 
+/** Mirrors the schema's own audioUrlSchema rule exactly — adds data:audio/ to the modelUrl rule, for a small inline sound. */
+function isValidAudioUrl(u: string): boolean {
+  return isValidModelUrl(u) || u.startsWith("data:audio/");
+}
+
 const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
@@ -595,6 +600,32 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
                   ) : null}
                 </div>
               ) : null}
+              <div className="space-y-1 rounded border p-1.5">
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" aria-label={`${o.id} enable audio`} checked={Boolean(o.audio)}
+                    onChange={(e) => set({ audio: e.target.checked ? { volume: 1, loop: true, refDistance: 2, maxDistance: 30 } : undefined })} />
+                  <span>Positional sound (plays from this object's own place in the room)</span>
+                </label>
+                {o.audio ? (
+                  <>
+                    {/* Uncontrolled + commit-on-blur, the same convention as the model URL field above: validating a URL on every keystroke would reject each incomplete character typed and make the field feel frozen. No url yet = enabled but silent, a valid in-between state. */}
+                    <label className="block text-[10px]">Sound file (https://, /path or data:audio/…)<input className={field} type="text" aria-label={`${o.id} audio url`} defaultValue={o.audio.url ?? ""} placeholder="https://"
+                      onBlur={(e) => { const url = e.target.value.trim(); if (!url) { set({ audio: { ...o.audio!, url: undefined } }); return; } if (isValidAudioUrl(url)) set({ audio: { ...o.audio!, url } }); else e.target.value = o.audio!.url ?? ""; }} /></label>
+                    <label className="block text-[10px]">Volume<input className={field} type="number" min={0} max={1} step={0.05} aria-label={`${o.id} audio volume`} value={o.audio.volume}
+                      onChange={(e) => { const v = Number(e.target.value); set({ audio: { ...o.audio!, volume: Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1 } }); }} /></label>
+                    <label className="flex items-center gap-1 text-[10px]">
+                      <input type="checkbox" aria-label={`${o.id} audio loop`} checked={o.audio.loop}
+                        onChange={(e) => set({ audio: { ...o.audio!, loop: e.target.checked } })} />
+                      <span>Loop while sound is on</span>
+                    </label>
+                    <label className="block text-[10px]">Full volume within (m)<input className={field} type="number" min={0.1} max={50} step={0.1} aria-label={`${o.id} audio ref distance`} value={o.audio.refDistance}
+                      onChange={(e) => { const v = Number(e.target.value); set({ audio: { ...o.audio!, refDistance: Number.isFinite(v) ? Math.max(0.1, Math.min(50, v)) : 2 } }); }} /></label>
+                    <label className="block text-[10px]">Inaudible beyond (m)<input className={field} type="number" min={1} max={200} step={1} aria-label={`${o.id} audio max distance`} value={o.audio.maxDistance}
+                      onChange={(e) => { const v = Number(e.target.value); set({ audio: { ...o.audio!, maxDistance: Number.isFinite(v) ? Math.max(1, Math.min(200, v)) : 30 } }); }} /></label>
+                    <p className="opacity-70">Visitors hear this only after they turn the space's sound on — browsers refuse to start audio before a real click, so there is no setting here that bypasses it.</p>
+                  </>
+                ) : null}
+              </div>
               {!o.physics ? <ObjectAnimationTimeline o={o} set={set} /> : null}
               {!o.physics ? (
                 <div className="space-y-1 rounded border p-1.5">
