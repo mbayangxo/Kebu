@@ -65,7 +65,7 @@ export async function advanceCreativeGeneration(admin: SupabaseClient, id?: stri
   const usage: GenerationRun["data"]["usage"] = [];
   try {
     const services: PipelineServices = {
-      source: async () => (await loadGenerationTarget(admin, run.target_kind, run.target_id, run.actor_id)).source,
+      source: async () => (await loadGenerationTarget(admin, run.target_kind, run.target_id, run.actor_id, false, run.data.brief.mode)).source,
       request: async (schema, instruction, data, images) => {
         if (!provider.configured || !provider.supportsVision) throw new Error("Generation and visual review must be configured before starting.");
         // Validate (and keep) the stringified input here so we fail fast,

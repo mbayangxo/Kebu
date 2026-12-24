@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!generationReadiness().configured) return unavailableGeneration();
   const admin = createServiceClient(); if (!admin) return unavailableGeneration();
   try {
-    const target = await loadGenerationTarget(auth.supabase, kind.data, p.targetId, auth.user.id, true);
+    const target = await loadGenerationTarget(auth.supabase, kind.data, p.targetId, auth.user.id, true, input.brief.mode);
     let reference: unknown;
     if (input.basedOnRunId) {
       const previous = await auth.supabase.from("creative_generation_runs").select("*").eq("id", input.basedOnRunId).eq("actor_id", auth.user.id).eq("target_kind", kind.data).eq("target_id", p.targetId).maybeSingle();

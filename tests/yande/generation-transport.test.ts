@@ -5,7 +5,9 @@ import { buildStructuredSiteFromBrief, generateWebsiteWithAi } from "@/lib/creat
 import { createWebsiteBriefSchema } from "@/lib/create/website-schema";
 import { generateStudioCampaignWithAi, studioGenerateBriefSchema } from "@/lib/studio/ai-generate";
 import { generateStudioPresentationWithAi, studioPresentationBriefSchema } from "@/lib/studio/ai-presentation";
+import { generateStudioVideoWithAi, studioVideoBriefSchema } from "@/lib/studio/ai-video";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
+import { studioCompositionSchema } from "@/lib/studio/composition";
 
 vi.mock("server-only", () => ({}));
 const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
@@ -67,6 +69,16 @@ const deckText = JSON.stringify({
     { heading: "The problem", body: ["Imported skincare is expensive", "Local ingredients are underused"], layout: "content" },
     { heading: "The product", body: ["Natural oils, locally sourced", "Editorial packaging"], layout: "content" },
     { heading: "Thank you", body: ["Contact: hello@testbrand.example"], layout: "closing" },
+  ],
+});
+const videoBrief = () => studioVideoBriefSchema.parse({ prompt: "A short promo for my Dakar skincare brand's new oil", businessName: "Test brand", sceneCount: 4 });
+const videoText = JSON.stringify({
+  title: "Test brand",
+  scenes: [
+    { name: "Opening", caption: "Test brand", durationMs: 2000 },
+    { name: "The product", caption: "Natural oils, locally sourced", durationMs: 3000 },
+    { name: "Why it matters", caption: "Made for everyday Dakar life", durationMs: 3000 },
+    { name: "Call to action", caption: "Shop on WhatsApp today", durationMs: 2000 },
   ],
 });
 
@@ -186,6 +198,46 @@ describe("Builder and Studio through the shared Yande transport", () => {
   it("keeps the explicitly labelled local deck engine available without credentials", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", " ");
     const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(requests).toHaveLength(0);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("generates a schema-valid, editable multi-scene video storyboard and records the same owner", async () => {
+    replies.push({ text: videoText });
+    const result = await generateStudioVideoWithAi(videoBrief(), "video-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, title: "Test brand" });
+    if (!result.ok) throw new Error(result.error);
+    expect(studioCompositionSchema.safeParse(result.composition).success).toBe(true);
+    expect(result.composition.storyboard).toHaveLength(4);
+    expect(result.composition.clips).toHaveLength(8);
+    expect(result.composition.clips.every(c => c.sourceUrl === "")).toBe(true);
+    expect(result.composition.clips.some(c => c.captionText?.includes("Shop on WhatsApp"))).toBe(true);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].model).toBe("claude-sonnet-5-5");
+    expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user_id: "video-owner", feature: "studio_video_generate", outcome: "ok" }));
+  });
+
+  it("never calls a truncated storyboard an AI success", async () => {
+    replies.push({ text: videoText, stop: "max_tokens" });
+    const result = await generateStudioVideoWithAi(videoBrief(), "video-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(studioCompositionSchema.safeParse(result.composition).success).toBe(true);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "video-owner", outcome: "error" }));
+  });
+
+  it("falls back honestly when the model's JSON does not match the storyboard schema", async () => {
+    replies.push({ text: JSON.stringify({ not: "a storyboard" }) });
+    const result = await generateStudioVideoWithAi(videoBrief(), "video-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.composition.storyboard.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the explicitly labelled local storyboard engine available without credentials", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    const result = await generateStudioVideoWithAi(videoBrief(), "video-owner");
     expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
     expect(requests).toHaveLength(0);
     expect(insert).not.toHaveBeenCalled();
