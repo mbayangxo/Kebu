@@ -18,6 +18,7 @@ import {
   localizeKdirectionIconUrl,
 } from "@/lib/create/kdirection-local-assets";
 import { navChromeMetrics, type NavSizePreset } from "@/lib/create/nav-chrome-size";
+import { KdirectionFlightLayout, type KdirectionFlightProps } from "@/app/components/create/kdirection-flight-layout";
 
 type KdEditor = {
   onPatchSection?: (sectionId: string, patch: Record<string, unknown>) => void;
@@ -333,6 +334,9 @@ function DraggablePhoto({
 }
 
 export type KdirectionHomeProps = {
+  /** "flight" = the real live K-Direction Airlines / KD001 home; "classic" (default) = the Wix-clone collage. */
+  layout?: "classic" | "flight";
+  flight?: Partial<KdirectionFlightProps>;
   brandLine1: string;
   brandLine2: string;
   showMirrorLogo?: boolean;
@@ -378,9 +382,21 @@ export function KdirectionHomeLayout({
   editor?: KdEditor;
   projectId?: string;
 }) {
+  // Hooks must run unconditionally (same order every render) even though the
+  // "flight" layout below doesn't use most of this classic-layout state.
   const editing = Boolean(editor?.onPatchSection && sectionId);
   const device = useActiveDevice(editor?.editDevice);
   const [selectedPhoto, setSelectedPhoto] = useState<number | null>(null);
+  if (props.layout === "flight") {
+    return (
+      <KdirectionFlightLayout
+        flight={props.flight}
+        projectId={projectId}
+        sectionId={sectionId}
+        editor={editor}
+      />
+    );
+  }
   const font = props.displayFont || "Oswald";
   const fontStack = font.includes(",") ? font : cssFontStack(font);
   const bg =

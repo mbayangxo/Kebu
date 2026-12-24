@@ -1,7 +1,6 @@
 "use client";
 
 import { CreativeWorld } from "./creative-world";
-import { LabelFlight } from "./label-flight";
 import { SceneStudio } from "./scene-studio";
 import { SpaceSection } from "./space-section";
 import { TelevisionRoom } from "./television-room";
@@ -1097,7 +1096,10 @@ const LegacySectionView = memo(function LegacySectionView({
               />,
             );
           case "kdirection-home":
-            if (projectId === "a2a3d59c-996e-4819-880f-f7afe8816c4b" && sectionId === "d8e3ff32-bd5c-45ee-b11d-80f40e8fa3d2" && !editor && activeSlug === "home") return wrap(<LabelFlight />);
+            // Was hardcoded to one literal projectId+sectionId (bypassing the Builder's own
+            // prop-driven model and making the live K-Direction home uneditable, with the
+            // editor showing a different design than visitors saw). KdirectionHomeLayout now
+            // reads `props.layout === "flight"` itself — real, reusable, and editable.
             return wrap(
               <KdirectionHomeLayout
                 key={key}
