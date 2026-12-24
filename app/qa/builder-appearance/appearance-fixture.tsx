@@ -9,6 +9,7 @@ import { YandeAppearanceFixture } from "./yande-appearance-fixture";
 import { NativeInspectorFixture } from "./native-inspector-fixture";
 import { ParallaxFixture } from "./parallax-fixture";
 import { PageTransitionFixture } from "./page-transition-fixture";
+import { CreativePresetFixture } from "./creative-preset-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -38,6 +39,9 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <PageTransitionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <CreativePresetFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (
