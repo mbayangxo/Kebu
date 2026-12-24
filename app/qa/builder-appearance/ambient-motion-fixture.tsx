@@ -3,10 +3,10 @@
 import { KcdPrimitiveSubtree } from "@/app/components/create/kcd/primitive-subtree";
 import type { KcdDocument, NodeId } from "@/lib/creative-core";
 
-const pageId = "eeeeeeee-0000-4000-8000-000000000001" as unknown as KcdDocument["pages"][number]["id"];
-const sectionId = "eeeeeeee-0000-4000-8000-000000000002" as NodeId;
-const spinId = "eeeeeeee-0000-4000-8000-000000000003" as NodeId;
-const floatId = "eeeeeeee-0000-4000-8000-000000000004" as NodeId;
+const pageId = "deadbeef-0000-4000-8000-000000000001" as unknown as KcdDocument["pages"][number]["id"];
+const sectionId = "deadbeef-0000-4000-8000-000000000002" as NodeId;
+const spinId = "deadbeef-0000-4000-8000-000000000003" as NodeId;
+const floatId = "deadbeef-0000-4000-8000-000000000004" as NodeId;
 
 const document: KcdDocument = {
   schemaVersion: "kcd-1", id: "ambient-motion-fixture", kind: "site", title: "Ambient motion QA", tokens: {}, meta: {},
