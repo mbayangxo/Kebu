@@ -96,10 +96,15 @@ test.describe("native parallax — real browser verification", () => {
     await page.goto("/qa/builder-appearance");
     const bg = page.getByTestId("parallax-scroll-area").locator(`[data-kcd-parallax-for="${BG}"]`);
     await bg.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
+    // Poll (rather than a fixed sleep) for the engine's initial settle to actually land — this
+    // shared QA page now carries many real fixtures at once, so a short fixed wait can sample
+    // before the first recompute has run at all ("none"), not after a real settled position.
+    await expect
+      .poll(async () => translateOf(bg), { timeout: 15_000, message: "parallax engine never set an initial settled position" })
+      .not.toBe("none");
     const atOne = await translateOf(bg);
     await page.evaluate(() => window.scrollBy(0, -400));
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(300);
     const atTwo = await translateOf(bg);
     expect(atTwo).toBe(atOne); // "static" shows the same settled composition regardless of scroll
     expect(atTwo).not.toBe("none");

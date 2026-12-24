@@ -130,8 +130,13 @@ export function buildMaylecorHeroCopyPanelScene(document: KcdDocument, legacyHer
   const preOps: Op[] = MAYLECOR_HERO_CHROME_KEYS.map((key) => ({ op: "unsetProp" as const, id: legacyHeroId, path: key }));
   let doc = applyRaw(document, preOps);
 
-  // Step 2 — the real "Convert section to editable elements" transaction.
-  const plan = decomposeLegacySection(doc, legacyHeroId);
+  // Step 2 — the real "Convert section to editable elements" transaction. Must forward the
+  // same injected createId — decomposeLegacySection defaults to a RANDOM id generator, and
+  // this function's own "hydration-safe" promise (see doc comment above) silently did not
+  // hold for the hero's own decomposed slot nodes (titleLogo, cutouts, …) without this: a real
+  // bug, found via a genuine SSR/client hydration-mismatch disrupting an unrelated sibling QA
+  // fixture mounted later on the same shared /qa/builder-appearance page.
+  const plan = decomposeLegacySection(doc, legacyHeroId, createId);
   doc = apply(doc, plan.ops);
   const rootId = legacyHeroId; // decomposition preserves root identity
   // Identified by its real image, not a guessed layer/order — decomposition's internal slot
