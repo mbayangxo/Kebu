@@ -87,6 +87,8 @@ function CreateWebsiteWizardInner() {
   const [sharePhotos,setSharePhotos]=useState(false);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [styleReferenceUrls, setStyleReferenceUrls] = useState<string[]>([]);
+  const [uploadingStyleReferences, setUploadingStyleReferences] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -161,7 +163,7 @@ function CreateWebsiteWizardInner() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingRef.current || uploadingPhotos) return;
+    if (submittingRef.current || uploadingPhotos || uploadingStyleReferences) return;
     if (!isBuilderCreateModeImplemented(mode)) {
       setError("This creation mode is not implemented yet. Use AI, an aesthetic, or blank.");
       return;
@@ -210,6 +212,7 @@ function CreateWebsiteWizardInner() {
         templateSlug: mode === "template" ? templateSlug : undefined,
         experience: (mode==="photos"||mode==="ai") && experience ? experience : undefined,
         photoUrls: mode === "photos" || (mode==="ai" && sharePhotos) ? photoUrls : undefined,
+        styleReferenceUrls: mode === "ai" && styleReferenceUrls.length > 0 ? styleReferenceUrls : undefined,
         subdomain: subdomain.trim().toLowerCase(),
       };
       if (businessId) payload.businessId = businessId;
@@ -437,6 +440,75 @@ function CreateWebsiteWizardInner() {
                   No photos yet — add product shots, your shop front, or your work.
                 </p>
               )}
+            </BuilderSurface>
+          ) : null}
+
+          {mode === "ai" ? (
+            <BuilderSurface className="space-y-3">
+              <BuilderFieldLabel hint="Screenshots of a site you like, or mood/inspiration images — JPG / PNG / WebP, max 3. Yande matches their visual feel only: never your own site's content, and never copied text, logos or claims.">
+                Design references (optional)
+              </BuilderFieldLabel>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                disabled={uploadingStyleReferences || styleReferenceUrls.length >= 3}
+                onChange={(e) => {
+                  const list = e.target.files;
+                  if (!list?.length) return;
+                  void (async () => {
+                    setUploadingStyleReferences(true);
+                    setError(null);
+                    try {
+                      const form = new FormData();
+                      const remaining = 3 - styleReferenceUrls.length;
+                      Array.from(list)
+                        .slice(0, remaining)
+                        .forEach((f) => form.append("files", f));
+                      const res = await fetch("/api/create/draft-photos", {
+                        method: "POST",
+                        credentials: "include",
+                        body: form,
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        setError(typeof data.error === "string" ? data.error : "Reference upload failed.");
+                        return;
+                      }
+                      const urls = Array.isArray(data.photoUrls) ? (data.photoUrls as string[]) : [];
+                      setStyleReferenceUrls((prev) => [...prev, ...urls].slice(0, 3));
+                    } catch {
+                      setError("Network error uploading design references.");
+                    } finally {
+                      setUploadingStyleReferences(false);
+                      e.target.value = "";
+                    }
+                  })();
+                }}
+                className="block w-full text-xs"
+              />
+              {uploadingStyleReferences ? (
+                <p className="text-xs" style={{ color: BUILDER.muted }}>
+                  Uploading…
+                </p>
+              ) : null}
+              {styleReferenceUrls.length > 0 ? (
+                <ul className="grid grid-cols-3 gap-2">
+                  {styleReferenceUrls.map((url) => (
+                    <li key={url} className="relative aspect-square overflow-hidden rounded-lg border">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white"
+                        onClick={() => setStyleReferenceUrls((prev) => prev.filter((u) => u !== url))}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </BuilderSurface>
           ) : null}
 

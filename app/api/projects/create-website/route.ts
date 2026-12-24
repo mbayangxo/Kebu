@@ -81,6 +81,7 @@ export async function POST(req: NextRequest) {
   let definition;
   let usedAi = false;
   let repaired = false;
+  let styleReferenceWarnings: string[] | undefined;
   let templateId: string | null = null;
 
   if (brief.mode === "blank") {
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest) {
     definition = ai.definition;
     usedAi = ai.usedAi;
     repaired = ai.repaired;
+    styleReferenceWarnings = ai.styleReferenceWarnings;
 
   }
 
@@ -202,6 +204,7 @@ export async function POST(req: NextRequest) {
       message: usedAi
         ? "Yande built a draft site from your words. Edit anything, then publish."
         : undefined,
+      ...(styleReferenceWarnings?.length ? { styleReferenceWarnings } : {}),
       publicPathPreview: `/sites/${subdomain}`,
     },
     { status: 201 }

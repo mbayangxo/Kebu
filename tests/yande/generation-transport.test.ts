@@ -8,8 +8,11 @@ import { generateStudioPresentationWithAi, studioPresentationBriefSchema } from 
 import { generateStudioVideoWithAi, studioVideoBriefSchema } from "@/lib/studio/ai-video";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 import { studioCompositionSchema } from "@/lib/studio/composition";
+import { yandeChat } from "@/lib/yande/gateway";
 
 vi.mock("server-only", () => ({}));
+const { fetchReferenceImages } = vi.hoisted(() => ({ fetchReferenceImages: vi.fn(async () => ({ images: [] as { data: string; mediaType: string }[], warnings: [] as string[] })) }));
+vi.mock("@/lib/create/reference-images", () => ({ fetchTrustedReferenceImages: fetchReferenceImages }));
 const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
 vi.mock("@/lib/opportunity/admin", () => ({
   createServiceClient: () => ({ from: (table: string) => {
@@ -53,6 +56,7 @@ afterAll(async () => {
 beforeEach(() => {
   requests.length = 0; replies.length = 0;
   insert.mockReset().mockResolvedValue({ error: null });
+  fetchReferenceImages.mockReset().mockResolvedValue({ images: [], warnings: [] });
   vi.stubEnv("ANTHROPIC_API_KEY", "isolated-not-a-real-key");
   vi.stubEnv("ANTHROPIC_BASE_URL", origin);
   vi.stubEnv("KEBU_WEBSITE_AI_MODEL", "test-authorized-builder-model");
@@ -162,6 +166,37 @@ describe("Builder and Studio through the shared Yande transport", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("attaches owner style-reference images as real multimodal input to the Builder generation request", async () => {
+    fetchReferenceImages.mockResolvedValue({ images: [{ data: "ZmFrZS1pbWFnZS1ieXRlcw==", mediaType: "image/jpeg" }], warnings: [] });
+    const withRefs = createWebsiteBriefSchema.parse({ ...brief(), styleReferenceUrls: ["https://my-project.supabase.co/storage/v1/object/public/site-assets/ref.jpg"] });
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(withRefs)) });
+    const result = await generateWebsiteWithAi(withRefs, "owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true });
+    expect(fetchReferenceImages).toHaveBeenCalledExactlyOnceWith(["https://my-project.supabase.co/storage/v1/object/public/site-assets/ref.jpg"]);
+    expect(requests[0]!.messages[0]!.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "ZmFrZS1pbWFnZS1ieXRlcw==" } },
+      { type: "text", text: expect.any(String) },
+    ]);
+    expect(requests[0]!.system).toContain("STYLE REFERENCE IMAGES ARE ATTACHED");
+  });
+
+  it("surfaces unusable style references as an honest warning, generation still succeeds", async () => {
+    fetchReferenceImages.mockResolvedValue({ images: [], warnings: ["A design reference was skipped — it is not a trusted Kebu upload."] });
+    const withRefs = createWebsiteBriefSchema.parse({ ...brief(), styleReferenceUrls: ["https://evil.example.com/x.jpg"] });
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(withRefs)) });
+    const result = await generateWebsiteWithAi(withRefs, "owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, styleReferenceWarnings: ["A design reference was skipped — it is not a trusted Kebu upload."] });
+    // No images attached: the plain-string message shape every existing caller already sends.
+    expect(typeof requests[0]!.messages[0]!.content).toBe("string");
+    expect(requests[0]!.system).not.toContain("STYLE REFERENCE IMAGES ARE ATTACHED");
+  });
+
+  it("never fetches style references when the brief supplies none", async () => {
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
+    await generateWebsiteWithAi(brief(), "owner");
+    expect(fetchReferenceImages).not.toHaveBeenCalled();
+  });
+
   it("generates a schema-valid, editable multi-slide Studio deck and records the same owner", async () => {
     replies.push({ text: deckText });
     const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
@@ -241,5 +276,26 @@ describe("Builder and Studio through the shared Yande transport", () => {
     expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
     expect(requests).toHaveLength(0);
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("sends attached reference images as real multimodal content blocks, text-only callers unaffected", async () => {
+    replies.push({ text: "plain reply" }, { text: "plain reply" });
+    const tinyBase64 = Buffer.from("not a real image, just a transport fixture").toString("base64");
+    await yandeChat({ feature: "test_images", userId: "img-owner", systemPrompt: "Test", userMessage: "Describe this reference", images: [{ data: tinyBase64, mediaType: "image/jpeg" }] });
+    expect(requests[0]!.messages[0]!.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: tinyBase64 } },
+      { type: "text", text: "Describe this reference" },
+    ]);
+    // A call with no images keeps sending the exact plain string every existing caller already sends.
+    await yandeChat({ feature: "test_images", userId: "img-owner", systemPrompt: "Test", userMessage: "No images here" });
+    expect(requests[1]!.messages[0]!.content).toBe("No images here");
+  });
+
+  it("rejects too many or oversized reference images before any request is sent", async () => {
+    const tiny = { data: "aGk=", mediaType: "image/jpeg" as const };
+    await expect(yandeChat({ feature: "test_images", userId: "img-owner", systemPrompt: "Test", userMessage: "x", images: [tiny, tiny, tiny, tiny] })).rejects.toThrow(/at most/);
+    const oversized = { data: "A".repeat(2_200_000), mediaType: "image/jpeg" as const };
+    await expect(yandeChat({ feature: "test_images", userId: "img-owner", systemPrompt: "Test", userMessage: "x", images: [oversized] })).rejects.toThrow(/too large/);
+    expect(requests).toHaveLength(0);
   });
 });
