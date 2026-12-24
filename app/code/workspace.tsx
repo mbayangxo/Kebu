@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type CodeFile, type CodeFiles, type CodeWorkspace, fileNames, filesSchema } from "@/lib/kebu-code/workspace";
 import { storefrontLink, storefrontProductLink, storefrontSelectionUrl, storefrontSchema, type Storefront } from "@/lib/kebu-code/storefront";
 import { isKebuCodePreviewMessage, makeRunnablePreview } from "@/lib/kebu-code/preview";
+import { ComponentsPanel } from "./components-panel";
 import styles from "./workspace.module.css";
 
 type Project=Pick<CodeWorkspace,"id"|"title"|"revision">;
@@ -131,6 +132,7 @@ export default function CodeWorkspaceView(){
           </div>}
           <p>Your real HTML, CSS and JavaScript run together here, isolated: the preview cannot read your Kebu session, call Kebu as you, or navigate this page. Errors and console output above come from your own app.js.</p>
         </section>
+        <ComponentsPanel project={project} request={request} onWorkspaceUpdated={open} dirty={dirty} />
         <section className={styles.card}><h2>Store connection</h2>
           <p>Connect a Kebu Store project you own to inspect its current catalog and stock. The catalog is read-only. Export a storefront link to send customers to Shop for orders and payments.</p>
           <div className={styles.toolbar}><button className={styles.secondary} disabled={busy} onClick={()=>void run(async()=>{setStores((await request("?stores=1")).stores);setMessage("Your stores loaded.");})}>Load my stores</button>
