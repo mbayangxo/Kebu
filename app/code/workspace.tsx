@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { type CodeFile, type CodeFiles, type CodeWorkspace, fileNames, filesSchema } from "@/lib/kebu-code/workspace";
 import { storefrontLink, storefrontProductLink, storefrontSelectionUrl, storefrontSchema, type Storefront } from "@/lib/kebu-code/storefront";
+import { isKebuCodePreviewMessage, makeRunnablePreview } from "@/lib/kebu-code/preview";
 import styles from "./workspace.module.css";
 
 type Project=Pick<CodeWorkspace,"id"|"title"|"revision">;
@@ -11,22 +12,12 @@ type Store={id:string;title:string};
 type Product={id:string;name:string;price_label:string|null;track_stock:boolean|null;stock_qty:number|null;has_variants:boolean|null};
 type Catalog={products:Product[];hasMore:boolean};
 type Proposal={base:number;summary:string;files:CodeFiles};
+type PreviewLogEntry={level:"error"|"warn"|"log";message:string};
 async function request(path="",body?:unknown){
   const r=await fetch("/api/code"+path,{cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
   const data=await r.json();
   if(!r.ok)throw new Error(data.error??"The workspace request failed.");
   return data;
-}
-function makePreview(files:CodeFiles){
-  const template=document.createElement("template");
-  template.innerHTML=files["index.html"];
-  const allowed=new Set("a abbr article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i label li main mark nav ol p pre section small span strong summary table tbody td th thead tr u ul".split(" "));
-  for(const node of Array.from(template.content.querySelectorAll("*"))){
-    if(!allowed.has(node.localName)){node.remove();continue;}
-    for(const attr of Array.from(node.attributes))if(!["id","class","style","title","lang","dir","aria-label","colspan","rowspan","open"].includes(attr.name))node.removeAttribute(attr.name);
-  }
-  const stylesheet=files["styles.css"].replace(/<\/style/gi,"<\\/style");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>${stylesheet}</style></head><body>${template.innerHTML}</body></html>`;
 }
 
 export default function CodeWorkspaceView(){
@@ -36,6 +27,9 @@ export default function CodeWorkspaceView(){
   const [file,setFile]=useState<CodeFile>("index.html");
   const [proposal,setProposal]=useState<Proposal>();
   const [preview,setPreview]=useState("");
+  const [previewLog,setPreviewLog]=useState<PreviewLogEntry[]>([]);
+  const [previewReady,setPreviewReady]=useState<null|{errorCount:number}>(null);
+  const previewFrame=useRef<HTMLIFrameElement>(null);
   const [assistant,setAssistant]=useState(false);
   const [title,setTitle]=useState("");
   const [prompt,setPrompt]=useState("");
@@ -55,7 +49,7 @@ export default function CodeWorkspaceView(){
   const changed=proposal&&project?fileNames.filter(name=>proposal.files[name]!==project.files[name]):[];
 
   function open(workspace:CodeWorkspace){
-    setProject(workspace);setDraft(workspace.files);setProposal(undefined);setPreview("");setStoreId(workspace.store_project_id??"");setCatalog(undefined);setStorefront(undefined);setCheckoutUrl("");
+    setProject(workspace);setDraft(workspace.files);setProposal(undefined);setPreview("");setPreviewLog([]);setPreviewReady(null);setStoreId(workspace.store_project_id??"");setCatalog(undefined);setStorefront(undefined);setCheckoutUrl("");
     setList(items=>[{id:workspace.id,title:workspace.title,revision:workspace.revision},...items.filter(x=>x.id!==workspace.id)]);
   }
   useEffect(()=>{
@@ -63,6 +57,22 @@ export default function CodeWorkspaceView(){
     request().then(data=>{if(!cancelled){setAssistant(data.assistantAvailable===true);setList(data.workspaces);}})
       .catch(error=>{if(!cancelled)setFailure(error.message);}).finally(()=>{if(!cancelled)setBusy(false);});
     return ()=>{cancelled=true;};
+  },[]);
+  // The sandboxed preview iframe has no shared origin with this page, so this is the
+  // only channel it can use to report runtime errors/console output/readiness back.
+  // event.source is checked against the exact iframe window this page owns, so a
+  // message cannot be spoofed by an unrelated frame elsewhere on the page.
+  useEffect(()=>{
+    function onMessage(event:MessageEvent){
+      if(event.source!==previewFrame.current?.contentWindow)return;
+      const data=event.data as unknown;
+      if(!isKebuCodePreviewMessage(data))return;
+      if(data.type==="ready"){setPreviewReady({errorCount:data.errorCount});return;}
+      const entry:PreviewLogEntry=data.type==="error"?{level:"error",message:data.message}:{level:data.level,message:data.message};
+      setPreviewLog(log=>[...log,entry].slice(-50));
+    }
+    window.addEventListener("message",onMessage);
+    return ()=>window.removeEventListener("message",onMessage);
   },[]);
   async function run(work:()=>Promise<void>){
     if(busy)return;
@@ -113,9 +123,13 @@ export default function CodeWorkspaceView(){
         <section className={styles.card}><div className={styles.toolbar}><h2>{project.title}</h2><span>Revision {project.revision}{dirty?" · Unsaved edits":""}</span></div>
           <label htmlFor="code-file">Source file</label><select id="code-file" value={file} onChange={e=>setFile(e.target.value as CodeFile)}>{fileNames.map(name=><option key={name}>{name}</option>)}</select>
           <textarea className={styles.editor} aria-label={file+" source"} spellCheck={false} value={draft[file]} disabled={busy} onChange={e=>setDraft({...draft,[file]:e.target.value})}/>
-          <div className={styles.toolbar}><button disabled={busy||!dirty} onClick={()=>void run(()=>save(draft))}>Save revision</button><button className={styles.secondary} onClick={()=>setPreview(makePreview(draft))}>Preview layout</button><button className={styles.secondary} disabled={busy} onClick={()=>void run(download)}>Download source</button></div>
-          {preview&&<iframe className={styles.preview} sandbox="" title="Static layout preview" srcDoc={preview}/>}
-          <p>Layout preview runs with scripts off. The ZIP includes your JavaScript for development in a separate environment.</p>
+          <div className={styles.toolbar}><button disabled={busy||!dirty} onClick={()=>void run(()=>save(draft))}>Save revision</button><button className={styles.secondary} onClick={()=>{setPreviewLog([]);setPreviewReady(null);setPreview(makeRunnablePreview(draft));}}>Run preview</button><button className={styles.secondary} disabled={busy} onClick={()=>void run(download)}>Download source</button></div>
+          {preview&&<iframe ref={previewFrame} className={styles.preview} sandbox="allow-scripts" title="Isolated app preview" srcDoc={preview}/>}
+          {preview&&<div className={styles.previewLog} role="status">
+            <p>{previewReady===null?"Loading your app…":previewReady.errorCount===0?"Your app loaded with no runtime errors.":`Your app loaded with ${previewReady.errorCount} runtime error${previewReady.errorCount===1?"":"s"}.`}</p>
+            {previewLog.length>0&&<ul>{previewLog.map((entry,index)=><li key={index} data-level={entry.level}>{entry.message}</li>)}</ul>}
+          </div>}
+          <p>Your real HTML, CSS and JavaScript run together here, isolated: the preview cannot read your Kebu session, call Kebu as you, or navigate this page. Errors and console output above come from your own app.js.</p>
         </section>
         <section className={styles.card}><h2>Store connection</h2>
           <p>Connect a Kebu Store project you own to inspect its current catalog and stock. The catalog is read-only. Export a storefront link to send customers to Shop for orders and payments.</p>
