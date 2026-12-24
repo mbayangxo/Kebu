@@ -5,9 +5,19 @@ import { interactionActionSchema } from "./interaction-action";
 
 export const motionEasing = z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]);
 const enabledOverride = z.strictObject({ enabled: z.boolean() });
+/** Continuous, looping presets (no end state) — distinct from the one-shot entrance presets above them. */
+export const ambientMotionPresets = ["spin", "float", "bob"] as const;
+export type AmbientMotionPreset = (typeof ambientMotionPresets)[number];
+export function isAmbientMotionPreset(preset: string): preset is AmbientMotionPreset {
+  return (ambientMotionPresets as readonly string[]).includes(preset);
+}
 export const nativeMotionSchema = z.strictObject({
-  version: z.literal(1), preset: z.enum(["fade", "rise", "slide-left", "slide-right", "zoom"]),
-  trigger: z.enum(["load", "enter"]), duration: z.number().int().min(50).max(5000),
+  version: z.literal(1), preset: z.enum(["fade", "rise", "slide-left", "slide-right", "zoom", ...ambientMotionPresets]),
+  trigger: z.enum(["load", "enter"]),
+  /** Ambient presets commonly run slow (a 14s spin is normal, not a mistake) — the one-shot
+   * entrance presets above stay well under this; the ceiling is widened for both uniformly
+   * rather than adding a second duration field. */
+  duration: z.number().int().min(50).max(20000),
   delay: z.number().int().min(0).max(5000), distance: z.number().finite().min(0).max(200),
   easing: motionEasing, enabled: z.boolean(),
   devices: z.strictObject({ tablet: enabledOverride.optional(), mobile: enabledOverride.optional() }).optional(),
@@ -30,6 +40,9 @@ export function nativeMotionEnabled(motion: NativeMotion, device: Device): boole
 }
 /** Renderer-agnostic frames; no DOM, libraries, scripts or arbitrary CSS payloads. */
 export function nativeMotionFrames(motion: NativeMotion) {
+  if (motion.preset === "spin") return [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }];
+  if (motion.preset === "float") return [{ transform: "translateY(0px)" }, { transform: `translateY(${-motion.distance}px)` }, { transform: "translateY(0px)" }];
+  if (motion.preset === "bob") return [{ transform: "translateY(0px)" }, { transform: `translateY(${motion.distance}px)` }, { transform: "translateY(0px)" }];
   const start = motion.preset === "rise" ? `translateY(${motion.distance}px)` : motion.preset === "slide-left" ? `translateX(${motion.distance}px)` : motion.preset === "slide-right" ? `translateX(${-motion.distance}px)` : motion.preset === "zoom" ? "scale(0.9)" : "none";
   return [{ opacity: 0, transform: start }, { opacity: 1, transform: "none" }];
 }
@@ -42,7 +55,7 @@ export function validateNativeMotion(node: KcdNode): { ok: true; props: Record<s
     const parsed = schema.safeParse(node[name]);
     if (!parsed.success) {
       const key = String(parsed.error.issues[0]?.path[0] ?? "");
-      const details: Record<string, string> = { duration: `duration must be a whole number from 50 to ${name === "motion" ? 5000 : 1000} milliseconds.`, delay: "delay must be a whole number from 0 to 5000 milliseconds.", distance: "distance must be from 0 to 200 pixels.", version: "this saved effect version is unsupported.", devices: "choose valid tablet and phone animation settings.", stagger: "stagger must be a whole number from 0 to 200 milliseconds." };
+      const details: Record<string, string> = { duration: `duration must be a whole number from 50 to ${name === "motion" ? 20000 : 1000} milliseconds.`, delay: "delay must be a whole number from 0 to 5000 milliseconds.", distance: "distance must be from 0 to 200 pixels.", version: "this saved effect version is unsupported.", devices: "choose valid tablet and phone animation settings.", stagger: "stagger must be a whole number from 0 to 200 milliseconds." };
       return { ok: false, error: `Invalid ${name}: ${details[key] ?? "choose a supported effect and settings."}` };
     }
   }
