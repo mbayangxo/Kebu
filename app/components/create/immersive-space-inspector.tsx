@@ -626,6 +626,31 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
                   </>
                 ) : null}
               </div>
+              <div className="space-y-1 rounded border p-1.5">
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" aria-label={`${o.id} enable particles`} checked={Boolean(o.particles)}
+                    onChange={(e) => set({ particles: e.target.checked ? { count: 40, color: "#ffffff", size: 0.05, speed: 0.6, spreadDeg: 45, lifetimeSeconds: 2.5, gravity: 0.3 } : undefined })} />
+                  <span>Particles (sparkle, dust, smoke, confetti — a continuous emitter at this object's own place)</span>
+                </label>
+                {o.particles ? (
+                  <>
+                    <label className="block text-[10px]">How many<input className={field} type="number" min={1} max={200} step={1} aria-label={`${o.id} particle count`} value={o.particles.count}
+                      onChange={(e) => { const v = Math.round(Number(e.target.value)); set({ particles: { ...o.particles!, count: Number.isFinite(v) ? Math.max(1, Math.min(200, v)) : 40 } }); }} /></label>
+                    <label className="block text-[10px]">Colour<input className={field} type="color" aria-label={`${o.id} particle colour`} value={o.particles.color}
+                      onChange={(e) => set({ particles: { ...o.particles!, color: e.target.value } })} /></label>
+                    <label className="block text-[10px]">Size (m)<input className={field} type="number" min={0.005} max={2} step={0.005} aria-label={`${o.id} particle size`} value={o.particles.size}
+                      onChange={(e) => { const v = Number(e.target.value); set({ particles: { ...o.particles!, size: Number.isFinite(v) ? Math.max(0.005, Math.min(2, v)) : 0.05 } }); }} /></label>
+                    <label className="block text-[10px]">Speed (m/s)<input className={field} type="number" min={0} max={10} step={0.1} aria-label={`${o.id} particle speed`} value={o.particles.speed}
+                      onChange={(e) => { const v = Number(e.target.value); set({ particles: { ...o.particles!, speed: Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 0.6 } }); }} /></label>
+                    <label className="block text-[10px]">Spread (° — 0 = a thin jet, 180 = a full sphere)<input className={field} type="number" min={0} max={180} step={1} aria-label={`${o.id} particle spread`} value={o.particles.spreadDeg}
+                      onChange={(e) => { const v = Number(e.target.value); set({ particles: { ...o.particles!, spreadDeg: Number.isFinite(v) ? Math.max(0, Math.min(180, v)) : 45 } }); }} /></label>
+                    <label className="block text-[10px]">Lifetime (s)<input className={field} type="number" min={0.2} max={10} step={0.1} aria-label={`${o.id} particle lifetime`} value={o.particles.lifetimeSeconds}
+                      onChange={(e) => { const v = Number(e.target.value); set({ particles: { ...o.particles!, lifetimeSeconds: Number.isFinite(v) ? Math.max(0.2, Math.min(10, v)) : 2.5 } }); }} /></label>
+                    <label className="block text-[10px]">Gravity (m/s² — negative drifts upward, e.g. embers or bubbles)<input className={field} type="number" min={-5} max={5} step={0.1} aria-label={`${o.id} particle gravity`} value={o.particles.gravity}
+                      onChange={(e) => { const v = Number(e.target.value); set({ particles: { ...o.particles!, gravity: Number.isFinite(v) ? Math.max(-5, Math.min(5, v)) : 0.3 } }); }} /></label>
+                  </>
+                ) : null}
+              </div>
               {!o.physics ? <ObjectAnimationTimeline o={o} set={set} /> : null}
               {!o.physics ? (
                 <div className="space-y-1 rounded border p-1.5">

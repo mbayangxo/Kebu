@@ -231,6 +231,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         runtime.current = rt;
         state.current.dirty = true;
         setReady(true);
+        // Dev-only debug introspection (e.g. real-browser particle-position verification) —
+        // stripped by the bundler's own dead-code elimination in a production build, the same
+        // guard every dev-only QA surface in this codebase already uses.
+        if (process.env.NODE_ENV === "development") (window as unknown as { __kebuSpaceStageDebug?: BuiltSpace }).__kebuSpaceStageDebug = built;
         callbacks.current.onReady?.();
       } catch (err) {
         if (!cancelled) callbacks.current.onFail?.(err instanceof Error ? err.message : "webgl");

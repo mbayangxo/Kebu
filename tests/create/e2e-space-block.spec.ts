@@ -959,4 +959,63 @@ test.describe("Builder 3D space block", () => {
     await expect.poll(async () => (await json(page)).objects[0].audio).toBeUndefined();
     await expect(page.getByTestId("space-sound-toggle")).toHaveCount(0);
   });
+
+  test("particles: an object's emitter is a real editable field, and its particles genuinely, independently move every frame", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    const panel = page.getByTestId("space-inspector");
+    await panel.getByLabel("box-1 enable particles").check();
+    let saved = await json(page);
+    // Every default is a real, editable value — not left undefined because
+    // the field was only half-wired.
+    expect(saved.objects[0].particles).toEqual({ count: 40, color: "#ffffff", size: 0.05, speed: 0.6, spreadDeg: 45, lifetimeSeconds: 2.5, gravity: 0.3 });
+
+    // A deliberately small, fast-cycling configuration so this test can
+    // observe real, continuous motion without waiting out a long lifetime.
+    await panel.getByLabel("box-1 particle count").fill("8");
+    await panel.getByLabel("box-1 particle speed").fill("2");
+    await panel.getByLabel("box-1 particle lifetime").fill("0.6");
+    saved = await json(page);
+    expect(saved.objects[0].particles).toMatchObject({ count: 8, speed: 2, lifetimeSeconds: 0.6 });
+
+    // Real introspection of the actual CPU-side particle buffer this frame
+    // is feeding the GPU — never a screenshot/pixel readback, so this
+    // carries none of this sandbox's documented GPU-stall risk (see the
+    // rig-blend flake's own root-cause writeup) regardless of how many
+    // samples this test takes.
+    const sample = () => page.evaluate(() => (window as unknown as { __kebuSpaceStageDebug?: { particleSample: (id: string) => [number, number, number][] | null } }).__kebuSpaceStageDebug?.particleSample("box-1") ?? null);
+    await expect.poll(sample).not.toBeNull();
+    const early = (await sample())!;
+    expect(early).toHaveLength(8);
+
+    await page.waitForTimeout(400);
+    const mid = (await sample())!;
+    // Every particle genuinely moved from where it started — real motion,
+    // not a static authored pose.
+    for (let i = 0; i < 8; i++) expect(mid[i]).not.toEqual(early[i]);
+    // Different particles are at genuinely different positions from each
+    // other — independently animated, not one shared point rendered 8
+    // times.
+    const distinct = new Set(mid.map((p) => p.join(",")));
+    expect(distinct.size).toBeGreaterThan(1);
+
+    // Past its own 0.6s lifetime, the emitter keeps running — a continuous
+    // fountain, still producing real, finite positions, not a one-shot
+    // burst that ran out and froze.
+    await page.waitForTimeout(700);
+    const late = (await sample())!;
+    for (const [x, y, z] of late) for (const v of [x, y, z]) expect(Number.isFinite(v)).toBe(true);
+    expect(late).not.toEqual(mid);
+
+    // Removing particles again removes the field.
+    await panel.getByLabel("box-1 enable particles").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].particles).toBeUndefined();
+    await expect.poll(sample).toBeNull();
+  });
 });
