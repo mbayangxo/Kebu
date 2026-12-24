@@ -207,6 +207,11 @@ export const STUDIO_DESIGN_TYPES = [
   "email_header",
   "postcard",
   "lesson_plan",
+  /** Product & Fashion Studio (roadmap §7): a multi-page garment/product lookbook — just a
+   * named preset over the existing multi-page canvas model, not a new document type. */
+  "lookbook",
+  /** Product & Fashion Studio (roadmap §7): a technical design / spec sheet page. */
+  "tech_pack",
 ] as const;
 
 export type StudioDesignType = (typeof STUDIO_DESIGN_TYPES)[number];
@@ -265,6 +270,14 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       return { width: 600, height: 200 };
     case "postcard":
       return { width: 1200, height: 800 };
+    case "lookbook":
+      // A4 portrait at print resolution (300dpi-equivalent at this canvas's working scale) —
+      // same page size editorial/publishing already uses for a printable multi-page document.
+      return { width: 816, height: 1056 };
+    case "tech_pack":
+      // US Letter landscape — a technical spec page needs width for garment diagrams +
+      // measurement tables side by side, not a tall portrait page.
+      return { width: 1056, height: 816 };
     case "poster":
     default:
       return { width: 900, height: 1200 };

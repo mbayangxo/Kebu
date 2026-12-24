@@ -17,6 +17,7 @@ const StudioVersionHistoryPanel = dynamic(() => import("@/app/components/studio/
 const StudioCommentsPanel = dynamic(() => import("@/app/components/studio/studio-comments-panel").then(m => m.StudioCommentsPanel));
 const StudioReachPromote = dynamic(() => import("@/app/components/studio/studio-reach-promote").then(m => m.StudioReachPromote));
 const StudioResizeDialog = dynamic(() => import("@/app/components/studio/studio-resize-dialog").then(m => m.StudioResizeDialog));
+const StudioColorwaysDialog = dynamic(() => import("@/app/components/studio/studio-colorways-dialog").then(m => m.StudioColorwaysDialog));
 const StudioTimelinePanel = dynamic(() => import("@/app/components/studio/studio-timeline-panel").then(m => m.StudioTimelinePanel));
 const StudioCoachPanel = dynamic(() => import("@/app/components/studio/studio-coach-panel").then(m => m.StudioCoachPanel));
 import {
@@ -92,6 +93,7 @@ export default function StudioEditorPage() {
   const [showVersions, setShowVersions] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [showResize, setShowResize] = useState(false);
+  const [showColorways, setShowColorways] = useState(false);
   const [showCoach, setShowCoach] = useState(true);
   const [packBusy, setPackBusy] = useState(false);
   const [motionBusy, setMotionBusy] = useState(false);
@@ -997,9 +999,11 @@ export default function StudioEditorPage() {
           <span role="status" className="max-w-[110px] shrink-0 text-[10px] leading-tight text-white/70">{saveLabel}</span>
           <button type="button" onClick={() => setShowBrandKit((v)=>!v)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 lg:block">Brand</button>
           {canEdit ? <button type="button" onClick={()=>setShowResize(true)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 lg:block">Resize</button> : null}
+          {canEdit ? <button type="button" onClick={()=>setShowColorways(true)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 xl:block">Colorways</button> : null}
           <select aria-label="Create editable size variant" disabled={!canEdit || variantBusy || syncState==="conflict"} defaultValue="" onChange={(e)=>{const value=e.target.value as StudioDesignType;if(value)void createVariant(value);e.currentTarget.value=""}} className="hidden max-w-[110px] shrink-0 rounded-[8px] border border-white/10 bg-[#171719] px-3 py-2 text-[11px] font-semibold text-white/70 xl:block"><option value="">{variantBusy?"Creating…":"Variant"}</option><option value="instagram_post">Instagram post</option><option value="instagram_story">Instagram story</option><option value="whatsapp_status">WhatsApp status</option><option value="facebook_post">Facebook post</option><option value="flyer">Flyer</option><option value="poster">Poster</option><option value="banner">Banner</option><option value="business_card">Business card</option></select><details className="relative"><summary className="cursor-pointer list-none rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[9px] font-semibold text-white/70">More</summary><div className="absolute right-0 top-11 z-50 w-[190px] rounded-[12px] border border-white/10 bg-[#171719] p-2 shadow-2xl">
             <button type="button" onClick={()=>setShowBrandKit(v=>!v)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] lg:hidden">Brand</button>
             {canEdit ? <button type="button" onClick={()=>setShowResize(true)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] lg:hidden">Resize</button> : null}
+            {canEdit ? <button type="button" onClick={()=>setShowColorways(true)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] xl:hidden">Colorways</button> : null}
             <label className="block px-3 py-2 text-[11px] text-white/80 xl:hidden">Size variant<select aria-label="Create editable size variant" disabled={!canEdit || variantBusy || syncState==="conflict"} defaultValue="" onChange={e=>{const value=e.target.value as StudioDesignType;if(value)void createVariant(value);e.currentTarget.value=""}} className="mt-1 w-full rounded border border-white/20 bg-[#171719] p-2"><option value="">{variantBusy?"Creating…":"Choose size"}</option>{(["instagram_post","instagram_story","whatsapp_status","facebook_post","flyer","poster","banner","business_card"] as const).map(value=><option key={value} value={value}>{value.replaceAll("_"," ")}</option>)}</select></label>
             <button type="button" onClick={()=>{setShowShare(v=>!v);setShowVersions(false);setShowComments(false)}} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 sm:hidden">Share</button>
             <button type="button" onClick={()=>{setTimelineOverride(!timelineVisible);if(timelineVisible){setTimelinePlaying(false);setPlayheadMs(0)}}} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06]">{timelineVisible ? "Hide timeline" : "Show timeline"}</button>
@@ -1061,6 +1065,16 @@ export default function StudioEditorPage() {
           document={doc}
           onApply={applyResize}
           onClose={() => setShowResize(false)}
+        />
+      ) : null}
+
+      {showColorways && canEdit ? (
+        <StudioColorwaysDialog
+          document={doc}
+          page={doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0]!}
+          selectedLayerIds={selectedLayerIds}
+          onApply={(next) => { onChangeDoc(next); void persist(next); setExportNote(`Added colorway pages (${next.pages.length} total).`); }}
+          onClose={() => setShowColorways(false)}
         />
       ) : null}
 
