@@ -1,5 +1,19 @@
 # Kebu — Implementation Status
 
+## December 24 — NDAOAN House's real landing page gets a real site nav (IMPLEMENTED, locally TESTED)
+
+Branch `feature/ndaoan-house-stage2`, built on `feature/k-direction-stage2` (K-Direction and May Lècor are both DONE at the library/template level — see `docs/KEBU_IMPLEMENTATION_QUEUE.md`). Stage 2 order: May Lècor → K-Direction → **NDAOAN House** (this entry) → DKLNS → For The Mayjor Good.
+
+Recovery first: NDAOAN House's real 8-page Builder site (`lib/create/ndaoan-site.ts`), its original 3D screening room (`app/components/create/television-room.tsx`, real vintage-TV power/channel/guide controls on the shared `immersive-space` engine, no hardcoded component — already covered by a real 5-test Chrome e2e suite, re-ran 5/5 clean), and the real named film catalogue (`lib/create/house-catalogue.ts`: "Last Crossing," "Violet Hour," "Undertow" plus camera studies and the Yaw Laa Taan cut series, served from an external host unreachable from this sandbox — not fabricated) were all confirmed real and substantial, unlike K-Direction's prior hardcoded-content bug.
+
+**Real gap found:** `/ndaoan-house` — the route "My Sites" actually links a project named "NDAOAN House" to — reads genuinely real content (`ownerGallery`, with a real owner-lookup-then-fallback pattern), but its own header chrome was hardcoded JSX with no nav to the rest of the real site at all. A visitor had no way to reach Films/Commercials/Animation/Photography/Studio/Partners/Contact, and an edited brand/nav in the Builder would never show up here.
+
+**Fix:** `lib/create/owner-gallery.ts` now shares one real lookup (`findOwnerPortfolioSite`) between the existing `ownerGallery` and a new `ownerSiteNav`, which reads the real project's own `navigation` section the same way, falling back to the real `NDAOAN_NAV` template only when no project exists yet. `/ndaoan-house` renders that real nav. `ownerSiteNav` also supports the `dklns` key (parameterized for reuse, not wired into `dklns-studio/page.tsx` in this batch — out of scope).
+
+Evidence: `tests/create/ndaoan-owner-site.test.ts` (4), real-Chromium gate `scripts/verify-ndaoan-house-nav-local-ui.mjs` + `tests/create/ndaoan-house-nav.local.spec.ts` (2/2), pre-existing `e2e-television-room.spec.ts` re-ran 5/5 clean. Full regression: 8,405 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+Honestly still open: the Films/Commercials/Animation/Photography/Studio/Partners/Contact pages were read during recovery but not individually re-verified beyond confirming real content (this batch's fix was scoped to the landing route's own chrome); whether "My Sites" should route to a real NDAOAN project's own subdomain instead of `/ndaoan-house` is a product decision for a follow-up batch.
+
 ## December 24 — K-Direction's real live home moved off a hardcoded component onto real, editable Builder props (IMPLEMENTED, locally TESTED)
 
 Branch `feature/k-direction-stage2`, built on `feature/may-lecor-stage2` (May Lècor is DONE — see `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s current batch for the full May Lècor accounting). Stage 2 priority order: May Lècor → **K-Direction** (this entry) → NDAOAN House → DKLNS → For The Mayjor Good.
