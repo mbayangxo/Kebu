@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { creativeTextGraphemes, wrapCreativeText } from "@/lib/creative-core/text-layout";
 import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { filesSchema as codeFilesSchema } from "@/lib/kebu-code/workspace";
 import { layerMotionAtTime } from "@/lib/studio/layer-motion";
 import { applyStudioCanvasFill, studioCanvasCompositeOperation } from "@/lib/studio/layer-paint";
 
@@ -15,6 +16,7 @@ export const CANVAS_LAYER_TYPES = [
   "line",
   "icon",
   "frame",
+  "embed",
 ] as const;
 export type CanvasLayerType = (typeof CANVAS_LAYER_TYPES)[number];
 
@@ -96,6 +98,22 @@ export const canvasLayerSchema = z.object({
   animationPreset: z.enum(["none","fade","fade_up","slide_left","slide_right","scale","pop"]).optional(),
   animationDurationMs: z.number().int().min(100).max(5000).optional(),
   animationDelayMs: z.number().int().min(0).max(10000).optional(),
+  /**
+   * Builder/Studio <-> Yande Code integration (type "embed"): a read-only,
+   * point-in-time snapshot of a real Kebu Code project the owner embedded,
+   * never a live/automatic link. `embedSnapshot` is the exact files captured
+   * at embed time, re-using lib/kebu-code/preview.ts's real sandboxed
+   * execution for its live-preview rendering in the inspector — the two
+   * document models (this CanvasDocument and Kebu Code's three flat files)
+   * stay genuinely distinct; this is a captured reference, not a merge.
+   * Re-syncing to a newer Kebu Code revision is an explicit owner action,
+   * not automatic.
+   */
+  embedKind: z.enum(["kebu_code"]).optional(),
+  embedProjectId: z.string().uuid().nullable().optional(),
+  embedProjectTitle: z.string().trim().max(120).optional(),
+  embedRevision: z.number().int().positive().nullable().optional(),
+  embedSnapshot: codeFilesSchema.nullable().optional(),
 });
 
 export type CanvasLayer = z.infer<typeof canvasLayerSchema>;
@@ -230,6 +248,8 @@ export const STUDIO_DESIGN_TYPES = [
   "email_header",
   "postcard",
   "lesson_plan",
+  "moodboard",
+  "magazine",
   /** Outdoor advertising (Advertising & Campaign Studio, roadmap §4) — standard US bleed-board
    * ratio (~3.43:1), at a size usable for screen preview and large-format export alike. */
   "billboard_landscape",
@@ -291,6 +311,12 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       return { width: 600, height: 200 };
     case "postcard":
       return { width: 1200, height: 800 };
+    case "moodboard":
+      return { width: 1600, height: 1000 };
+    case "magazine":
+      // Real-world editorial/catalog page trim size (letter-ish, landscape-print
+      // double-page-spread feel) — distinct from the portrait `flyer`/`proposal` group.
+      return { width: 1200, height: 1500 };
     case "billboard_landscape":
       // ~14 x 48 ft bulletin board ratio (~3.43:1), sized for preview + large-format export.
       return { width: 2560, height: 746 };
@@ -582,6 +608,8 @@ function defaultBgForDesignType(designType: StudioDesignType): string {
     case "lesson_plan":
     case "book_cover":
     case "invitation":
+    case "moodboard":
+    case "magazine":
       return "#FFFFFF";
     case "banner":
     case "youtube_banner":

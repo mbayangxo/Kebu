@@ -5,6 +5,8 @@ const auth = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/create/auth", () => ({ requireUser: auth }));
 const jokoCheckout = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/joko/payments", () => ({ createJokoCheckout: jokoCheckout }));
+const payoutSettings = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/create/developer-payouts", () => ({ getDeveloperPayoutSettings: payoutSettings }));
 import { GET as browseGet } from "@/app/api/studio/creative-assets/route";
 import { GET as devGet, POST as devPost } from "@/app/api/studio/creative-assets/developer/route";
 import { PATCH as statusPatch } from "@/app/api/studio/creative-assets/[id]/route";
@@ -115,6 +117,54 @@ describe("Studio creative assets — developer route", () => {
       request("https://kebu.test/api/studio/creative-assets/developer", "POST", { kind: "photo", name: "Bad file", fileUrl: "not-a-url" }),
     );
     expect(res.status).toBe(400);
+  });
+
+  it("real bug fix regression: a priced listing's price actually reaches the database insert, not silently dropped to free", async () => {
+    payoutSettings.mockResolvedValue({ ok: true, settings: { complete: true } });
+    let insertedPriceCents: number | undefined;
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      if (table === "marketplace_creative_assets") {
+        return {
+          ...chain({ data: null, error: null }),
+          insert: vi.fn((row: { price_cents: number }) => {
+            insertedPriceCents = row.price_cents;
+            return chain({ data: { ...assetRow, price_cents: row.price_cents }, error: null });
+          }),
+        };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", {
+        kind: "pattern",
+        name: "Priced pattern",
+        fileUrl: "https://files.example/kente.png",
+        priceCents: 2500,
+        publish: true,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(insertedPriceCents).toBe(2500); // before the fix, priceCents never reached createSchema's parsed output at all — this was always 0
+  });
+
+  it("publishes a motion_preset listing via payload, not fileUrl", async () => {
+    const preset = { version: 1, name: "Pop in", sourceType: "image", motion: { preset: "fade_up" } };
+    const from = vi.fn((table: string) => {
+      if (table === "developer_profiles") return { ...chain({ data: devProfileRow, error: null }), insert: vi.fn(() => chain({ data: devProfileRow, error: null })) };
+      if (table === "marketplace_creative_assets") {
+        return { ...chain({ data: null, error: null }), insert: vi.fn(() => chain({ data: { ...assetRow, kind: "motion_preset", file_url: null, payload: preset }, error: null })) };
+      }
+      throw new Error("unexpected table " + table);
+    });
+    auth.mockResolvedValue({ user: { id: userId }, supabase: { from } });
+    const res = await devPost(
+      request("https://kebu.test/api/studio/creative-assets/developer", "POST", { kind: "motion_preset", name: "Pop in", payload: preset, publish: true }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
   });
 });
 

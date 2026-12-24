@@ -10,12 +10,19 @@ import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
 import type { BrandBrainRecord } from "@/lib/create/brand-brain";
 import { generationHash } from "./hash";
-import type { GenerationRun, GenerationTarget, Repair } from "./contracts";
+import type { GenerationBrief, GenerationRun, GenerationTarget, Repair } from "./contracts";
 
 export type Candidate = { document: KcdDocument | CanvasDocument; transaction?: Transaction; proposal?: Record<string, unknown> };
-export async function loadGenerationTarget(db: SupabaseClient, kind: GenerationTarget, id: string, actor: string, enforceWorkspace = false) {
+/**
+ * `mode` (the brief's own `generate`/`revise`/`inspect`) is forwarded so a
+ * pure inspect-mode request against a Builder project can load the
+ * project's real saved document without first requiring a saved Experience
+ * DNA record — inspection never uses it. See the doc comment on
+ * `loadExperienceContext`'s `requireDirection` option for the full reason.
+ */
+export async function loadGenerationTarget(db: SupabaseClient, kind: GenerationTarget, id: string, actor: string, enforceWorkspace = false, mode?: GenerationBrief["mode"]) {
   if (kind === "builder") {
-    const context = await loadExperienceContext(db, id, actor);
+    const context = await loadExperienceContext(db, id, actor, { requireDirection: mode !== "inspect" });
     return { base: context.document, source: context.source, profile: context.profile, savedDirection: context.record.dna };
   }
   const access = await resolveStudioDesignAccess(db, { designId: id, userId: actor });

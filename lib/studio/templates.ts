@@ -395,7 +395,8 @@ export function studioTemplateAspect(designType: StudioDesignType): "square" | "
     designType === "newsletter" ||
     designType === "lesson_plan" ||
     designType === "book_cover" ||
-    designType === "invitation"
+    designType === "invitation" ||
+    designType === "magazine"
   ) return "portrait";
   if (
     designType === "banner" ||
@@ -408,7 +409,8 @@ export function studioTemplateAspect(designType: StudioDesignType): "square" | "
     designType === "spotify_banner" ||
     designType === "certificate_landscape" ||
     designType === "email_header" ||
-    designType === "postcard"
+    designType === "postcard" ||
+    designType === "moodboard"
   ) return "landscape";
   return "square";
 }

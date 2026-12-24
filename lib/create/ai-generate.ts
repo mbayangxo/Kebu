@@ -265,7 +265,7 @@ export function websiteAiConfigured(): boolean {
 }
 
 export async function generateWebsiteWithAi(brief: CreateWebsiteBrief, userId: string | null = null): Promise<
-  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean }
+  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean; styleReferenceWarnings?: string[] }
   | { ok: false; error: string; code: "AI_UNAVAILABLE" | "AI_GENERATION_FAILED"; status: 502 | 503 }
 > {
   const expanded = withPages(brief);
@@ -275,6 +275,13 @@ export async function generateWebsiteWithAi(brief: CreateWebsiteBrief, userId: s
       error: "Yande website generation is unavailable. Your brief is kept here. Try again later, or choose an aesthetic or a blank site.",
     };
   }
+
+  // Style/design references are optional, multimodal visual direction only —
+  // never site content. Unusable references become honest warnings, never a
+  // silent no-op or a failed generation.
+  const { images: styleReferenceImages, warnings: styleReferenceWarnings } = brief.styleReferenceUrls?.length
+    ? await (await import("@/lib/create/reference-images")).fetchTrustedReferenceImages(brief.styleReferenceUrls)
+    : { images: [], warnings: [] };
 
   const system = `You are Yande — Kebu's expert African website DESIGNER. Generate premium website structures. Return ONLY valid JSON matching schemaVersion "website-v1".
 
@@ -314,7 +321,9 @@ DESIGN RULES:
 - Footer links: [{label, href}] for policy, social, contact links.
 - whatsapp section for ANY business with a phone number (Africa = WhatsApp-first).
 
-Do not output HTML, scripts, or markdown. Only JSON.`;
+Do not output HTML, scripts, or markdown. Only JSON.${styleReferenceImages.length ? `
+
+STYLE REFERENCE IMAGES ARE ATTACHED: they show visual mood, color, composition and typography direction ONLY. Match their general aesthetic feel in your theme tokens and layout choices. NEVER copy their exact text, logo, specific layout, or claim any business fact, product, price or testimonial visible in them — those belong to whoever made that image, not to this business, unless the brief above also states it in words.` : ""}`;
 
   const userPrompt = `Design a complete, premium multi-page website for:
 Business: ${brief.businessName}
@@ -369,6 +378,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
       thinking: { type: "adaptive" },
       systemPrompt: system,
       userMessage: prompt,
+      ...(styleReferenceImages.length ? { images: styleReferenceImages } : {}),
     });
     return extractJson(response.reply);
   }
@@ -392,7 +402,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     let raw = await call(userPrompt);
     let validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: false };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: false, ...(styleReferenceWarnings.length ? { styleReferenceWarnings } : {}) };
     }
 
     // One repair attempt
@@ -401,7 +411,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     );
     validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: true };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: true, ...(styleReferenceWarnings.length ? { styleReferenceWarnings } : {}) };
     }
 
     return failed;

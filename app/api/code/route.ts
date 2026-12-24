@@ -8,9 +8,25 @@ import { aiRateLimit } from "@/lib/api-guard";
 import { loadPublicDeployment } from "@/lib/create/public-site-loader";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
 import { actionSchema, filesSchema, proposalSchema, saveSnapshot, starterFiles, workspaceSchema } from "@/lib/kebu-code/workspace";
+import { componentDefinitionSchema, componentDraftSchema, insertComponentInstance, removeComponentInstance, updateComponentInstance } from "@/lib/kebu-code/components";
+import { getOwnedCreativeAssetPayload } from "@/lib/studio/creative-assets-marketplace";
+import type { CodeWorkspace } from "@/lib/kebu-code/workspace";
 
 export const dynamic = "force-dynamic";
-const columns="id,title,revision,files,history,updated_at,store_project_id";
+const columns="id,title,revision,files,history,updated_at,store_project_id,components,instances";
+
+/**
+ * Shared by both "addComponent" (a draft typed directly in the workspace) and
+ * "addComponentFromMarketplace" (a draft loaded from an owned marketplace
+ * listing) — one real validation/limit/dedupe path, not two that could drift.
+ */
+function prepareNewComponent(current:CodeWorkspace,draft:unknown){
+  const parsedDraft=componentDraftSchema.safeParse(draft);
+  if(!parsedDraft.success)return {ok:false as const,status:422,error:"This isn't a valid component template."};
+  if(current.components.length>=20)return {ok:false as const,status:422,error:"This project's component library is full (20 max). Remove one before adding another."};
+  if(current.components.some(c=>c.name.toLowerCase()===parsedDraft.data.name.toLowerCase()))return {ok:false as const,status:409,error:"You already have a component with this name."};
+  return {ok:true as const,definition:componentDefinitionSchema.parse({...parsedDraft.data,id:crypto.randomUUID()})};
+}
 const json=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 const error=(message:string,status:number)=>json({error:message},status);
 async function auth(){
@@ -179,9 +195,76 @@ export async function POST(req:NextRequest){
       return json({base:current.revision,summary:output.summary,files:validation.data});
     }catch{return error("Yande could not generate a proposal. Your saved code is unchanged.",502);}
   }
-  const files=action.action==="save"?action.files:current.history.find(x=>x.revision===action.target)?.files;
-  if(!files)return error("That revision is no longer available.",404);
-  const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,files),updated_at:new Date().toISOString()})
+  if(action.action==="restore"){
+    const entry=current.history.find(x=>x.revision===action.target);
+    if(!entry)return error("That revision is no longer available.",404);
+    const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,entry.files,entry.instances),updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not restore this revision.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before restoring.",409);
+  }
+  if(action.action==="addComponent"||action.action==="addComponentFromMarketplace"){
+    let draft:unknown=action.action==="addComponent"?action.draft:null;
+    if(action.action==="addComponentFromMarketplace"){
+      const owned=await getOwnedCreativeAssetPayload(db,user.id,action.assetId,"component");
+      if(!owned.ok)return error(owned.error,owned.status);
+      draft=owned.payload; // already a full, schema-validated ComponentDraft (its own name, not the listing's title)
+    }
+    const prepared=prepareNewComponent(current,draft);
+    if(!prepared.ok)return error(prepared.error,prepared.status);
+    const row=await db.from("kebu_code_workspaces").update({components:[...current.components,prepared.definition],revision:current.revision+1,updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not save the component.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before adding a component.",409);
+  }
+  if(action.action==="removeComponent"){
+    if(!current.components.some(c=>c.id===action.componentId))return error("That component is not in this project's library.",404);
+    if(current.instances.some(i=>i.componentId===action.componentId))return error("Remove every instance of this component from your pages first.",409);
+    const row=await db.from("kebu_code_workspaces").update({components:current.components.filter(c=>c.id!==action.componentId),revision:current.revision+1,updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not remove the component.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before removing a component.",409);
+  }
+  if(action.action==="insertComponentInstance"){
+    const definition=current.components.find(c=>c.id===action.componentId);
+    if(!definition)return error("That component is not in this project's library.",404);
+    if(current.instances.length>=60)return error("This project has reached its limit of 60 component instances.",422);
+    const instanceId=crypto.randomUUID();
+    const validated=filesSchema.safeParse(insertComponentInstance(current.files,definition,instanceId,action.values));
+    if(!validated.success)return error("Adding this component would exceed the workspace size limit.",422);
+    const nextInstances=[...current.instances,{id:instanceId,componentId:definition.id,values:action.values}];
+    const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,validated.data,nextInstances),updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not add the component to your page.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before adding a component.",409);
+  }
+  if(action.action==="updateComponentInstance"){
+    const instance=current.instances.find(i=>i.id===action.instanceId);
+    if(!instance)return error("That component instance is no longer in this project.",404);
+    const definition=current.components.find(c=>c.id===instance.componentId);
+    if(!definition)return error("This instance's component is no longer in your library.",409);
+    const nextFiles=updateComponentInstance(current.files,definition,action.instanceId,action.values);
+    if(!nextFiles)return error("This instance's markers are no longer in your files — it may have been edited by hand. Remove and re-add it.",409);
+    const validated=filesSchema.safeParse(nextFiles);
+    if(!validated.success)return error("This change would exceed the workspace size limit.",422);
+    const nextInstances=current.instances.map(i=>i.id===action.instanceId?{...i,values:action.values}:i);
+    const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,validated.data,nextInstances),updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not update this component instance.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before saving.",409);
+  }
+  if(action.action==="removeComponentInstance"){
+    const instance=current.instances.find(i=>i.id===action.instanceId);
+    if(!instance)return error("That component instance is no longer in this project.",404);
+    const nextFiles=removeComponentInstance(current.files,action.instanceId);
+    if(!nextFiles)return error("This instance's markers are no longer in your files — it may have been edited by hand.",409);
+    const nextInstances=current.instances.filter(i=>i.id!==action.instanceId);
+    const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,nextFiles,nextInstances),updated_at:new Date().toISOString()})
+      .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
+    if(row.error)return error("Could not remove this component instance.",503);
+    return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before saving.",409);
+  }
+  const row=await db.from("kebu_code_workspaces").update({...saveSnapshot(current,action.files),updated_at:new Date().toISOString()})
     .eq("owner_id",user.id).eq("id",current.id).eq("revision",action.base).select(columns).maybeSingle();
   if(row.error)return error("Could not save the workspace.",503);
   return row.data?json({workspace:row.data}):error("Your version is out of date. Reopen the workspace before saving.",409);

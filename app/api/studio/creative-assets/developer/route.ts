@@ -19,10 +19,21 @@ const createSchema = z.object({
   description: z.string().trim().max(500).optional(),
   category: z.string().trim().max(40).optional(),
   tags: z.array(z.string().trim().max(30)).max(20).optional(),
-  fileUrl: z.string().trim().url(),
+  // Required for every kind except motion_preset/component, which send `payload`
+  // instead — createCreativeAsset enforces exactly which one a given kind needs;
+  // this schema only needs to stop blocking a valid payload-kind submission.
+  fileUrl: z.string().trim().url().optional(),
   previewUrl: z.string().trim().url().optional(),
   licenseNote: z.string().trim().max(300).optional(),
   publish: z.boolean().optional(),
+  payload: z.unknown().optional(),
+  // Previously missing from this schema entirely: a non-strict z.object() silently
+  // strips unrecognized keys, so the Sell page's own price field reached here and
+  // was dropped on every publish — every listing silently published as free
+  // regardless of what price the seller set, contradicting the Sell page's own
+  // payout/revenue-split UI. Real bug, found while extending this route for
+  // payload kinds; fixed here with its own regression test (not left for later).
+  priceCents: z.number().int().min(0).max(500_000).optional(),
 });
 
 /** My developer profile (auto-created, auto-approved on first use — matches the aesthetics marketplace precedent) + my submitted assets. */
@@ -62,7 +73,13 @@ export async function GET() {
   });
 }
 
-/** Publish a new photo / font / pattern / texture. Free-only in this slice — price is always 0. */
+/**
+ * Publish a new listing — a file-based kind (photo/font/pattern/texture/model/
+ * environment/animation/transition/template/sticker/effect) or, now, a
+ * payload-based one (motion_preset/component — see PAYLOAD_CREATIVE_ASSET_KINDS).
+ * Pricing is real: createCreativeAsset requires a payout destination on file
+ * before accepting priceCents > 0.
+ */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
   if (limited) return limited;

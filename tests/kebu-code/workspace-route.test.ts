@@ -46,7 +46,7 @@ describe("Kebu Code signed-in workflow",()=>{
  it("saves a revision and snapshots prior source; a racing write cannot overwrite",async()=>{
    let q=db();
    expect((await action({action:"save",id,base:2,files:updated})).status).toBe(200);
-   expect(q.update).toHaveBeenCalledWith(expect.objectContaining({revision:3,files:updated,history:[{revision:2,files:starterFiles},{revision:1,files:starterFiles}]}));
+   expect(q.update).toHaveBeenCalledWith(expect.objectContaining({revision:3,files:updated,history:[{revision:2,files:starterFiles,instances:[]},{revision:1,files:starterFiles,instances:[]}]}));
    expect(q.eq).toHaveBeenCalledWith("revision",2);
    q=db({raced:true});
    expect((await action({action:"save",id,base:2,files:updated})).status).toBe(409);

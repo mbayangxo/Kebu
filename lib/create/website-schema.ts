@@ -1605,6 +1605,29 @@ export const createWebsiteBriefSchema = z.object({
     )
     .max(8)
     .optional(),
+  /**
+   * Optional owner-uploaded style/design references (screenshots of an
+   * existing site, mood images) — never used as site content. Fetched
+   * server-side (lib/create/reference-images.ts, Kebu's own trusted upload
+   * storage only) and sent to Yande as real multimodal input to guide
+   * visual direction only; text/logos/layout are never copied from them,
+   * and they can never introduce a fact, claim or asset not otherwise
+   * supplied. Same upload mechanism as photoUrls, different field so the
+   * UI and prompt can keep "my content" and "style inspiration" separate.
+   */
+  styleReferenceUrls: z
+    .array(
+      z.union([
+        z.string().trim().url().max(500),
+        z
+          .string()
+          .trim()
+          .max(500)
+          .regex(/^\/[a-zA-Z0-9._\-/]+$/),
+      ]),
+    )
+    .max(3)
+    .optional(),
   subdomain: z
     .string()
     .trim()

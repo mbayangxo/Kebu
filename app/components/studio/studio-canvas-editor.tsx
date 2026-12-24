@@ -36,6 +36,8 @@ import { StudioInlineText } from "@/app/components/studio/studio-inline-text";
 import { StudioIcon } from "@/app/components/studio/studio-icons";
 import { StudioUploadsLibrary } from "@/app/components/studio/studio-uploads-library";
 import { StudioMarketplaceLibraryPanel } from "@/app/components/studio/studio-marketplace-library-panel";
+import { StudioCodeEmbedPanel } from "@/app/components/studio/studio-code-embed-panel";
+import { StudioCodeEmbedInspector } from "@/app/components/studio/studio-code-embed-inspector";
 import { loadCustomFontFaces } from "@/lib/studio/custom-fonts";
 import type { BrandSpace } from "@/lib/studio/brand-space";
 import { StudioBrandSpacePanel } from "@/app/components/studio/studio-brand-space-panel";
@@ -1219,6 +1221,23 @@ export function StudioCanvasEditor({
                 {searchStudioElements(elementQuery,elementCategory).length===0?<p className="rounded-xl border border-dashed border-black/15 p-4 text-center text-[10px] text-white/60">No elements match that search.</p>:null}
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e)=>void onFilePicked(e.target.files?.[0]??null,"image")}/>
                 <input ref={videoFileRef} type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e)=>void onFilePicked(e.target.files?.[0]??null,"video")}/>
+                {(elementCategory === "all" || elementCategory === "business") && !elementQuery ? (
+                  <StudioCodeEmbedPanel
+                    readOnly={readOnly}
+                    onEmbed={({ projectId, title, revision, files }) =>
+                      addLayer("embed", {
+                        name: title || "Kebu Code",
+                        width: Math.min(420, page.width * 0.8),
+                        height: Math.min(300, page.height * 0.5),
+                        embedKind: "kebu_code",
+                        embedProjectId: projectId,
+                        embedProjectTitle: title,
+                        embedRevision: revision,
+                        embedSnapshot: files,
+                      })
+                    }
+                  />
+                ) : null}
               </div>
             ) : leftTab === "uploads" ? (
               <>
@@ -1500,6 +1519,20 @@ export function StudioCanvasEditor({
                             <path d={layer.iconSvgPath} />
                           </svg>
                         ) : layer.text || "★"}
+                      </div>
+                    ) : layer.type === "embed" ? (
+                      <div
+                        className="w-full h-full pointer-events-none select-none flex flex-col overflow-hidden rounded-[6px] border border-dashed"
+                        style={{ background: "#11161B", borderColor: "#3A4350" }}
+                      >
+                        <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-medium tracking-wide text-white/70" style={{ background: "#171D24" }}>
+                          <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm text-[9px] font-bold" style={{ background: "#5B8CFF", color: "#0B0F14" }}>{"</>"}</span>
+                          <span className="truncate">{layer.embedProjectTitle || "Kebu Code project"}</span>
+                          {layer.embedRevision != null ? <span className="ml-auto shrink-0 opacity-60">rev {layer.embedRevision}</span> : null}
+                        </div>
+                        <div className="flex-1 flex items-center justify-center text-[11px] text-white/40">
+                          Select to preview — not rendered live on canvas
+                        </div>
                       </div>
                     ) : (
                       <div className="w-full h-full pointer-events-none" style={{ background: studioLayerFillCss(layer) }} />
@@ -1967,6 +2000,30 @@ export function StudioCanvasEditor({
                       <div className="h-10 rounded-lg border border-white/10" style={{ background: studioLayerFillCss(selected) }} />
                     </>
                   )}
+                </GalaxyInspectorSection>
+              ) : null}
+              {selected.type === "embed" ? (
+                <GalaxyInspectorSection title="Kebu Code embed" appearance="dark">
+                  <StudioCodeEmbedInspector
+                    layer={selected}
+                    readOnly={readOnly}
+                    onResync={
+                      selected.embedProjectId
+                        ? () => {
+                            void fetch(`/api/code?id=${selected.embedProjectId}`, { credentials: "include" })
+                              .then(res => res.json())
+                              .then(data => {
+                                if (!data.workspace) return;
+                                updateLayer(selected.id, {
+                                  embedProjectTitle: data.workspace.title,
+                                  embedRevision: data.workspace.revision,
+                                  embedSnapshot: data.workspace.files,
+                                });
+                              });
+                          }
+                        : undefined
+                    }
+                  />
                 </GalaxyInspectorSection>
               ) : null}
               {selected.type==="frame"?<div className="space-y-2"><p className="text-[10px] font-bold uppercase tracking-wider opacity-50">Frame media</p><p className="text-[10px] opacity-55">{selected.frameMediaUrl?"Drop another image/video to replace it.":"Select this frame, then drag media from the library onto the canvas."}</p>{selected.frameMediaUrl?<><label className="block font-semibold">Horizontal focus<input type="range" min="0" max="100" value={Math.round((selected.frameFocalX??.5)*100)} onChange={e=>updateLayer(selected.id,{frameFocalX:Number(e.target.value)/100})} className="w-full"/></label><label className="block font-semibold">Vertical focus<input type="range" min="0" max="100" value={Math.round((selected.frameFocalY??.5)*100)} onChange={e=>updateLayer(selected.id,{frameFocalY:Number(e.target.value)/100})} className="w-full"/></label><button type="button" onClick={()=>updateLayer(selected.id,{frameMediaUrl:null,frameMediaKind:null,sourceAssetId:null})} className="text-[11px] underline">Remove frame media</button></>:null}</div>:null}

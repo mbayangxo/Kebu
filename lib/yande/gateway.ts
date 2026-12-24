@@ -63,6 +63,12 @@ async function recordInteraction(entry: {
 
 export type YandeChatResult = { reply: string; model: string; inputTokens: number; outputTokens: number; sources?: { url: string; title: string }[]; webStatus?: "cited" | "unavailable" | "not_used" };
 
+/** A reference image attached to one chat call — same shape as lib/generation/provider.ts's ReviewImage, so both pipelines speak one image format. */
+export type YandeChatImage = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+
+const MAX_CHAT_IMAGES = 3;
+const MAX_CHAT_IMAGE_BASE64_BYTES = 1_500_000;
+
 /** Free-text chat — the shape the site-wide Yande assistant uses. */
 export async function yandeChat(opts: {
   feature: string;
@@ -70,6 +76,16 @@ export async function yandeChat(opts: {
   systemPrompt: string;
   userMessage: string;
   history?: { role: "user" | "assistant"; content: string }[];
+  /**
+   * Multimodal references (e.g. an owner-uploaded screenshot or mood image)
+   * attached to the user turn. Bounded to MAX_CHAT_IMAGES at
+   * MAX_CHAT_IMAGE_BASE64_BYTES each — unmetered base64 input would blow
+   * past assertInputSize's plain-text budget immediately, so images are
+   * checked against their own separate bound instead of the 60KB text one.
+   * Optional and additive: every existing caller that never passes this
+   * keeps the exact plain-string message shape it already sent.
+   */
+  images?: YandeChatImage[];
   webSearch?: boolean;
   maxTokens?: number;
   model?: string;
@@ -80,6 +96,14 @@ export async function yandeChat(opts: {
 }): Promise<YandeChatResult> {
   if (!yandeConfigured()) throw new Error("Yande is not configured on this server yet (missing AI key).");
   const model = opts.model?.trim() || YANDE_MODEL;
+  if (opts.images && opts.images.length > MAX_CHAT_IMAGES) {
+    throw new Error(`Yande can review at most ${MAX_CHAT_IMAGES} reference images per request.`);
+  }
+  for (const image of opts.images ?? []) {
+    if (Buffer.byteLength(image.data, "base64") > MAX_CHAT_IMAGE_BASE64_BYTES) {
+      throw new Error("One of the attached reference images is too large for Yande to review.");
+    }
+  }
 
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
@@ -88,8 +112,15 @@ export async function yandeChat(opts: {
     ...(process.env.ANTHROPIC_BASE_URL ? { baseURL: process.env.ANTHROPIC_BASE_URL } : {}),
   });
   const system = `${YANDE_IDENTITY}\n\n${opts.systemPrompt}`;
-  const messages: Anthropic.MessageParam[] = [...(opts.history ?? []), { role: "user", content: opts.userMessage }];
-  assertInputSize({ system, messages });
+  const userContent: Anthropic.MessageParam["content"] = opts.images?.length
+    ? [
+        ...opts.images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
+        { type: "text" as const, text: opts.userMessage },
+      ]
+    : opts.userMessage;
+  const messages: Anthropic.MessageParam[] = [...(opts.history ?? []), { role: "user", content: userContent }];
+  // Images are already separately bounded above; exclude their base64 bytes from the plain-text input budget.
+  assertInputSize({ system, messages: opts.images?.length ? [...(opts.history ?? []), { role: "user", content: opts.userMessage }] : messages });
   let inputTokens = 0;
   let outputTokens = 0;
 
