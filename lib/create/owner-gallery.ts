@@ -3,6 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {loadPublicDeployment, type PublicDeployment} from "./public-site-loader";
 import {campaignFrames,houseFilms} from "./house-catalogue";
 import {NDAOAN_NAV} from "./ndaoan-site";
+import {DKLNS_NAV} from "./dklns-site";
 
 /**
  * Find the real published site a "portfolio:<key>" project owns, if one
@@ -52,16 +53,18 @@ export type OwnerSiteNav = { brand: string; links: { label: string; href: string
  * The real site's own header nav (brand + links), read from its home page's
  * `navigation` section — the same real saved project `ownerGallery` reads
  * its screening-room/campaign-wall content from. Falls back to the known
- * template defaults (NDAOAN_NAV) only when no real project exists yet, so a
- * visitor on a hand-built landing route (e.g. /ndaoan-house) can actually
- * reach the rest of the real site once one is published, and the header
- * reflects a real edited brand/nav instead of a string frozen in this file.
+ * template defaults (NDAOAN_NAV / DKLNS_NAV — the real nav every page of
+ * each site's own `*-site.ts` definition carries) only when no real project
+ * exists yet, so a visitor on a hand-built landing route (e.g. /ndaoan-house,
+ * /dklns-studio) can actually reach the rest of the real site once one is
+ * published, and the header reflects a real edited brand/nav instead of a
+ * string frozen in this file.
  */
 export async function ownerSiteNav(key: "ndaoan" | "dklns"): Promise<OwnerSiteNav> {
   const fallback: OwnerSiteNav =
     key === "ndaoan"
       ? { brand: "Ndaoan House", links: NDAOAN_NAV.map((l) => ({ ...l })) }
-      : { brand: "DkLNS", links: [{ label: "Home", href: "/" }] };
+      : { brand: "DkLNS", links: DKLNS_NAV.map((l) => ({ ...l })) };
   const live = await findOwnerPortfolioSite(key);
   if (live === null || live === "gated") return fallback;
   const home = live.definition.pages.find((p) => p.slug === "home");

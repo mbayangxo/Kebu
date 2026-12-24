@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 import { ownerGallery, ownerSiteNav } from "@/lib/create/owner-gallery";
 import { houseFilms, campaignFrames } from "@/lib/create/house-catalogue";
 import { NDAOAN_NAV } from "@/lib/create/ndaoan-site";
+import { DKLNS_NAV } from "@/lib/create/dklns-site";
 
 /**
  * Real recovery finding: `/ndaoan-house` (app/ndaoan-house/page.tsx) used to
@@ -50,9 +51,12 @@ describe("owner-gallery / owner-site-nav — the real NDAOAN House screening roo
     }
   });
 
-  it("ownerSiteNav('dklns') falls back to a real, non-empty nav rather than throwing", async () => {
+  it("ownerSiteNav('dklns') falls back to the real DKLNS_NAV template — the actual 8-page agency site's own nav", async () => {
     const nav = await ownerSiteNav("dklns");
     expect(nav.brand).toBe("DkLNS");
-    expect(nav.links.length).toBeGreaterThan(0);
+    expect(nav.links).toEqual(DKLNS_NAV.map((l) => ({ label: l.label, href: l.href })));
+    for (const slug of ["/artists", "/services", "/creative", "/partners", "/contact"]) {
+      expect(nav.links.some((l) => l.href === slug)).toBe(true);
+    }
   });
 });

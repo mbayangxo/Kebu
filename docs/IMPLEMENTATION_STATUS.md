@@ -1,5 +1,19 @@
 # Kebu — Implementation Status
 
+## December 24 — DKLNS's real landing page gets the same real site nav fix as NDAOAN House (IMPLEMENTED, locally TESTED)
+
+Branch `feature/dklns-stage2`, built on `feature/ndaoan-house-stage2` (May Lècor, K-Direction and NDAOAN House are all DONE at the library/template level). Stage 2 order: May Lècor → K-Direction → NDAOAN House → **DKLNS** (this entry) → For The Mayjor Good.
+
+Recovery first: DKLNS's real 8-page Builder site (`lib/create/dklns-site.ts`) and its interactive draggable campaign wall (`app/components/create/campaign-board.tsx`, real pan/zoom/drag/filter/case-transition/index-view, video-capable, already covered by a real 4-test Chrome e2e suite, re-ran 4/4 clean) were both confirmed real and substantial — same quality bar as NDAOAN House's screening room, nothing faked.
+
+**Real gap found (the exact same shape as NDAOAN House's):** `/dklns-studio` read real campaign-wall content, but its header was a hardcoded "DKLNS" title with one static link and no nav to the rest of the real agency site (Artists, Services, Creative, Partners, Contact).
+
+**Fix:** `ownerSiteNav("dklns")`'s fallback — previously an unused placeholder single link — now returns the real `DKLNS_NAV` (the same real nav every page of `dklns-site.ts` already carries), reusing the exact shared `findOwnerPortfolioSite`/`ownerSiteNav` helper built for NDAOAN House rather than a new one-off fix. `/dklns-studio` renders it, alongside the original tagline and May Lècor link, both preserved.
+
+Evidence: extended the existing (previously weak) `ownerSiteNav('dklns')` unit test to assert the real nav exactly; a real-Chromium gate (2/2); the pre-existing campaign-board e2e suite re-ran 4/4 clean. Full regression: 8,405 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+Honestly still open: the Artists/May Lecor/manager-desk/Services/Creative/Partners/Contact pages were confirmed real during recovery but not individually re-verified beyond that; the same "My Sites" routing-to-own-subdomain question as NDAOAN House remains a follow-up product decision.
+
 ## December 24 — NDAOAN House's real landing page gets a real site nav (IMPLEMENTED, locally TESTED)
 
 Branch `feature/ndaoan-house-stage2`, built on `feature/k-direction-stage2` (K-Direction and May Lècor are both DONE at the library/template level — see `docs/KEBU_IMPLEMENTATION_QUEUE.md`). Stage 2 order: May Lècor → K-Direction → **NDAOAN House** (this entry) → DKLNS → For The Mayjor Good.
