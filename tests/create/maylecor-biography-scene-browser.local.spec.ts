@@ -62,8 +62,44 @@ test.describe("May Lècor — torn-paper biography-wipe scene, real browser", ()
     await durationInput.scrollIntoViewIfNeeded();
     await durationInput.fill("500");
     await durationInput.blur();
-    await expect(fixture.getByRole("status")).toContainText(/Change parallax/);
+    await expect(fixture.getByRole("status").first()).toContainText(/Change parallax/);
     const spacer = page.getByTestId("maylecor-biography-scroll-area").locator("[data-kcd-pin-spacer-for]").first();
     expect(await spacer.evaluate((el) => el.getBoundingClientRect().height)).toBeCloseTo(500, 0);
+  });
+
+  test("a real editor edit survives Save, a genuine browser reload, and reopening the project", async ({ page }) => {
+    await page.goto("/qa/builder-appearance");
+    const fixture = page.getByTestId("maylecor-biography-fixture");
+    const spacer = page.getByTestId("maylecor-biography-scroll-area").locator("[data-kcd-pin-spacer-for]").first();
+
+    // Before: the untouched default.
+    expect(await spacer.evaluate((el) => el.getBoundingClientRect().height)).toBeCloseTo(900, 0);
+
+    // Edit through the real inspector UI, live effect visible immediately.
+    await fixture.locator("summary", { hasText: "Parallax & scroll choreography" }).first().click();
+    await fixture.locator("summary", { hasText: "Pin this element while scrolling" }).first().click();
+    const durationInput = fixture.locator("label", { hasText: /Pinned duration/i }).first().locator("input");
+    await durationInput.scrollIntoViewIfNeeded();
+    await durationInput.fill("611");
+    await durationInput.blur();
+    await expect(fixture.getByRole("status").first()).toContainText(/Change parallax/);
+    expect(await spacer.evaluate((el) => el.getBoundingClientRect().height)).toBeCloseTo(611, 0);
+
+    // Explicit Save (through the real documentToRows() storage-row shape, see the fixture's
+    // own save()), then a genuine browser reload — a fresh navigation, fresh server render,
+    // fresh hydration; not a React remount.
+    await fixture.getByTestId("maylecor-biography-save").click();
+    await expect(fixture.getByTestId("maylecor-biography-save-status")).toContainText(/Saved at/);
+    await page.reload();
+
+    // After reload: the fixture reports it reopened a saved project, and the edited value is
+    // genuinely still there — read back through rowsToDocument(), not kept alive by JS state.
+    await expect(page.getByTestId("maylecor-biography-fixture").getByRole("status").first()).toContainText(/Reopened/);
+    const reloadedSpacer = page.getByTestId("maylecor-biography-scroll-area").locator("[data-kcd-pin-spacer-for]").first();
+    expect(await reloadedSpacer.evaluate((el) => el.getBoundingClientRect().height)).toBeCloseTo(611, 0);
+    const reopenedFixture = page.getByTestId("maylecor-biography-fixture");
+    await reopenedFixture.locator("summary", { hasText: "Parallax & scroll choreography" }).first().click();
+    await reopenedFixture.locator("summary", { hasText: "Pin this element while scrolling" }).first().click();
+    await expect(reopenedFixture.locator("label", { hasText: /Pinned duration/i }).first().locator("input")).toHaveValue("611");
   });
 });

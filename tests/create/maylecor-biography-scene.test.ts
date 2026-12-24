@@ -13,6 +13,10 @@ import {
   MAYLECOR_BIOGRAPHY_PARALLAX,
 } from "@/lib/create/maylecor-biography-scene";
 import { emptyDocument, node, PAGE_A, uuidFor } from "../creative-core/helpers";
+import { documentToRows, rowsToDocument } from "@/lib/create/kcd-adapter";
+import { prepareBuilderTransaction } from "@/lib/create/kcd-write-boundary";
+import { builderTransactionSchema } from "@/lib/create/kcd-transaction-schema";
+import { expectFor, newNodeId } from "@/lib/creative-core";
 
 const ROOT = uuidFor(1, 0xb10) as NodeId;
 
@@ -84,5 +88,33 @@ describe("May Lècor — torn-paper biography-wipe scene (real Builder conversio
     const registry = createRegistry(PILOT_DEFINITIONS);
     const scene = buildMaylecorBiographyScene(startingDocument(), ROOT);
     for (const node of Object.values(scene.document.nodes)) expect(registry.get(node.type)).toBeDefined();
+  });
+
+  it("survives the real production storage round-trip (documentToRows/rowsToDocument — the exact shape saved to and read back from Postgres)", () => {
+    const scene = buildMaylecorBiographyScene(startingDocument(), ROOT);
+    const reloaded = rowsToDocument(documentToRows(scene.document)).document;
+    expect(reloaded.nodes[scene.headingId]!.props.text).toBe(maylecorAboutMayBlocks()[0]!.heading);
+    expect(reloaded.nodes[scene.panelId]!.props.mask).toBe("torn");
+    expect(reloaded.nodes[scene.rootId]!.parallax).toEqual(MAYLECOR_BIOGRAPHY_PARALLAX);
+  });
+
+  it("an editor's real inspector edit (pin duration 900 → 500) survives that same save/reload storage round-trip", () => {
+    const scene = buildMaylecorBiographyScene(startingDocument(), ROOT);
+    // The exact op KcdParallaxControls issues when a person edits the "Pinned duration (px)"
+    // field (see app/components/create/kcd/parallax-controls.tsx's NumberField onCommit).
+    const edited = { ...MAYLECOR_BIOGRAPHY_PARALLAX, pin: { ...MAYLECOR_BIOGRAPHY_PARALLAX.pin, durationPx: 500 } };
+    const ops = [{ op: "setParallax" as const, id: scene.rootId, value: edited }];
+    const tx = builderTransactionSchema.parse({ txId: newNodeId(), origin: "user" as const, label: "Change parallax", ops, expect: expectFor(scene.document, ops) });
+    const saved = prepareBuilderTransaction(scene.document, tx);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    // "Save": the edited document goes through the real storage-row shape...
+    const rows = documentToRows(saved.prediction.document);
+    // "Reload": ...and comes back through the real adapter, exactly as a fresh page load would.
+    const reloaded = rowsToDocument(rows).document;
+    expect((reloaded.nodes[scene.rootId]!.parallax as typeof edited).pin.durationPx).toBe(500);
+    // Nothing else about the saved scene was disturbed by that one edit.
+    expect(reloaded.nodes[scene.headingId]!.props.text).toBe(maylecorAboutMayBlocks()[0]!.heading);
+    expect(reloaded.nodes[scene.panelId]!.props.mask).toBe("torn");
   });
 });
