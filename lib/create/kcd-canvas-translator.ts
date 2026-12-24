@@ -155,12 +155,18 @@ function kcdNodeForLayer(layer: CanvasLayer, warnings: string[]): { type: string
   return null;
 }
 
-export function kcdFromCanvasDocument(canvas: CanvasDocument, opts: { id?: string; title?: string; createId?: () => NodeId } = {}): { document: KcdDocument; warnings: string[] } {
+export type KcdFromCanvasResult = { document: KcdDocument; warnings: string[]; layerNodeIds: Record<string, NodeId> };
+
+export function kcdFromCanvasDocument(canvas: CanvasDocument, opts: { id?: string; title?: string; createId?: () => NodeId } = {}): KcdFromCanvasResult {
   const parsedCanvas = canvasDocumentSchema.parse(canvas);
   const createId = opts.createId ?? newNodeId;
   const warnings: string[] = [];
   const pages: KcdPage[] = [];
   const nodes: Record<NodeId, KcdNode> = {};
+  /** Input CanvasLayer.id -> its resulting node id, for callers (e.g. attaching an
+   * interactionAction to one specific translated layer) that need to find it afterward
+   * without guessing from props. Only translated layers appear here. */
+  const layerNodeIds: Record<string, NodeId> = {};
   let pageOrder: string | null = null;
   for (const [pageIndex, canvasPage] of parsedCanvas.pages.entries()) {
     const pageId = createId() as unknown as PageId;
@@ -188,6 +194,7 @@ export function kcdFromCanvasDocument(canvas: CanvasDocument, opts: { id?: strin
         props: check.data, overrides: {}, version: 1,
         ...(layer.locked ? { locked: true } : {}),
       };
+      layerNodeIds[layer.id] = id;
     }
   }
   const document: KcdDocument = {
@@ -202,7 +209,7 @@ export function kcdFromCanvasDocument(canvas: CanvasDocument, opts: { id?: strin
   };
   const parsed = parseDocument(documentToJson(document));
   if (!parsed.ok) throw new Error(`The translated document is invalid: ${parsed.issues[0]?.message ?? "unknown error"}.`);
-  return { document: parsed.document, warnings };
+  return { document: parsed.document, warnings, layerNodeIds };
 }
 
 function kcdLayerTypeToCanvas(type: string): CanvasLayer["type"] | null {

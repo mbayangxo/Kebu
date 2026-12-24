@@ -171,9 +171,32 @@ export const canvasDocumentSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** Advertising & Campaign Studio (roadmap §4) tagging — which ad format/platform/layout
+   * archetype this canvas was generated as, and which campaign/creative group it belongs to.
+   * Purely descriptive: nothing here changes how the canvas itself renders or edits. */
+  adCreative: z
+    .object({
+      format: z.enum(["static", "carousel", "video", "motion", "interactive", "3d", "ugc", "print", "outdoor"]),
+      platform: z.string().trim().max(40).optional(),
+      archetype: z.string().trim().max(40).optional(),
+      /** Links sibling slides/variants generated together as one concept/campaign. */
+      conceptGroupId: z.string().trim().max(40).optional(),
+      /** Carousel/slide position within its concept group. */
+      slideIndex: z.number().int().min(0).max(19).optional(),
+      /** For "3d": the immersive-space document this creative references (rendered by the
+       * existing 3D engine, never a flattened still). */
+      spaceDocumentId: z.string().trim().max(80).optional(),
+      /** For "interactive": the KCD document id this canvas was translated into, carrying a
+       * real click interaction (open-url) on its CTA — see lib/create/kcd-canvas-translator.ts. */
+      kcdDocumentId: z.string().trim().max(80).optional(),
+      generatedAt: z.string().trim().max(40).optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type CanvasDocument = z.infer<typeof canvasDocumentSchema>;
+export type AdCreativeMeta = NonNullable<CanvasDocument["adCreative"]>;
 
 export const STUDIO_DESIGN_TYPES = [
   "poster",
@@ -207,6 +230,9 @@ export const STUDIO_DESIGN_TYPES = [
   "email_header",
   "postcard",
   "lesson_plan",
+  /** Outdoor advertising (Advertising & Campaign Studio, roadmap §4) — standard US bleed-board
+   * ratio (~3.43:1), at a size usable for screen preview and large-format export alike. */
+  "billboard_landscape",
 ] as const;
 
 export type StudioDesignType = (typeof STUDIO_DESIGN_TYPES)[number];
@@ -265,6 +291,9 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       return { width: 600, height: 200 };
     case "postcard":
       return { width: 1200, height: 800 };
+    case "billboard_landscape":
+      // ~14 x 48 ft bulletin board ratio (~3.43:1), sized for preview + large-format export.
+      return { width: 2560, height: 746 };
     case "poster":
     default:
       return { width: 900, height: 1200 };

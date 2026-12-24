@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { KEBU } from "@/lib/kebu-brand";
 import type { StudioCampaignProjectRow } from "@/lib/studio/campaign-project";
+import { AD_FORMATS, AD_FORMAT_LABELS, platformsForFormat, platformSpec, type AdFormat, type AdPlatformKey } from "@/lib/studio/ad-format";
 
 type DesignRow = { id: string; title: string; design_type: string; updated_at?: string };
 
@@ -20,6 +21,17 @@ export default function CampaignDetailPage() {
   const [genBusy, setGenBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  // Advertising & Campaign Studio — format/platform-aware generation (roadmap §4), a
+  // sibling to the simple "Creative Director pack" button above.
+  const [adFormat, setAdFormat] = useState<AdFormat>("static");
+  const availablePlatforms = platformsForFormat(adFormat);
+  const [adPlatform, setAdPlatform] = useState<AdPlatformKey>(availablePlatforms[0]!);
+  const [adConceptCount, setAdConceptCount] = useState(4);
+  const [adProductImageUrl, setAdProductImageUrl] = useState("");
+  const [adCtaUrl, setAdCtaUrl] = useState("");
+  const [adBusy, setAdBusy] = useState(false);
+  const [adResult, setAdResult] = useState<{ archetypes: string[]; usedAi: boolean } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/studio/campaigns/${id}`, { credentials: "include" });
@@ -87,6 +99,52 @@ export default function CampaignDetailPage() {
       await load();
     } finally {
       setGenBusy(false);
+    }
+  }
+
+  function onAdFormatChange(next: AdFormat) {
+    setAdFormat(next);
+    const platforms = platformsForFormat(next);
+    if (!platforms.includes(adPlatform)) setAdPlatform(platforms[0]!);
+  }
+
+  async function generateAds() {
+    setAdBusy(true);
+    setError(null);
+    setNote(null);
+    setAdResult(null);
+    try {
+      const body: Record<string, unknown> = {
+        format: adFormat,
+        platform: adPlatform,
+        conceptCount: adConceptCount,
+        productImageUrl: adProductImageUrl || undefined,
+      };
+      if (adFormat === "carousel") {
+        body.slides = [
+          { headline: "Step 1" },
+          { headline: "Step 2" },
+          { headline: "Step 3" },
+        ];
+      }
+      if (adFormat === "interactive" && adCtaUrl) body.ctaUrl = adCtaUrl;
+      const res = await fetch(`/api/studio/campaigns/${id}/generate-ads`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not generate ad concepts.");
+        return;
+      }
+      setCampaign(data.campaign);
+      setNote(typeof data.message === "string" ? data.message : "Ad concepts ready.");
+      setAdResult({ archetypes: Array.isArray(data.archetypes) ? data.archetypes : [], usedAi: Boolean(data.usedAi) });
+      await load();
+    } finally {
+      setAdBusy(false);
     }
   }
 
@@ -181,6 +239,108 @@ export default function CampaignDetailPage() {
           {campaign.mood.keywords?.length ? (
             <p className="text-[11px]" style={{ color: KEBU.muted }}>
               Keywords: {campaign.mood.keywords.join(" · ")}
+            </p>
+          ) : null}
+        </section>
+
+        <section
+          className="rounded-2xl p-5 mb-6 space-y-3"
+          style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
+        >
+          <h2 className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+            Advertising &amp; Campaign Studio
+          </h2>
+          <p className="text-xs" style={{ color: KEBU.muted }}>
+            Genuinely distinct ad concepts — each one a different layout archetype, not a resize of the same design.
+          </p>
+          <div className="flex flex-wrap gap-3 items-end">
+            <label className="text-xs font-bold uppercase tracking-wider">
+              Format
+              <select
+                value={adFormat}
+                onChange={(e) => onAdFormatChange(e.target.value as AdFormat)}
+                className="block mt-1 rounded-lg border px-2 py-1 text-sm font-normal normal-case"
+                style={{ borderColor: KEBU.border }}
+              >
+                {AD_FORMATS.filter((f) => f !== "video").map((f) => (
+                  <option key={f} value={f}>
+                    {AD_FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-bold uppercase tracking-wider">
+              Platform
+              <select
+                value={adPlatform}
+                onChange={(e) => setAdPlatform(e.target.value as AdPlatformKey)}
+                className="block mt-1 rounded-lg border px-2 py-1 text-sm font-normal normal-case"
+                style={{ borderColor: KEBU.border }}
+              >
+                {availablePlatforms.map((p) => (
+                  <option key={p} value={p}>
+                    {platformSpec(p).label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {adFormat !== "carousel" ? (
+              <label className="text-xs font-bold uppercase tracking-wider">
+                Concepts
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={adConceptCount}
+                  onChange={(e) => setAdConceptCount(Math.max(1, Math.min(6, Number(e.target.value) || 1)))}
+                  className="block mt-1 rounded-lg border px-2 py-1 text-sm font-normal normal-case w-16"
+                  style={{ borderColor: KEBU.border }}
+                />
+              </label>
+            ) : null}
+          </div>
+          <label className="text-xs font-bold uppercase tracking-wider block">
+            Product photo URL (optional — already-masked cutout)
+            <input
+              type="text"
+              value={adProductImageUrl}
+              onChange={(e) => setAdProductImageUrl(e.target.value)}
+              placeholder="https://…"
+              className="block mt-1 w-full rounded-lg border px-2 py-1 text-sm font-normal normal-case"
+              style={{ borderColor: KEBU.border }}
+            />
+          </label>
+          {adFormat === "interactive" ? (
+            <label className="text-xs font-bold uppercase tracking-wider block">
+              CTA destination (real click action)
+              <input
+                type="text"
+                value={adCtaUrl}
+                onChange={(e) => setAdCtaUrl(e.target.value)}
+                placeholder="https://… or /path"
+                className="block mt-1 w-full rounded-lg border px-2 py-1 text-sm font-normal normal-case"
+                style={{ borderColor: KEBU.border }}
+              />
+            </label>
+          ) : null}
+          {adFormat === "3d" ? (
+            <p className="text-xs" style={{ color: KEBU.muted }}>
+              3D-format ads reference an existing immersive-space scene — build one in the 3D/Studio immersive
+              editor first, then attach it from there. This generator does not create new 3D scenes.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            disabled={adBusy}
+            onClick={() => void generateAds()}
+            className="rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wider text-white"
+            style={{ background: KEBU.orange }}
+          >
+            {adBusy ? "Generating…" : `Generate ${AD_FORMAT_LABELS[adFormat].toLowerCase()} concepts`}
+          </button>
+          {adResult ? (
+            <p className="text-[11px]" style={{ color: KEBU.muted }}>
+              Archetypes used: {adResult.archetypes.join(", ") || "—"} · {adResult.usedAi ? "Yandé-generated" : "template fallback (no AI key configured)"}
             </p>
           ) : null}
         </section>

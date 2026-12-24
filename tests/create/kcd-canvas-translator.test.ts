@@ -50,6 +50,21 @@ describe("kcdFromCanvasDocument", () => {
     expect(nodes.filter((n) => n.id !== root.id).every((n) => n.parentId === root.id)).toBe(true);
   });
 
+  it("returns layerNodeIds mapping every translated input layer's own id to its real resulting node id", () => {
+    const canvas = emptyCanvasDocument({ width: 1080, height: 1080 });
+    canvas.pages[0]!.layers = [
+      layer({ id: "headline", type: "text", x: 0, y: 0, width: 200, height: 40, text: "Hi" }),
+      layer({ id: "cta", type: "rect", x: 0, y: 0, width: 200, height: 40, fill: "#ff0000" }),
+      layer({ id: "deco", type: "icon", x: 0, y: 0, width: 20, height: 20 }),
+    ];
+    const { document, layerNodeIds, warnings } = kcdFromCanvasDocument(canvas);
+    expect(Object.keys(layerNodeIds).sort()).toEqual(["cta", "headline"]);
+    expect(document.nodes[layerNodeIds.headline!]!.type).toBe("text");
+    expect(document.nodes[layerNodeIds.cta!]!.type).toBe("group");
+    expect(layerNodeIds.deco).toBeUndefined();
+    expect(warnings).toHaveLength(1);
+  });
+
   it("skips icon/line/frame layers (no honest native equivalent) with a clear, specific warning — never a misleading approximation", () => {
     const canvas = emptyCanvasDocument({ width: 400, height: 400 });
     canvas.pages[0]!.layers = [

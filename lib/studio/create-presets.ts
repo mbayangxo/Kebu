@@ -265,6 +265,14 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     ...artboardSize("digital_planner"),
     group: "document",
   },
+  {
+    id: "billboard_landscape",
+    label: "Billboard",
+    designType: "billboard_landscape",
+    description: "Outdoor, wide",
+    ...artboardSize("billboard_landscape"),
+    group: "print",
+  },
 ];
 
 export function getCreatePreset(id: string): StudioCreatePreset | undefined {
