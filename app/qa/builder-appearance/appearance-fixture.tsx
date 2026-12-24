@@ -9,6 +9,10 @@ import { YandeAppearanceFixture } from "./yande-appearance-fixture";
 import { NativeInspectorFixture } from "./native-inspector-fixture";
 import { ParallaxFixture } from "./parallax-fixture";
 import { PageTransitionFixture } from "./page-transition-fixture";
+import { CreativePresetFixture } from "./creative-preset-fixture";
+import { KineticTextFixture } from "./kinetic-text-fixture";
+import { InteractionActionFixture } from "./interaction-action-fixture";
+import { AmbientMotionFixture } from "./ambient-motion-fixture";
 import { MaylecorBiographyFixture } from "./maylecor-biography-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
@@ -39,6 +43,18 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <PageTransitionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <CreativePresetFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <KineticTextFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <InteractionActionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <AmbientMotionFixture />
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <MaylecorBiographyFixture />

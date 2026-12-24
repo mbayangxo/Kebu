@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { nativeInteractionFrame, nativeMotionEnabled, nativeMotionFrames, type Device, type NativeInteraction, type NativeMotion } from "@/lib/creative-core";
+import { isAmbientMotionPreset, nativeInteractionFrame, nativeMotionEnabled, nativeMotionFrames, type Device, type NativeInteraction, type NativeMotion } from "@/lib/creative-core";
 
 /** Visible SSR content; animation owns separate wrappers, never authored transforms. */
 export function KcdNativeMotion({ id, motion, interaction, device, runtime, children }: {
@@ -23,7 +23,11 @@ export function KcdNativeMotion({ id, motion, interaction, device, runtime, chil
     const play = () => {
       if (!motion || !eligible() || !host.getClientRects().length) return;
       animation?.cancel(); observer?.disconnect(); observer = undefined;
-      animation = host.animate(nativeMotionFrames(motion), { duration: motion.duration, delay: motion.delay, easing: motion.easing, fill: "none" });
+      // Ambient presets (spin/float/bob) have no end state to hold — they loop for as
+      // long as this element is armed and motion is enabled, the same "idle flourish"
+      // every pre-existing legacy ambient-motion layer already behaved like, never a
+      // one-shot entrance.
+      animation = host.animate(nativeMotionFrames(motion), { duration: motion.duration, delay: motion.delay, easing: motion.easing, fill: "none", iterations: isAmbientMotionPreset(motion.preset) ? Infinity : 1 });
       host.dataset.kcdMotionState = "playing";
       animation.onfinish = () => { host.dataset.kcdMotionState = "idle"; animation = undefined; };
     };

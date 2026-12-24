@@ -29,7 +29,7 @@ export type LegacySectionType = (typeof SECTION_TYPES)[number];
  * preserved; whether a renderer realizes them is its manifest's decision (preflight surfaces it).
  */
 const LEGACY_CAPABILITIES: readonly Capability[] = [
-  "layout.flow", "responsive.overrides", "text.edit", "media", "a11y", "links", "motion", "interaction", "parallax", "dataBinding",
+  "layout.flow", "responsive.overrides", "text.edit", "media", "a11y", "links", "motion", "interaction", "parallax", "interactionAction", "dataBinding",
 ];
 
 export function legacyDefinition(sectionType: LegacySectionType): NodeTypeDefinition {

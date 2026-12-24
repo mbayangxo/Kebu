@@ -110,6 +110,41 @@ export type ObjectKeyframe = z.infer<typeof objectKeyframeSchema>;
  */
 const modelUrlSchema = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path link.");
 
+/**
+ * An https:// or /path link, same convention as every other asset URL in
+ * this schema, OR a small embedded `data:audio/` URI — unlike an image or a
+ * 3D model, a short interaction sound (a click, a chime) is often tiny
+ * enough to author inline without a trip through the asset library, and it
+ * keeps this field self-contained for anyone testing or previewing a space
+ * offline.
+ */
+const audioUrlSchema = z.string().max(4000).refine((u) => u.startsWith("https://") || u.startsWith("data:audio/") || (u.startsWith("/") && !u.startsWith("//")), "Use an https://, /path or data:audio/ link.");
+
+/**
+ * Real positional (3D) audio for this object: the sound plays from the
+ * object's own place in the room, and a visitor's browser attenuates and
+ * pans it by the real distance/direction from the camera (three.js's
+ * PositionalAudio, a thin wrapper over the actual Web Audio PannerNode —
+ * not a flat/ambient "background track"). Absent = this object stays
+ * silent, exactly as before this field existed. Playback is gated behind a
+ * real visitor gesture (the space's own sound toggle): browsers refuse to
+ * start audio before one, so this is a fact about the runtime, not an
+ * authoring restriction.
+ */
+export const spaceAudioSchema = z.object({
+  /** Absent = turned on but no sound file chosen yet (plays nothing) — the same "half-configured, still a valid document" state a placed "model" object with no modelUrl allows. */
+  url: audioUrlSchema.optional(),
+  /** 0 = silent, 1 = unattenuated at/inside refDistance. */
+  volume: z.number().min(0).max(1).default(1),
+  /** Loops for as long as the space's sound is on; off = plays once per enable. */
+  loop: z.boolean().default(true),
+  /** Metres from the object within which it plays at full `volume`. */
+  refDistance: z.number().min(0.1).max(50).default(2),
+  /** Metres from the object beyond which it is inaudible. */
+  maxDistance: z.number().min(1).max(200).default(30),
+});
+export type SpaceAudio = z.infer<typeof spaceAudioSchema>;
+
 export const spaceObjectSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
@@ -272,6 +307,8 @@ export const spaceObjectSchema = z
         tetherTo: vec3.optional(),
       })
       .optional(),
+    /** Positional sound this object plays from its own place in the room (see `spaceAudioSchema`). Independent of `physics`/`animation` — a sound source can also fall, swing or spin. */
+    audio: spaceAudioSchema.optional(),
   })
   .superRefine((o, ctx) => {
     if (o.type === "model" && !o.modelUrl) {
