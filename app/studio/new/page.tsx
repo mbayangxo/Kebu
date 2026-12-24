@@ -79,6 +79,7 @@ function NewStudioDesignInner() {
 
   const [tab, setTab] = useState<"blank" | "ai">("blank");
   const [creationMode, setCreationMode] = useState<StudioCreationMode>("create_for_me");
+  const [aiOutput, setAiOutput] = useState<"campaign" | "presentation">("campaign");
   const [businessName, setBusinessName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -142,6 +143,24 @@ function NewStudioDesignInner() {
     setError(null);
     setNote(null);
     try {
+      if (aiOutput === "presentation") {
+        const res = await fetch("/api/studio/generate-presentation", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: prompt.trim(),
+            businessName: businessName.trim() || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.design?.id) throw new Error(data.error ?? "Could not generate the presentation.");
+        if (data.fallback && !data.usedAi) setNote("Kebu used the local editable deck engine instead of returning an empty result.");
+        if (typeof data.historyWarning === "string") setNote(data.historyWarning);
+        router.push(`/studio/${data.design.id}`);
+        return;
+      }
+
       const res = await fetch("/api/studio/generate", {
         method: "POST",
         credentials: "include",
@@ -276,16 +295,29 @@ function NewStudioDesignInner() {
                 <textarea required minLength={8} maxLength={800} rows={7} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Launch my skincare line in Dakar. I need a sharp, editorial social campaign that still feels warm and local." className="mt-6 w-full resize-y rounded-[20px] border border-black/10 bg-[#FFFCF8] p-4 text-sm leading-6 outline-none focus:border-black/30" />
                 <div className="mt-4 grid gap-2 sm:grid-cols-2">
                   {([
-                    ["create_for_me", "Create for me", "Give me an editable first direction."],
-                    ["teach_me", "Build with me", "Create it and explain the visual choices as I work."],
-                  ] as const).map(([mode, title, description]) => (
-                    <button key={mode} type="button" onClick={() => setCreationMode(mode)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: creationMode === mode ? KEBU.orange : "rgba(0,0,0,.10)", background: creationMode === mode ? "rgba(255,106,0,.06)" : "white" }}>
+                    ["campaign", "Campaign pack", "Instagram post, story and a flyer."],
+                    ["presentation", "Presentation deck", "A multi-slide, editable deck to pitch or present."],
+                  ] as const).map(([output, title, description]) => (
+                    <button key={output} type="button" onClick={() => setAiOutput(output)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: aiOutput === output ? KEBU.orange : "rgba(0,0,0,.10)", background: aiOutput === output ? "rgba(255,106,0,.06)" : "white" }}>
                       <span className="block text-[11px] font-black">{title}</span>
                       <span className="mt-1 block text-[9px] leading-relaxed text-black/45">{description}</span>
                     </button>
                   ))}
                 </div>
-                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : "Create direction →"}</button>
+                {aiOutput === "campaign" ? (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {([
+                      ["create_for_me", "Create for me", "Give me an editable first direction."],
+                      ["teach_me", "Build with me", "Create it and explain the visual choices as I work."],
+                    ] as const).map(([mode, title, description]) => (
+                      <button key={mode} type="button" onClick={() => setCreationMode(mode)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: creationMode === mode ? KEBU.orange : "rgba(0,0,0,.10)", background: creationMode === mode ? "rgba(255,106,0,.06)" : "white" }}>
+                        <span className="block text-[11px] font-black">{title}</span>
+                        <span className="mt-1 block text-[9px] leading-relaxed text-black/45">{description}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : aiOutput === "presentation" ? "Create deck →" : "Create direction →"}</button>
               </form>
             )}
 

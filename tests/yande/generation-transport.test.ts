@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { buildStructuredSiteFromBrief, generateWebsiteWithAi } from "@/lib/create/ai-generate";
 import { createWebsiteBriefSchema } from "@/lib/create/website-schema";
 import { generateStudioCampaignWithAi, studioGenerateBriefSchema } from "@/lib/studio/ai-generate";
+import { generateStudioPresentationWithAi, studioPresentationBriefSchema } from "@/lib/studio/ai-presentation";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 
 vi.mock("server-only", () => ({}));
@@ -58,6 +59,16 @@ afterEach(() => vi.unstubAllEnvs());
 const brief = () => createWebsiteBriefSchema.parse({ mode: "ai", businessName: "Test artist", category: "music", countryCode: "SN", locale: "en", description: "Artist portfolio using only supplied facts and approved photographs.", desiredPages: ["home", "music", "videos"] });
 const studioBrief = () => studioGenerateBriefSchema.parse({ prompt: "Create a campaign for my Dakar skincare launch", businessName: "Test brand" });
 const packText = JSON.stringify({ designs: [{ title: "Launch", designType: "instagram_post", headline: "Our launch", businessName: "Test brand" }] });
+const presentationBrief = () => studioPresentationBriefSchema.parse({ prompt: "Pitch my Dakar skincare brand to a distributor", businessName: "Test brand", slideCount: 4 });
+const deckText = JSON.stringify({
+  title: "Test brand",
+  slides: [
+    { heading: "Test brand", body: ["Skincare made in Dakar"], layout: "title" },
+    { heading: "The problem", body: ["Imported skincare is expensive", "Local ingredients are underused"], layout: "content" },
+    { heading: "The product", body: ["Natural oils, locally sourced", "Editorial packaging"], layout: "content" },
+    { heading: "Thank you", body: ["Contact: hello@testbrand.example"], layout: "closing" },
+  ],
+});
 
 describe("Builder and Studio through the shared Yande transport", () => {
   it("sends the actual Builder request and records its authenticated owner", async () => {
@@ -137,5 +148,46 @@ describe("Builder and Studio through the shared Yande transport", () => {
     replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
     expect(await generateWebsiteWithAi(brief(), "owner")).toMatchObject({ ok: true, usedAi: true });
     expect(requests).toHaveLength(1);
+  });
+
+  it("generates a schema-valid, editable multi-slide Studio deck and records the same owner", async () => {
+    replies.push({ text: deckText });
+    const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, title: "Test brand" });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(result.canvas.pages).toHaveLength(4);
+    expect(result.canvas.pages[0]!.layers.some(l => l.text?.includes("Test brand"))).toBe(true);
+    expect(result.canvas.pages[1]!.layers.some(l => l.text?.includes("Imported skincare"))).toBe(true);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].model).toBe("claude-sonnet-5-5");
+    expect(requests[0].system).toContain("one Kebu AI system");
+    expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user_id: "deck-owner", feature: "studio_presentation_generate", outcome: "ok" }));
+  });
+
+  it("never calls a truncated deck an AI success", async () => {
+    replies.push({ text: deckText, stop: "max_tokens" });
+    const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "deck-owner", outcome: "error" }));
+  });
+
+  it("falls back honestly when the model's JSON does not match the deck schema", async () => {
+    replies.push({ text: JSON.stringify({ not: "a deck" }) });
+    const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(result.canvas.pages.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the explicitly labelled local deck engine available without credentials", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    const result = await generateStudioPresentationWithAi(presentationBrief(), "deck-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(requests).toHaveLength(0);
+    expect(insert).not.toHaveBeenCalled();
   });
 });
