@@ -6,6 +6,7 @@ import { canonicalStringify, visualEffectStyle } from "@/lib/creative-core";
 import { primitivePropertyOperations } from "@/lib/create/kcd-primitive-operations";
 import { createKcdPublishedSnapshot, readKcdPublishedSnapshot } from "@/lib/create/kcd-published-snapshot";
 import { KcdPrimitiveSubtree } from "@/app/components/create/kcd/primitive-subtree";
+import { collageVideoClip } from "@/lib/create/collage-video";
 import { artDirectionFixture } from "./fixtures/art-direction";
 
 describe("native visual effects", () => {
@@ -26,5 +27,10 @@ describe("native visual effects", () => {
   const html=renderToStaticMarkup(createElement(KcdPrimitiveSubtree,{document:f.doc,rootId:f.root,device:"desktop",responsive:true}));
   expect(html).toContain("clip-path:ellipse(50% 50% at 50% 50%)");expect(html).toContain("clip-path:polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)!important");expect(html).toContain("rotate(25deg) scale(1, 1)");expect(html.match(new RegExp(`<[a-z][^>]*data-kcd-node-id="${f.image}"`,"g"))).toHaveLength(1);
   expect(visualEffectStyle({})).toMatchObject({opacity:1,clipPath:"none"});
+ });
+ it("the native torn-paper mask reuses the exact same clip-path as the legacy collage video torn frame — one torn edge, not two", () => {
+  expect(visualEffectStyle({ mask: "torn" }).clipPath).toBe(collageVideoClip("torn"));
+  const f=artDirectionFixture();
+  expect(primitivePropertyOperations(f.doc.nodes[f.image],"desktop","mask","torn")).toMatchObject([{op:"setProp",path:"mask",value:"torn"}]);
  });
 });
