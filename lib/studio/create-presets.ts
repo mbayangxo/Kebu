@@ -258,6 +258,14 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     group: "document",
   },
   {
+    id: "moodboard",
+    label: "Moodboard",
+    designType: "moodboard",
+    description: "Mood, palette & type direction",
+    ...artboardSize("moodboard"),
+    group: "document",
+  },
+  {
     id: "digital_planner",
     label: "Digital planner",
     designType: "digital_planner",

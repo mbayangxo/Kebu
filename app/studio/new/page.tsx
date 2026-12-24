@@ -45,6 +45,7 @@ const PRESET_ACCENTS: Record<string, string> = {
   email_header: "#2667FF",
   postcard: "#0E9F6E",
   lesson_plan: "#2F9E44",
+  moodboard: "#E64980",
 };
 
 const MOSAIC = [
@@ -79,7 +80,7 @@ function NewStudioDesignInner() {
 
   const [tab, setTab] = useState<"blank" | "ai">("blank");
   const [creationMode, setCreationMode] = useState<StudioCreationMode>("create_for_me");
-  const [aiOutput, setAiOutput] = useState<"campaign" | "presentation">("campaign");
+  const [aiOutput, setAiOutput] = useState<"campaign" | "presentation" | "moodboard">("campaign");
   const [businessName, setBusinessName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -157,6 +158,23 @@ function NewStudioDesignInner() {
         if (!res.ok || !data.design?.id) throw new Error(data.error ?? "Could not generate the presentation.");
         if (data.fallback && !data.usedAi) setNote("Kebu used the local editable deck engine instead of returning an empty result.");
         if (typeof data.historyWarning === "string") setNote(data.historyWarning);
+        router.push(`/studio/${data.design.id}`);
+        return;
+      }
+
+      if (aiOutput === "moodboard") {
+        const res = await fetch("/api/studio/generate-moodboard", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: prompt.trim(),
+            businessName: businessName.trim() || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.design?.id) throw new Error(data.error ?? "Could not generate the moodboard.");
+        if (data.fallback && !data.usedAi) setNote("Kebu used the local editable moodboard engine instead of returning an empty result.");
         router.push(`/studio/${data.design.id}`);
         return;
       }
@@ -293,10 +311,11 @@ function NewStudioDesignInner() {
                 <p className="text-[9px] font-black uppercase tracking-[.16em]" style={{ color: KEBU.orange }}>Creative direction</p>
                 <h2 className="mt-2 max-w-xl text-4xl font-black leading-[.95] tracking-[-.045em]" style={{ fontFamily: "var(--font-fraunces)" }}>Tell Kebu what you are trying to make happen.</h2>
                 <textarea required minLength={8} maxLength={800} rows={7} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Launch my skincare line in Dakar. I need a sharp, editorial social campaign that still feels warm and local." className="mt-6 w-full resize-y rounded-[20px] border border-black/10 bg-[#FFFCF8] p-4 text-sm leading-6 outline-none focus:border-black/30" />
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
                   {([
                     ["campaign", "Campaign pack", "Instagram post, story and a flyer."],
                     ["presentation", "Presentation deck", "A multi-slide, editable deck to pitch or present."],
+                    ["moodboard", "Moodboard", "Mood words, a color palette and a real type pairing."],
                   ] as const).map(([output, title, description]) => (
                     <button key={output} type="button" onClick={() => setAiOutput(output)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: aiOutput === output ? KEBU.orange : "rgba(0,0,0,.10)", background: aiOutput === output ? "rgba(255,106,0,.06)" : "white" }}>
                       <span className="block text-[11px] font-black">{title}</span>
@@ -317,7 +336,7 @@ function NewStudioDesignInner() {
                     ))}
                   </div>
                 ) : null}
-                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : aiOutput === "presentation" ? "Create deck →" : "Create direction →"}</button>
+                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : aiOutput === "presentation" ? "Create deck →" : aiOutput === "moodboard" ? "Create moodboard →" : "Create direction →"}</button>
               </form>
             )}
 

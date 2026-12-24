@@ -6,8 +6,10 @@ import { createWebsiteBriefSchema } from "@/lib/create/website-schema";
 import { generateStudioCampaignWithAi, studioGenerateBriefSchema } from "@/lib/studio/ai-generate";
 import { generateStudioPresentationWithAi, studioPresentationBriefSchema } from "@/lib/studio/ai-presentation";
 import { generateStudioVideoWithAi, studioVideoBriefSchema } from "@/lib/studio/ai-video";
+import { generateStudioMoodboardWithAi, studioMoodboardBriefSchema } from "@/lib/studio/ai-moodboard";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 import { studioCompositionSchema } from "@/lib/studio/composition";
+import { STUDIO_FONTS_CATALOG } from "@/lib/studio/fonts-catalog";
 import { yandeChat } from "@/lib/yande/gateway";
 
 vi.mock("server-only", () => ({}));
@@ -84,6 +86,21 @@ const videoText = JSON.stringify({
     { name: "Why it matters", caption: "Made for everyday Dakar life", durationMs: 3000 },
     { name: "Call to action", caption: "Shop on WhatsApp today", durationMs: 2000 },
   ],
+});
+const moodboardBrief = () => studioMoodboardBriefSchema.parse({ prompt: "A warm, editorial skincare brand from Dakar", businessName: "Test brand" });
+const realHeadlineFont = STUDIO_FONTS_CATALOG.find(f => f.role === "display")!.family;
+const realBodyFont = STUDIO_FONTS_CATALOG.find(f => f.role === "body")!.family;
+const moodboardText = JSON.stringify({
+  title: "Test brand",
+  moodWords: ["Warm", "Editorial", "Confident"],
+  palette: [
+    { hex: "#1C1A45", name: "Midnight" },
+    { hex: "#E05A2B", name: "Clay" },
+    { hex: "#FAFAF8", name: "Sand" },
+    { hex: "#111111", name: "Ink" },
+  ],
+  typography: { headlineFont: realHeadlineFont, bodyFont: realBodyFont, rationale: "A confident editorial pairing." },
+  directionNote: "Warm, locally-sourced skincare with an editorial, confident visual tone.",
 });
 
 describe("Builder and Studio through the shared Yande transport", () => {
@@ -195,6 +212,45 @@ describe("Builder and Studio through the shared Yande transport", () => {
     replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
     await generateWebsiteWithAi(brief(), "owner");
     expect(fetchReferenceImages).not.toHaveBeenCalled();
+  });
+
+  it("generates a schema-valid, editable moodboard using a real Studio font pairing and records the same owner", async () => {
+    replies.push({ text: moodboardText });
+    const result = await generateStudioMoodboardWithAi(moodboardBrief(), "mood-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, title: "Test brand" });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(result.canvas.pages).toHaveLength(1);
+    const headline = result.canvas.layers.find(l => l.name === "Headline specimen");
+    expect(headline?.fontFamily).toBe(realHeadlineFont);
+    expect(result.canvas.layers.some(l => l.type === "image")).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].model).toBe("claude-sonnet-5-5");
+    expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user_id: "mood-owner", feature: "studio_moodboard_generate", outcome: "ok" }));
+  });
+
+  it("falls back to a real, loadable font when the model proposes one outside Kebu's catalog", async () => {
+    replies.push({ text: JSON.stringify({ ...JSON.parse(moodboardText), typography: { headlineFont: "Not A Real Font", bodyFont: "Also Fake", rationale: "x" } }) });
+    const result = await generateStudioMoodboardWithAi(moodboardBrief(), "mood-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true });
+    if (!result.ok) throw new Error(result.error);
+    const headline = result.canvas.layers.find(l => l.name === "Headline specimen");
+    expect(STUDIO_FONTS_CATALOG.some(f => f.family === headline?.fontFamily)).toBe(true);
+  });
+
+  it("never calls a truncated moodboard an AI success", async () => {
+    replies.push({ text: moodboardText, stop: "max_tokens" });
+    const result = await generateStudioMoodboardWithAi(moodboardBrief(), "mood-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "mood-owner", outcome: "error" }));
+  });
+
+  it("keeps the explicitly labelled local moodboard engine available without credentials", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    const result = await generateStudioMoodboardWithAi(moodboardBrief(), "mood-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(requests).toHaveLength(0);
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it("generates a schema-valid, editable multi-slide Studio deck and records the same owner", async () => {

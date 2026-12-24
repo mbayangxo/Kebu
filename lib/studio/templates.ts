@@ -408,7 +408,8 @@ export function studioTemplateAspect(designType: StudioDesignType): "square" | "
     designType === "spotify_banner" ||
     designType === "certificate_landscape" ||
     designType === "email_header" ||
-    designType === "postcard"
+    designType === "postcard" ||
+    designType === "moodboard"
   ) return "landscape";
   return "square";
 }

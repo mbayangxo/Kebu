@@ -23,8 +23,9 @@
  * without widening the SQL constraint, this test (not just a reader
  * tracing both files by hand) fails.
  *
- * Migration under test: 20261223120000_studio_design_type_check_expansion.sql
- * (applied here after its real prerequisites: 004_create_projects.sql,
+ * Migrations under test: 20261223120000_studio_design_type_check_expansion.sql
+ * and 20261224020000_studio_moodboard_design_type.sql (applied here after
+ * their real prerequisites: 004_create_projects.sql,
  * 20260919101806_kebu_id_draft_business.sql,
  * 20260919101808_site_products_and_create_designs.sql,
  * 20260920114000_studio_design_type_alignment.sql — the exact migration
@@ -80,6 +81,7 @@ describe.skipIf(SKIP)("create_designs_design_type_check (real Postgres)", () => 
       await c.query(sql("supabase/migrations/20260919101808_site_products_and_create_designs.sql"));
       await c.query(sql("supabase/migrations/20260920114000_studio_design_type_alignment.sql"));
       await c.query(sql("supabase/migrations/20261223120000_studio_design_type_check_expansion.sql"));
+      await c.query(sql("supabase/migrations/20261224020000_studio_moodboard_design_type.sql"));
 
       const owner = await c.query(
         `INSERT INTO auth.users (email) VALUES ('design-type-probe@example.test') RETURNING id`,

@@ -207,6 +207,7 @@ export const STUDIO_DESIGN_TYPES = [
   "email_header",
   "postcard",
   "lesson_plan",
+  "moodboard",
 ] as const;
 
 export type StudioDesignType = (typeof STUDIO_DESIGN_TYPES)[number];
@@ -265,6 +266,8 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       return { width: 600, height: 200 };
     case "postcard":
       return { width: 1200, height: 800 };
+    case "moodboard":
+      return { width: 1600, height: 1000 };
     case "poster":
     default:
       return { width: 900, height: 1200 };
@@ -553,6 +556,7 @@ function defaultBgForDesignType(designType: StudioDesignType): string {
     case "lesson_plan":
     case "book_cover":
     case "invitation":
+    case "moodboard":
       return "#FFFFFF";
     case "banner":
     case "youtube_banner":
