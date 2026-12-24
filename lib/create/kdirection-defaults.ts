@@ -126,8 +126,66 @@ export const KDIRECTION_SOCIAL_DEFAULTS = [
   },
 ] as const;
 
+/**
+ * The real live K-Direction Airlines / KD001 / boarding-pass / 3D-cabin home
+ * (www.k-direction.com today), fully editable through these fields — not a
+ * hardcoded component the Builder editor can't reach. Values mirror the
+ * content that used to be hardcoded in label-flight.tsx exactly, so applying
+ * this to the real saved project changes nothing a visitor sees, only what
+ * the owner can now edit in the Builder inspector.
+ */
+export function defaultKdirectionFlightProps() {
+  return {
+    airlineName: "K-Direction Airlines",
+    flightCode: "KD001",
+    headerBrand: "K↗ DIRECTION",
+    headlineLine1: "Taking",
+    headlineLine2: "flight.",
+    navLabelLabel: "Artists",
+    navLabelHref: "https://www.k-direction.com/about",
+    navLabelText: "Label",
+    navContactLabel: "Contact ↗",
+    navContactHref: "https://www.k-direction.com/contact",
+    heroWindowImage: "/templates/maylecor/portrait.jpg",
+    heroWindowAlt: "May Lècor",
+    boardingArtistName: "May Lècor",
+    boardingRoute: "New York → Dakar",
+    boardingSubtitle: "Artist introduction　 ·　 K-Direction",
+    boardingPrimaryLabel: "Enter May’s world ↗",
+    boardingPrimaryHref: "https://www.maylecor.com/",
+    boardingSecondaryLabel: "Explore May’s artist profile ↓",
+    departuresLabel: "Departures　 /　 Artist roster",
+    bookingEmail: "Bookings@k-direction.com",
+    bookingLabel: "Booking enquiries ↗",
+    artistKicker: "K Direction artist roster",
+    pressImage: "/templates/maylecor/press-photoshoot.png",
+    pressImageAlt: "May Lècor in a pink dress against a wall of roses",
+    pressCaption: "May Lècor · Press photography",
+    artistBio:
+      "A New York African love story. May Lècor brings her West African roots and New York upbringing into her music and visual work.",
+    artistLinks: [
+      { label: "Music ↗", href: "https://www.maylecor.com/music" },
+      { label: "Press ↗", href: "https://www.maylecor.com/press" },
+      { label: "Book May ↗", href: "mailto:Bookings@k-direction.com" },
+    ],
+    footerTagline: "Independent record label",
+    footerLinkLabel: "Artist news →",
+    footerLinkHref: "https://www.maylecor.com/updates",
+  };
+}
+
+/** Same as `defaultKdirectionHomeProps()` but with `layout: "flight"` — the real live design. */
+export function defaultKdirectionFlightHomeProps() {
+  return {
+    ...defaultKdirectionHomeProps(),
+    layout: "flight" as const,
+    flight: defaultKdirectionFlightProps(),
+  };
+}
+
 export function defaultKdirectionHomeProps() {
   return {
+    layout: "classic" as const,
     brandLine1: "K",
     brandLine2: "DIRECTION",
     showMirrorLogo: true,
@@ -240,9 +298,18 @@ export function normalizeKdirectionHomeProps(props: Record<string, unknown>): Re
     backgroundImage = "";
   }
 
+  const layout = props.layout === "flight" ? "flight" : "classic";
+  const flightDefaults = defaultKdirectionFlightProps();
+  const flight =
+    props.flight && typeof props.flight === "object"
+      ? { ...flightDefaults, ...(props.flight as Record<string, unknown>) }
+      : flightDefaults;
+
   return {
     ...next,
     ...props,
+    layout,
+    flight,
     backgroundCss: missingWixBg ? next.backgroundCss : props.backgroundCss,
     backgroundImage,
     collagePhotos: missingCollage || collageHasBlocked

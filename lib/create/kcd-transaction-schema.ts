@@ -13,7 +13,7 @@ const fields = {
   overrides: z.strictObject({ tablet: bag.optional(), mobile: bag.optional() }),
   responsiveState: responsiveStateSchema.optional(), visibility: nodeVisibilitySchema.optional(),
   a11y: nodeA11ySchema.optional(), motion: z.unknown().optional(),
-  interaction: z.unknown().optional(), dataBinding: z.unknown().optional(),
+  interaction: z.unknown().optional(), parallax: z.unknown().optional(), interactionAction: z.unknown().optional(), dataBinding: z.unknown().optional(),
   locked: z.boolean().optional(), unknown: bag.optional(),
 };
 const newNode = z.strictObject(fields);
@@ -24,6 +24,7 @@ const pageFields = {
   id, slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(1).max(60),
   title: z.string().trim().min(1).max(120), orderKey: z.string(),
   deviceLayout: z.strictObject({ tablet: deviceCompositionSchema.optional(), mobile: deviceCompositionSchema.optional() }),
+  pageTransition: z.unknown().optional(),
   unknown: bag.optional(),
 };
 const newPage = z.strictObject(pageFields);
@@ -62,7 +63,7 @@ export const builderTransactionSchema = z.strictObject({
   expect: z.record(id, z.number().int().positive()),
   ops: z.array(z.discriminatedUnion("op", [
     z.strictObject({ op: z.literal("insertPage"), page: newPage }),
-    z.strictObject({ op: z.literal("updatePage"), pageId: id, title: pageFields.title.optional(), slug: pageFields.slug.optional() }),
+    z.strictObject({ op: z.literal("updatePage"), pageId: id, title: pageFields.title.optional(), slug: pageFields.slug.optional(), pageTransition: z.unknown().optional() }),
     z.strictObject({ op: z.literal("movePage"), pageId: id, orderKey: z.string() }),
     z.strictObject({ op: z.literal("removePage"), pageId: id }),
     z.strictObject({ op: z.literal("restorePage"), page: kcdPageResponseSchema, nodes: z.array(restored) }),
@@ -76,6 +77,6 @@ export const builderTransactionSchema = z.strictObject({
     z.strictObject({ op: z.literal("setOverride"), id, device, key: z.string(), value }),
     z.strictObject({ op: z.literal("clearOverride"), id, device, key: z.string().optional() }),
     z.strictObject({ op: z.literal("setDeviceComposition"), pageId: id, device, composition: deviceCompositionSchema.nullable() }),
-    nodeValue("setA11y"), nodeValue("setVisibility"), nodeValue("setLocked"), nodeValue("setResponsiveState"), nodeValue("setMotion"), nodeValue("setInteraction"),
+    nodeValue("setA11y"), nodeValue("setVisibility"), nodeValue("setLocked"), nodeValue("setResponsiveState"), nodeValue("setMotion"), nodeValue("setInteraction"), nodeValue("setParallax"), nodeValue("setInteractionAction"),
   ])).min(1).max(TX_LIMITS.maxOps),
 }).transform((value) => value as Transaction);

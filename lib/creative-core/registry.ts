@@ -25,6 +25,8 @@ export const CAPABILITIES = [
   "links",
   "motion",
   "interaction",
+  "parallax",
+  "interactionAction",
   "component",
   "dataBinding",
 ] as const;
@@ -158,6 +160,8 @@ export function storedCapabilities(node: KcdNode, def: NodeTypeDefinition | unde
   const used = new Set<Capability>();
   if (node.motion !== undefined) used.add("motion");
   if (node.interaction !== undefined) used.add("interaction");
+  if (node.parallax !== undefined) used.add("parallax");
+  if (node.interactionAction !== undefined) used.add("interactionAction");
   if (node.dataBinding !== undefined) used.add("dataBinding");
   if (node.a11y !== undefined) used.add("a11y");
   if (node.visibility !== undefined || hasOverrideValues(node)) used.add("responsive.overrides");
@@ -245,6 +249,8 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   links: "links",
   motion: "motion",
   interaction: "interactions",
+  parallax: "parallax",
+  interactionAction: "click actions",
   component: "components",
   dataBinding: "data connections",
 };

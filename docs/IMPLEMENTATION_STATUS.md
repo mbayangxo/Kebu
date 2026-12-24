@@ -1,5 +1,61 @@
 # Kebu — Implementation Status
 
+## December 24 — Stage 2 complete: all five flagship websites reach the same real-evidence bar (IMPLEMENTED, locally TESTED)
+
+Branch `feature/mayjor-good-stage2`, built on `feature/dklns-stage2` — the fifth and final Stage 2 flagship site. May Lècor, K-Direction, NDAOAN House and DKLNS are all DONE at the library/template level (see their own dated entries below and `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s per-site sections).
+
+Recovery first: For The Mayjor Good's real multi-page foundation site (`lib/create/mayjor-good-site.ts`) is already correctly built with no donations (member updates, not a giving flow), confirmed by a real 6-test e2e suite re-run 6/6 clean. A prior agent had already done careful, real recovery-and-planning work directly on the saved project: `lib/create/mayjor-good-upgrade-plan.ts` proposes an additive-only Give→Updates migration with a snapshot-protected apply path, prepared but deliberately not applied pending three owner CTA decisions (`docs/MAYJOR-GOOD-UPGRADE-REVIEW.md`) — re-ran its 15 unit tests, 15/15 clean, nothing to redo.
+
+Checked explicitly for the NDAOAN/DKLNS shape of bug (hardcoded nav chrome on a hand-built landing route) — not present here; the real project renders through the ordinary `SiteRenderer`, no hardcoded component stands in for it.
+
+**Real gap found, different shape:** `my-sites-grid.tsx`'s "View public site" shortcut mapped Mayjor Good's project to an unrelated, separately authored static pitch page (`/templates/maylecor/for-the-mayjor-good.html`), not its own real site. Fixed by removing the wrong mapping — no replacement substituted, since the card's own existing "Visit" link already shows the real project correctly.
+
+Evidence: 5 unit tests (`tests/create/my-sites-portfolio-link.test.ts`); the pre-existing 6-test e2e suite and the upgrade-plan's 15 tests re-ran clean. No dedicated browser gate for this specific fix — a pure routing-correctness change with a trivial, already-covered render branch. Full regression: 8,410 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+**Stage 2 overall:** all five flagship websites (May Lècor, K-Direction, NDAOAN House, DKLNS, For The Mayjor Good) are DONE at the library/template level, each on its own pushed branch, each with a real gap found through genuine recovery, fixed at the root using real Builder/Studio/3D mechanisms (never a site-specific hack), real tests, and — where there was a real visual/interactive surface to verify — a real-Chromium browser gate. No live production project was written to anywhere in Stage 2; every prepared production migration stops short of the real saved project pending the owner's own authorization. See `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s "All five Stage 2 flagship websites — summary" table for the full per-site accounting.
+
+## December 24 — DKLNS's real landing page gets the same real site nav fix as NDAOAN House (IMPLEMENTED, locally TESTED)
+
+Branch `feature/dklns-stage2`, built on `feature/ndaoan-house-stage2` (May Lècor, K-Direction and NDAOAN House are all DONE at the library/template level). Stage 2 order: May Lècor → K-Direction → NDAOAN House → **DKLNS** (this entry) → For The Mayjor Good.
+
+Recovery first: DKLNS's real 8-page Builder site (`lib/create/dklns-site.ts`) and its interactive draggable campaign wall (`app/components/create/campaign-board.tsx`, real pan/zoom/drag/filter/case-transition/index-view, video-capable, already covered by a real 4-test Chrome e2e suite, re-ran 4/4 clean) were both confirmed real and substantial — same quality bar as NDAOAN House's screening room, nothing faked.
+
+**Real gap found (the exact same shape as NDAOAN House's):** `/dklns-studio` read real campaign-wall content, but its header was a hardcoded "DKLNS" title with one static link and no nav to the rest of the real agency site (Artists, Services, Creative, Partners, Contact).
+
+**Fix:** `ownerSiteNav("dklns")`'s fallback — previously an unused placeholder single link — now returns the real `DKLNS_NAV` (the same real nav every page of `dklns-site.ts` already carries), reusing the exact shared `findOwnerPortfolioSite`/`ownerSiteNav` helper built for NDAOAN House rather than a new one-off fix. `/dklns-studio` renders it, alongside the original tagline and May Lècor link, both preserved.
+
+Evidence: extended the existing (previously weak) `ownerSiteNav('dklns')` unit test to assert the real nav exactly; a real-Chromium gate (2/2); the pre-existing campaign-board e2e suite re-ran 4/4 clean. Full regression: 8,405 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+Honestly still open: the Artists/May Lecor/manager-desk/Services/Creative/Partners/Contact pages were confirmed real during recovery but not individually re-verified beyond that; the same "My Sites" routing-to-own-subdomain question as NDAOAN House remains a follow-up product decision.
+
+## December 24 — NDAOAN House's real landing page gets a real site nav (IMPLEMENTED, locally TESTED)
+
+Branch `feature/ndaoan-house-stage2`, built on `feature/k-direction-stage2` (K-Direction and May Lècor are both DONE at the library/template level — see `docs/KEBU_IMPLEMENTATION_QUEUE.md`). Stage 2 order: May Lècor → K-Direction → **NDAOAN House** (this entry) → DKLNS → For The Mayjor Good.
+
+Recovery first: NDAOAN House's real 8-page Builder site (`lib/create/ndaoan-site.ts`), its original 3D screening room (`app/components/create/television-room.tsx`, real vintage-TV power/channel/guide controls on the shared `immersive-space` engine, no hardcoded component — already covered by a real 5-test Chrome e2e suite, re-ran 5/5 clean), and the real named film catalogue (`lib/create/house-catalogue.ts`: "Last Crossing," "Violet Hour," "Undertow" plus camera studies and the Yaw Laa Taan cut series, served from an external host unreachable from this sandbox — not fabricated) were all confirmed real and substantial, unlike K-Direction's prior hardcoded-content bug.
+
+**Real gap found:** `/ndaoan-house` — the route "My Sites" actually links a project named "NDAOAN House" to — reads genuinely real content (`ownerGallery`, with a real owner-lookup-then-fallback pattern), but its own header chrome was hardcoded JSX with no nav to the rest of the real site at all. A visitor had no way to reach Films/Commercials/Animation/Photography/Studio/Partners/Contact, and an edited brand/nav in the Builder would never show up here.
+
+**Fix:** `lib/create/owner-gallery.ts` now shares one real lookup (`findOwnerPortfolioSite`) between the existing `ownerGallery` and a new `ownerSiteNav`, which reads the real project's own `navigation` section the same way, falling back to the real `NDAOAN_NAV` template only when no project exists yet. `/ndaoan-house` renders that real nav. `ownerSiteNav` also supports the `dklns` key (parameterized for reuse, not wired into `dklns-studio/page.tsx` in this batch — out of scope).
+
+Evidence: `tests/create/ndaoan-owner-site.test.ts` (4), real-Chromium gate `scripts/verify-ndaoan-house-nav-local-ui.mjs` + `tests/create/ndaoan-house-nav.local.spec.ts` (2/2), pre-existing `e2e-television-room.spec.ts` re-ran 5/5 clean. Full regression: 8,405 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+Honestly still open: the Films/Commercials/Animation/Photography/Studio/Partners/Contact pages were read during recovery but not individually re-verified beyond confirming real content (this batch's fix was scoped to the landing route's own chrome); whether "My Sites" should route to a real NDAOAN project's own subdomain instead of `/ndaoan-house` is a product decision for a follow-up batch.
+
+## December 24 — K-Direction's real live home moved off a hardcoded component onto real, editable Builder props (IMPLEMENTED, locally TESTED)
+
+Branch `feature/k-direction-stage2`, built on `feature/may-lecor-stage2` (May Lècor is DONE — see `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s current batch for the full May Lècor accounting). Stage 2 priority order: May Lècor → **K-Direction** (this entry) → NDAOAN House → DKLNS → For The Mayjor Good.
+
+Recovery first, per standing instruction: `kebu-sites/k-direction/` is the label's separate, bespoke standalone Next.js app (own Prisma/Postgres, portal/CMS, Joko tickets) — not the Builder project, not touched. The real Builder-model site (`lib/create/kdirection-defaults.ts`, `lib/create/kdirection-site-pages.ts`, `app/components/create/kdirection-layout.tsx`, rendered by `site-renderer.tsx`) already carried real, tested, reusable 3D-space work from before this batch (K-Direction's original procedural aircraft cabin, `app/components/create/cabin.tsx` / `<Cabin/>`, built on the shared `lib/create/immersive-space*.ts` engine any business can use).
+
+**Real gap found:** the label's actual live home (`www.k-direction.com` today — the "K-Direction Airlines / KD001 / Taking flight." hero, boarding pass, `<Cabin/>`, departures, artist feature) was rendered by a component in `site-renderer.tsx` hardcoded to one literal `projectId`+`sectionId`, with zero props. The Builder editor for that same real project showed a totally different, stale "classic" collage design — an editor/live mismatch, and the hardcoded design had no way to be edited through the Builder at all.
+
+**Fix:** `kdirection-home`'s real schema now carries `layout: "classic" | "flight"` and a full editable `flight` object (every string and both photos that were hardcoded, defaults matching the real live content exactly). `KdirectionFlightLayout` (`app/components/create/kdirection-flight-layout.tsx`) renders that content from props with real `onPatchSection`/`SiteImageUpload` editing, reusing the existing `<Cabin/>` 3D engine unchanged. `KdirectionHomeLayout` branches on `props.layout`; the hardcoded project-id branch in `site-renderer.tsx` is gone. A one-time, explicitly-invoked (never auto-run) migration helper, `upgradeKdirectionHomeToFlightLayout`, is unit-tested but **not applied to the real live project** — same owner-authorization boundary as May Lècor's unapplied production push.
+
+Evidence (local only): `tests/create/kdirection-flight-layout.test.tsx` (10), `tests/create/kdirection-flight-migration.test.ts` (3), migration helper added to the shared legacy-write-boundary guard (`legacy-helper-guards.integration.test.ts`); real-Chromium gate `scripts/verify-kdirection-flight-local-ui.mjs` + `tests/create/kdirection-flight-browser.local.spec.ts` (3/3) against a dev-only `/qa/builder-appearance` fixture rendering the same component in editor and live mode side by side from shared state — proving a real contentEditable edit on the editor pane shows up unchanged on the live pane, and the real `<Cabin/>` dialog opens with a genuine WebGL canvas in both. Full regression after this batch: 8,397 passed, 2 failed (the same pre-existing, long-documented hosted-Kebu-QA-unreachable tests every prior checkpoint has also hit), 856 skipped — no regressions.
+
+Honestly still open, not yet touched: a dedicated destinations/artist-roster browsing page beyond the single featured artist; K-Direction's own aircraft preset doesn't yet configure the shared 3D-space engine's real positional-audio capability with any sound asset; the Artist/Events/News/Contact/About/Services pages still use the "classic" layout (an airline-themed treatment for those is a design decision for a follow-up batch, not assumed here).
+
 ## December 21 — Independent verification of the "90 tests" claim, and an honest 3D/Studio/mobile parity read
 
 A separate AI tool ("Work", Codex-based) ran directly on this branch, reported informally that "64 of 90 previously outstanding tests now pass" with "26 remaining," and ran out of credits before answering the founder's follow-up on whether 3D, animation, production Studio/Builder and mobile/tablet parity are finished. There is no checklist file anywhere in this repo defining "the 90 tests" — it is that tool's own informal grouping of real `vitest` results. This entry independently reconstructs and verifies it from the actual branch tip (`a0a3564`, confirmed via `npm run workspace:check` before editing), not from the screenshot's arithmetic.

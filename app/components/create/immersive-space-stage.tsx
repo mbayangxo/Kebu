@@ -84,6 +84,7 @@ type Runtime = {
   built: BuiltSpace;
   THREE: typeof Three;
   envTarget: Three.WebGLRenderTarget;
+  listener: Three.AudioListener;
 };
 
 /** True when this browser can draw WebGL at all (checked once, cheaply). */
@@ -166,6 +167,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   const callbacks = useRef({ onSelectStop, onReady, onFail, onObjectClick, onObjectHover });
   callbacks.current = { onSelectStop, onReady, onFail, onObjectClick, onObjectHover };
   const [ready, setReady] = useState(false);
+  // Off by default: a real browser refuses to start audio before a visitor
+  // gesture anyway, so a silent space until this toggle is clicked is both
+  // the honest default and (not coincidentally) what the platform enforces.
+  const [soundOn, setSoundOn] = useState(false);
+  const soundRef = useRef(false);
+  soundRef.current = soundOn;
   const spaceKey = JSON.stringify(space);
 
   // Build (and rebuild when the spec changes — Studio edits stream in here).
@@ -195,13 +202,18 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
           pmrem.dispose();
           scene.environment = envTarget.texture;
           const camera = new THREE.PerspectiveCamera(55, 1, 0.03, 120);
-          rt = { renderer, scene, camera, THREE, envTarget, built: null as unknown as BuiltSpace };
+          const listener = new THREE.AudioListener();
+          camera.add(listener);
+          rt = { renderer, scene, camera, THREE, envTarget, listener, built: null as unknown as BuiltSpace };
         } else {
           rt.scene.remove(rt.built.root);
           rt.built.dispose();
         }
         const parsedSpace = JSON.parse(spaceKey) as ImmersiveSpace;
-        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion });
+        const built = await buildSpace(THREE, parsedSpace, { motion: !reducedMotion, listener: rt.listener });
+        // A rebuild (the spec changed while sound was already on) keeps
+        // sound on for the new objects instead of silently going quiet.
+        if (soundRef.current) built.setAudioEnabled(true);
         if (cancelled) {
           built.dispose();
           return;
@@ -236,6 +248,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     rt.built.dispose();
     rt.envTarget.dispose();
     rt.renderer.dispose();
+    void rt.listener.context.close().catch(() => {});
     runtime.current = null;
   }, []);
 
@@ -652,6 +665,23 @@ async function renderStillImpl(req: StillRequest): Promise<StillResult | null> {
           <span aria-hidden="true" />
         </button>
       ) : null)}
+      {space.objects.some((o) => o.audio) ? (
+        <button
+          type="button"
+          className="kebu-space-sound"
+          data-testid="space-sound-toggle"
+          aria-pressed={soundOn}
+          aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
+          title={soundOn ? "Turn sound off" : "Turn sound on"}
+          onClick={() => {
+            const next = !soundOn;
+            setSoundOn(next);
+            runtime.current?.built.setAudioEnabled(next);
+          }}
+        >
+          <span aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 });

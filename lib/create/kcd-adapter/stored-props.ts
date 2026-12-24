@@ -28,10 +28,10 @@ import { AdapterError } from "./errors";
 
 /** Node fields that come from a stored section's props. */
 export type SectionFields = Pick<KcdNode, "props" | "overrides"> &
-  Partial<Pick<KcdNode, "responsiveState" | "visibility" | "a11y" | "motion" | "interaction" | "dataBinding" | "locked">>;
+  Partial<Pick<KcdNode, "responsiveState" | "visibility" | "a11y" | "motion" | "interaction" | "parallax" | "interactionAction" | "dataBinding" | "locked">>;
 
 export const SECTION_FIELD_KEYS = [
-  "props", "overrides", "responsiveState", "visibility", "a11y", "motion", "interaction", "dataBinding", "locked",
+  "props", "overrides", "responsiveState", "visibility", "a11y", "motion", "interaction", "parallax", "interactionAction", "dataBinding", "locked",
 ] as const;
 
 export interface FieldIssue {
@@ -53,6 +53,8 @@ export function sectionFieldsOf(node: KcdNode): SectionFields {
   if (node.a11y !== undefined) out.a11y = node.a11y;
   if (node.motion !== undefined) out.motion = node.motion;
   if (node.interaction !== undefined) out.interaction = node.interaction;
+  if (node.parallax !== undefined) out.parallax = node.parallax;
+  if (node.interactionAction !== undefined) out.interactionAction = node.interactionAction;
   if (node.dataBinding !== undefined) out.dataBinding = node.dataBinding;
   if (node.locked !== undefined) out.locked = node.locked;
   return out;
@@ -133,6 +135,8 @@ export function liftStoredProps(stored: Record<string, unknown>): { fields: Sect
   // Opaque extensions: lifted when set (3B ignores null — editor-definition.ts uses `!= null`).
   if (stored._motion != null) fields.motion = stored._motion;
   if (stored._interaction != null) fields.interaction = stored._interaction;
+  if (stored._parallax != null) fields.parallax = stored._parallax;
+  if (stored._interactionAction != null) fields.interactionAction = stored._interactionAction;
   if (stored._dataBinding != null) fields.dataBinding = stored._dataBinding;
   // Validated extensions: the model only holds valid values.
   if (stored._a11y != null) {
@@ -167,10 +171,12 @@ export function repackStoredProps(fields: SectionFields): Record<string, unknown
   if (fields.a11y !== undefined) out._a11y = fields.a11y;
   if (fields.visibility !== undefined) out._visibility = fields.visibility;
   if (fields.interaction !== undefined) out._interaction = fields.interaction;
+  if (fields.parallax !== undefined) out._parallax = fields.parallax;
+  if (fields.interactionAction !== undefined) out._interactionAction = fields.interactionAction;
   if (fields.dataBinding !== undefined) out._dataBinding = fields.dataBinding;
   if (fields.locked !== undefined) out._locked = fields.locked;
   return out;
 }
 
 /** Section-level extension fields of a website-v1 section and their node field. */
-export const V1_SECTION_EXTENSIONS = ["motion", "a11y", "visibility", "interaction", "dataBinding"] as const;
+export const V1_SECTION_EXTENSIONS = ["motion", "a11y", "visibility", "interaction", "parallax", "interactionAction", "dataBinding"] as const;
