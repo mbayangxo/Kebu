@@ -12,6 +12,9 @@ import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { KcdSectionConversion } from "./section-conversion";
 import { KcdRichTextControls } from "./rich-text-controls";
 import { KcdMotionControls } from "./motion-controls";
+import { KcdParallaxControls } from "./parallax-controls";
+import { KcdCreativePresetControls } from "./creative-preset-controls";
+import { KcdInteractionActionControls } from "./interaction-action-controls";
 import { KcdBrandBrainControls } from "./brand-brain-controls";
 import { selectedSpatialMeasurement } from "@/lib/create/kcd-spatial-measure";
 
@@ -143,6 +146,9 @@ export function KcdPrimitivePanel({ document, pageId, device, selectedId, onSele
           </div>)}
         </details> : null}
         <KcdMotionControls key={`${node.id}:${device}`} node={node} device={device} submit={(label, make) => { void run(label, make); }} />
+        <KcdParallaxControls key={`parallax:${node.id}:${device}`} node={node} device={device} submit={(label, make) => { void run(label, make); }} />
+        <KcdInteractionActionControls key={`action:${node.id}`} node={node} document={document} submit={(label, make) => { void run(label, make); }} />
+        <KcdCreativePresetControls key={`preset:${node.id}`} node={node} submit={(label, make) => { void run(label, make); }} />
         <div className="space-y-3 border-t pt-3" style={{ borderColor: BUILDER.border }}>
           <p className="text-[12px] font-semibold">Accessibility</p>
           <DraftField key={`label:${node.a11y?.label ?? ""}`} label="Accessible label" value={node.a11y?.label ?? ""} onCommit={(value) => a11y("label", value)} />

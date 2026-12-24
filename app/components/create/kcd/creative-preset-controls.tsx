@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { applyCreativePresetOps, extractCreativePreset, isPresetEligible, type CreativePresetPayload, type KcdNode, type Op } from "@/lib/creative-core";
+import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
+
+const style = { borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink, colorScheme: BUILDER.colorScheme };
+const field = "w-full rounded-lg border px-2.5 py-2 text-[12px]";
+const buttonClass = "rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
+
+type SavedPreset = { id: string; name: string; source_type: string; payload: CreativePresetPayload };
+
+/**
+ * Reusable custom effects / animation presets (item 12) — save the selected element's own
+ * motion/interaction/parallax as a named preset, or apply a previously saved one. Always
+ * produces the exact same ops a manual inspector edit would, through the caller's real `submit`
+ * — never a separate mutation path, never a second animation engine.
+ */
+export function KcdCreativePresetControls({ node, submit }: { node: KcdNode; submit: (label: string, ops: () => Op[]) => void }) {
+  const id = useId();
+  const [presets, setPresets] = useState<SavedPreset[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [name, setName] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [status, setStatus] = useState<string | null>(null);
+  const eligible = isPresetEligible(node.type);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/create/presets", { credentials: "include" })
+      .then((r) => r.json().catch(() => null))
+      .then((body) => { if (!cancelled && Array.isArray(body?.presets)) setPresets(body.presets); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!eligible) return null;
+
+  const save = async () => {
+    const extracted = extractCreativePreset(node, name);
+    if (!extracted.ok) { setStatus(extracted.error); return; }
+    setStatus(null);
+    try {
+      const response = await fetch("/api/create/presets", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: extracted.preset.name, sourceType: node.type, preset: extracted.preset }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.preset) { setStatus(typeof body?.error === "string" ? body.error : "Could not save this preset."); return; }
+      setPresets((prev) => [body.preset, ...prev]);
+      setName("");
+      setStatus(`Saved "${extracted.preset.name}" — reusable on any eligible element.`);
+    } catch {
+      setStatus("Could not save this preset right now.");
+    }
+  };
+
+  const applySelected = () => {
+    const preset = presets.find((p) => p.id === selectedId);
+    if (!preset) { setStatus("Choose a saved preset first."); return; }
+    const applied = applyCreativePresetOps(node, preset.payload);
+    if (!applied.ok) { setStatus(applied.error); return; }
+    submit(`Apply preset "${preset.name}"`, () => applied.ops);
+    setStatus(`Applied "${preset.name}" to this element.`);
+  };
+
+  return <details className="border-t pt-3" style={{ borderColor: BUILDER.border }}>
+    <summary className="cursor-pointer text-[12px] font-semibold">Reusable presets</summary>
+    <div className="space-y-3 pt-3">
+      <label htmlFor={id} className="block space-y-1 text-[12px]">Save this element's motion, interaction and parallax as a preset
+        <div className="flex gap-2">
+          <input id={id} className={field} style={style} placeholder="Preset name, e.g. “Drift and lift”" value={name} onChange={(e) => setName(e.target.value)} />
+          <button type="button" className={buttonClass} style={style} disabled={!name.trim()} onClick={() => void save()}>Save</button>
+        </div>
+      </label>
+      <label className="block space-y-1 text-[12px]">Apply a saved preset to this element
+        <div className="flex gap-2">
+          <select className={field} style={style} value={selectedId} onChange={(e) => setSelectedId(e.target.value)} disabled={loading || !presets.length}>
+            <option value="">{loading ? "Loading…" : presets.length ? "Choose a preset" : "No saved presets yet"}</option>
+            {presets.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.source_type})</option>)}
+          </select>
+          <button type="button" className={buttonClass} style={style} disabled={!selectedId} onClick={applySelected}>Apply</button>
+        </div>
+      </label>
+      <p className="text-[11px]" style={{ color: BUILDER.muted }}>Presets apply on top of this element's own motion/interaction/parallax — only the effects the preset saved change; everything else this element already has stays as it is.</p>
+      {status ? <p role="status" className="text-[11px]">{status}</p> : null}
+    </div>
+  </details>;
+}

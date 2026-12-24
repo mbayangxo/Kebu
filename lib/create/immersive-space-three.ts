@@ -54,6 +54,15 @@ export type BuiltSpace = {
    * regression than a static sky.
    */
   tick: (seconds: number, suppressAmbient?: boolean) => boolean;
+  /**
+   * Starts or stops every object's positional sound. Real browsers refuse
+   * to start audio before a user gesture, so the caller is expected to call
+   * this `true` only from inside a real click/tap handler — calling it
+   * before one is harmless (the browser just keeps the context suspended
+   * until a gesture happens), never an error. A no-op when `opts.listener`
+   * was not given to `buildSpace` (no audio was ever wired up).
+   */
+  setAudioEnabled: (enabled: boolean) => void;
   dispose: () => void;
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
@@ -433,13 +442,22 @@ function skyTexture(THREE: T, time: TimeOfDay): Three.CanvasTexture {
 
 /* ---------------- builder ---------------- */
 
-export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean }): Promise<BuiltSpace> {
+export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion: boolean; listener?: Three.AudioListener }): Promise<BuiltSpace> {
   const { RoundedBoxGeometry } = await import("three/examples/jsm/geometries/RoundedBoxGeometry.js");
   const disposables: { dispose: () => void }[] = [];
   const keep = <D extends { dispose: () => void }>(d: D) => (disposables.push(d), d);
   const root = new THREE.Group();
   root.name = space.name;
   const anchors = new Map<string, Three.Vector3>();
+  // Positional audio: one three.js PositionalAudio (a thin, well-tested
+  // wrapper over a real Web Audio PannerNode) per object that authored
+  // `audio`, added as a CHILD of that object's own group — so it inherits
+  // the object's position automatically every tick (loop pose, drop,
+  // physics, timeline offset, whatever is moving it), with zero extra
+  // per-frame code here, the same "reuse the object's own transform, don't
+  // duplicate it" rule every other per-object feature in this file follows.
+  const audioSources: { sound: Three.PositionalAudio; loop: boolean }[] = [];
+  let audioEnabled = false;
   /** Screen quads in the local space of the group that carries them (they move with it). */
   const screens = new Map<string, { holder: Three.Object3D; local: Three.Vector3[] }>();
   const groups = new Map<string, { g: Three.Group; base: { x: number; y: number; z: number; ry: number } }>();
@@ -1035,6 +1053,25 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     }
     root.add(g);
     groups.set(o.id, { g, base: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y } });
+    const audioUrl = o.audio?.url;
+    if (audioUrl && opts.listener) {
+      const sound = new THREE.PositionalAudio(opts.listener);
+      sound.setRefDistance(o.audio!.refDistance);
+      sound.setMaxDistance(o.audio!.maxDistance);
+      sound.setVolume(o.audio!.volume);
+      sound.setLoop(o.audio!.loop);
+      g.add(sound);
+      audioSources.push({ sound, loop: o.audio!.loop });
+      // Fire-and-forget: a slow/broken audio URL never blocks the rest of
+      // the space from building and rendering (the same "non-fatal, goes
+      // into warnings" convention as a broken model URL above), and if
+      // sound is enabled before this resolves, play() is called the moment
+      // the buffer actually lands, not retried on a timer.
+      new THREE.AudioLoader().loadAsync(audioUrl).then((buffer) => {
+        sound.setBuffer(buffer);
+        if (audioEnabled) sound.play();
+      }).catch(() => warnings.push(`Object "${o.id}"'s sound (${audioUrl}) failed to load.`));
+    }
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
@@ -1232,7 +1269,30 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       }
       return changed;
     },
+    setAudioEnabled(enabled: boolean) {
+      if (enabled === audioEnabled) return;
+      audioEnabled = enabled;
+      const listener = opts.listener;
+      if (!listener) return;
+      if (enabled) {
+        // A real gesture already happened (the caller's own contract) —
+        // resume is a no-op if the browser already auto-started it.
+        void listener.context.resume();
+        for (const a of audioSources) {
+          // A sound whose buffer hasn't finished loading yet is simply
+          // skipped here; the loadAsync().then() above calls play() for it
+          // the moment it lands, as long as audioEnabled is still true.
+          if (a.sound.buffer && !a.sound.isPlaying) a.sound.play();
+        }
+      } else {
+        for (const a of audioSources) if (a.sound.isPlaying) a.sound.stop();
+      }
+    },
     dispose() {
+      for (const a of audioSources) {
+        if (a.sound.isPlaying) a.sound.stop();
+        a.sound.disconnect();
+      }
       for (const mixer of modelMixers) {
         mixer.stopAllAction();
         mixer.uncacheRoot(mixer.getRoot());

@@ -37,6 +37,7 @@ import { compareOrder, evenlySpacedKeys, isValidOrderKey, needsRebalance } from 
 import type { NodeTypeDefinition, Registry } from "./registry";
 import { overridableKeys } from "./registry";
 import { deviceCompositionSchema, nodeA11ySchema, nodeVisibilitySchema, responsiveStateSchema } from "./schemas";
+import { pageTransitionSchema } from "./page-transition";
 
 /** A node as created by the client (insertNode): identity + content; placement comes from the op. */
 export type NewNode = Omit<KcdNode, "version" | "pageId" | "parentId" | "orderKey">;
@@ -47,7 +48,7 @@ export type NewPage = Omit<KcdPage, "layoutVersion">;
 
 export type Op =
   | { op: "insertPage"; page: NewPage }
-  | { op: "updatePage"; pageId: PageId; title?: string; slug?: string }
+  | { op: "updatePage"; pageId: PageId; title?: string; slug?: string; pageTransition?: unknown }
   | { op: "movePage"; pageId: PageId; orderKey: string }
   | { op: "removePage"; pageId: PageId }
   | { op: "restorePage"; page: KcdPage; nodes: KcdNode[] }
@@ -61,7 +62,7 @@ export type Op =
   | { op: "setOverride"; id: NodeId; device: OverrideDevice; key: string; value: unknown }
   | { op: "clearOverride"; id: NodeId; device: OverrideDevice; key?: string }
   | { op: "setDeviceComposition"; pageId: PageId; device: OverrideDevice; composition: DeviceComposition | null }
-  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction"; id: NodeId; value: unknown };
+  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setInteractionAction"; id: NodeId; value: unknown };
 
 export type OpName = Op["op"];
 
@@ -436,6 +437,7 @@ function pageContent(w: Working, raw: NewPage | KcdPage, i: number): NewPage {
   if (typeof raw.title !== "string" || !raw.title.trim() || raw.title.length > 120) invalid("Page title must be 1–120 characters", i);
   if (!isPlainObject(raw.deviceLayout) || Object.keys(raw.deviceLayout).some((key) => !OVERRIDE_DEVICES.includes(key as OverrideDevice))) invalid("Invalid page device layouts", i);
   for (const device of OVERRIDE_DEVICES) if (raw.deviceLayout[device] !== undefined && !deviceCompositionSchema.safeParse(raw.deviceLayout[device]).success) invalid("Invalid page device composition", i);
+  if (raw.pageTransition !== undefined && !pageTransitionSchema.safeParse(raw.pageTransition).success) invalid("Invalid page transition", i);
   guard(w, raw, "Page", i);
   return jsonCopy(raw, "Page", i);
 }
@@ -453,10 +455,11 @@ const STEPS: Record<OpName, Step> = {
     const o = op as Extract<Op, { op: "updatePage" }>;
     const page = w.page(o.pageId); if (!page) invalid("Page does not exist", i);
     const next = { ...page, ...(o.title === undefined ? {} : { title: o.title }), ...(o.slug === undefined ? {} : { slug: o.slug }) };
+    if (o.pageTransition !== undefined) { if (o.pageTransition === null) delete next.pageTransition; else next.pageTransition = o.pageTransition; }
     pageContent(w, next, i);
-    if (page.title === next.title && page.slug === next.slug) return [];
+    if (page.title === next.title && page.slug === next.slug && page.pageTransition === next.pageTransition) return [];
     w.pages = w.pages.map((p) => p.id === page.id ? next : p); w.touchedPages.add(page.id);
-    return [{ op: "updatePage", pageId: page.id, title: page.title, slug: page.slug }];
+    return [{ op: "updatePage", pageId: page.id, title: page.title, slug: page.slug, pageTransition: page.pageTransition ?? null }];
   },
   movePage(w, op, i) {
     const o = op as Extract<Op, { op: "movePage" }>;
@@ -680,6 +683,8 @@ const STEPS: Record<OpName, Step> = {
   },
   setMotion(w, op, i) { return setField(w, op as Extract<Op, { op: "setMotion" }>, i, "motion", v => v); },
   setInteraction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteraction" }>, i, "interaction", v => v); },
+  setParallax(w, op, i) { return setField(w, op as Extract<Op, { op: "setParallax" }>, i, "parallax", v => v); },
+  setInteractionAction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteractionAction" }>, i, "interactionAction", v => v); },
   setResponsiveState(w, op, i) {
     return setField(w, op as Extract<Op, { op: "setResponsiveState" }>, i, "responsiveState", (v) => parseOrFail(responsiveStateSchema, v, "Responsive state", i));
   },
@@ -688,14 +693,14 @@ const STEPS: Record<OpName, Step> = {
 /** Metadata operations use null (or undefined) to remove the field. */
 function setField(
   w: Working,
-  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction"; id: NodeId; value: unknown },
+  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setInteractionAction"; id: NodeId; value: unknown },
   i: number,
-  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction",
+  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction" | "parallax" | "interactionAction",
   parse: (v: unknown) => unknown,
 ): Op[] {
   const node = current(w, w.node(o.id, i), i);
   const def = definitionFor(w, node, i);
-  if ((field === "motion" || field === "interaction") && !["section", "group", "text", "image", "video"].includes(node.type)) invalid("Native effects require a native element", i);
+  if ((field === "motion" || field === "interaction" || field === "parallax" || field === "interactionAction") && !["section", "group", "text", "image", "video"].includes(node.type)) invalid("Native effects require a native element", i);
   const value = o.value === null || o.value === undefined ? undefined : parse(o.value);
   guard(w, value, "Value", i);
   const next: KcdNode = { ...node };

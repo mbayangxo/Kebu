@@ -12,7 +12,7 @@ const FIXTURE = `${BASE_URL}/create/demo/space-fixture`;
 
 async function served() {
   try {
-    const res = await fetch(FIXTURE, { signal: AbortSignal.timeout(8000), redirect: "manual" });
+    const res = await fetch(FIXTURE, { signal: AbortSignal.timeout(20000), redirect: "manual" });
     return res.status === 200 && (await res.text()).includes('data-fixture="space"');
   } catch { return false; }
 }
@@ -882,5 +882,81 @@ test.describe("Builder 3D space block", () => {
     // Dragging either handle never commits a spurious extra keyframe or
     // touches the animation array's own length.
     expect((await json(page)).objects[0].animation).toHaveLength(3);
+  });
+
+  test("positional sound: an object's audio is an editable field, the sound toggle only appears once one exists, and turning it on genuinely plays and resumes a real AudioContext", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // three.js's AudioListener (and the real AudioContext inside it) is
+    // created exactly ONCE, the first time this page builds its 3D scene —
+    // not re-created on every edit — so the tracking shim must be in place
+    // BEFORE that first build runs, not patched in afterwards.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __kebuAudioContexts: AudioContext[] };
+      w.__kebuAudioContexts = [];
+      const Native = window.AudioContext;
+      class Tracked extends Native {
+        constructor(...args: ConstructorParameters<typeof Native>) {
+          super(...args);
+          w.__kebuAudioContexts.push(this);
+        }
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).AudioContext = Tracked;
+    });
+    await page.goto(FIXTURE, { waitUntil: "networkidle" });
+    await ready(page);
+    await page.waitForTimeout(500);
+
+    // No sounding object yet: the toggle must not be in the DOM at all (a
+    // visitor should never see a sound control for a silent space).
+    await expect(page.getByTestId("space-sound-toggle")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "+ box" }).click();
+    await expect.poll(async () => (await json(page)).objects.length).toBe(1);
+
+    const panel = page.getByTestId("space-inspector");
+    // A tiny, real, self-contained 8kHz mono WAV embedded as a data: URI —
+    // genuinely decodable audio, with no network dependency for this test.
+    const wav = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAALsH+w5NFUwaqB0sH8AeahxRGLQS7QtpBJ78CvUk7lroCOR04cbgCeIp5fTpHvBF9/f+uQYQDogUuRlQHRUf6x7VHPQYhhPhDG8Fp/0E9gDvCumC5LDhwODC4aTkO+k770f27f21BSENvRMeGfAc9R4NHzcdkBlSFNENdAaw/gH34e/C6QXl9eHD4IPhKOSI6F7uTPXl/K8ELwzsEn0Y";
+
+    await panel.getByLabel("box-1 enable audio").check();
+    await panel.getByLabel("box-1 audio url").fill(wav);
+    await panel.getByLabel("box-1 audio url").blur();
+    let saved = await json(page);
+    // Every default (volume, loop, distances) is a real, editable value —
+    // not left undefined because the field was only half-wired.
+    expect(saved.objects[0].audio).toEqual({ url: wav, volume: 1, loop: true, refDistance: 2, maxDistance: 30 });
+
+    await panel.getByLabel("box-1 audio volume").fill("0.5");
+    saved = await json(page);
+    expect(saved.objects[0].audio.volume).toBe(0.5);
+
+    // The toggle now exists (a sounding object was added) and starts off.
+    const toggle = page.getByTestId("space-sound-toggle");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    // Before any gesture, this page's real AudioContext (created the moment
+    // the scene first built, via the init script above) must exist and must
+    // NOT be "running" yet — the browser's own autoplay policy, not merely
+    // a setting this feature forgot to apply.
+    const contextStates = () => page.evaluate(() => (window as unknown as { __kebuAudioContexts?: AudioContext[] }).__kebuAudioContexts?.map((c) => c.state) ?? []);
+    await expect.poll(contextStates).not.toHaveLength(0);
+    expect(await contextStates()).not.toContain("running");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    // A real click is a real user gesture (Playwright drives it through the
+    // actual input pipeline), so the real AudioContext this feature created
+    // genuinely leaves "suspended" — proof the gesture-gated resume() call
+    // actually ran, not merely that clicking didn't throw.
+    await expect.poll(contextStates, { timeout: 5000 }).toContain("running");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    // Removing audio again removes the field and the toggle disappears.
+    await panel.getByLabel("box-1 enable audio").uncheck();
+    await expect.poll(async () => (await json(page)).objects[0].audio).toBeUndefined();
+    await expect(page.getByTestId("space-sound-toggle")).toHaveCount(0);
   });
 });

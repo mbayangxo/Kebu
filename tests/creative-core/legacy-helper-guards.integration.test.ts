@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { upgradeDklnsPortfolioProject } from "@/lib/create/upgrade-portfolio-dklns";
-import { upgradeKdirectionPortfolioProject } from "@/lib/create/upgrade-portfolio-kdirection";
+import { upgradeKdirectionHomeToFlightLayout, upgradeKdirectionPortfolioProject } from "@/lib/create/upgrade-portfolio-kdirection";
 import { upgradeMayjorGoodPortfolioProject } from "@/lib/create/upgrade-portfolio-mayjor-good";
 import { upgradeMaylecorPortfolioProject } from "@/lib/create/upgrade-portfolio-maylecor";
 import { upgradeNdaoanPortfolioProject } from "@/lib/create/upgrade-portfolio-ndaoan";
@@ -14,8 +14,8 @@ function client(data: unknown = { document_schema_version: "kcd-1" }, error: unk
 }
 describe("non-route legacy writer boundary", () => {
   it.each([
-    upgradeDklnsPortfolioProject, upgradeKdirectionPortfolioProject, upgradeMayjorGoodPortfolioProject,
-    upgradeMaylecorPortfolioProject, upgradeNdaoanPortfolioProject,
+    upgradeDklnsPortfolioProject, upgradeKdirectionPortfolioProject, upgradeKdirectionHomeToFlightLayout,
+    upgradeMayjorGoodPortfolioProject, upgradeMaylecorPortfolioProject, upgradeNdaoanPortfolioProject,
   ])("blocks a direct portfolio helper before mutations", async (upgrade) => {
     const { db, from } = client();
     expect(await upgrade(db, "project")).toMatchObject({ upgraded: false, detail: expect.stringMatching(/operation editing/) });

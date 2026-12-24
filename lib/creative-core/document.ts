@@ -80,10 +80,10 @@ function writeCanonical(value: unknown, out: string[], path: string): void {
 // ── Serialization ─────────────────────────────────────────────────────────────
 
 const DOCUMENT_FIELDS = ["schemaVersion", "id", "kind", "title", "tokens", "meta", "pages", "nodes"] as const;
-const PAGE_FIELDS = ["id", "slug", "title", "orderKey", "deviceLayout", "layoutVersion"] as const;
+const PAGE_FIELDS = ["id", "slug", "title", "orderKey", "deviceLayout", "layoutVersion", "pageTransition"] as const;
 const NODE_FIELDS = [
   "id", "type", "typeVersion", "pageId", "parentId", "orderKey", "props", "overrides", "responsiveState",
-  "visibility", "a11y", "motion", "interaction", "dataBinding", "locked", "version",
+  "visibility", "a11y", "motion", "interaction", "parallax", "interactionAction", "dataBinding", "locked", "version",
 ] as const;
 
 function withUnknown(known: Record<string, unknown>, unknown: Record<string, unknown> | undefined, fields: readonly string[], where: string) {
@@ -174,6 +174,7 @@ function parsePage(raw: unknown, path: string, issues: DocumentIssue[]): KcdPage
       else deviceLayout[device] = parsed.data as DeviceComposition;
     }
   }
+  if (raw.pageTransition !== undefined) checkJsonValue(raw.pageTransition, `${path}.pageTransition`, issues);
   if (issues.length > before) return null;
   const unknown = split(raw, PAGE_FIELDS);
   if (unknown) checkJsonValue(unknown, `${path}(unknown)`, issues);
@@ -184,6 +185,7 @@ function parsePage(raw: unknown, path: string, issues: DocumentIssue[]): KcdPage
     orderKey: raw.orderKey as string,
     deviceLayout,
     layoutVersion: raw.layoutVersion as number,
+    ...(raw.pageTransition !== undefined ? { pageTransition: raw.pageTransition } : {}),
     ...(unknown ? { unknown } : {}),
   };
 }
@@ -234,7 +236,7 @@ function parseNode(key: string, raw: unknown, path: string, issues: DocumentIssu
   if (issues.length > before) return null;
   checkJsonValue(raw.props, `${path}.props`, issues);
   checkJsonValue(raw.overrides, `${path}.overrides`, issues);
-  for (const f of ["motion", "interaction", "dataBinding"] as const) {
+  for (const f of ["motion", "interaction", "parallax", "interactionAction", "dataBinding"] as const) {
     if (raw[f] !== undefined) checkJsonValue(raw[f], `${path}.${f}`, issues);
   }
   const unknown = split(raw, NODE_FIELDS);
@@ -256,6 +258,8 @@ function parseNode(key: string, raw: unknown, path: string, issues: DocumentIssu
   if (a11y !== undefined) node.a11y = a11y;
   if (raw.motion !== undefined) node.motion = raw.motion;
   if (raw.interaction !== undefined) node.interaction = raw.interaction;
+  if (raw.parallax !== undefined) node.parallax = raw.parallax;
+  if (raw.interactionAction !== undefined) node.interactionAction = raw.interactionAction;
   if (raw.dataBinding !== undefined) node.dataBinding = raw.dataBinding;
   if (raw.locked !== undefined) node.locked = raw.locked as boolean;
   if (unknown) node.unknown = unknown;

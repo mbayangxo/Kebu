@@ -1330,6 +1330,61 @@ export const sectionPropsSchemas = {
     deviceOverrides: deviceOverridesSchema,
   }).superRefine(validateCollagePresentationOverrides),
   "kdirection-home": z.object({
+    /**
+     * "classic" = the original Wix-clone collage home (yellow pill nav, scattered
+     * photo collage). "flight" = the real live K-Direction Airlines / KD001 /
+     * boarding-pass / 3D-cabin home (www.k-direction.com today) — now editable
+     * through these same props instead of the hardcoded project-id branch that
+     * used to live in site-renderer.tsx.
+     */
+    layout: z.enum(["classic", "flight"]).optional().default("classic"),
+    flight: z
+      .object({
+        airlineName: z.string().trim().max(60).default("K-Direction Airlines"),
+        flightCode: z.string().trim().max(20).default("KD001"),
+        headerBrand: z.string().trim().max(40).default("K↗ DIRECTION"),
+        headlineLine1: z.string().trim().max(40).default("Taking"),
+        headlineLine2: z.string().trim().max(40).default("flight."),
+        navLabelLabel: z.string().trim().max(40).default("Artists"),
+        navLabelHref: safeHref.default("https://www.k-direction.com/about"),
+        navLabelText: z.string().trim().max(40).default("Label"),
+        navContactLabel: z.string().trim().max(40).default("Contact ↗"),
+        navContactHref: safeHref.default("https://www.k-direction.com/contact"),
+        heroWindowImage: imageUrl.default("/templates/maylecor/portrait.jpg"),
+        heroWindowAlt: z.string().trim().max(120).default("May Lècor"),
+        boardingArtistName: z.string().trim().max(80).default("May Lècor"),
+        boardingRoute: z.string().trim().max(80).default("New York → Dakar"),
+        boardingSubtitle: z.string().trim().max(120).default("Artist introduction　 ·　 K-Direction"),
+        boardingPrimaryLabel: z.string().trim().max(60).default("Enter May’s world ↗"),
+        boardingPrimaryHref: safeHref.default("https://www.maylecor.com/"),
+        boardingSecondaryLabel: z.string().trim().max(60).default("Explore May’s artist profile ↓"),
+        departuresLabel: z.string().trim().max(60).default("Departures　 /　 Artist roster"),
+        bookingEmail: z.string().trim().max(120).default("Bookings@k-direction.com"),
+        bookingLabel: z.string().trim().max(60).default("Booking enquiries ↗"),
+        artistKicker: z.string().trim().max(60).default("K Direction artist roster"),
+        pressImage: imageUrl.default("/templates/maylecor/press-photoshoot.png"),
+        pressImageAlt: z.string().trim().max(160).default("May Lècor in a pink dress against a wall of roses"),
+        pressCaption: z.string().trim().max(80).default("May Lècor · Press photography"),
+        artistBio: z
+          .string()
+          .trim()
+          .max(600)
+          .default(
+            "A New York African love story. May Lècor brings her West African roots and New York upbringing into her music and visual work.",
+          ),
+        artistLinks: z
+          .array(z.object({ label: z.string().trim().max(40), href: safeHref }))
+          .max(6)
+          .default([
+            { label: "Music ↗", href: "https://www.maylecor.com/music" },
+            { label: "Press ↗", href: "https://www.maylecor.com/press" },
+            { label: "Book May ↗", href: "mailto:Bookings@k-direction.com" },
+          ]),
+        footerTagline: z.string().trim().max(80).default("Independent record label"),
+        footerLinkLabel: z.string().trim().max(60).default("Artist news →"),
+        footerLinkHref: safeHref.default("https://www.maylecor.com/updates"),
+      })
+      .optional(),
     brandLine1: z.string().trim().max(12).default("K"),
     brandLine2: z.string().trim().max(40).default("DIRECTION"),
     showMirrorLogo: z.boolean().optional().default(true),

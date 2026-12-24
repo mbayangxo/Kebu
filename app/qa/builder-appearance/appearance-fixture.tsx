@@ -7,6 +7,16 @@ import type { BuilderDevice } from "@/lib/create/builder-device";
 import { SaveReadinessFixture } from "./save-readiness-fixture";
 import { YandeAppearanceFixture } from "./yande-appearance-fixture";
 import { NativeInspectorFixture } from "./native-inspector-fixture";
+import { ParallaxFixture } from "./parallax-fixture";
+import { PageTransitionFixture } from "./page-transition-fixture";
+import { CreativePresetFixture } from "./creative-preset-fixture";
+import { KineticTextFixture } from "./kinetic-text-fixture";
+import { InteractionActionFixture } from "./interaction-action-fixture";
+import { AmbientMotionFixture } from "./ambient-motion-fixture";
+import { MaylecorBiographyFixture } from "./maylecor-biography-fixture";
+import { MaylecorHeroCopyPanelFixture } from "./maylecor-hero-copy-panel-fixture";
+import { LegallyBlondeDecompositionFixture } from "./legally-blonde-decomposition-fixture";
+import { KdirectionFlightFixture } from "./kdirection-flight-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -30,6 +40,36 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
             <NativeInspectorFixture />
             <YandeAppearanceFixture />
           </section>
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <ParallaxFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <PageTransitionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <CreativePresetFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <KineticTextFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <InteractionActionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <AmbientMotionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <MaylecorBiographyFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <LegallyBlondeDecompositionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <MaylecorHeroCopyPanelFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <KdirectionFlightFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (
