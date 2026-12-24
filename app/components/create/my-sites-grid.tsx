@@ -33,10 +33,18 @@ function previewSrc(p: MySiteProject): string | null {
   return `/create/${p.id}/preview?embed=1`;
 }
 
-function portfolioPage(project: MySiteProject) {
+export function portfolioPage(project: MySiteProject) {
   if(project.id==="c11f9749-2d33-46d1-9649-8d762db4ce25")return "https://www.maylecor.com/";
   if(project.id==="a2a3d59c-996e-4819-880f-f7afe8816c4b")return "https://www.k-direction.com/";
-  if(project.id==="69621b9f-50fb-439c-aec6-3653e0dec420")return "https://www.maylecor.com/templates/maylecor/for-the-mayjor-good.html";
+  // For The Mayjor Good (69621b9f-...) used to map here to
+  // /templates/maylecor/for-the-mayjor-good.html — an unrelated, separately
+  // authored single-page pitch ("A child's whole day") with its own nav and
+  // visual identity, not this project's real multi-page Builder site
+  // (lib/create/mayjor-good-site.ts: Home/Mission/Art/Opportunity/Service/
+  // Stories/Updates/Contact). "View public site" linking there was simply
+  // wrong — it is not this project's public site. No replacement URL is
+  // substituted here: the card's own "Visit" link (liveSiteUrl(subdomain),
+  // below) already points at the real live project correctly.
   const title=project.title.trim().toLowerCase();
   if(title==="ndaoan house")return "/ndaoan-house";
   if(title==="dklns")return "/dklns-studio";

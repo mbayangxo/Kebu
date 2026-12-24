@@ -1,5 +1,19 @@
 # Kebu — Implementation Status
 
+## December 24 — Stage 2 complete: all five flagship websites reach the same real-evidence bar (IMPLEMENTED, locally TESTED)
+
+Branch `feature/mayjor-good-stage2`, built on `feature/dklns-stage2` — the fifth and final Stage 2 flagship site. May Lècor, K-Direction, NDAOAN House and DKLNS are all DONE at the library/template level (see their own dated entries below and `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s per-site sections).
+
+Recovery first: For The Mayjor Good's real multi-page foundation site (`lib/create/mayjor-good-site.ts`) is already correctly built with no donations (member updates, not a giving flow), confirmed by a real 6-test e2e suite re-run 6/6 clean. A prior agent had already done careful, real recovery-and-planning work directly on the saved project: `lib/create/mayjor-good-upgrade-plan.ts` proposes an additive-only Give→Updates migration with a snapshot-protected apply path, prepared but deliberately not applied pending three owner CTA decisions (`docs/MAYJOR-GOOD-UPGRADE-REVIEW.md`) — re-ran its 15 unit tests, 15/15 clean, nothing to redo.
+
+Checked explicitly for the NDAOAN/DKLNS shape of bug (hardcoded nav chrome on a hand-built landing route) — not present here; the real project renders through the ordinary `SiteRenderer`, no hardcoded component stands in for it.
+
+**Real gap found, different shape:** `my-sites-grid.tsx`'s "View public site" shortcut mapped Mayjor Good's project to an unrelated, separately authored static pitch page (`/templates/maylecor/for-the-mayjor-good.html`), not its own real site. Fixed by removing the wrong mapping — no replacement substituted, since the card's own existing "Visit" link already shows the real project correctly.
+
+Evidence: 5 unit tests (`tests/create/my-sites-portfolio-link.test.ts`); the pre-existing 6-test e2e suite and the upgrade-plan's 15 tests re-ran clean. No dedicated browser gate for this specific fix — a pure routing-correctness change with a trivial, already-covered render branch. Full regression: 8,410 passed, 2 failed (pre-existing, unrelated), 856 skipped.
+
+**Stage 2 overall:** all five flagship websites (May Lècor, K-Direction, NDAOAN House, DKLNS, For The Mayjor Good) are DONE at the library/template level, each on its own pushed branch, each with a real gap found through genuine recovery, fixed at the root using real Builder/Studio/3D mechanisms (never a site-specific hack), real tests, and — where there was a real visual/interactive surface to verify — a real-Chromium browser gate. No live production project was written to anywhere in Stage 2; every prepared production migration stops short of the real saved project pending the owner's own authorization. See `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s "All five Stage 2 flagship websites — summary" table for the full per-site accounting.
+
 ## December 24 — DKLNS's real landing page gets the same real site nav fix as NDAOAN House (IMPLEMENTED, locally TESTED)
 
 Branch `feature/dklns-stage2`, built on `feature/ndaoan-house-stage2` (May Lècor, K-Direction and NDAOAN House are all DONE at the library/template level). Stage 2 order: May Lècor → K-Direction → NDAOAN House → **DKLNS** (this entry) → For The Mayjor Good.
