@@ -27,6 +27,12 @@ path a human editor uses.
 | **3H** | **Brand Brain** — Brand DNA · Creative DNA · Taste DNA · Motion DNA: durable, structured, editable brand/creative/taste/motion profiles that constrain and inform generation and editing | 3C–3G |
 | **3I** | **Generative Experience Engine** — Reference Intelligence (analysing references into structured intent) · Experience DNA · Site Director (plans whole-site structure, pages and sections as KCD transactions) · Model Gateway (provider-agnostic model access; models propose, never write) | 3C–3H |
 | **3J** | **Real-world Creative Torture Gate** — adversarial, real-content quality gate, including the **May Lècor Reference-to-Site benchmark** (reference → generated, fully editable KCD site; also the target for rebuilding owner-portfolio sections from ordinary primitives, per the 3C freeze) | 3C–3I |
+| **3K** | **Creative Review** — a structured review/approval workflow for AI-proposed or in-progress creative output (owner/brand-manager sign-off before a generated change is treated as final), reusing the existing version-history/rollback mechanism rather than a parallel approval system | 3C–3J |
+| **3L** | **Creative Taste Lab** — a space for a business to refine and store its own style/taste preferences over time (which generated directions it keeps choosing, which it rejects), feeding back into Brand Brain's Taste DNA (3H) rather than a second preference store | 3H, 3K |
+| **3M** | **Creative Archives** — durable, versioned long-term storage and retrieval of a business's creative history (past designs, generated assets, superseded drafts), building on the existing project-version-history mechanism, not a new storage system | 3C, 3K |
+| **3N** | **Long-term AI resilience** — Yandé's shared architecture (3I's Model Gateway) tested and hardened against provider outages, API changes, and model deprecation: graceful degradation, no hard-coded single-provider assumptions, and an explicit fallback/retry policy | 3I |
+
+Phases 3K–3N are recorded here per the owner's instruction to consolidate these requirement areas into the authoritative roadmap. Each one-line scope above is this session's best-faith interpretation of the owner's own naming, not a confirmed specification — each needs its own Product Architect phase and design freeze before any code, per the same rule already governing 3H–3J, and the owner should confirm or correct the scope above before implementation begins.
 
 ## Constraints carried from 3C
 
