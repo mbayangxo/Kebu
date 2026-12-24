@@ -208,6 +208,7 @@ export const STUDIO_DESIGN_TYPES = [
   "postcard",
   "lesson_plan",
   "moodboard",
+  "magazine",
 ] as const;
 
 export type StudioDesignType = (typeof STUDIO_DESIGN_TYPES)[number];
@@ -268,6 +269,10 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       return { width: 1200, height: 800 };
     case "moodboard":
       return { width: 1600, height: 1000 };
+    case "magazine":
+      // Real-world editorial/catalog page trim size (letter-ish, landscape-print
+      // double-page-spread feel) — distinct from the portrait `flyer`/`proposal` group.
+      return { width: 1200, height: 1500 };
     case "poster":
     default:
       return { width: 900, height: 1200 };
@@ -557,6 +562,7 @@ function defaultBgForDesignType(designType: StudioDesignType): string {
     case "book_cover":
     case "invitation":
     case "moodboard":
+    case "magazine":
       return "#FFFFFF";
     case "banner":
     case "youtube_banner":

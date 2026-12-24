@@ -395,7 +395,8 @@ export function studioTemplateAspect(designType: StudioDesignType): "square" | "
     designType === "newsletter" ||
     designType === "lesson_plan" ||
     designType === "book_cover" ||
-    designType === "invitation"
+    designType === "invitation" ||
+    designType === "magazine"
   ) return "portrait";
   if (
     designType === "banner" ||

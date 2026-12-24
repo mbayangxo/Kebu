@@ -706,4 +706,37 @@ Kebu has no configured image-generation provider. A "moodboard" that fabricated 
 
 **Functional / Integrated:** yes — the moodboard generator follows the identical reuse/honesty pattern proven twice already this session (deck §22.2, video §23.3), and the font-catalog constraint is a real, tested guarantee, not a hopeful instruction to the model. **Professional:** fixed the design-type check-constraint drift *in the same change* this time, rather than letting it recur as a separate bug to find later. **Partial, named as such:** Asset Marketplace listing (held off, sibling mechanism not yet on the integration candidate), and magazines/catalogs (§25's remaining open category) stay un-started.
 
+## 27. Studio D's last open category — real AI-generated magazines and catalogs; Studio D is now complete
+
+Same agent/branch. Closes the one remaining D category §25 named as genuinely missing ("magazines, catalogs and editorial publications"), with the same honest-scoping discipline as every generator this session: never fabricate photography, never invent a product fact.
+
+### 27.1 Two real, distinct outputs from one design type, decided before building
+
+Kebu has no image-generation provider, so a "magazine" that invented cover photography or editorial imagery would be exactly the forbidden "fake functionality." Two genuinely honest, distinct outputs were scoped instead, both built as the same new 33rd `STUDIO_DESIGN_TYPE` (`magazine`, 1200×1500, reusing the exact multi-page `canvas-document` model the deck generator already proved):
+
+- **Editorial**: a cover plus text spreads from a prompt — headline, subhead, body copy per spread — using the owner's own already-uploaded photos as real tiles if supplied (the same `ownerImageUrls` pattern the moodboard generator already uses), never new ones.
+- **Catalog**: a cover plus real product-grid pages built from the owner's **own supplied product list** (name, price, optional photo) — Yande writes only the cover headline and a short section intro; the system prompt explicitly forbids inventing a product, price, feature or fact beyond that list, and the generator never fetches products by project id itself (no new cross-table ownership check invented) — the caller supplies the exact product data it already legitimately has, inheriting whatever authorization already governs the owner's own product listing.
+
+### 27.2 Built
+
+- `lib/studio/canvas-document.ts` / `templates.ts` / `create-presets.ts`: `magazine` added as a real `STUDIO_DESIGN_TYPE` (portrait bucket, white background, its own `STUDIO_CREATE_PRESETS` entry) — automatically exercised by the existing exhaustive `create-presets.test.ts` (9/9 unmodified) the same way `moodboard` was.
+- A new migration (`20261224030000_studio_magazine_design_type.sql`) widening `create_designs_design_type_check` — written *in the same change* as the TS addition, same discipline as §26.
+- `lib/studio/ai-magazine.ts` + `app/api/studio/generate-magazine/route.ts`: builds real cover pages, real text-spread pages (with an owner photo tile when supplied), and real deterministic product-grid pages (2-column, paginated at 6 products/page, a visible neutral placeholder block — never a fabricated photo — only for a product that has no real `imageUrl`). Writes the same `create_designs` table every generator this session writes to; metered under the existing `studio_generate` action.
+- UI: a fourth "Magazine / catalog" tile in `app/studio/new/page.tsx`'s AI-output selector, with an Editorial/Catalog sub-toggle and, for catalog, a real product-entry list (name + optional price, add/remove rows) — explicit copy states Yande only writes the cover headline/intro and product data is used exactly as entered.
+
+### 27.3 Evidence
+
+- **Real standalone Postgres again this round** (Docker still unavailable — `service docker start` still fails with the same `ulimit` sandbox error as §26). Fresh throwaway cluster under `/tmp/kebu-pgtest-verify`, full real migration chain applied through the new migration, `magazine` insert verified to succeed and `not_a_real_design_type` verified to still fail `23514`, then the actual `tests/studio/design-type-check-constraint.db.test.ts` (updated to also apply this migration) run for real against it via `DATABASE_URL` — 3/3 passed, now covering all 32 design types. Cluster stopped and directory fully removed afterward.
+- `npx tsc --noEmit`: 0 errors. `npx eslint` on every new/changed file: 0 errors, 0 new warnings (same pre-existing unrelated warnings already present before this batch).
+- New/targeted: `tests/studio/ai-magazine.test.ts` (8 — brief validation incl. catalog's "at least one product" refine, real multi-page editorial structure, owner-photo placement, no-fabrication check, real product pagination across multiple grid pages, id uniqueness) + 5 new cases in `tests/yande/generation-transport.test.ts` (schema-valid editorial generation; truncated response never a success; catalog generation proven to carry the real product list into the model's own user turn and the system prompt's explicit never-invent instruction; no-credentials fallback) → 13/13 passed.
+- Full `tests/studio` + `tests/yande`: 847 passed, 115 skipped, 0 failed. Full non-DB/RLS/integration unit suite: **8240 passed, 615 skipped, 0 failed test cases** — only the same 3 already-documented hosted-DNS-unreachable files (unrelated). Migration hygiene: 262 → 263.
+
+**Studio D status: complete.** All 9 named categories are now either real-and-already-covered (brand identity, visual reports, motion graphics, photography/3D — §25) or real-and-built-this-session (presentations §22.2, moodboards §26, magazines/catalogs §27). Video projects (H5) were built separately at §23.3.
+
+### 27.4 Re-checked the sibling's preset mechanism per instruction — still not landed
+
+`git fetch` + `git log` on both branches: `work/kebu-creative-integration-candidate` is **still** at `ca4e6279` (unchanged since §24–§26, docs-only). The sibling's own branch (`feature/builder-advanced-parallax`) has moved further on its own (`e8816253`, a different item — "generalize a click-action interaction editor"), but nothing from it has merged into the integration candidate. **Condition not met** — Asset Marketplace listing work stays held off per the original instruction, not picked up.
+
+**Functional / Integrated:** yes — catalog mode's "never invent a product" guarantee is directly tested (the real product list is asserted present in the actual request sent to the simulated provider). **Professional:** the design-type check-constraint widening shipped proactively in the same change for the third time running, now a settled habit rather than a repeated afterthought. **Partial, named as such:** catalog mode has no server-side real-product fetch by project id (by design, to avoid a second ownership-check surface) — a future slice could add that as a convenience on top of today's "caller supplies the list" foundation, not a correctness gap.
+
 No code changed in this section; it is read-only audit closing the loop §22.1 opened.

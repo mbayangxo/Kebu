@@ -266,6 +266,14 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     group: "document",
   },
   {
+    id: "magazine",
+    label: "Magazine / catalog",
+    designType: "magazine",
+    description: "Multi-page editorial or product spread",
+    ...artboardSize("magazine"),
+    group: "document",
+  },
+  {
     id: "digital_planner",
     label: "Digital planner",
     designType: "digital_planner",

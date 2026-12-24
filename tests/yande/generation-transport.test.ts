@@ -7,6 +7,7 @@ import { generateStudioCampaignWithAi, studioGenerateBriefSchema } from "@/lib/s
 import { generateStudioPresentationWithAi, studioPresentationBriefSchema } from "@/lib/studio/ai-presentation";
 import { generateStudioVideoWithAi, studioVideoBriefSchema } from "@/lib/studio/ai-video";
 import { generateStudioMoodboardWithAi, studioMoodboardBriefSchema } from "@/lib/studio/ai-moodboard";
+import { generateStudioMagazineWithAi, studioMagazineBriefSchema } from "@/lib/studio/ai-magazine";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 import { studioCompositionSchema } from "@/lib/studio/composition";
 import { STUDIO_FONTS_CATALOG } from "@/lib/studio/fonts-catalog";
@@ -101,6 +102,31 @@ const moodboardText = JSON.stringify({
   ],
   typography: { headlineFont: realHeadlineFont, bodyFont: realBodyFont, rationale: "A confident editorial pairing." },
   directionNote: "Warm, locally-sourced skincare with an editorial, confident visual tone.",
+});
+const magazineBrief = () => studioMagazineBriefSchema.parse({ prompt: "An editorial feature on my Dakar skincare brand", businessName: "Test brand", pageCount: 4 });
+const magazineText = JSON.stringify({
+  title: "Test brand",
+  coverHeadline: "Natural, made for Dakar",
+  coverSubhead: "A new chapter in local skincare",
+  spreads: [
+    { heading: "The idea", body: "Skincare made from locally sourced oils." },
+    { heading: "Why it matters", body: "Built for everyday life in Dakar's climate." },
+    { heading: "What's next", body: "Available now on WhatsApp." },
+  ],
+});
+const catalogBrief = () => studioMagazineBriefSchema.parse({
+  kind: "catalog",
+  prompt: "Our skincare product catalog",
+  businessName: "Test brand",
+  products: [
+    { name: "Argan oil 100ml", priceLabel: "5,000 CFA" },
+    { name: "Shea butter", priceLabel: "3,500 CFA", imageUrl: "https://my-project.supabase.co/shea.jpg" },
+  ],
+});
+const catalogText = JSON.stringify({
+  title: "Test brand",
+  coverHeadline: "Our collection",
+  sectionIntro: "A small collection of natural skincare essentials.",
 });
 
 describe("Builder and Studio through the shared Yande transport", () => {
@@ -248,6 +274,49 @@ describe("Builder and Studio through the shared Yande transport", () => {
   it("keeps the explicitly labelled local moodboard engine available without credentials", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", " ");
     const result = await generateStudioMoodboardWithAi(moodboardBrief(), "mood-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(requests).toHaveLength(0);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("generates a schema-valid, editable multi-page magazine and records the same owner", async () => {
+    replies.push({ text: magazineText });
+    const result = await generateStudioMagazineWithAi(magazineBrief(), "mag-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, title: "Test brand" });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(result.canvas.pages).toHaveLength(4);
+    expect(result.canvas.pages[0]!.name).toBe("Cover");
+    expect(requests).toHaveLength(1);
+    expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user_id: "mag-owner", feature: "studio_magazine_generate", outcome: "ok" }));
+  });
+
+  it("never calls a truncated magazine an AI success", async () => {
+    replies.push({ text: magazineText, stop: "max_tokens" });
+    const result = await generateStudioMagazineWithAi(magazineBrief(), "mag-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "mag-owner", outcome: "error" }));
+  });
+
+  it("generates a real catalog from the owner's own products — the model never invents one", async () => {
+    replies.push({ text: catalogText });
+    const result = await generateStudioMagazineWithAi(catalogBrief(), "mag-owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(canvasDocumentSchema.safeParse(result.canvas).success).toBe(true);
+    expect(result.canvas.pages).toHaveLength(2);
+    const allText = result.canvas.pages.flatMap(p => p.layers.map(l => l.text ?? "")).join(" | ");
+    expect(allText).toContain("Argan oil 100ml");
+    expect(allText).toContain("Shea butter");
+    // The real product list reaches the model's user turn...
+    expect(requests[0].messages[0].content).toContain("Argan oil 100ml");
+    // ...and the system prompt explicitly forbids inventing beyond it.
+    expect(requests[0].system).toMatch(/never invent/i);
+  });
+
+  it("keeps the explicitly labelled local magazine/catalog engine available without credentials", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    const result = await generateStudioMagazineWithAi(magazineBrief(), "mag-owner");
     expect(result).toMatchObject({ ok: true, usedAi: false, fallback: true });
     expect(requests).toHaveLength(0);
     expect(insert).not.toHaveBeenCalled();

@@ -46,6 +46,7 @@ const PRESET_ACCENTS: Record<string, string> = {
   postcard: "#0E9F6E",
   lesson_plan: "#2F9E44",
   moodboard: "#E64980",
+  magazine: "#1C7ED6",
 };
 
 const MOSAIC = [
@@ -80,7 +81,9 @@ function NewStudioDesignInner() {
 
   const [tab, setTab] = useState<"blank" | "ai">("blank");
   const [creationMode, setCreationMode] = useState<StudioCreationMode>("create_for_me");
-  const [aiOutput, setAiOutput] = useState<"campaign" | "presentation" | "moodboard">("campaign");
+  const [aiOutput, setAiOutput] = useState<"campaign" | "presentation" | "moodboard" | "magazine">("campaign");
+  const [magazineKind, setMagazineKind] = useState<"editorial" | "catalog">("editorial");
+  const [catalogProducts, setCatalogProducts] = useState<{ name: string; priceLabel: string }[]>([{ name: "", priceLabel: "" }]);
   const [businessName, setBusinessName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -175,6 +178,32 @@ function NewStudioDesignInner() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.design?.id) throw new Error(data.error ?? "Could not generate the moodboard.");
         if (data.fallback && !data.usedAi) setNote("Kebu used the local editable moodboard engine instead of returning an empty result.");
+        router.push(`/studio/${data.design.id}`);
+        return;
+      }
+
+      if (aiOutput === "magazine") {
+        const products = catalogProducts
+          .map((p) => ({ name: p.name.trim(), priceLabel: p.priceLabel.trim() || undefined }))
+          .filter((p) => p.name.length > 0);
+        if (magazineKind === "catalog" && products.length === 0) {
+          setError("Add at least one real product (name) for a catalog.");
+          return;
+        }
+        const res = await fetch("/api/studio/generate-magazine", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: magazineKind,
+            prompt: prompt.trim(),
+            businessName: businessName.trim() || undefined,
+            ...(magazineKind === "catalog" ? { products } : {}),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.design?.id) throw new Error(data.error ?? "Could not generate the magazine.");
+        if (data.fallback && !data.usedAi) setNote("Kebu used the local editable magazine engine instead of returning an empty result.");
         router.push(`/studio/${data.design.id}`);
         return;
       }
@@ -311,11 +340,12 @@ function NewStudioDesignInner() {
                 <p className="text-[9px] font-black uppercase tracking-[.16em]" style={{ color: KEBU.orange }}>Creative direction</p>
                 <h2 className="mt-2 max-w-xl text-4xl font-black leading-[.95] tracking-[-.045em]" style={{ fontFamily: "var(--font-fraunces)" }}>Tell Kebu what you are trying to make happen.</h2>
                 <textarea required minLength={8} maxLength={800} rows={7} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Launch my skincare line in Dakar. I need a sharp, editorial social campaign that still feels warm and local." className="mt-6 w-full resize-y rounded-[20px] border border-black/10 bg-[#FFFCF8] p-4 text-sm leading-6 outline-none focus:border-black/30" />
-                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {([
                     ["campaign", "Campaign pack", "Instagram post, story and a flyer."],
                     ["presentation", "Presentation deck", "A multi-slide, editable deck to pitch or present."],
                     ["moodboard", "Moodboard", "Mood words, a color palette and a real type pairing."],
+                    ["magazine", "Magazine / catalog", "Editorial spreads, or a real product catalog."],
                   ] as const).map(([output, title, description]) => (
                     <button key={output} type="button" onClick={() => setAiOutput(output)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: aiOutput === output ? KEBU.orange : "rgba(0,0,0,.10)", background: aiOutput === output ? "rgba(255,106,0,.06)" : "white" }}>
                       <span className="block text-[11px] font-black">{title}</span>
@@ -323,6 +353,37 @@ function NewStudioDesignInner() {
                     </button>
                   ))}
                 </div>
+                {aiOutput === "magazine" ? (
+                  <div className="mt-2 space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {([
+                        ["editorial", "Editorial", "A cover plus text spreads from your words."],
+                        ["catalog", "Catalog", "A cover plus a real grid of your own products."],
+                      ] as const).map(([kind, title, description]) => (
+                        <button key={kind} type="button" onClick={() => setMagazineKind(kind)} className="rounded-[16px] border p-4 text-left" style={{ borderColor: magazineKind === kind ? KEBU.orange : "rgba(0,0,0,.10)", background: magazineKind === kind ? "rgba(255,106,0,.06)" : "white" }}>
+                          <span className="block text-[11px] font-black">{title}</span>
+                          <span className="mt-1 block text-[9px] leading-relaxed text-black/45">{description}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {magazineKind === "catalog" ? (
+                      <div className="space-y-2 rounded-[16px] border border-black/10 bg-[#FFFCF8] p-3">
+                        <p className="text-[9px] font-black uppercase tracking-[.14em] text-black/40">Your real products</p>
+                        {catalogProducts.map((product, index) => (
+                          <div key={index} className="flex gap-2">
+                            <input value={product.name} onChange={(event) => setCatalogProducts((prev) => prev.map((p, i) => i === index ? { ...p, name: event.target.value } : p))} placeholder="Product name" maxLength={120} className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white px-3 py-2 text-xs" />
+                            <input value={product.priceLabel} onChange={(event) => setCatalogProducts((prev) => prev.map((p, i) => i === index ? { ...p, priceLabel: event.target.value } : p))} placeholder="Price (optional)" maxLength={60} className="w-32 rounded-lg border border-black/10 bg-white px-3 py-2 text-xs" />
+                            {catalogProducts.length > 1 ? (
+                              <button type="button" onClick={() => setCatalogProducts((prev) => prev.filter((_, i) => i !== index))} className="rounded-lg border border-black/10 px-2 text-xs font-bold text-black/50">×</button>
+                            ) : null}
+                          </div>
+                        ))}
+                        <button type="button" onClick={() => setCatalogProducts((prev) => prev.length >= 24 ? prev : [...prev, { name: "", priceLabel: "" }])} className="text-[10px] font-black uppercase tracking-wide" style={{ color: KEBU.orange }}>+ Add product</button>
+                        <p className="text-[9px] leading-relaxed text-black/40">Kebu only writes the cover headline and intro — your product names and prices are used exactly as entered. Add photos to each product afterward in the editor.</p>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {aiOutput === "campaign" ? (
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {([
@@ -336,7 +397,7 @@ function NewStudioDesignInner() {
                     ))}
                   </div>
                 ) : null}
-                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : aiOutput === "presentation" ? "Create deck →" : aiOutput === "moodboard" ? "Create moodboard →" : "Create direction →"}</button>
+                <button type="submit" disabled={Boolean(busyId) || prompt.trim().length < 8} className="mt-5 min-h-12 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40" style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}>{busyId === "ai" ? "Creating…" : aiOutput === "presentation" ? "Create deck →" : aiOutput === "moodboard" ? "Create moodboard →" : aiOutput === "magazine" ? (magazineKind === "catalog" ? "Create catalog →" : "Create magazine →") : "Create direction →"}</button>
               </form>
             )}
 
