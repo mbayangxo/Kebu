@@ -1,10 +1,11 @@
 /**
- * Real local-browser gate for native parallax: starts `next dev` against the actual working
- * checkout (the fixture at /qa/builder-appearance is synthetic/in-memory, so unlike
- * verify-native-builder-local-ui.mjs this needs no PGlite database and no temporary source
- * copy), runs tests/creative-core/native-parallax-browser.local.spec.ts with a real Chromium,
- * and fails loudly if the server or the browser gate did not pass. No remote credentials, no
- * hosted writes, no production build.
+ * Real local-browser gate for the native Builder capabilities added under
+ * /qa/builder-appearance and /qa/page-transition (parallax, page transitions): starts
+ * `next dev` against the actual working checkout — those fixtures are synthetic/in-memory or
+ * plain dev-only static routes, so unlike verify-native-builder-local-ui.mjs this needs no
+ * PGlite database and no temporary source copy — runs every `*-browser.local.spec.ts` under
+ * tests/creative-core with a real Chromium, and fails loudly if the server or the browser gate
+ * did not pass. No remote credentials, no hosted writes, no production build.
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync, createWriteStream } from "node:fs";
@@ -46,7 +47,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 try {
   writeFileSync(
     temporaryConfig,
-    `import {defineConfig} from "playwright/test"; export default defineConfig({testDir:${JSON.stringify(join(sourceRoot, "tests/creative-core"))},testMatch:"native-parallax-browser.local.spec.ts",timeout:60000,maxFailures:1,workers:1,retries:0,reporter:[["list"],["json",{outputFile:${JSON.stringify(join(output, "results.json"))}}]],outputDir:${JSON.stringify(join(output, "traces"))},use:{baseURL:${JSON.stringify(`http://127.0.0.1:${port}`)},actionTimeout:10000,launchOptions:{executablePath:${JSON.stringify(executablePath)},args:["--no-sandbox","--disable-gpu","--disable-dev-shm-usage"]}}});`,
+    `import {defineConfig} from "playwright/test"; export default defineConfig({testDir:${JSON.stringify(join(sourceRoot, "tests/creative-core"))},testMatch:"*-browser.local.spec.ts",timeout:60000,maxFailures:1,workers:1,retries:0,reporter:[["list"],["json",{outputFile:${JSON.stringify(join(output, "results.json"))}}]],outputDir:${JSON.stringify(join(output, "traces"))},use:{baseURL:${JSON.stringify(`http://127.0.0.1:${port}`)},actionTimeout:10000,launchOptions:{executablePath:${JSON.stringify(executablePath)},args:["--no-sandbox","--disable-gpu","--disable-dev-shm-usage"]}}});`,
   );
   log = createWriteStream(join(output, "server.log"));
   server = spawn(process.execPath, [join(sourceRoot, "node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", String(port)], { cwd: sourceRoot, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -60,14 +61,14 @@ try {
   tests = spawn(process.execPath, [join(sourceRoot, "node_modules/playwright/cli.js"), "test", "--config", temporaryConfig], { cwd: sourceRoot, env, stdio: "inherit" });
   const code = await new Promise((done, fail) => { tests.on("exit", done); tests.on("error", fail); });
   const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
-  console.log("PARALLAX_UI_RESULT", JSON.stringify(report.stats));
-  if (code !== 0 || report.stats.unexpected > 0 || report.stats.expected < 1) throw Error("Parallax browser gate did not pass");
-  if (interrupted) throw Error("Parallax browser gate interrupted");
+  console.log("NATIVE_BUILDER_UI_RESULT", JSON.stringify(report.stats));
+  if (code !== 0 || report.stats.unexpected > 0 || report.stats.expected < 1) throw Error("Native Builder browser gate did not pass");
+  if (interrupted) throw Error("Native Builder browser gate interrupted");
   process.exitCode = 0;
 } finally {
   await stopChild(tests);
   await stopChild(server);
   if (log && !log.writableFinished) await new Promise((done) => log.end(done));
   rmSync(temporaryConfig, { force: true });
-  console.log("PARALLAX_UI_OUTPUT", output);
+  console.log("NATIVE_BUILDER_UI_OUTPUT", output);
 }

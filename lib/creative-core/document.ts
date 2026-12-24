@@ -80,7 +80,7 @@ function writeCanonical(value: unknown, out: string[], path: string): void {
 // ── Serialization ─────────────────────────────────────────────────────────────
 
 const DOCUMENT_FIELDS = ["schemaVersion", "id", "kind", "title", "tokens", "meta", "pages", "nodes"] as const;
-const PAGE_FIELDS = ["id", "slug", "title", "orderKey", "deviceLayout", "layoutVersion"] as const;
+const PAGE_FIELDS = ["id", "slug", "title", "orderKey", "deviceLayout", "layoutVersion", "pageTransition"] as const;
 const NODE_FIELDS = [
   "id", "type", "typeVersion", "pageId", "parentId", "orderKey", "props", "overrides", "responsiveState",
   "visibility", "a11y", "motion", "interaction", "parallax", "dataBinding", "locked", "version",
@@ -174,6 +174,7 @@ function parsePage(raw: unknown, path: string, issues: DocumentIssue[]): KcdPage
       else deviceLayout[device] = parsed.data as DeviceComposition;
     }
   }
+  if (raw.pageTransition !== undefined) checkJsonValue(raw.pageTransition, `${path}.pageTransition`, issues);
   if (issues.length > before) return null;
   const unknown = split(raw, PAGE_FIELDS);
   if (unknown) checkJsonValue(unknown, `${path}(unknown)`, issues);
@@ -184,6 +185,7 @@ function parsePage(raw: unknown, path: string, issues: DocumentIssue[]): KcdPage
     orderKey: raw.orderKey as string,
     deviceLayout,
     layoutVersion: raw.layoutVersion as number,
+    ...(raw.pageTransition !== undefined ? { pageTransition: raw.pageTransition } : {}),
     ...(unknown ? { unknown } : {}),
   };
 }

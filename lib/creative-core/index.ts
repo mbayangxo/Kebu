@@ -17,6 +17,7 @@ export * from "./spatial";
 
 export * from "./motion";
 export * from "./parallax";
+export * from "./page-transition";
 
 export * from "./visual-effects";
 

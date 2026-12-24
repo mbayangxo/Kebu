@@ -32,7 +32,7 @@ function fixtureDocument(): KcdDocument {
   });
   return {
     schemaVersion: "kcd-1", id: "parallax-fixture", kind: "site", title: "Parallax QA", tokens: {}, meta: {},
-    pages: [{ id: pageId, slug: "home", title: "Home", orderKey: "a0", deviceLayout: {}, layoutVersion: 1 }],
+    pages: [{ id: pageId, slug: "home", title: "Home", orderKey: "V", deviceLayout: {}, layoutVersion: 1 }],
     nodes: Object.fromEntries([
       node(bgSection, "section", null, "a0", { minHeightVh: 100, background: "#0b1626", paddingY: "lg" }),
       node(bgImage, "image", bgSection, "a0", { src: "", position: "flow", elementWidth: 320, elementHeight: 320 }, {

@@ -18,6 +18,7 @@ import {
   documentToJson,
   isValidOrderKey,
   legacySectionTypeOf,
+  pageTransitionSchema,
   type KcdDocument,
   type KcdNode,
   type KcdPage,
@@ -326,6 +327,14 @@ function kcdRowsToDocument(
     const deviceLayout = liftLayouts(layouts.raw, (id) => id, roots);
     const exact = sameJson(repackForCompare(deviceLayout), layouts);
     const unknown = legacyBag({ layouts: exact ? undefined : layouts, sortOrder: densePages ? undefined : row.sort_order });
+    const storedTransition = row.kcd_unknown?.pageTransition;
+    const validTransition = storedTransition !== undefined && pageTransitionSchema.safeParse(storedTransition).success;
+    let restBag = row.kcd_unknown;
+    if (validTransition && restBag) {
+      restBag = { ...restBag };
+      delete restBag.pageTransition;
+      if (!Object.keys(restBag).length) restBag = undefined;
+    }
     return {
       id: row.id as PageId,
       slug: row.slug,
@@ -333,7 +342,8 @@ function kcdRowsToDocument(
       orderKey: row.order_key ?? pageKeys[i],
       deviceLayout,
       layoutVersion: row.layout_version ?? 1,
-      ...((row.kcd_unknown || unknown) ? { unknown: { ...row.kcd_unknown, ...unknown } } : {}),
+      ...(validTransition ? { pageTransition: storedTransition } : {}),
+      ...((restBag || unknown) ? { unknown: { ...restBag, ...unknown } } : {}),
     };
   });
   const theme = liftTheme(project as unknown as Record<string, unknown>, "theme");
@@ -383,6 +393,7 @@ function kcdDocumentToRows(doc: KcdDocument): ProjectRows {
     if (layouts.present) row.device_layouts = layouts.value;
     const foreign = { ...page.unknown };
     delete foreign.legacy;
+    if (page.pageTransition !== undefined) foreign.pageTransition = page.pageTransition;
     if (Object.keys(foreign).length) row.kcd_unknown = foreign;
     return row;
   });

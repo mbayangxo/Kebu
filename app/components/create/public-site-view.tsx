@@ -11,6 +11,7 @@ import {
 import type { WebsiteDefinition } from "@/lib/create/website-schema";
 import { registerSiteOfflineCache } from "@/lib/create/site-offline";
 import { dataModeSiteClass } from "@/lib/create/data-mode";
+import { KcdPageTransitionHead } from "@/app/components/create/kcd/page-transition-head";
 
 function PublicSiteInner({
   definition,
@@ -57,6 +58,7 @@ function PublicSiteInner({
 
   return (
     <div className={dataModeSiteClass(mode)} data-kebu-online={online ? "1" : "0"}>
+      <KcdPageTransitionHead nativeDocument={nativeDocument} pageSlug={pageSlug} />
       <SiteAnalyticsBeacon subdomain={subdomain} path={pageSlug === "home" ? "/" : `/${pageSlug}`} />
       <SiteRenderer
         definition={definition}

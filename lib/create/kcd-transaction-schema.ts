@@ -24,6 +24,7 @@ const pageFields = {
   id, slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(1).max(60),
   title: z.string().trim().min(1).max(120), orderKey: z.string(),
   deviceLayout: z.strictObject({ tablet: deviceCompositionSchema.optional(), mobile: deviceCompositionSchema.optional() }),
+  pageTransition: z.unknown().optional(),
   unknown: bag.optional(),
 };
 const newPage = z.strictObject(pageFields);
@@ -62,7 +63,7 @@ export const builderTransactionSchema = z.strictObject({
   expect: z.record(id, z.number().int().positive()),
   ops: z.array(z.discriminatedUnion("op", [
     z.strictObject({ op: z.literal("insertPage"), page: newPage }),
-    z.strictObject({ op: z.literal("updatePage"), pageId: id, title: pageFields.title.optional(), slug: pageFields.slug.optional() }),
+    z.strictObject({ op: z.literal("updatePage"), pageId: id, title: pageFields.title.optional(), slug: pageFields.slug.optional(), pageTransition: z.unknown().optional() }),
     z.strictObject({ op: z.literal("movePage"), pageId: id, orderKey: z.string() }),
     z.strictObject({ op: z.literal("removePage"), pageId: id }),
     z.strictObject({ op: z.literal("restorePage"), page: kcdPageResponseSchema, nodes: z.array(restored) }),

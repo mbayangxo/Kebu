@@ -60,6 +60,9 @@ export interface KcdPage {
   deviceLayout: { tablet?: DeviceComposition; mobile?: DeviceComposition };
   /** Optimistic concurrency for deviceLayout. */
   layoutVersion: number;
+  /** Opaque payload; validated by `pageTransitionSchema` (lib/creative-core/page-transition.ts).
+   * Stored inside the page's existing `kcd_unknown` bag — no dedicated storage column. */
+  pageTransition?: unknown;
   /** Preserved page-level data from newer/foreign versions. */
   unknown?: Record<string, unknown>;
 }
