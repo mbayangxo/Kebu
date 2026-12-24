@@ -14,6 +14,7 @@ import { KineticTextFixture } from "./kinetic-text-fixture";
 import { InteractionActionFixture } from "./interaction-action-fixture";
 import { AmbientMotionFixture } from "./ambient-motion-fixture";
 import { LegallyBlondeDecompositionFixture } from "./legally-blonde-decomposition-fixture";
+import { CanvasTranslatorFixture } from "./canvas-translator-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -58,6 +59,9 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <LegallyBlondeDecompositionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <CanvasTranslatorFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (
