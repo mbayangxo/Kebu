@@ -145,6 +145,69 @@ export const spaceAudioSchema = z.object({
 });
 export type SpaceAudio = z.infer<typeof spaceAudioSchema>;
 
+/**
+ * A real, continuously-emitting particle system placed at this object's own position (sparkle,
+ * dust, smoke, confetti, embers — any small drifting flourish). A bounded, native capability
+ * like every other object field: no arbitrary shader/script, a capped particle count, and the
+ * same "absent = none of this object's rendering changes" convention `audio`/`physics` already
+ * use. Kept deliberately CPU-side (plain position/velocity math updated once a frame, not a
+ * GPU shader) — simple, debuggable, and avoids the one real, documented performance risk this
+ * engine already has evidence for (a synchronous GPU pixel-readback — e.g. a screenshot —
+ * competing with an expensive per-frame GPU workload under this sandbox's software/SwiftShader
+ * WebGL, per the rig-blend flake's own root-cause writeup); this system never reads pixels back,
+ * so it doesn't trigger that failure mode at all, regardless of how it's rendered or verified.
+ */
+export const spaceParticlesSchema = z.object({
+  count: z.number().int().min(1).max(200).default(40),
+  /** Hex colour (no theme-token reference here; this is a raw 3D material, not a themed UI element). */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#ffffff"),
+  /** Point sprite size, in metres. */
+  size: z.number().min(0.005).max(2).default(0.05),
+  /** Average outward speed, metres/second. */
+  speed: z.number().min(0).max(10).default(0.6),
+  /** Cone half-angle particles emit within, degrees. 180 = every direction (a full sphere burst). */
+  spreadDeg: z.number().min(0).max(180).default(45),
+  /** Seconds a particle lives before it's recycled back to the emitter. */
+  lifetimeSeconds: z.number().min(0.2).max(10).default(2.5),
+  /** Downward acceleration, metres/second². Negative = drifts upward instead (embers, bubbles). */
+  gravity: z.number().min(-5).max(5).default(0.3),
+});
+export type SpaceParticles = z.infer<typeof spaceParticlesSchema>;
+
+/**
+ * One particle's position after `elapsed` seconds of its own life, given its own fixed random
+ * draw (`seed`, 0–1, resolved once per particle so replays are deterministic) and the emitter
+ * config — pure math, no THREE/DOM dependency, so the real update rule is unit-testable
+ * headlessly (the renderer re-applies this same function every frame, never a second copy of
+ * the math). Loops: a particle past its own lifetime wraps to a fresh launch, forever, like a
+ * continuous fountain rather than a one-shot burst.
+ */
+export function particlePoseAt(
+  particles: SpaceParticles,
+  seed: { direction: [number, number, number]; speedScale: number; phase: number },
+  elapsed: number,
+): { position: [number, number, number]; alive: boolean } {
+  const life = particles.lifetimeSeconds;
+  const t = ((elapsed + seed.phase * life) % life + life) % life;
+  const speed = particles.speed * (0.5 + 0.5 * seed.speedScale);
+  const [dx, dy, dz] = seed.direction;
+  const x = dx * speed * t;
+  const y = dy * speed * t - 0.5 * particles.gravity * t * t;
+  const z = dz * speed * t;
+  return { position: [x, y, z], alive: Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) };
+}
+
+/** A deterministic, well-spread direction inside the emitter's cone for particle index `i` of `count` (golden-angle spiral — even coverage with no RNG, so two renders of the same object always match). */
+export function particleSeedDirection(i: number, count: number, spreadDeg: number): [number, number, number] {
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const spreadRad = (Math.min(180, Math.max(0, spreadDeg)) * Math.PI) / 180;
+  const frac = count <= 1 ? 0 : i / (count - 1);
+  const theta = spreadRad * Math.sqrt(frac);
+  const phi = i * goldenAngle;
+  const sinT = Math.sin(theta);
+  return [sinT * Math.cos(phi), Math.cos(theta), sinT * Math.sin(phi)];
+}
+
 export const spaceObjectSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i),
@@ -309,6 +372,8 @@ export const spaceObjectSchema = z
       .optional(),
     /** Positional sound this object plays from its own place in the room (see `spaceAudioSchema`). Independent of `physics`/`animation` — a sound source can also fall, swing or spin. */
     audio: spaceAudioSchema.optional(),
+    /** A continuous particle emitter at this object's own place in the room (see `spaceParticlesSchema`). Independent of every other field — an object can emit particles while also falling, spinning or playing a sound. */
+    particles: spaceParticlesSchema.optional(),
   })
   .superRefine((o, ctx) => {
     if (o.type === "model" && !o.modelUrl) {
