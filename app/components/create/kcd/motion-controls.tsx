@@ -19,14 +19,15 @@ export function KcdMotionControls({ node, device, submit }: { node: KcdNode; dev
   const unsupported = (node.motion !== undefined && !motion) || (node.interaction !== undefined && !interaction);
   const save = (next: NativeMotion | null) => submit("Change animation", () => [{ op: "setMotion", id: node.id, value: next }]);
   const change = (key: keyof NativeMotion, value: unknown) => save({ ...(motion ?? defaultNativeMotion), [key]: value });
+  const kinetic = node.type === "text" && motion?.kinetic && motion.kinetic !== "none";
   const replay = () => {
     const preview = device === "desktop" ? window.document : window.document.querySelector<HTMLIFrameElement>(`iframe[title="${device} preview"]`)?.contentDocument;
-    const host = preview?.querySelector<HTMLElement>(`[data-kcd-motion-for="${node.id}"]`), view = preview?.defaultView;
+    const host = preview?.querySelector<HTMLElement>(kinetic ? `[data-kcd-kinetic-for="${node.id}"]` : `[data-kcd-motion-for="${node.id}"]`), view = preview?.defaultView;
     if (!host || !view || !host.getClientRects().length) { setStatus("Select a visible element in the canvas to replay."); return; }
     if (view.matchMedia("(prefers-reduced-motion: reduce)").matches) { setStatus("Reduced motion is enabled. The animation stays still."); return; }
     if (!motion || !nativeMotionEnabled(motion, device)) { setStatus("Enable animation on this device to replay."); return; }
     if (typeof host.animate !== "function") { setStatus("Animation playback is unavailable in this browser."); return; }
-    if (host.dataset.kcdMotionReady !== "true") { setStatus("Animation is getting ready. Try replay again."); return; }
+    if (!kinetic && host.dataset.kcdMotionReady !== "true") { setStatus("Animation is getting ready. Try replay again."); return; }
     host.dispatchEvent(new Event("kcd-motion-replay")); setStatus("Replaying on the canvas. Your saved settings are unchanged.");
   };
   const easingOptions = ["linear", "ease", "ease-in", "ease-out", "ease-in-out"];
@@ -40,6 +41,10 @@ export function KcdMotionControls({ node, device, submit }: { node: KcdNode; dev
       <label className="block space-y-1 text-[12px]">Animation easing<select className={field} style={style} value={motion.easing} onChange={e => change("easing",e.target.value)}>{easingOptions.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
       <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={nativeMotionEnabled(motion,device)} onChange={e => device === "desktop" ? change("enabled",e.target.checked) : save({ ...motion, devices: { ...motion.devices, [device]: { enabled: e.target.checked } } })} />Animate on {device === "mobile" ? "phone" : device}</label>
       {device !== "desktop" ? motion.devices?.[device] ? <button type="button" className="text-[11px] underline" onClick={() => { const devices = { ...motion.devices }; delete devices[device]; save({ ...motion, devices }); }}>Use desktop animation setting</button> : <p className="text-[11px]" style={{ color: BUILDER.muted }}>Animation enablement is inherited from desktop.</p> : null}
+      {node.type === "text" ? <>
+        <label className="block space-y-1 text-[12px]">Kinetic typography<select className={field} style={style} value={motion.kinetic ?? "none"} onChange={e => change("kinetic", e.target.value === "none" ? undefined : e.target.value)}><option value="none">Whole text together</option><option value="words">Word by word</option><option value="letters">Letter by letter</option></select></label>
+        {motion.kinetic && motion.kinetic !== "none" ? <NumberField key={`stagger:${motion.stagger ?? 40}`} label="Stagger between each (ms)" value={motion.stagger ?? 40} min={0} max={200} onCommit={v => change("stagger", v)} /> : null}
+      </> : null}
       <button type="button" className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium" style={style} onClick={replay}>Replay animation</button>
     </> : null}
     <label className="block space-y-1 text-[12px]">Hover and link focus<select className={field} style={style} value={interaction?.effect ?? "none"} disabled={unsupported} onChange={e => submit("Change interaction", () => [{ op: "setInteraction", id: node.id, value: e.target.value === "none" ? null : { version: 1, effect: e.target.value, duration: interaction?.duration ?? 180, easing: interaction?.easing ?? "ease-out" } }])}><option value="none">None</option><option value="lift">Lift</option><option value="grow">Grow</option><option value="dim">Dim</option></select></label>

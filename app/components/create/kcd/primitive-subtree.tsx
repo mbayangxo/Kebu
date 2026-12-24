@@ -6,6 +6,7 @@ import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import { KcdNativeVideo } from "./native-video";
 import { KcdNativeMotion } from "./native-motion";
 import { KcdNativeParallax } from "./native-parallax";
+import { KcdKineticText } from "./kinetic-text";
 
 const definitions = new Map(PILOT_DEFINITIONS.map((definition) => [definition.type, definition]));
 const spacing: Record<string, string> = { none: "0", sm: "0.5rem", md: "1rem", lg: "2rem", xl: "4rem" };
@@ -151,9 +152,14 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
   const parallaxValue = node.parallax as NativeParallax | undefined;
   const hasParallax = parallaxValue !== undefined;
   const animated = Boolean(motion || interaction);
+  // Kinetic typography (item 8): the text itself splits into animated words/letters, so the
+  // whole-element entrance wrapper below must not ALSO animate the same content twice — motion
+  // is omitted from that wrapper only when this node is doing its own kinetic entrance; hover
+  // interaction still wraps normally either way.
+  const kineticActive = node.type === "text" && Boolean(motion) && motion!.kinetic && motion!.kinetic !== "none";
   const effected = hasVisualEffects(node);
   const effect = (body: ReactNode) => effected ? <div data-kcd-effects-for={node.id} style={{ width: "100%", height: "100%", ...visualEffectStyle(props) }}>{body}</div> : body;
-  const animate = (body: ReactNode) => animated ? <KcdNativeMotion id={node.id} motion={motion} interaction={interaction} device={device} runtime={responsive}>{body}</KcdNativeMotion> : body;
+  const animate = (body: ReactNode) => animated ? <KcdNativeMotion id={node.id} motion={kineticActive ? undefined : motion} interaction={interaction} device={device} runtime={responsive}>{body}</KcdNativeMotion> : body;
   // A freely-positioned (boxed) child already lives inside a fixed-size absolute box sized by
   // its own x/y/width/height — not a safe containing block for a long sticky-pin travel
   // distance, so pin is accepted and preserved on the node but only realized for unboxed
@@ -186,8 +192,14 @@ function renderNode(node: KcdNode, document: KcdDocument, page: KcdPage, device:
       const variant = String(values.variant ?? "body"), tag = a11y.headingLevel ? `h${a11y.headingLevel}` : variant === "heading" ? "h2" : variant === "subheading" ? "h3" : "p";
       const runs = values.runs as RichRun[] | undefined;
       if (runs && (richTextValue(runs) !== values.text || (values.href && runs.some(run=>run.href)))) throw new Error("Rich text does not match its content or contains nested links.");
+      const textStyleValue: CSSProperties = { margin: 0, color: colour(values.color, document), ...textStyle(values), whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
+      // Kinetic typography (item 8), narrow for this first slice: plain text only, no rich runs
+      // and no link wrapper — those fall back to the ordinary whole-element entrance below.
+      if (kineticActive && !runs && !values.href) {
+        return <KcdKineticText id={node.id} text={String(values.text)} tag={tag} style={textStyleValue} attributes={leafAttributes} motion={motion!} device={device} runtime={responsive} />;
+      }
       const content = runs ? runs.map((run,i)=> { let body: ReactNode=run.text; if(run.bold)body=<strong>{body}</strong>; if(run.italic)body=<em>{body}</em>; if(run.underline)body=<u>{body}</u>; return <React.Fragment key={i}>{link(run.href,body,siteBase,node.id)}</React.Fragment>; }) : String(values.text);
-      return link(values.href, createElement(tag, { ...leafAttributes, "data-kcd-appearance-for": node.id, style: { margin: 0, color: colour(values.color, document), ...textStyle(values), whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, content), siteBase, node.id);
+      return link(values.href, createElement(tag, { ...leafAttributes, "data-kcd-appearance-for": node.id, style: textStyleValue }, content), siteBase, node.id);
     }
     const src = String(values.src);
     if(node.type === "video") return <div {...leafAttributes}><KcdNativeVideo key={JSON.stringify([src,values.poster,values.captionsSrc,values.captionsLanguage])} src={src} poster={values.poster as string | undefined} captionsSrc={values.captionsSrc as string | undefined} captionsLanguage={values.captionsLanguage as string | undefined} label={a11y.label ?? "Video"} appearanceId={node.id} style={imageStyle(values,boxed)} /></div>;

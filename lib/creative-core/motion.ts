@@ -10,6 +10,12 @@ export const nativeMotionSchema = z.strictObject({
   delay: z.number().int().min(0).max(5000), distance: z.number().finite().min(0).max(200),
   easing: motionEasing, enabled: z.boolean(),
   devices: z.strictObject({ tablet: enabledOverride.optional(), mobile: enabledOverride.optional() }).optional(),
+  /** Kinetic typography (item 8): text-only — splits the element's own text into words or
+   * letters and plays this same entrance preset on each, staggered by `stagger` ms. "none"
+   * (the default) animates the whole element as one piece, exactly as before this field existed
+   * — every saved motion from before this field is unaffected. */
+  kinetic: z.enum(["none", "words", "letters"]).optional(),
+  stagger: z.number().int().min(0).max(200).optional(),
 });
 export const nativeInteractionSchema = z.strictObject({
   version: z.literal(1), effect: z.enum(["lift", "grow", "dim"]), duration: z.number().int().min(50).max(1000),
@@ -35,7 +41,7 @@ export function validateNativeMotion(node: KcdNode): { ok: true; props: Record<s
     const parsed = schema.safeParse(node[name]);
     if (!parsed.success) {
       const key = String(parsed.error.issues[0]?.path[0] ?? "");
-      const details: Record<string, string> = { duration: `duration must be a whole number from 50 to ${name === "motion" ? 5000 : 1000} milliseconds.`, delay: "delay must be a whole number from 0 to 5000 milliseconds.", distance: "distance must be from 0 to 200 pixels.", version: "this saved effect version is unsupported.", devices: "choose valid tablet and phone animation settings." };
+      const details: Record<string, string> = { duration: `duration must be a whole number from 50 to ${name === "motion" ? 5000 : 1000} milliseconds.`, delay: "delay must be a whole number from 0 to 5000 milliseconds.", distance: "distance must be from 0 to 200 pixels.", version: "this saved effect version is unsupported.", devices: "choose valid tablet and phone animation settings.", stagger: "stagger must be a whole number from 0 to 200 milliseconds." };
       return { ok: false, error: `Invalid ${name}: ${details[key] ?? "choose a supported effect and settings."}` };
     }
   }
