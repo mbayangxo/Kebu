@@ -19,6 +19,7 @@ export * from "./motion";
 export * from "./parallax";
 export * from "./page-transition";
 export * from "./creative-preset";
+export * from "./interaction-action";
 
 export * from "./visual-effects";
 

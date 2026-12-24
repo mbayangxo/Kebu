@@ -11,6 +11,7 @@ import { ParallaxFixture } from "./parallax-fixture";
 import { PageTransitionFixture } from "./page-transition-fixture";
 import { CreativePresetFixture } from "./creative-preset-fixture";
 import { KineticTextFixture } from "./kinetic-text-fixture";
+import { InteractionActionFixture } from "./interaction-action-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -46,6 +47,9 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <KineticTextFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <InteractionActionFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (

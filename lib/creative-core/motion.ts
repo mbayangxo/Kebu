@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Device, KcdNode } from "./model";
 import { nativeParallaxSchema } from "./parallax";
+import { interactionActionSchema } from "./interaction-action";
 
 export const motionEasing = z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]);
 const enabledOverride = z.strictObject({ enabled: z.boolean() });
@@ -47,6 +48,9 @@ export function validateNativeMotion(node: KcdNode): { ok: true; props: Record<s
   }
   if (node.parallax !== undefined && !nativeParallaxSchema.safeParse(node.parallax).success) {
     return { ok: false, error: "Invalid parallax: choose supported parallax settings." };
+  }
+  if (node.interactionAction !== undefined && !interactionActionSchema.safeParse(node.interactionAction).success) {
+    return { ok: false, error: "Invalid interaction action: choose a supported trigger, action and target." };
   }
   return { ok: true, props: node.props };
 }

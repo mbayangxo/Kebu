@@ -4,7 +4,7 @@ import { liftStoredProps, rowsToDocument, type PageRow, type ProjectRow, type Se
 import { kcdNodeType } from "@/lib/create/kcd-adapter/sections";
 
 const columns = "id,page_id,section_type,sort_order,props,parent_id,order_key,node_version,type_version";
-const contentNames = new Set(["setProp", "unsetProp", "setOverride", "clearOverride", "setA11y", "setVisibility", "setLocked", "setMotion", "setInteraction", "setParallax", "setResponsiveState"]);
+const contentNames = new Set(["setProp", "unsetProp", "setOverride", "clearOverride", "setA11y", "setVisibility", "setLocked", "setMotion", "setInteraction", "setParallax", "setInteractionAction", "setResponsiveState"]);
 
 export function storageNode(row: SectionRow): KcdNode {
   const { fields } = liftStoredProps(row.props as Record<string, unknown>);

@@ -213,6 +213,6 @@ describe("migrations", () => {
 it("CAPABILITIES matches the frozen vocabulary", () => {
   expect([...CAPABILITIES]).toEqual([
     "layout.flow", "layout.positioned", "nesting", "responsive.overrides", "text.edit", "media", "typography", "fill",
-    "effects", "mask", "a11y", "links", "motion", "interaction", "parallax", "component", "dataBinding",
+    "effects", "mask", "a11y", "links", "motion", "interaction", "parallax", "interactionAction", "component", "dataBinding",
   ]);
 });
