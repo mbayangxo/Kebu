@@ -1,9 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { defaultNativeParallax, nativeParallaxEnabled, nativeParallaxSchema, resolveParallaxForDevice, type Device, type KcdNode, type NativeParallax, type Op } from "@/lib/creative-core";
+import { canonicalStringify, defaultNativeParallax, nativeParallaxEnabled, nativeParallaxSchema, resolveParallaxForDevice, type Device, type KcdNode, type NativeParallax, type Op } from "@/lib/creative-core";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
-import { applyParallaxEditPatch } from "@/lib/yande/parallax-edit";
 
 const style = { borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink, colorScheme: BUILDER.colorScheme };
 const field = "w-full rounded-lg border px-2.5 py-2 text-[12px]";
@@ -65,11 +64,11 @@ export function KcdParallaxControls({ node, device, submit }: { node: KcdNode; d
         body: JSON.stringify({ instruction, parallax }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !body?.patch) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
-      if (Object.keys(body.patch).length === 0) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
-      const result = applyParallaxEditPatch(parallax, body.patch);
-      if (!result.ok) { setAskStatus(result.error); return; }
-      save(result.parallax);
+      if (!response.ok || !body?.parallax) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
+      // The server already merged and re-validated the suggestion into the full real settings
+      // (lib/yande/creative-tools.ts) — this is a no-op check, not a second validation.
+      if (canonicalStringify(body.parallax) === canonicalStringify(parallax ?? defaultNativeParallax)) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
+      save(body.parallax);
       setAskStatus("Applied Yande's suggestion."); setAskInstruction("");
     } finally { setAskBusy(false); }
   };

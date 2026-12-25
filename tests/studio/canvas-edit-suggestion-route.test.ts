@@ -14,7 +14,10 @@ vi.mock("@/lib/api-guard", () => ({ builderRateLimit }));
 
 import { POST } from "@/app/api/studio/canvas-edit-suggestion/route";
 
-const baseLayer = { type: "text", name: "Headline", text: "Hello", fontSize: 32, color: "#000000", opacity: 1, rotation: 0 };
+// The full real layer shape (canvasLayerSchema) — this route now validates
+// and merges against it, not a hand-rolled narrow subset (see
+// docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md §1).
+const baseLayer = { id: "layer-1", type: "text", name: "Headline", x: 10, y: 10, width: 200, height: 60, rotation: 0, opacity: 1, locked: false, text: "Hello", fontSize: 32, color: "#000000" };
 
 function request(body: unknown) {
   return new Request("https://kebu.test/api/studio/canvas-edit-suggestion", {
@@ -61,13 +64,21 @@ describe("Yande canvas-edit-suggestion route", () => {
     expect((await call({ instruction: "make it orange", layer: { ...baseLayer, fontSize: 9999 } })).status).toBe(400);
   });
 
-  it("returns the real suggested patch, grounded in the real current layer and instruction", async () => {
+  it("returns the real suggested patch merged into, and re-validated against, the full real layer — through the shared creative-tool interface", async () => {
     const res = await call({ instruction: "make it bigger and orange", layer: baseLayer });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ patch: { color: "orange", fontSize: 48 } });
-    const call0 = yandeStructured.mock.calls[0][0] as { systemPrompt: string };
+    expect(await res.json()).toEqual({ layer: { ...baseLayer, color: "orange", fontSize: 48 } });
+    const call0 = yandeStructured.mock.calls[0][0] as { feature: string; systemPrompt: string };
+    expect(call0.feature).toBe("canvas_edit_suggestion");
     expect(call0.systemPrompt).toContain('Instruction: "make it bigger and orange"');
     expect(call0.systemPrompt).toContain('"fontSize":32');
+  });
+
+  it("merges and validates cleanly through the route on an honest no-op patch (nothing confidently changeable), returning the unchanged real layer rather than an error", async () => {
+    yandeStructured.mockResolvedValue({ output: {}, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+    const res = await call({ instruction: "do nothing", layer: baseLayer });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ layer: baseLayer });
   });
 
   it("502s cleanly when the gateway fails, never fabricating a patch", async () => {

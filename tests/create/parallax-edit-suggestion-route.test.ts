@@ -69,14 +69,21 @@ describe("Yande parallax-edit-suggestion route", () => {
     expect((await call({ instruction: "drift faster", parallax: { ...baseParallax, ySpeed: 99 } })).status).toBe(400);
   });
 
-  it("returns the real suggested patch, grounded in the real current parallax settings and instruction, through the shared creative-tool interface", async () => {
+  it("returns the real suggested patch merged into, and re-validated against, the full real parallax settings — through the shared creative-tool interface", async () => {
     const res = await call({ instruction: "drift faster and ease in-out", parallax: baseParallax });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ patch: { ySpeed: 1.2, easing: "in-out-quad" } });
+    expect(await res.json()).toEqual({ parallax: { ...baseParallax, ySpeed: 1.2, easing: "in-out-quad" } });
     const call0 = yandeStructured.mock.calls[0][0] as { feature: string; systemPrompt: string };
     expect(call0.feature).toBe("parallax_edit_suggestion");
     expect(call0.systemPrompt).toContain('Instruction: "drift faster and ease in-out"');
     expect(call0.systemPrompt).toContain('"ySpeed":0.5');
+  });
+
+  it("merges and validates cleanly on an honest no-op patch, returning the unchanged real parallax settings rather than an error", async () => {
+    yandeStructured.mockResolvedValue({ output: {}, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+    const res = await call({ instruction: "do nothing", parallax: baseParallax });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ parallax: baseParallax });
   });
 
   it("502s cleanly when the gateway fails, never fabricating a patch", async () => {
