@@ -31,8 +31,10 @@ import {
 import {
   downloadStudioExport,
   exportCanvasPagesPdfBlob,
+  exportCanvasPagesPrintPdfBlob,
   exportCanvasPagesZipBlob,
 } from "@/lib/studio/export-pack";
+import { checkPrintPreflight } from "@/lib/studio/print-preflight";
 import {
   estimateTimelineDurationSeconds,
   exportCanvasMotionToWebmBlob,
@@ -714,6 +716,31 @@ export default function StudioEditorPage() {
     }
   }
 
+  /** Publishing/Print Studio (roadmap §11) — a print-ready export: real preflight on every
+   * page first (flags content too close to the trim edge or a transparent background), then
+   * a PDF with real crop marks at each page's true trim corners. */
+  async function downloadPrintPdf() {
+    if (!doc || !design) return;
+    setPackBusy(true);
+    try {
+      const issues = doc.pages.flatMap((p) => checkPrintPreflight(p).issues.map((i) => `${p.name}: ${i.message}`));
+      if (issues.length && !window.confirm(`Preflight found ${issues.length} issue(s):\n\n${issues.slice(0, 5).join("\n")}${issues.length > 5 ? "\n…" : ""}\n\nExport anyway?`)) {
+        setExportNote("Export cancelled — resolve the preflight issues and try again.");
+        return;
+      }
+      setExportNote("Building print-ready PDF…");
+      const result = await exportCanvasPagesPrintPdfBlob(documentWithResolvedMedia(doc), 1);
+      if ("error" in result) {
+        setExportNote(result.error);
+        return;
+      }
+      downloadStudioExport(result.blob, `${design.title || "kebu-studio"}-print.pdf`);
+      setExportNote(issues.length ? "Print-ready PDF downloaded (with crop marks) — preflight issues were acknowledged." : "Print-ready PDF downloaded (with crop marks). Preflight clean.");
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
   function applyResize(next: CanvasDocument, designType?: StudioDesignType) {
     if (!canEdit) return;
     onChangeDoc(next);
@@ -1011,6 +1038,7 @@ export default function StudioEditorPage() {
             <button type="button" onClick={()=>void downloadJpg()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download JPG</button>
             <button type="button" onClick={downloadSvg} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download editable SVG</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export PDF</button>
+            <button type="button" disabled={packBusy} onClick={()=>void downloadPrintPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export print-ready PDF</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadZip()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download pages ZIP</button>
             <button type="button" disabled={motionBusy} onClick={()=>void downloadMotion()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export timeline</button>
             {canEdit ? <button type="button" disabled={videoBusy || syncState==="conflict"} onClick={()=>void turnDesignIntoVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Turn into video</button> : null}

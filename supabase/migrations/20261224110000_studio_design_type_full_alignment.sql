@@ -15,6 +15,31 @@
 -- design/tech packs, lookbooks"): both are just named presets over the existing multi-page
 -- canvas model (CanvasDocument.pages already supports up to 20 pages), not a new document type,
 -- so no other schema change is needed to make them real, usable multi-page documents today.
+--
+-- Cross-branch note (found 2026-12-25, before this migration had been consolidated anywhere):
+-- two siblings independently hit and independently fixed the exact same drift this same
+-- session. `feature/ai-native-builder-studio` has its own three migrations
+-- (20261223120000_studio_design_type_check_expansion.sql,
+-- 20261224020000_studio_moodboard_design_type.sql,
+-- 20261224030000_studio_magazine_design_type.sql) ending with the same 31 original values plus
+-- 'moodboard' and 'magazine'. `feature/advertising-campaign-studio` added a 'billboard_landscape'
+-- STUDIO_DESIGN_TYPES value in TypeScript with no migration yet. Because every one of these
+-- migrations does `drop constraint` + `add constraint` with its own hardcoded array (not an
+-- incremental `ADD VALUE`), filename-sorted replay order matters: whichever migration applies
+-- LAST wins outright, and if its array is not a superset of every earlier one, it silently
+-- un-widens the constraint for a sibling's already-shipped design type. This migration's
+-- timestamp (20261224110000) sorts after all three of theirs, so — rather than leave a landmine
+-- for whoever consolidates these branches — its array is kept as the full known UNION across
+-- all three branches' design types, 'billboard_landscape' included defensively even though it
+-- isn't in this branch's own STUDIO_DESIGN_TYPES yet (a CHECK constraint only restricts what the
+-- database allows; allowing a value the app doesn't request yet is harmless, and saves a fourth
+-- near-identical migration once that branch's own value needs it). If a later branch adds yet
+-- another design type with its own `drop + recreate` migration timestamped before this one, it
+-- will still need to re-include everything already listed here — that is a one-line addition
+-- for whoever writes it, not a design flaw in this approach; Postgres has no incremental
+-- "ADD VALUE to a CHECK list" — only `ADD VALUE` for a real `ENUM` type would avoid this, which
+-- this column intentionally is not (it is backed by the same plain Zod string union the whole
+-- rest of the Studio design-type system already uses, not a database enum).
 
 alter table public.create_designs
   drop constraint if exists create_designs_design_type_check;
@@ -56,7 +81,10 @@ alter table public.create_designs
         'postcard'::text,
         'lesson_plan'::text,
         'lookbook'::text,
-        'tech_pack'::text
+        'tech_pack'::text,
+        'moodboard'::text,
+        'magazine'::text,
+        'billboard_landscape'::text
       ]
     )
   );
