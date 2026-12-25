@@ -9,6 +9,17 @@ import type { StudioCampaignProjectRow } from "@/lib/studio/campaign-project";
 import { AD_FORMATS, AD_FORMAT_LABELS, platformsForFormat, platformSpec, type AdFormat, type AdPlatformKey } from "@/lib/studio/ad-format";
 
 type DesignRow = { id: string; title: string; design_type: string; updated_at?: string };
+type UgcSubmission = {
+  id: string;
+  submitter_name: string;
+  submitter_contact: string;
+  media_url: string;
+  media_kind: "image" | "video";
+  consent_text: string;
+  status: "pending" | "approved" | "rejected";
+  rejection_reason: string;
+  created_at: string;
+};
 
 export default function CampaignDetailPage() {
   const params = useParams<{ id: string }>();
@@ -130,6 +141,47 @@ export default function CampaignDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // UGC submission intake (roadmap §4's honestly-disclosed item 4) — a real review queue for
+  // content real customers submitted (with real consent), not automatic/anonymous collection.
+  const [ugcSubmissions, setUgcSubmissions] = useState<UgcSubmission[] | null>(null);
+  const [ugcReviewingId, setUgcReviewingId] = useState<string | null>(null);
+
+  const loadUgcSubmissions = useCallback(async () => {
+    const res = await fetch(`/api/studio/campaigns/${id}/ugc-submissions`, { credentials: "include" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) setUgcSubmissions(Array.isArray(data.items) ? data.items : []);
+  }, [id]);
+
+  useEffect(() => {
+    void loadUgcSubmissions();
+  }, [loadUgcSubmissions]);
+
+  async function reviewUgcSubmission(submissionId: string, action: "approve" | "reject") {
+    setUgcReviewingId(submissionId);
+    try {
+      const res = await fetch(`/api/studio/campaigns/${id}/ugc-submissions/${submissionId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not save this review.");
+        return;
+      }
+      await loadUgcSubmissions();
+    } finally {
+      setUgcReviewingId(null);
+    }
+  }
+
+  function applySubmissionAsProductPhoto(submission: UgcSubmission) {
+    onAdFormatChange("ugc");
+    setAdProductImageUrl(submission.media_url);
+    setNote(`Using ${submission.submitter_name || "this submitter"}'s approved photo as the product image for a UGC concept.`);
+  }
 
   async function saveDirection() {
     if (!campaign) return;
@@ -554,6 +606,79 @@ export default function CampaignDetailPage() {
               ))}
           </section>
         ) : null}
+
+        <section
+          className="rounded-2xl p-5 mb-6 space-y-3"
+          style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
+        >
+          <h2 className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+            UGC submissions
+          </h2>
+          <p className="text-xs" style={{ color: KEBU.muted }}>
+            Real content a customer submitted with their own real consent — review it here, then use an approved
+            photo as the input for a UGC-style concept above.
+          </p>
+          <Link href={`/studio/campaigns/${id}/ugc-submit`} className="text-xs font-bold underline" style={{ color: KEBU.orange }}>
+            Share the submission link with customers →
+          </Link>
+          {!ugcSubmissions || ugcSubmissions.length === 0 ? (
+            <p className="text-sm" style={{ color: KEBU.muted }}>No submissions yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {ugcSubmissions.map((s) => (
+                <li key={s.id} className="rounded-xl p-3 space-y-2" style={{ border: `1px solid ${KEBU.border}` }}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold">{s.submitter_name || "Anonymous submitter"}</span>
+                    <span className="text-[10px] font-bold uppercase" style={{ color: s.status === "approved" ? KEBU.orange : s.status === "rejected" ? KEBU.red : KEBU.muted }}>
+                      {s.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px]" style={{ color: KEBU.muted }}>{s.consent_text}</p>
+                  {s.media_kind === "image" ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a dynamic, owner-submitted media URL from a real upload, not a local asset.
+                    <img src={s.media_url} alt="" className="max-w-[160px] rounded-lg" />
+                  ) : (
+                    <video src={s.media_url} controls className="max-w-[160px] rounded-lg" />
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {s.status === "pending" ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={ugcReviewingId === s.id}
+                          onClick={() => void reviewUgcSubmission(s.id, "approve")}
+                          className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
+                          style={{ background: KEBU.orange }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={ugcReviewingId === s.id}
+                          onClick={() => void reviewUgcSubmission(s.id, "reject")}
+                          className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                          style={{ borderColor: KEBU.border }}
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : null}
+                    {s.status === "approved" && s.media_kind === "image" ? (
+                      <button
+                        type="button"
+                        onClick={() => applySubmissionAsProductPhoto(s)}
+                        className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                        style={{ borderColor: KEBU.border }}
+                      >
+                        Use as product photo
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </main>
     </AppShell>
   );
