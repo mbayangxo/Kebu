@@ -69,7 +69,19 @@ type Act = { type: "event"; event: RuntimeEvent } | { type: "tick"; dt: number }
  * Returns stage props (screens, poses, onObjectClick) and helpers the host
  * wires to its chapter, keyboard and scroll handling.
  */
-export function useSpaceRuntime(space: ImmersiveSpace, opts: { reducedMotion: boolean; stop: number; scroll: number; onChapter: (i: number) => void }) {
+export function useSpaceRuntime(space: ImmersiveSpace, opts: {
+  reducedMotion: boolean; stop: number; scroll: number; onChapter: (i: number) => void;
+  /**
+   * A visitor reached a real portal to a DIFFERENT saved space (ledger
+   * D34's `enter-portal` action) — this hook never resolves `spaceId`
+   * itself (it has no registry of other spaces), the same way it never
+   * performs `open-link`'s navigation itself; the host decides what that
+   * id means and swaps `space` accordingly. Omit it and a portal rule is
+   * schema-valid but silently does nothing here, same as any other
+   * unhandled host effect would.
+   */
+  onPortal?: (spaceId: string, stopId?: string) => void;
+}) {
   const inter: Interactivity = useMemo(() => ({
     surfaces: space.surfaces ?? [], interactions: space.interactions ?? [], timelines: space.timelines ?? [], state: space.state ?? {},
   }), [space.surfaces, space.interactions, space.timelines, space.state]);
@@ -84,6 +96,8 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: { reducedMotion: bo
   const state = box.rt;
   const onChapter = useRef(opts.onChapter);
   useEffect(() => { onChapter.current = opts.onChapter; });
+  const onPortal = useRef(opts.onPortal);
+  useEffect(() => { onPortal.current = opts.onPortal; });
 
   // Spec edited in Builder: start the runtime again from the new rules.
   useEffect(() => { send({ type: "set", state: initialRuntime(inter, space.stops) }); send({ type: "event", event: { type: "load" } }); }, [inter, space.stops]);
@@ -97,6 +111,7 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: { reducedMotion: bo
     for (const e of box.effects) {
       if (e.type === "chapter" && e === box.effects.filter((x) => x.type === "chapter").at(-1)) onChapter.current(e.index);
       else if (e.type === "open-link" && e === last) window.location.assign(e.href);
+      else if (e.type === "portal" && e === last) onPortal.current?.(e.spaceId, e.stopId);
     }
     send({ type: "set", state: box.rt });
   }, [box]);

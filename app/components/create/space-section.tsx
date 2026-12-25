@@ -58,6 +58,7 @@ export function SpaceSection({
   items,
   heading,
   editor,
+  onPortal,
 }: {
   value: unknown;
   preset?: string;
@@ -66,6 +67,15 @@ export function SpaceSection({
   heading?: string;
   /** Builder preview: lets the author save the current camera to a stop. */
   editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
+  /**
+   * A visitor reached a real portal to another saved space (ledger D34's
+   * `enter-portal` action). This component never resolves `spaceId` to an
+   * actual environment itself — that is the embedding site's own
+   * identity/content decision, the same way it never performs an
+   * `open-link` navigation itself. Omit it and a portal rule is
+   * schema-valid but does nothing visible here.
+   */
+  onPortal?: (spaceId: string, stopId?: string) => void;
 }) {
   const resolved = useMemo(() => resolveSectionSpace(value, preset, items), [value, preset, items]);
   const [stop, setStop] = useState(0);
@@ -97,19 +107,20 @@ export function SpaceSection({
       </section>
     );
   }
-  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} mode={mode} setMode={setMode} reduced={reduced}
+  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} onPortal={onPortal} mode={mode} setMode={setMode} reduced={reduced}
     stop={stop} setStop={setStop} look={look} setLook={setLook} time={time} setTime={setTime} saved={saved} setSaved={setSaved} host={host} />;
 }
 
 type BodyProps = {
   base: ImmersiveSpace; heading?: string; editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
+  onPortal?: (spaceId: string, stopId?: string) => void;
   mode: "3d" | "list" | "pending"; setMode: (m: "3d" | "list") => void; reduced: boolean;
   stop: number; setStop: (n: number) => void; look: { x: number; y: number }; setLook: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   time: TimeOfDay | null; setTime: (t: TimeOfDay) => void; saved: string | null; setSaved: (s: string) => void;
   host: React.RefObject<HTMLElement | null>;
 };
 
-function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
+function SpaceSectionBody({ base, heading, editor, onPortal, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
   const api = useRef<SpaceStageHandle>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const [scroll, setScroll] = useState(0);
@@ -137,7 +148,7 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
     setStop(Math.max(0, Math.min(space.stops.length - 1, n)));
     setLook({ x: 0, y: 0 });
   };
-  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go });
+  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go, onPortal });
   const activeTime = time ?? base.time;
 
   if (mode === "list") {
