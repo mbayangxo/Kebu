@@ -51,6 +51,10 @@ Customers must be able to move freely between manual editing, AI-assisted editin
 - Portal permissions (where the reference implies gated/member content, real access control — not a cosmetic lock icon)
 - Functional business workflows (where the reference implies commerce/booking/forms, a real working flow through Kebu's own systems — JOKO for payments, never a parallel payment path)
 
+### 2.5 Mandatory acceptance-test content when this item's implementation begins
+
+Confirmed, binding addendum: when queue item #10 moves from "recorded" to active implementation, its acceptance tests must include actual customer-facing scenarios using **complex visual references** (not simple single-section mockups), **multiple screenshots** as one combined reference (per §3's multi-reference combination mode), **interactive portals** (gated/permissioned sections, not just public pages), **immersive environments** (the real 3D/`immersive-space` engine, not a flat image standing in for one), and **video-based animation references** (a screen recording whose implied motion must be reconstructed as real native parallax/interaction, not a baked video loop). A test suite that only exercises a single static screenshot of a simple marketing page does not satisfy this requirement, however cleanly it passes.
+
 ## 3. Visual Reference Intelligence — expanded input/recreation scope
 
 Expands §2.1 with the full input and recreation-mode list the owner specified:
