@@ -62,7 +62,7 @@ export type Op =
   | { op: "setOverride"; id: NodeId; device: OverrideDevice; key: string; value: unknown }
   | { op: "clearOverride"; id: NodeId; device: OverrideDevice; key?: string }
   | { op: "setDeviceComposition"; pageId: PageId; device: OverrideDevice; composition: DeviceComposition | null }
-  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setInteractionAction"; id: NodeId; value: unknown };
+  | { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setCursorTrack" | "setInteractionAction"; id: NodeId; value: unknown };
 
 export type OpName = Op["op"];
 
@@ -681,26 +681,42 @@ const STEPS: Record<OpName, Step> = {
   setLocked(w, op, i) {
     return setField(w, op as Extract<Op, { op: "setLocked" }>, i, "locked", (v) => (typeof v === "boolean" ? v : invalid("locked must be true or false", i)));
   },
-  setMotion(w, op, i) { return setField(w, op as Extract<Op, { op: "setMotion" }>, i, "motion", v => v); },
-  setInteraction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteraction" }>, i, "interaction", v => v); },
-  setParallax(w, op, i) { return setField(w, op as Extract<Op, { op: "setParallax" }>, i, "parallax", v => v); },
-  setInteractionAction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteractionAction" }>, i, "interactionAction", v => v); },
+  setMotion(w, op, i) { return setField(w, op as Extract<Op, { op: "setMotion" }>, i, "motion", v => v, NATIVE_ELEMENT_TYPES); },
+  setInteraction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteraction" }>, i, "interaction", v => v, NATIVE_ELEMENT_TYPES); },
+  setParallax(w, op, i) { return setField(w, op as Extract<Op, { op: "setParallax" }>, i, "parallax", v => v, NATIVE_ELEMENT_TYPES); },
+  // Cursor-following "eyes" (section C / acceptance test H1) only make sense on a segmented
+  // photo or video region — narrower than the other four opaque fields' shared 5-type gate.
+  setCursorTrack(w, op, i) { return setField(w, op as Extract<Op, { op: "setCursorTrack" }>, i, "cursorTrack", v => v, ["image", "video"]); },
+  setInteractionAction(w, op, i) { return setField(w, op as Extract<Op, { op: "setInteractionAction" }>, i, "interactionAction", v => v, NATIVE_ELEMENT_TYPES); },
   setResponsiveState(w, op, i) {
     return setField(w, op as Extract<Op, { op: "setResponsiveState" }>, i, "responsiveState", (v) => parseOrFail(responsiveStateSchema, v, "Responsive state", i));
   },
 };
 
-/** Metadata operations use null (or undefined) to remove the field. */
+/** The five "native primitive" types that motion/interaction/parallax/interactionAction share. */
+const NATIVE_ELEMENT_TYPES = ["section", "group", "text", "image", "video"] as const;
+
+/** Metadata operations use null (or undefined) to remove the field. `requiredTypes`, when given,
+ * is the exact set of node types this field may be set on (narrower than NATIVE_ELEMENT_TYPES
+ * for a field like cursorTrack that only makes sense on a subset of native primitives). */
 function setField(
   w: Working,
-  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setInteractionAction"; id: NodeId; value: unknown },
+  o: { op: "setA11y" | "setVisibility" | "setLocked" | "setResponsiveState" | "setMotion" | "setInteraction" | "setParallax" | "setCursorTrack" | "setInteractionAction"; id: NodeId; value: unknown },
   i: number,
-  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction" | "parallax" | "interactionAction",
+  field: "a11y" | "visibility" | "locked" | "responsiveState" | "motion" | "interaction" | "parallax" | "cursorTrack" | "interactionAction",
   parse: (v: unknown) => unknown,
+  requiredTypes?: readonly string[],
 ): Op[] {
   const node = current(w, w.node(o.id, i), i);
   const def = definitionFor(w, node, i);
-  if ((field === "motion" || field === "interaction" || field === "parallax" || field === "interactionAction") && !["section", "group", "text", "image", "video"].includes(node.type)) invalid("Native effects require a native element", i);
+  if (requiredTypes && !requiredTypes.includes(node.type)) {
+    // Exact wording preserved for the shared native-5 gate (existing tests assert on it);
+    // a narrower gate (e.g. cursorTrack's image/video-only) gets its own, more specific message.
+    invalid(
+      requiredTypes === NATIVE_ELEMENT_TYPES ? "Native effects require a native element" : `"${field}" requires one of: ${requiredTypes.join(", ")}`,
+      i,
+    );
+  }
   const value = o.value === null || o.value === undefined ? undefined : parse(o.value);
   guard(w, value, "Value", i);
   const next: KcdNode = { ...node };

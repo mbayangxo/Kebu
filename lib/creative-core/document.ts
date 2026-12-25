@@ -83,7 +83,7 @@ const DOCUMENT_FIELDS = ["schemaVersion", "id", "kind", "title", "tokens", "meta
 const PAGE_FIELDS = ["id", "slug", "title", "orderKey", "deviceLayout", "layoutVersion", "pageTransition"] as const;
 const NODE_FIELDS = [
   "id", "type", "typeVersion", "pageId", "parentId", "orderKey", "props", "overrides", "responsiveState",
-  "visibility", "a11y", "motion", "interaction", "parallax", "interactionAction", "dataBinding", "locked", "version",
+  "visibility", "a11y", "motion", "interaction", "parallax", "cursorTrack", "interactionAction", "dataBinding", "locked", "version",
 ] as const;
 
 function withUnknown(known: Record<string, unknown>, unknown: Record<string, unknown> | undefined, fields: readonly string[], where: string) {
@@ -236,7 +236,7 @@ function parseNode(key: string, raw: unknown, path: string, issues: DocumentIssu
   if (issues.length > before) return null;
   checkJsonValue(raw.props, `${path}.props`, issues);
   checkJsonValue(raw.overrides, `${path}.overrides`, issues);
-  for (const f of ["motion", "interaction", "parallax", "interactionAction", "dataBinding"] as const) {
+  for (const f of ["motion", "interaction", "parallax", "cursorTrack", "interactionAction", "dataBinding"] as const) {
     if (raw[f] !== undefined) checkJsonValue(raw[f], `${path}.${f}`, issues);
   }
   const unknown = split(raw, NODE_FIELDS);
@@ -259,6 +259,7 @@ function parseNode(key: string, raw: unknown, path: string, issues: DocumentIssu
   if (raw.motion !== undefined) node.motion = raw.motion;
   if (raw.interaction !== undefined) node.interaction = raw.interaction;
   if (raw.parallax !== undefined) node.parallax = raw.parallax;
+  if (raw.cursorTrack !== undefined) node.cursorTrack = raw.cursorTrack;
   if (raw.interactionAction !== undefined) node.interactionAction = raw.interactionAction;
   if (raw.dataBinding !== undefined) node.dataBinding = raw.dataBinding;
   if (raw.locked !== undefined) node.locked = raw.locked as boolean;

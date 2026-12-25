@@ -26,6 +26,7 @@ export const CAPABILITIES = [
   "motion",
   "interaction",
   "parallax",
+  "cursorTrack",
   "interactionAction",
   "component",
   "dataBinding",
@@ -161,6 +162,7 @@ export function storedCapabilities(node: KcdNode, def: NodeTypeDefinition | unde
   if (node.motion !== undefined) used.add("motion");
   if (node.interaction !== undefined) used.add("interaction");
   if (node.parallax !== undefined) used.add("parallax");
+  if (node.cursorTrack !== undefined) used.add("cursorTrack");
   if (node.interactionAction !== undefined) used.add("interactionAction");
   if (node.dataBinding !== undefined) used.add("dataBinding");
   if (node.a11y !== undefined) used.add("a11y");
@@ -250,6 +252,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   motion: "motion",
   interaction: "interactions",
   parallax: "parallax",
+  cursorTrack: "cursor-following eyes",
   interactionAction: "click actions",
   component: "components",
   dataBinding: "data connections",

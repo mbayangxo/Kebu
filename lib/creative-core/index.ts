@@ -17,6 +17,7 @@ export * from "./spatial";
 
 export * from "./motion";
 export * from "./parallax";
+export * from "./cursor-track";
 export * from "./page-transition";
 export * from "./creative-preset";
 export * from "./interaction-action";

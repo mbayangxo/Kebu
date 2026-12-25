@@ -268,7 +268,7 @@ export const imageDefinition: NodeTypeDefinition = {
   type: "image",
   version: 1,
   displayName: "Image",
-  capabilities: caps("layout.positioned", "media", "links", "responsive.overrides", "a11y", "motion", "interaction", "parallax", "interactionAction", "effects", "mask"),
+  capabilities: caps("layout.positioned", "media", "links", "responsive.overrides", "a11y", "motion", "interaction", "parallax", "cursorTrack", "interactionAction", "effects", "mask"),
   propsSchema: imagePropsSchema,
   writePolicy: "reject-unknown",
   validateWrite: validateNativeMotion,
@@ -340,7 +340,7 @@ export const videoPropsSchema = z.strictObject({
   hidden: z.boolean().optional(),
 });
 export const videoDefinition: NodeTypeDefinition = {
- type:"video",version:1,displayName:"Video",capabilities:caps("layout.positioned","media","responsive.overrides","a11y","motion","interaction","parallax","interactionAction","effects","mask"),
+ type:"video",version:1,displayName:"Video",capabilities:caps("layout.positioned","media","responsive.overrides","a11y","motion","interaction","parallax","cursorTrack","interactionAction","effects","mask"),
  propsSchema:videoPropsSchema,writePolicy:"reject-unknown",validateWrite:validateNativeMotion,
  properties:[...spatialProperties,...compositionProperties,...visualEffectProperties,
   prop({key:"src",label:"Video address",control:"video",capability:"media",overridable:true,group:"content"}),
