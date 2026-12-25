@@ -75,6 +75,8 @@ A dedicated workspace under Marketing & Advertising. **Audit existing advertisin
 - Marketplace terms (§9): ad templates/creative resources are **Assets**, never **Aesthetics** (that term is reserved for website designs).
 - Integrates with JAAY/FEEÑ/Analytics without duplicating them.
 
+**Cinematic CGI Advertising and Product Motion (recorded 2026-12-25):** fluid simulations, fire, smoke, particles, realistic materials, cinematic cameras, and interactive commercial experiences — real extensions of the existing particle/material/camera-choreography work already shipped (queue #4's 14-item audit), not a second rendering/VFX engine. Shares the Creative Review Room and Creative Director the same way every other Advertising output does.
+
 ## 5. Social Media & Content Studio
 
 - Instagram (photos, Reels, Stories, carousels, ads), TikTok (videos, ads), YouTube (banners, thumbnails, Shorts, long-form, ads), and other supported formats.
@@ -85,6 +87,8 @@ A dedicated workspace under Marketing & Advertising. **Audit existing advertisin
 Verify and complete: nondestructive editing, RAW processing, color grading, curves, selective adjustments, professional skin retouching, dodge/burn, masking, background replacement, object removal, lens correction, batch processing, photo selection, professional export.
 
 Plus the planning side: photoshoot planning, moodboards (reuse §3's Creative Director), shot lists, lighting plans, contact sheets, client proofing, and investigate supported tethered-capture workflows (hardware-dependent — document, don't fake).
+
+**Virtual Photoshoot (recorded 2026-12-25):** specialized photography modes plus a smartphone-to-professional-photoshoot pipeline — a customer's own ordinary phone photo as input, real cutout/masking/relighting/compositing tools (not a new engine) producing a professional-grade result. Shares the real multi-subject-mask Product Photography pipeline and Yandé tool access per D32/queue #15 — never a disconnected camera-app clone.
 
 ## 7. Product & Fashion Studio
 
@@ -117,6 +121,7 @@ Names explicitly, per owner instruction, what was previously only referenced inl
 - **Production-ready packaging** — structural packaging design (dielines, fold lines, bleed/trim for boxes, labels, bags, bottles), building on the Graphic Design & Print Studio's real production-export work (§11) and Product & Fashion Studio's tech-pack work (§7), not a third parallel print pipeline.
 - **Manufacturer Handoff Center** — the real handoff point from a finished, approved design (packaging, apparel tech pack, product spec) to an actual manufacturer: production-ready file export, spec sheets, revision history, and sample-approval tracking. Reuses Product & Fashion Studio's tech-pack/colorway work (§7) and the Merchandise & Print-on-Demand manufacturing-integration work (§11) — this is the same handoff concern named twice from two directions (one maker-focused, one retail-focused), not two separate systems. Audit both before building; do not duplicate.
 - All of the above reuse Brand Kit, Brand Brain, and the Creative Review/Taste Lab/Archives discipline (§12) the same way every other department does — a logo or packaging design is reviewed, approved, revised, and locked through the same Creative Review Room as any other creative output, never a bespoke approval flow.
+- **Artist Branding, Music Artwork and Era Designer (recorded 2026-12-25):** identity-preserving artist photography (the artist's authentic appearance preserved through any AI-assisted generation, never genericized), single covers, album artwork, and complete music marketing campaigns — reuses this section's logo/identity work and Advertising's (§4) campaign generation rather than a separate music-specific engine. "Era Designer" names the ability to version an artist's visual identity over time (distinct eras/releases) while keeping the underlying identity coherent — reuses Creative Archives (§12) for the version history, not a new versioning system.
 
 **Future, explicitly not now:** OpportunityOS integration with Africa Industrial Intelligence — connecting a brand's real, Manufacturer-Handoff-Center-ready production specs to Opportunity OS's economic-discovery layer (`docs/OPPORTUNITY-OS-MASTER-SPEC.md`, `docs/KEBU-OPPORTUNITY-OS.md`) so a customer's production-ready design can eventually surface real African manufacturing capacity/opportunities. Recorded here so it is not lost, explicitly deferred — no Africa Industrial Intelligence data source, schema, or integration exists yet, and none is implied to exist by this entry.
 
