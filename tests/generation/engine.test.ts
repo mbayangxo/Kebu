@@ -92,6 +92,28 @@ describe("shared native generation and bounded repair",()=>{
   const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/combined reference/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
   await advanceGenerationStage(run,services);
  });
+ it("tells the model a reference is a starting point whose use is governed by the brief's own words — recreate, inspire, redesign, extract, or rebrand — rather than always defaulting to a literal clone (Visual Reference Intelligence's required recreation modes, spec §3)",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{seenInstructions.push(instruction);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  for(const instruction of seenInstructions){
+   expect(instruction).toMatch(/follow the brief's own instruction for how to use it/i);
+   expect(instruction).toMatch(/recreate or clone/i);
+   expect(instruction).toMatch(/redesign or modernize/i);
+   expect(instruction).toMatch(/extract only the specific part requested/i);
+   expect(instruction).toMatch(/substitute the attached brand profile's own identity over its structure for a rebrand/i);
+   expect(instruction).toMatch(/never default to a literal reproduction/i);
+  }
+ });
+ it("never adds the recreation-mode note when no reference image is attached — it only applies when there is a reference to choose a mode for",async()=>{
+  const run=fixtureRun();
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/follow the brief's own instruction for how to use it/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+ });
  it("never forwards reference images into the reviewing stage's visual-review call — those must be real rendered-candidate screenshots, not the original reference",async()=>{
   const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
   run.data.candidate=buildCandidate(run,{document:studioDocument()}); run.data.report=report(); run.phase="reviewing";
