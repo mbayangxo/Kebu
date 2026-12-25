@@ -129,4 +129,15 @@ describe("yandeStructured", () => {
     expect(create).not.toHaveBeenCalled();
     vi.doUnmock("@anthropic-ai/sdk");
   });
+
+  it("an undeclared missing capability (e.g. image_generation) fails honestly before ever reaching the provider — queue item #13's routing, never a silent text fallback", async () => {
+    const create = vi.fn();
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeStructured } = await import("@/lib/yande/gateway");
+    await expect(
+      yandeStructured({ feature: "liguey_applicant_insight", userId: null, systemPrompt: "Review.", schema, data: {}, capability: "image_generation" }),
+    ).rejects.toThrow(/no provider/i);
+    expect(create).not.toHaveBeenCalled();
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
 });
