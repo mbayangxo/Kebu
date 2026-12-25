@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalStringify } from "@/lib/creative-core";
+import type { ReviewImage } from "./provider";
 
 export const targetSchema = z.enum(["builder", "studio"]);
 export type GenerationTarget = z.infer<typeof targetSchema>;
@@ -39,7 +40,16 @@ export type QualityReport = {
 export type PipelineState = "queued" | "working" | "awaiting_approval" | "ready" | "needs_attention" | "needs_rebase" | "cancelled" | "accepted";
 export type PipelinePhase = "planning" | "generating" | "checking" | "reviewing" | "repairing";
 export type PipelineData = {
-  base: unknown; source: unknown; profile?: unknown; savedDirection?: unknown; reference?: unknown; brief: GenerationBrief;
+  base: unknown; source: unknown; profile?: unknown; savedDirection?: unknown; reference?: unknown;
+  // Visual Reference Intelligence: real screenshot/photo bytes already
+  // fetched (by lib/generation/reference-images.ts) from a customer-
+  // attached URL, passed to the provider's generic multimodal `images`
+  // input during planning/generating so a candidate can be built FROM a
+  // reference's real visual structure, never a flattened background image.
+  // Distinct from `reference` above, which means "the previous candidate to
+  // iterate from" (see app/api/generation/[kind]/[targetId]/route.ts).
+  referenceImages?: ReviewImage[];
+  brief: GenerationBrief;
   direction?: z.infer<typeof directionSchema>;
   candidate?: unknown; report?: QualityReport;
   reviewBatch?: number;
@@ -54,7 +64,7 @@ export type GenerationRun = {
   lease_token: string | null; lease_until: string | null; call_started: boolean;
   data: PipelineData; created_at: string; updated_at: string;
 };
-export const startSchema = z.strictObject({ requestId: z.string().uuid(), brief: briefSchema, basedOnRunId: z.string().uuid().optional() });
+export const startSchema = z.strictObject({ requestId: z.string().uuid(), brief: briefSchema, basedOnRunId: z.string().uuid().optional(), referenceImageUrls: z.array(z.string().url().max(2000)).max(4).optional() });
 export const controlSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("approve"), revision: z.number().int().nonnegative(), direction: directionSchema }),
   z.strictObject({ action: z.literal("cancel") }),

@@ -53,4 +53,31 @@ describe("shared native generation and bounded repair",()=>{
   expect(inspectStudioPage(genuinelyOverflowing,"page-1")).toContainEqual(expect.objectContaining({code:"text_clipping"}));
  });
  it("preview capability expires and is fenced by candidate/revision/cancellation",()=>{vi.stubEnv("CREATIVE_PREVIEW_SECRET","a".repeat(40));const run=fixtureRun();run.data.candidate={document:studioDocument()};const token=previewToken(run);expect(validPreviewToken(run,token)).toBe(true);expect(validPreviewToken({...run,revision:2},token)).toBe(false);expect(validPreviewToken({...run,state:"cancelled"},token)).toBe(false);expect(validPreviewToken({...run,lease_until:"2020-01-01"},token)).toBe(false);expect(validPreviewToken(run,"bad")).toBe(false);});
+ it("threads attached reference-screenshot images into both the planning and generating provider calls, as real vision input, and notes them so the model reconstructs rather than flattens them",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenImages:(unknown[]|undefined)[]=[], seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction,_data,images)=>{seenInstructions.push(instruction);seenImages.push(images);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[0]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[0]).toMatch(/reference/i);
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[1]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[1]).toMatch(/never flatten/i);
+ });
+ it("never passes reference images to the provider when none were attached to the run",async()=>{
+  const run=fixtureRun(); const seenImages:(unknown[]|undefined)[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,_instruction,_data,images)=>{seenImages.push(images);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+  expect(seenImages[0]).toBeUndefined();
+ });
+ it("never forwards reference images into the reviewing stage's visual-review call — those must be real rendered-candidate screenshots, not the original reference",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  run.data.candidate=buildCandidate(run,{document:studioDocument()}); run.data.report=report(); run.phase="reviewing";
+  const seenImages:(unknown[]|undefined)[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,images:async()=>[{data:"rendered-screenshot",mediaType:"image/jpeg"}],request:async(schema,_instruction,_data,images)=>{seenImages.push(images);return {output:schema.parse({issues:[],summary:"Pass"}),...receipt};},inspect:async()=>report()};
+  await advanceGenerationStage(run,services);
+  expect(seenImages[0]).toEqual([{data:"rendered-screenshot",mediaType:"image/jpeg"}]);
+ });
 });
