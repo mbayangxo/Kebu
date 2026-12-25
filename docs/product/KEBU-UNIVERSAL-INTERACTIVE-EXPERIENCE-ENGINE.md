@@ -24,6 +24,16 @@ Yandé must understand complete creative experiences, not merely generate page l
 
 Audit real support for: interactive characters, branching narratives, first-person/third-person navigation, dynamic environments, particles (shipped, queue item #4), lighting/reflections (the `immersive-space` engine's day/sunset/night + studio reflections, shipped), procedural effects, interactive films, game-like experiences, virtual exhibitions, product customization, virtual events, and supported AR/VR. Track every genuinely missing item as its own ledger row — do not duplicate anything that already exists (the audit-first discipline already binding on every batch this session).
 
+## 5.1 Universal Immersive Environment Builder (recorded 2026-12-25)
+
+Triggered by a real, named gap: the May Lècor creative-direction audit confirmed K-Direction's `<Cabin/>` and NDAOAN House's `<TelevisionRoom/>` are both bespoke, hand-wired React components — there is **no generic, reusable "create a 3D environment from a blank project" Builder/Studio capability today.** This expands §1/§5 to close that gap directly, not as a side effect of building a third bespoke environment.
+
+**Customers must be able to create original interactive 3D environments from a blank project**, using native Builder/Studio tools, supporting: rooms, buildings, outdoor environments, and connected worlds; editable scene hierarchies; custom and imported 3D objects; architectural/environmental construction; materials, textures, lighting, and atmospheric effects; interactive cameras and cinematic sequences; walking, flying, orbiting, and guided navigation; interactive objects and conditional behaviors; portals connecting scenes/environments; characters, dialogue, and spatial audio; integration with forms, commerce, personalized documents, and other business workflows; mixed 2D/photographic/video/3D compositions; and responsive/lower-performance alternatives.
+
+**Every one of these capabilities must be manually accessible and integrated into Yandé through D32** (queue #15's Universal Yandé Creative Tool Access), **with genuine persistence verified through D33** (the real local Supabase acceptance environment) — this is not a parallel requirement, it plugs into the same two tracks already in flight.
+
+**Audit and generalize the existing K-Direction/NDAOAN House components first, wherever feasible** — preserve their existing functionality and creative identity; do not throw away two real, working, customer-facing environments to build a third thing from scratch. **Do not build a third bespoke, one-off 3D environment for May Lècor (or anyone else) as a substitute for this reusable capability** — the whole point of naming this gap is that the next environment anyone needs should be built on a real platform primitive, not another hand-wired component.
+
 ## 6. Recurring, Live and Event-Driven Interactive Experiences
 
 K-Direction Airlines is explicitly a **recurring artist-launch platform**, not a one-time demonstration. Its requirements translate into universal capabilities:
