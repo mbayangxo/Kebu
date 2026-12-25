@@ -72,6 +72,26 @@ describe("shared native generation and bounded repair",()=>{
   await advanceGenerationStage(run,services);
   expect(seenImages[0]).toBeUndefined();
  });
+ it("treats several reference screenshots supplied together as one combined reference, passing all of them through together and saying so explicitly in both planning's and generating's instruction — not just using the first and ignoring the rest",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"page-one"},{mediaType:"image/png",data:"page-two"},{mediaType:"image/jpeg",data:"page-three"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenImages:(unknown[]|undefined)[]=[], seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction,_data,images)=>{seenInstructions.push(instruction);seenImages.push(images);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[0]).toEqual(run.data.referenceImages); // all 3, together, in one call
+  expect(seenInstructions[0]).toMatch(/3 reference screenshots were supplied together as one combined reference/i);
+  expect(seenInstructions[0]).toMatch(/never build from only the first image/i);
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[1]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[1]).toMatch(/3 reference screenshots were supplied together as one combined reference/i);
+  expect(seenInstructions[1]).toMatch(/never build from only the first image/i);
+ });
+ it("does not add the multi-reference combination note for a single attached reference image",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"single"}];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/combined reference/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+ });
  it("never forwards reference images into the reviewing stage's visual-review call — those must be real rendered-candidate screenshots, not the original reference",async()=>{
   const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
   run.data.candidate=buildCandidate(run,{document:studioDocument()}); run.data.report=report(); run.phase="reviewing";

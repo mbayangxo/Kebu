@@ -8,6 +8,15 @@ import { loadGenerationTarget, candidateSchema, buildCandidate, repairCandidate 
 import { inspectCandidate, combineVisualIssues } from "./browser";
 import { generationHash } from "./hash";
 
+// Visual Reference Intelligence's "multiple-reference combination" mode
+// (docs/product/KEBU-UNIVERSAL-BUILDER-AND-SCREENSHOT-TO-WEBSITE.md §3, §2.1,
+// §2.5): several screenshots supplied together are one combined reference —
+// e.g. a multi-page site's separate pages, or complementary views of one
+// design — never "use the first image and ignore the rest." Shared by both
+// the planning and generating stages so the guidance can't drift apart.
+function multiReferenceClause(count: number): string {
+  return count > 1 ? ` ${count} reference screenshots were supplied together as one combined reference — for example, different pages or sections of the same site, or complementary views of one design. Synthesize across all of them; never build from only the first image and ignore the rest.` : "";
+}
 export interface PipelineServices {
   source(): Promise<unknown>;
   request<T extends z.ZodType>(schema: T, instruction: string, data: unknown, images?: ReviewImage[]): Promise<ProviderResult<z.output<T>>>;
@@ -21,7 +30,7 @@ export async function advanceGenerationStage(input: GenerationRun, services: Pip
   if (run.phase === "repairing" && (data.repairs >= data.brief.maxRepairs || !data.report || data.report.issues.length === 0 || !data.report.issues.every(issue => issue.repairable))) throw new Error("This candidate requires human review.");
   const common = { brief: data.brief, direction: data.direction, document: data.base, reference: data.reference, brandProfile: data.profile, savedDirection: data.savedDirection };
   if (run.phase === "planning") {
-    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual reference to analyze: ground the proposed direction's palette, typography and composition in what they actually show, not generic assumptions." : "";
+    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual reference to analyze: ground the proposed direction's palette, typography and composition in what they actually show, not generic assumptions." + multiReferenceClause(data.referenceImages.length) : "";
     const result = await services.request(directionSchema, "Propose a distinctive, coherent creative direction for this brief. Work within the supplied facts/assets. Explain copy requiring review. Do not change the document. For Studio use editable pages/layers, including documents, slides, carousels and stickers." + referenceNote, common, data.referenceImages);
     data.direction = result.output; data.usage.push({ model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens });
     return { state: "awaiting_approval", phase: "generating", data };
@@ -31,7 +40,7 @@ export async function advanceGenerationStage(input: GenerationRun, services: Pip
     // analyzed and reconstructed as real native structure, never flattened
     // into a background image or a screenshot-shaped placeholder (see
     // docs/product/KEBU-UNIVERSAL-BUILDER-AND-SCREENSHOT-TO-WEBSITE.md §2.2).
-    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual design to analyze and reconstruct: identify its actual sections, hierarchy, typography, color and composition, then rebuild them as genuine native primitives with real, separately editable text/image/video nodes. Never flatten a reference into a single background image, a device mockup, or a screenshot-shaped placeholder, and never fabricate content the reference does not actually show." : "";
+    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual design to analyze and reconstruct: identify its actual sections, hierarchy, typography, color and composition, then rebuild them as genuine native primitives with real, separately editable text/image/video nodes. Never flatten a reference into a single background image, a device mockup, or a screenshot-shaped placeholder, and never fabricate content the reference does not actually show." + multiReferenceClause(data.referenceImages.length) : "";
     const instruction = run.target_kind === "builder"
       ? "Generate a complete native website plan using section/group/text/image/video primitives. Keep the home page and the approved page addresses. Each child's parent is the earlier node's zero-based index; root sections have parent=null. Use only saved media and existing or actual generated page links. Design all phone/tablet/desktop states deliberately. Respect locked content and attached brand direction. Do not invent testimonials, business facts or quotes. Return the native plan, not code or HTML." + referenceNote
       : "Generate a complete editable Studio document with pages and layers for the requested output. Preserve locked artwork and requested existing text. Use original composition and typography; align to the approved direction. Use only media already present. Page and layer IDs must be unique alphanumeric/underscore/hyphen strings. Retain the existing document version 2 schema and native limits (20 pages,64layers/page). For documents/e-books paginate supplied content, keep text editable and never invent citations or quotations. For stickers use a transparent background when requested. Top-level dimensions/layers must mirror the first page. Return document." + referenceNote;
