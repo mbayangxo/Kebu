@@ -32,6 +32,7 @@ import {
   exportCanvasPagesPdfBlob,
   exportCanvasPagesZipBlob,
 } from "@/lib/studio/export-pack";
+import { exportPrintReadyPdfBlob, isPrintBleedPlatform } from "@/lib/studio/print-export";
 import {
   estimateTimelineDurationSeconds,
   exportCanvasMotionToWebmBlob,
@@ -712,6 +713,28 @@ export default function StudioEditorPage() {
     }
   }
 
+  /** Advertising & Campaign Studio's print-bleed export (roadmap §4) — only offered for the
+   * two print platforms a real, documented commercial-print bleed default actually applies to
+   * (lib/studio/print-export.ts's module doc explains why outdoor/billboard is excluded). */
+  async function downloadPrintReadyPdf() {
+    if (!doc || !design) return;
+    const platform = doc.adCreative?.platform;
+    if (!platform || !isPrintBleedPlatform(platform)) return;
+    setPackBusy(true);
+    setExportNote("Building print-ready PDF (with bleed)…");
+    try {
+      const result = await exportPrintReadyPdfBlob(documentWithResolvedMedia(doc), platform);
+      if ("error" in result) {
+        setExportNote(result.error);
+        return;
+      }
+      downloadStudioExport(result.blob, `${design.title || "kebu-studio"}-print-ready.pdf`);
+      setExportNote(`Print-ready PDF downloaded (${result.spec.bleedInches}in bleed, real TrimBox/BleedBox).`);
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
   function applyResize(next: CanvasDocument, designType?: StudioDesignType) {
     if (!canEdit) return;
     onChangeDoc(next);
@@ -1007,6 +1030,7 @@ export default function StudioEditorPage() {
             <button type="button" onClick={()=>void downloadJpg()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download JPG</button>
             <button type="button" onClick={downloadSvg} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download editable SVG</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export PDF</button>
+            {doc?.adCreative?.platform && isPrintBleedPlatform(doc.adCreative.platform) ? <button type="button" disabled={packBusy} onClick={()=>void downloadPrintReadyPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export print-ready PDF (bleed)</button> : null}
             <button type="button" disabled={packBusy} onClick={()=>void downloadZip()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download pages ZIP</button>
             <button type="button" disabled={motionBusy} onClick={()=>void downloadMotion()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export timeline</button>
             {canEdit ? <button type="button" disabled={videoBusy || syncState==="conflict"} onClick={()=>void turnDesignIntoVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Turn into video</button> : null}

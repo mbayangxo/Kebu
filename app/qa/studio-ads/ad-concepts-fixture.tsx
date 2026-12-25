@@ -16,7 +16,7 @@
  * browser, that the archetypes are structurally distinct and keep their safe-zone content
  * inside the canvas — not to re-prove Studio's own general canvas rendering.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   AD_ARCHETYPES,
   buildAdConceptCanvas,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/studio/ad-concepts";
 import { safeZoneRectFor } from "@/lib/studio/ad-format";
 import type { CanvasDocument, CanvasLayer } from "@/lib/studio/canvas-document";
+import { addBleedToCanvas, exportPrintReadyPdfBlob } from "@/lib/studio/print-export";
 
 const COLORS = { background: "#0F0D33", accent: "#E05A2B", text: "#FFFFFF" };
 const PREVIEW_WIDTH = 220;
@@ -165,6 +166,21 @@ export function AdConceptsFixture() {
     [],
   );
 
+  // Print bleed/trim export (no product photo — zero network calls, fully offline-safe).
+  const printCanvas = useMemo(() => buildAdConceptCanvas({ format: "print", platform: "print_flyer", spec: specFor("bold_split") }), []);
+  const { canvas: bledCanvas, spec: bleedSpec } = useMemo(() => addBleedToCanvas(printCanvas, "print_flyer"), [printCanvas]);
+  const [printExportStatus, setPrintExportStatus] = useState("Not exported yet.");
+
+  async function runPrintExport() {
+    setPrintExportStatus("Exporting…");
+    const result = await exportPrintReadyPdfBlob(printCanvas, "print_flyer");
+    if ("error" in result) {
+      setPrintExportStatus(`Export failed: ${result.error}`);
+      return;
+    }
+    setPrintExportStatus(`Exported: ${result.blob.size} bytes, type=${result.blob.type}`);
+  }
+
   return (
     <main style={{ padding: 16, fontFamily: "system-ui" }}>
       <p style={{ fontSize: 12, opacity: 0.7 }}>
@@ -195,6 +211,18 @@ export function AdConceptsFixture() {
           <CanvasPreview key={page.id} canvas={{ ...carousel, pages: [page] }} label={`Slide ${i + 1}`} />
         ))}
       </div>
+
+      <h2 style={{ fontSize: 14, fontWeight: 700, marginTop: 24 }}>Print bleed/trim export — real bleed-extended canvas + real PDF export</h2>
+      <div style={{ display: "flex", gap: 16, marginTop: 8, alignItems: "flex-start" }}>
+        <CanvasPreview canvas={printCanvas} label="Trim size (no bleed)" />
+        <div data-qa-bled-canvas>
+          <CanvasPreview canvas={bledCanvas} label={`With bleed (+${bleedSpec.bleedPx}px/side)`} />
+        </div>
+      </div>
+      <p data-qa-print-export-status role="status" style={{ fontSize: 12, marginTop: 8 }}>{printExportStatus}</p>
+      <button type="button" data-qa-print-export-button onClick={() => void runPrintExport()} style={{ marginTop: 4 }}>
+        Export print-ready PDF
+      </button>
     </main>
   );
 }
