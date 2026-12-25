@@ -111,6 +111,21 @@ Reference Intelligence must connect to: **Brand Brain** (so a reconstruction can
 
 **Clearly distinguish, in every report on this work, locally-tested functionality (real browser/unit tests against a simulated or mocked provider) from live-AI-provider-verified functionality (an actual paid-API call confirmed to produce a correct result)** — the same discipline already enforced everywhere else in this queue; do not blur the two.
 
+## 7.1 Expanded scope, recorded 2026-12-25 (owner directive, same track — not a new system)
+
+The Visual Reference Intelligence track must explicitly cover, beyond the single-page/single-screenshot case already specified:
+
+- **Video references** — not just a static frame; the implied motion across the whole recording.
+- **Motion reconstruction** — rebuilding that implied motion as real native parallax/interaction (restates and strengthens §3.1's existing requirement; never a baked video loop standing in for real motion).
+- **Spatial intelligence** — understanding a reference's implied 3D/spatial structure (depth, layout, an implied room or environment), not just flat 2D composition, so the reconstruction can genuinely use the real `immersive-space` 3D engine where a reference calls for it.
+- **Interactive storytelling** — a reference's implied narrative/interactive sequence (entrance → exploration → arrival, a guided path through content), not just a static page layout.
+- **Connected scenes** — multiple reconstructed scenes/pages that genuinely link and flow into one another, not isolated single-page outputs.
+- **Functional workflows** — where a reference implies a real business process (registration, checkout, a personalized document), the reconstruction must produce a genuinely functional version of that workflow through Kebu's own real systems (JOKO for payments, the real document-generation/registration capabilities named in the K-Direction universal requirement below), never a cosmetic stand-in.
+
+**Customers must be able to extract, customize, reuse, and combine these capabilities to invent completely different experiences** — none of this is reference-specific. A capability built while reconstructing one reference (an entrance sequence, a motion-reconstruction technique, a connected-scene flow) must be a genuine, reusable Builder/Studio primitive or preset a customer can apply to their own, unrelated concept — the same "never hardcode a site-specific capability" discipline already enforced throughout this queue.
+
+**Audit existing infrastructure before implementing anything new** — read §7's existing audit-first list, plus the native parallax/motion/interaction engine, the `immersive-space` 3D engine, and the Creative Director/board work (queue #6) before building a second mechanism for any of the above.
+
 ## 8. Flagship website status — sequence not abandoned
 
 As of this directive, **all five Stage 2 flagship websites are complete at the library/template level and consolidated**: May Lècor → K-Direction → NDAOAN House → DKLNS → For The Mayjor Good, built and verified strictly in that order, merged into `work/kebu-creative-integration-candidate` via a real merge commit (`ab86faee`, then carried forward). See `docs/KEBU_IMPLEMENTATION_QUEUE.md` item #2 for the full per-site evidence table. The original implementation sequence was followed, not abandoned: Stage 1 → the five flagship sites in the owner's own specified order → the subsequent Studio-department batches (items #5-9) now in progress. This directive's own requirements are queued as item #10, after the batches already in progress, per the owner's explicit "do not interrupt current batches" instruction.
