@@ -11,7 +11,7 @@ describe("CREATIVE_ASSET_KINDS", () => {
     for (const kind of ["photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect"]) {
       expect(CREATIVE_ASSET_KINDS).toContain(kind);
     }
-    expect(CREATIVE_ASSET_KINDS).toHaveLength(11 + 2); // + motion_preset, component (section G payload-kinds extension)
+    expect(CREATIVE_ASSET_KINDS).toHaveLength(11 + 3); // + motion_preset, component (section G), ad_template (§4) payload-kinds extensions
   });
 
   it("only marks model/environment/template as requiring human review", () => {

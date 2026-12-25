@@ -207,6 +207,27 @@ export const canvasDocumentSchema = z.object({
       /** For "interactive": the KCD document id this canvas was translated into, carrying a
        * real click interaction (open-url) on its CTA — see lib/create/kcd-canvas-translator.ts. */
       kcdDocumentId: z.string().trim().max(80).optional(),
+      /** The abstract copy/colors this canvas was generated from — kept alongside the rendered
+       * layers (not reverse-parsed from them) so a marketplace "ad_template" listing, or a
+       * future "regenerate with new copy" action, can read back the real generation inputs
+       * rather than guessing from layer ids. See lib/studio/ad-concepts.ts's AdConceptCopy/
+       * AdConceptColors — intentionally untyped here (canvas-document.ts stays the lower layer,
+       * never imports from ad-concepts.ts) but shape-compatible by construction. */
+      copy: z
+        .object({
+          business: z.string().trim().max(120),
+          headline: z.string().trim().max(120),
+          subheadline: z.string().trim().max(200).optional(),
+          cta: z.string().trim().max(40).optional(),
+        })
+        .optional(),
+      colors: z
+        .object({
+          background: z.string().trim().max(40),
+          accent: z.string().trim().max(40),
+          text: z.string().trim().max(40).optional(),
+        })
+        .optional(),
       generatedAt: z.string().trim().max(40).optional(),
     })
     .nullable()

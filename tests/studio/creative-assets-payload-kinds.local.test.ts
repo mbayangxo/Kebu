@@ -125,4 +125,32 @@ describe.skipIf(!root)("Creative Assets Marketplace payload-kinds rollout, throu
       await db.close();
     }
   });
+
+  it("an ad_template listing round-trips a real Advertising & Campaign Studio archetype payload and is acquirable into another user's library", { timeout: 20000 }, async () => {
+    const db = await openDb();
+    try {
+      await asUser(db, devA, "insert into developer_profiles(user_id, display_name, status, reviewed_at) values ($1,'Dev A','approved',now())", [devA]);
+      const devAId = (await asUser(db, devA, "select id from developer_profiles where user_id=$1", [devA])).rows[0]!.id as string;
+
+      const template = { version: 1, name: "Hero launch", format: "static", archetype: "full_bleed_hero", suggestedCopy: { headline: "Glow starts here", cta: "Shop now" }, suggestedColors: { background: "#0F0D33", accent: "#E05A2B" } };
+      await asUser(
+        db,
+        devA,
+        "insert into marketplace_creative_assets(developer_id, slug, kind, name, payload, price_cents, status) values ($1,'hero-launch-template','ad_template','Hero launch',$2::jsonb,0,'published')",
+        [devAId, JSON.stringify(template)],
+      );
+      const assetId = (await asUser(db, stranger, "select id from marketplace_creative_assets where slug='hero-launch-template'")).rows[0]!.id as string;
+
+      await asUser(db, stranger, "insert into creative_asset_library(owner_id, asset_id, status) values ($1,$2,'owned')", [stranger, assetId]);
+      const owned = await asUser(
+        db,
+        stranger,
+        "select m.payload from creative_asset_library l join marketplace_creative_assets m on m.id=l.asset_id where l.owner_id=$1 and l.status='owned'",
+        [stranger],
+      );
+      expect((owned.rows[0]?.payload as { archetype?: string })?.archetype).toBe("full_bleed_hero");
+    } finally {
+      await db.close();
+    }
+  });
 });

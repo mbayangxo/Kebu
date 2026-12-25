@@ -77,6 +77,13 @@ describe("Creative Assets Marketplace — payload-kinds rollout (motion_preset/c
     expect(result.rows[0].payload).toMatchObject({ name: "CTA button" });
   });
 
+  it("accepts an ad_template listing with a real payload and no file_url", async () => {
+    const template = { version: 1, name: "Hero launch", format: "static", archetype: "full_bleed_hero", suggestedCopy: { headline: "Glow starts here" }, suggestedColors: { background: "#0F0D33", accent: "#E05A2B" } };
+    const result = await insert({ kind: "ad_template", payload: JSON.stringify(template) });
+    expect(result.rows[0].file_url).toBeNull();
+    expect(result.rows[0].payload).toMatchObject({ archetype: "full_bleed_hero" });
+  });
+
   it("rejects a row with BOTH file_url and payload set", async () => {
     await expect(
       insert({ kind: "motion_preset", file_url: "https://example.test/a.png", payload: JSON.stringify({ a: 1 }) }),
@@ -87,7 +94,7 @@ describe("Creative Assets Marketplace — payload-kinds rollout (motion_preset/c
     await expect(insert({ kind: "motion_preset" })).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("still rejects a kind outside the real (now 13-value) vocabulary", async () => {
+  it("still rejects a kind outside the real (now 14-value) vocabulary", async () => {
     await expect(insert({ kind: "not_a_real_kind", payload: JSON.stringify({ a: 1 }) })).rejects.toMatchObject({ code: "23514" });
   });
 

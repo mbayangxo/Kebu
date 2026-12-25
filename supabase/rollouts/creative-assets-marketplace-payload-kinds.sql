@@ -1,19 +1,24 @@
 -- PREPARED, NOT APPLIED. Extends the existing Studio Creative Assets Marketplace
 -- (supabase/migrations/20261020030000_studio_creative_assets_marketplace.sql) to
--- cover two new kinds whose "file" IS structured data, not a downloadable URL:
+-- cover three new kinds whose "file" IS structured data, not a downloadable URL:
 -- `motion_preset` (a saved Builder motion/interaction/parallax combination, the
--- exact shape lib/creative-core/creative-preset.ts already defines and validates)
--- and `component` (a Kebu Code reusable component definition, the exact shape
+-- exact shape lib/creative-core/creative-preset.ts already defines and validates),
+-- `component` (a Kebu Code reusable component definition, the exact shape
 -- lib/kebu-code/components.ts's componentDraftSchema already defines and
--- validates). Section G: "reusable animated sections... motion presets...
--- custom components." Extends the existing table; does not duplicate it.
+-- validates), and `ad_template` (a saved Advertising & Campaign Studio layout
+-- archetype + starter copy/colors, the exact shape lib/studio/ad-concepts.ts's
+-- adTemplatePayloadSchema already defines and validates — an ad template is an
+-- Asset per the roadmap's §9 Aesthetics-vs-Assets distinction, never an
+-- Aesthetic). Section G: "reusable animated sections... motion presets...
+-- custom components... [§4] ad templates/creative resources are Assets."
+-- Extends the existing table; does not duplicate it.
 --
 -- Same "prepared, not applied — owner approval needed" discipline as every other
 -- file in this directory, including the one this builds on top of
 -- (creative-assets-marketplace-review.sql, also still not applied as of this
 -- writing per docs/STUDIO-IMMERSIVE-CHECKLIST.md). This file does not assume that
 -- rollout has been applied: the kind vocabulary below is fully self-contained
--- (restates the original four plus that rollout's seven, plus these two), so it
+-- (restates the original four plus that rollout's seven, plus these three), so it
 -- applies correctly whether or not that one has been promoted yet.
 --
 -- Why a new, separate payload column rather than overloading file_url: file_url
@@ -42,14 +47,14 @@ alter table public.marketplace_creative_assets add constraint marketplace_creati
 --    the base migration declared it `not null`.
 alter table public.marketplace_creative_assets alter column file_url drop not null;
 
--- 4. Widen the kind vocabulary to add motion_preset/component, restating the
---    full real list so this applies correctly on its own.
+-- 4. Widen the kind vocabulary to add motion_preset/component/ad_template,
+--    restating the full real list so this applies correctly on its own.
 alter table public.marketplace_creative_assets drop constraint if exists marketplace_creative_assets_kind_check;
 alter table public.marketplace_creative_assets add constraint marketplace_creative_assets_kind_check
   check (kind in (
     'photo', 'font', 'pattern', 'texture',
     'model', 'environment', 'animation', 'transition', 'template', 'sticker', 'effect',
-    'motion_preset', 'component'
+    'motion_preset', 'component', 'ad_template'
   ));
 
 -- Rollback (uncomment to revert; restores the exact prior state):

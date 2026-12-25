@@ -5,10 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { StudioWorldNav } from "@/app/components/studio/studio-world-nav";
 import { KEBU } from "@/lib/kebu-brand";
+import { adTemplateFromCanvas, type AdTemplatePayload } from "@/lib/studio/ad-concepts";
+import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 
 type DeveloperAsset = {
   id: string;
-  kind: "photo" | "font" | "pattern" | "texture" | "model" | "environment" | "animation" | "transition" | "template" | "sticker" | "effect" | "motion_preset" | "component";
+  kind: "photo" | "font" | "pattern" | "texture" | "model" | "environment" | "animation" | "transition" | "template" | "sticker" | "effect" | "motion_preset" | "component" | "ad_template";
   name: string;
   status: "draft" | "pending_review" | "published" | "rejected" | "archived";
   acquireCount: number;
@@ -18,11 +20,11 @@ type DeveloperAsset = {
 /** model/environment/template go to a human reviewer instead of publishing instantly — see lib/studio/creative-assets-marketplace.ts. */
 const REVIEWED_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["model", "environment", "template"]);
 
-/** motion_preset/component are a saved template (payload), not a file — see PAYLOAD_CREATIVE_ASSET_KINDS. */
-const PAYLOAD_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["motion_preset", "component"]);
+/** motion_preset/component/ad_template are a saved template (payload), not a file — see PAYLOAD_CREATIVE_ASSET_KINDS. */
+const PAYLOAD_KINDS: ReadonlySet<DeveloperAsset["kind"]> = new Set(["motion_preset", "component", "ad_template"]);
 
 const ASSET_KINDS: readonly DeveloperAsset["kind"][] = [
-  "photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect", "motion_preset", "component",
+  "photo", "font", "pattern", "texture", "model", "environment", "animation", "transition", "template", "sticker", "effect", "motion_preset", "component", "ad_template",
 ];
 function isAssetKind(value: string): value is DeveloperAsset["kind"] {
   return (ASSET_KINDS as readonly string[]).includes(value);
@@ -31,6 +33,8 @@ function isAssetKind(value: string): value is DeveloperAsset["kind"] {
 type SavedPreset = { id: string; name: string; sourceType: string; payload: unknown };
 type CodeProjectSummary = { id: string; title: string; revision: number };
 type ComponentTemplate = { id: string; name: string; html: string; css: string; props: unknown[] };
+type AdCampaignSummary = { id: string; title: string };
+type AdCampaignDesign = { id: string; title: string; design_type: string };
 
 type DeveloperProfile = { id: string; displayName: string; status: string } | null;
 
@@ -101,6 +105,51 @@ function StudioAssetSellInner() {
   const [projectComponents, setProjectComponents] = useState<ComponentTemplate[] | null>(null);
   const [selectedComponentId, setSelectedComponentId] = useState("");
   const [componentsLoadedFor, setComponentsLoadedFor] = useState("");
+
+  // ad_template publishes from one of the seller's own already-generated Advertising &
+  // Campaign Studio designs (campaign -> design -> that design's real adCreative inputs),
+  // never a hand-typed payload — see PAYLOAD_KINDS.
+  const [adCampaigns, setAdCampaigns] = useState<AdCampaignSummary[] | null>(null);
+  const [selectedAdCampaignId, setSelectedAdCampaignId] = useState("");
+  const [adCampaignDesigns, setAdCampaignDesigns] = useState<AdCampaignDesign[] | null>(null);
+  const [selectedAdDesignId, setSelectedAdDesignId] = useState("");
+  const [adTemplatePreview, setAdTemplatePreview] = useState<{ ok: true; payload: AdTemplatePayload } | { ok: false; error: string } | null>(null);
+
+  useEffect(() => {
+    if (kind !== "ad_template" || adCampaigns !== null) return;
+    fetch("/api/studio/campaigns", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setAdCampaigns(Array.isArray(data.campaigns) ? data.campaigns.map((c: { id: string; title: string }) => ({ id: c.id, title: c.title })) : []))
+      .catch(() => setAdCampaigns([]));
+  }, [kind, adCampaigns]);
+
+  useEffect(() => {
+    setSelectedAdDesignId("");
+    setAdCampaignDesigns(null);
+    setAdTemplatePreview(null);
+    if (!selectedAdCampaignId) return;
+    fetch(`/api/studio/campaigns/${selectedAdCampaignId}`, { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => setAdCampaignDesigns(Array.isArray(data.designs) ? data.designs : []))
+      .catch(() => setAdCampaignDesigns([]));
+  }, [selectedAdCampaignId]);
+
+  useEffect(() => {
+    setAdTemplatePreview(null);
+    if (!selectedAdDesignId) return;
+    fetch(`/api/create/designs/${selectedAdDesignId}`, { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => {
+        const parsed = canvasDocumentSchema.safeParse(data.design?.canvas);
+        if (!parsed.success) {
+          setAdTemplatePreview({ ok: false, error: "Could not read this design's canvas." });
+          return;
+        }
+        setAdTemplatePreview(adTemplateFromCanvas(parsed.data, name || "Ad template"));
+      })
+      .catch(() => setAdTemplatePreview({ ok: false, error: "Could not load this design." }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-running on every `name` keystroke would refetch the design pointlessly; the name is only read once the fetch resolves.
+  }, [selectedAdDesignId]);
 
   useEffect(() => {
     if (kind !== "motion_preset" || savedPresets !== null) return;
@@ -265,6 +314,9 @@ function StudioAssetSellInner() {
         const { id: _componentId, ...draft } = component;
         void _componentId;
         payload = draft;
+      } else if (kind === "ad_template") {
+        if (!adTemplatePreview?.ok) throw new Error("Choose one of your generated ad concepts to publish.");
+        payload = { ...adTemplatePreview.payload, name: name.trim().slice(0, 80) || adTemplatePreview.payload.name };
       }
       const res = await fetch("/api/studio/creative-assets/developer", {
         method: "POST",
@@ -470,6 +522,7 @@ function StudioAssetSellInner() {
                 <option value="template">Template — reviewed before going live</option>
                 <option value="motion_preset">Motion preset — from one of your saved presets</option>
                 <option value="component">Component — from one of your Kebu Code projects</option>
+                <option value="ad_template">Ad template — from one of your campaign's ad concepts</option>
               </select>
               {REVIEWED_KINDS.has(kind) ? (
                 <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>
@@ -523,6 +576,38 @@ function StudioAssetSellInner() {
                 ) : null}
               </label>
             </>
+          ) : kind === "ad_template" ? (
+            <>
+              <label className="block">
+                <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Campaign</span>
+                <select value={selectedAdCampaignId} onChange={(e) => setSelectedAdCampaignId(e.target.value)} className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm" style={{ borderColor: KEBU.borders.default }}>
+                  <option value="">Choose a campaign…</option>
+                  {(adCampaigns ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>Ad concept</span>
+                <select required value={selectedAdDesignId} onChange={(e) => setSelectedAdDesignId(e.target.value)} disabled={!selectedAdCampaignId} className="mt-2 min-h-11 w-full rounded-xl border px-3 text-sm disabled:opacity-40" style={{ borderColor: KEBU.borders.default }}>
+                  <option value="">Choose a generated concept…</option>
+                  {(adCampaignDesigns ?? []).map((d) => (
+                    <option key={d.id} value={d.id}>{d.title}</option>
+                  ))}
+                </select>
+                {selectedAdCampaignId && adCampaignDesigns !== null && adCampaignDesigns.length === 0 ? (
+                  <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>This campaign has no generated designs yet — generate some from Advertising &amp; Campaign Studio first.</span>
+                ) : null}
+                {adTemplatePreview && !adTemplatePreview.ok ? (
+                  <span className="mt-1 block text-[10px]" style={{ color: KEBU.red }}>{adTemplatePreview.error}</span>
+                ) : null}
+                {adTemplatePreview?.ok ? (
+                  <span className="mt-1 block text-[10px]" style={{ color: KEBU.muted }}>
+                    Will list this {adTemplatePreview.payload.archetype.replace(/_/g, " ")} layout, pre-filled with &ldquo;{adTemplatePreview.payload.suggestedCopy.headline}&rdquo; as an example — a buyer&apos;s own business name/colors replace it when they apply it.
+                  </span>
+                ) : null}
+              </label>
+            </>
           ) : (
             <label className="block">
               <span className="text-[9px] font-black uppercase tracking-[.14em]" style={{ color: KEBU.muted }}>File URL</span>
@@ -557,7 +642,7 @@ function StudioAssetSellInner() {
             disabled={
               busy ||
               !name.trim() ||
-              (kind === "motion_preset" ? !selectedPresetId : kind === "component" ? !selectedComponentId : !fileUrl.trim())
+              (kind === "motion_preset" ? !selectedPresetId : kind === "component" ? !selectedComponentId : kind === "ad_template" ? !adTemplatePreview?.ok : !fileUrl.trim())
             }
             className="min-h-11 rounded-full px-6 text-[10px] font-black uppercase tracking-[.12em] text-white disabled:opacity-40"
             style={{ background: "linear-gradient(90deg,#FF6A00,#FF1F1F)" }}

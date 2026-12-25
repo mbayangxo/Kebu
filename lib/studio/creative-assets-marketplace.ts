@@ -5,6 +5,7 @@ import { getOrCreateDeveloperProfile, type DeveloperProfileRow } from "@/lib/cre
 import type { KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
 import { creativePresetPayloadSchema, type CreativePresetPayload } from "@/lib/creative-core/creative-preset";
 import { componentDraftSchema, type ComponentDraft } from "@/lib/kebu-code/components";
+import { adTemplatePayloadSchema, type AdTemplatePayload } from "@/lib/studio/ad-concepts";
 
 export { KEBU_CHECKOUT_METHODS, kebuCheckoutMethodsAvailable, type KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
 
@@ -18,33 +19,40 @@ export const CREATIVE_ASSETS_PAYLOAD_ROLLOUT_MISSING =
 export const CREATIVE_ASSET_KINDS = [
   "photo", "font", "pattern", "texture",
   "model", "environment", "animation", "transition", "template", "sticker", "effect",
-  "motion_preset", "component",
+  "motion_preset", "component", "ad_template",
 ] as const;
 export type CreativeAssetKind = (typeof CREATIVE_ASSET_KINDS)[number];
 
 /**
  * Kinds whose "file" is really a validated, structured JSON record, not a
- * downloadable URL — section G's "motion presets... custom components".
+ * downloadable URL — section G's "motion presets... custom components" plus
+ * §4's "ad templates/creative resources are Assets, never Aesthetics".
  * `motion_preset` is exactly lib/creative-core/creative-preset.ts's
  * `CreativePresetPayload` (a saved Builder motion/interaction/parallax
  * combination); `component` is exactly lib/kebu-code/components.ts's
- * `ComponentDraft` (a reusable Kebu Code component template). These are
+ * `ComponentDraft` (a reusable Kebu Code component template); `ad_template` is
+ * exactly lib/studio/ad-concepts.ts's `AdTemplatePayload` (a saved Advertising &
+ * Campaign Studio layout archetype + starter copy/colors). These are
  * self-publish, like every non-reviewed kind — a schema-validated payload
  * carries none of the broken/misleading-file risk REVIEWED_CREATIVE_ASSET_KINDS
  * exists for. Requires `supabase/rollouts/creative-assets-marketplace-payload-kinds.sql`
  * (prepared, not applied — see that file) for `payload`/nullable `file_url`
  * to exist at the database layer.
  */
-export const PAYLOAD_CREATIVE_ASSET_KINDS = ["motion_preset", "component"] as const;
+export const PAYLOAD_CREATIVE_ASSET_KINDS = ["motion_preset", "component", "ad_template"] as const;
 export type PayloadCreativeAssetKind = (typeof PAYLOAD_CREATIVE_ASSET_KINDS)[number];
 export function isPayloadCreativeAssetKind(kind: string): kind is PayloadCreativeAssetKind {
   return (PAYLOAD_CREATIVE_ASSET_KINDS as readonly string[]).includes(kind);
 }
 
-function validatePayloadForKind(kind: PayloadCreativeAssetKind, payload: unknown): { ok: true; value: CreativePresetPayload | ComponentDraft } | { ok: false; error: string } {
+function validatePayloadForKind(kind: PayloadCreativeAssetKind, payload: unknown): { ok: true; value: CreativePresetPayload | ComponentDraft | AdTemplatePayload } | { ok: false; error: string } {
   if (kind === "motion_preset") {
     const parsed = creativePresetPayloadSchema.safeParse(payload);
     return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: "This isn't a valid saved motion/interaction/parallax preset." };
+  }
+  if (kind === "ad_template") {
+    const parsed = adTemplatePayloadSchema.safeParse(payload);
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: "This isn't a valid saved ad template." };
   }
   const parsed = componentDraftSchema.safeParse(payload);
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: "This isn't a valid Kebu Code component template." };
@@ -269,7 +277,7 @@ export async function createCreativeAsset(
   const name = input.name.trim().slice(0, 80);
   if (!name) return { ok: false, status: 400, error: "Name is required." };
 
-  let validatedPayload: CreativePresetPayload | ComponentDraft | undefined;
+  let validatedPayload: CreativePresetPayload | ComponentDraft | AdTemplatePayload | undefined;
   if (isPayloadCreativeAssetKind(input.kind)) {
     if (input.fileUrl?.trim()) return { ok: false, status: 400, error: `A "${input.kind}" listing is a saved template, not a file — remove the file URL.` };
     if (input.payload === undefined) return { ok: false, status: 400, error: "This listing needs a saved template to publish." };
@@ -622,7 +630,7 @@ export async function getOwnedCreativeAssetPayload(
   userId: string,
   assetId: string,
   kind: PayloadCreativeAssetKind,
-): Promise<{ ok: true; name: string; payload: CreativePresetPayload | ComponentDraft } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; name: string; payload: CreativePresetPayload | ComponentDraft | AdTemplatePayload } | { ok: false; status: number; error: string }> {
   const { data: owned, error: ownedErr } = await supabase
     .from("creative_asset_library")
     .select("id")

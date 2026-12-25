@@ -33,6 +33,21 @@ export default function CampaignDetailPage() {
   const [adBusy, setAdBusy] = useState(false);
   const [adResult, setAdResult] = useState<{ archetypes: string[]; usedAi: boolean } | null>(null);
 
+  // Owned "ad_template" marketplace Assets — "start from a template" instead of N generated
+  // concepts (roadmap §9: an ad template is an Asset, a reusable archetype + starter copy).
+  const [ownedAdTemplates, setOwnedAdTemplates] = useState<{ id: string; name: string }[] | null>(null);
+  const [selectedAdTemplateId, setSelectedAdTemplateId] = useState("");
+
+  useEffect(() => {
+    fetch("/api/studio/creative-assets/library", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => {
+        const items = Array.isArray(data.items) ? data.items : [];
+        setOwnedAdTemplates(items.filter((i: { asset?: { kind?: string } }) => i.asset?.kind === "ad_template").map((i: { asset: { id: string; name: string } }) => ({ id: i.asset.id, name: i.asset.name })));
+      })
+      .catch(() => setOwnedAdTemplates([]));
+  }, []);
+
   const load = useCallback(async () => {
     const res = await fetch(`/api/studio/campaigns/${id}`, { credentials: "include" });
     const data = await res.json().catch(() => ({}));
@@ -128,6 +143,7 @@ export default function CampaignDetailPage() {
         ];
       }
       if (adFormat === "interactive" && adCtaUrl) body.ctaUrl = adCtaUrl;
+      if (selectedAdTemplateId) body.adTemplateAssetId = selectedAdTemplateId;
       const res = await fetch(`/api/studio/campaigns/${id}/generate-ads`, {
         method: "POST",
         credentials: "include",
@@ -328,6 +344,22 @@ export default function CampaignDetailPage() {
               3D-format ads reference an existing immersive-space scene — build one in the 3D/Studio immersive
               editor first, then attach it from there. This generator does not create new 3D scenes.
             </p>
+          ) : null}
+          {ownedAdTemplates && ownedAdTemplates.length > 0 ? (
+            <label className="text-xs font-bold uppercase tracking-wider block">
+              Start from a template you own (optional)
+              <select
+                value={selectedAdTemplateId}
+                onChange={(e) => setSelectedAdTemplateId(e.target.value)}
+                className="block mt-1 w-full rounded-lg border px-2 py-1 text-sm font-normal normal-case"
+                style={{ borderColor: KEBU.border }}
+              >
+                <option value="">Generate new concepts instead</option>
+                {ownedAdTemplates.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </label>
           ) : null}
           <button
             type="button"

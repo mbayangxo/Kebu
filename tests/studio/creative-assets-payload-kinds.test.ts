@@ -16,6 +16,7 @@ const devProfileRow = { id: devProfileId, user_id: devUserId, display_name: "Dev
 
 const motionPreset = { version: 1 as const, name: "Pop in", sourceType: "image", motion: { preset: "fade_up", durationMs: 600, delayMs: 0 } };
 const componentDraft = { name: "CTA button", html: '<a href="{{href}}">{{label}}</a>', css: "", props: [{ key: "href", label: "Link", type: "url" as const, default: "#" }, { key: "label", label: "Label", type: "text" as const, default: "Go" }] };
+const adTemplate = { version: 1 as const, name: "Hero launch", format: "static" as const, archetype: "full_bleed_hero" as const, suggestedCopy: { headline: "Glow starts here", cta: "Shop now" }, suggestedColors: { background: "#0F0D33", accent: "#E05A2B" } };
 
 /** Minimal chainable Supabase-shaped mock. Each table name routes to its own queued responses. */
 function makeSupabase(responses: Record<string, Array<{ data: unknown; error: unknown }>>) {
@@ -42,10 +43,11 @@ function makeSupabase(responses: Record<string, Array<{ data: unknown; error: un
 }
 
 describe("PAYLOAD_CREATIVE_ASSET_KINDS", () => {
-  it("is exactly motion_preset and component", () => {
-    expect(PAYLOAD_CREATIVE_ASSET_KINDS).toEqual(["motion_preset", "component"]);
+  it("is exactly motion_preset, component and ad_template", () => {
+    expect(PAYLOAD_CREATIVE_ASSET_KINDS).toEqual(["motion_preset", "component", "ad_template"]);
     expect(isPayloadCreativeAssetKind("motion_preset")).toBe(true);
     expect(isPayloadCreativeAssetKind("component")).toBe(true);
+    expect(isPayloadCreativeAssetKind("ad_template")).toBe(true);
     expect(isPayloadCreativeAssetKind("photo")).toBe(false);
   });
 });
@@ -99,6 +101,30 @@ describe("createCreativeAsset — payload kinds", () => {
     if (!result.ok) expect(result.status).toBe(422);
   });
 
+  it("publishes a real ad_template payload, re-validated against adTemplatePayloadSchema", async () => {
+    const supabase = makeSupabase({
+      developer_profiles: [{ data: devProfileRow, error: null }],
+      marketplace_creative_assets: [{ data: { id: assetId, kind: "ad_template", name: "Hero launch", payload: adTemplate, file_url: null }, error: null }],
+    });
+    const result = await createCreativeAsset(supabase, devUserId, { kind: "ad_template", name: "Hero launch", payload: adTemplate, publish: true });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.item.file_url).toBeNull();
+  });
+
+  it("rejects an ad_template payload with an unrecognized archetype before ever reaching the database", async () => {
+    const supabase = makeSupabase({ developer_profiles: [{ data: devProfileRow, error: null }] });
+    const result = await createCreativeAsset(supabase, devUserId, { kind: "ad_template", name: "Broken", payload: { ...adTemplate, archetype: "not_a_real_archetype" }, publish: true });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(422);
+  });
+
+  it("rejects an ad_template publish that also sends a fileUrl", async () => {
+    const supabase = makeSupabase({ developer_profiles: [{ data: devProfileRow, error: null }] });
+    const result = await createCreativeAsset(supabase, devUserId, { kind: "ad_template", name: "Hero launch", fileUrl: "https://example.test/x", payload: adTemplate, publish: true });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(400);
+  });
+
   it("still requires fileUrl, and rejects a stray payload, for an ordinary file-based kind", async () => {
     const supabase = makeSupabase({ developer_profiles: [{ data: devProfileRow, error: null }] });
     const noFile = await createCreativeAsset(supabase, devUserId, { kind: "photo", name: "A photo", publish: true });
@@ -134,6 +160,16 @@ describe("getOwnedCreativeAssetPayload", () => {
     const result = await getOwnedCreativeAssetPayload(supabase, buyerId, assetId, "component");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.status).toBe(400);
+  });
+
+  it("returns a validated ad_template payload for the caller's own apply-this-template flow", async () => {
+    const supabase = makeSupabase({
+      creative_asset_library: [{ data: { id: "lib1" }, error: null }],
+      marketplace_creative_assets: [{ data: { id: assetId, kind: "ad_template", name: "Hero launch", payload: adTemplate }, error: null }],
+    });
+    const result = await getOwnedCreativeAssetPayload(supabase, buyerId, assetId, "ad_template");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect((result.payload as typeof adTemplate).archetype).toBe("full_bleed_hero");
   });
 });
 

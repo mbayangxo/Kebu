@@ -9,14 +9,18 @@ import { BRAND_DNA_SELECT, rowToBrandDna } from "@/lib/studio/brand-dna";
 import { CAMPAIGN_SELECT, rowToCampaign } from "@/lib/studio/campaign-project";
 import { AD_FORMATS, AD_PLATFORM_KEYS, platformSpec, type AdPlatformKey } from "@/lib/studio/ad-format";
 import {
+  buildAdConceptCanvas,
   buildCarouselAdConcept,
   applyMotionTiming,
   enforceBrandKit,
   buildInteractiveAdDocument,
   attachSpaceReferenceToAdConcept,
+  adConceptSpecFromTemplate,
   type AdConceptColors,
+  type AdTemplatePayload,
 } from "@/lib/studio/ad-concepts";
 import { generateDistinctAdConcepts } from "@/lib/studio/ad-concepts-generate";
+import { getOwnedCreativeAssetPayload } from "@/lib/studio/creative-assets-marketplace";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +41,10 @@ const bodySchema = z.object({
   ctaUrl: z.string().trim().max(500).optional(),
   /** 3d only: an existing immersive-space document this creative references. */
   spaceDocumentId: z.string().trim().max(80).optional(),
+  /** Marketplace Asset: an owned "ad_template" listing (lib/studio/ad-concepts.ts's
+   * AdTemplatePayload) to start from instead of generating N distinct concepts — one real
+   * concept built from its saved archetype + this business's own name/photo/colors. */
+  adTemplateAssetId: z.string().trim().max(80).optional(),
 });
 
 /**
@@ -135,7 +143,19 @@ export async function POST(req: Request, { params }: Params) {
   const builtCanvases: { title: string; canvas: ReturnType<typeof canvasDocumentSchema.parse> }[] = [];
   let interactivePreview: { kcdDocumentId: string; warnings: string[] } | null = null;
 
-  if (input.format === "carousel") {
+  if (input.adTemplateAssetId) {
+    const owned = await getOwnedCreativeAssetPayload(supabase, user.id, input.adTemplateAssetId, "ad_template");
+    if (!owned.ok) return NextResponse.json({ error: owned.error }, { status: owned.status });
+    const template = owned.payload as AdTemplatePayload;
+    if (template.format !== input.format) {
+      return NextResponse.json({ error: `This template was made for the "${template.format}" format — switch the format to match, or pick a different template.` }, { status: 400 });
+    }
+    const spec = adConceptSpecFromTemplate(template, { businessName, productImageUrl: input.productImageUrl || undefined, colors });
+    let canvas = buildAdConceptCanvas({ format: input.format, platform: input.platform, spec, conceptGroupId });
+    if (input.format === "motion") canvas = applyMotionTiming(canvas);
+    builtCanvases.push({ title: `${businessName} — ${owned.name}`, canvas });
+    fallback = false;
+  } else if (input.format === "carousel") {
     const canvas = buildCarouselAdConcept({
       platform: input.platform,
       colors,
