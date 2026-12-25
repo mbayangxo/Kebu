@@ -28,4 +28,26 @@ describe("content security policy", () => {
     const csp = contentSecurityPolicy("production", "production");
     expect(csp).not.toContain("va.vercel-scripts.com");
   });
+
+  // KEBU_LOCAL_SUPABASE_ORIGIN (queue item #15 / ledger D33): a real, narrow, explicitly
+  // opted-in dev-only connect-src exception for a genuine local Postgres+Auth+Storage+REST
+  // acceptance stack (plain HTTP, so the bare `https:` wildcard doesn't already cover it) —
+  // never present in production, and absent entirely unless a developer/agent deliberately
+  // sets it.
+  test("absent this var, the policy is byte-identical to before it existed", () => {
+    expect(contentSecurityPolicy("development", undefined)).toBe(contentSecurityPolicy("development", undefined, undefined));
+  });
+  test("development with the var set allows exactly that local origin in connect-src", () => {
+    const csp = contentSecurityPolicy("development", undefined, "http://127.0.0.1:55321");
+    expect(csp).toContain("connect-src 'self' blob: https: http://127.0.0.1:55321;");
+  });
+  test("production NEVER allows this exception, even if the env var is somehow set", () => {
+    const csp = contentSecurityPolicy("production", "production", "http://127.0.0.1:55321");
+    expect(csp).not.toContain("127.0.0.1");
+  });
+  test("without the var set, development's connect-src is unchanged from before", () => {
+    const csp = contentSecurityPolicy("development", undefined);
+    expect(csp).toContain("connect-src 'self' blob: https:;");
+    expect(csp).not.toContain("127.0.0.1");
+  });
 });

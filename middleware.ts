@@ -246,6 +246,12 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    // _next/hmr (webpack's dev HMR websocket endpoint) is excluded like _next/static/_next/image:
+    // this middleware wrapping the upgrade request as an ordinary NextResponse corrupts the
+    // WebSocket handshake (observed directly: `ws://.../_next/hmr` failing with
+    // net::ERR_INVALID_HTTP_RESPONSE, every few seconds, until webpack's dev client gives up
+    // and force-reloads the page — resetting any in-progress client state). Dev-only; this path
+    // does not exist in production, so excluding it changes no production behavior.
+    "/((?!_next/static|_next/image|_next/hmr|favicon.ico).*)",
   ],
 };
