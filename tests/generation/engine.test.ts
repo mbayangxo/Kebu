@@ -4,6 +4,7 @@ import { advanceGenerationStage, type PipelineServices } from "@/lib/generation/
 import { buildCandidate, repairCandidate } from "@/lib/generation/targets";
 import { inspectStudioPage } from "@/lib/generation/preview-checks";
 import { previewToken, validPreviewToken } from "@/lib/generation/preview-token";
+import { generationView } from "@/lib/generation/api";
 import { direction, fixtureRun, plan, report, studioDocument } from "./fixtures";
 const receipt={model:"fixture",inputTokens:12,outputTokens:24};
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
@@ -113,6 +114,44 @@ describe("shared native generation and bounded repair",()=>{
   const run=fixtureRun();
   const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/follow the brief's own instruction for how to use it/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
   await advanceGenerationStage(run,services);
+ });
+ it("tells the model to disclose, in `warnings`, any reference effect this native document model cannot yet represent — the closest real approximation, never a silent drop or a fake",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).toMatch(/true 3D, complex parallax\/camera motion, or motion implied by a video reference/i);expect(instruction).toMatch(/add one plain-language entry per such gap to `warnings`/i);return {...receipt,output:schema.parse({document:studioDocument()})};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  run.phase="generating";
+  await advanceGenerationStage(run,services);
+ });
+ it("never mentions capability-gap disclosure when no reference is attached — nothing to disclose a gap against",async()=>{
+  const run=fixtureRun();
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/add one plain-language entry per such gap/i);return {...receipt,output:schema.parse({document:studioDocument()})};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  run.phase="generating";
+  await advanceGenerationStage(run,services);
+ });
+ it("carries the model's own disclosed capability-gap warnings from a Builder plan onto the resulting candidate, and surfaces them through generationView for the customer to actually see",()=>{
+  const run=fixtureRun("builder");
+  const candidate=buildCandidate(run,{...plan(),warnings:["Could not represent the reference's 3D carousel natively; used a static image row instead."]});
+  expect(candidate.warnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
+  run.data.candidate=candidate;
+  expect(generationView(run).data.candidateWarnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
+ });
+ it("carries the model's own disclosed capability-gap warnings from a Studio candidate too, defaulting to none when the model discloses none",()=>{
+  const run=fixtureRun("studio");
+  const withWarning=buildCandidate(run,{document:studioDocument(),warnings:["Could not represent the reference's parallax tilt natively; used a static layer instead."]});
+  expect(withWarning.warnings).toEqual(["Could not represent the reference's parallax tilt natively; used a static layer instead."]);
+  const withoutWarning=buildCandidate(run,{document:studioDocument()});
+  expect(withoutWarning.warnings).toEqual([]);
+ });
+ it("preserves a previously-disclosed capability-gap warning through an automatic repair, for both Builder and Studio candidates, rather than silently dropping it",()=>{
+  const studioRun=fixtureRun("studio");
+  studioRun.data.candidate=buildCandidate(studioRun,{document:studioDocument(),warnings:["Could not represent the reference's parallax tilt natively; used a static layer instead."]});
+  const studioRepaired=repairCandidate(studioRun,{changes:[{pageId:"page-1",objectId:"title",key:"fontSize",value:42,device:"base"}]});
+  expect(studioRepaired.warnings).toEqual(["Could not represent the reference's parallax tilt natively; used a static layer instead."]);
+  const builderRun=fixtureRun("builder");
+  builderRun.data.candidate=buildCandidate(builderRun,{...plan(),warnings:["Could not represent the reference's 3D carousel natively; used a static image row instead."]});
+  const doc=(builderRun.data.candidate as {document:import("@/lib/creative-core").KcdDocument}).document;
+  const objectId=Object.values(doc.nodes).find(n=>n.type==="text")!.id;
+  const builderRepaired=repairCandidate(builderRun,{changes:[{pageId:doc.pages[0].id,objectId,key:"fontSize",value:42,device:"base"}]});
+  expect(builderRepaired.warnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
  });
  it("never forwards reference images into the reviewing stage's visual-review call — those must be real rendered-candidate screenshots, not the original reference",async()=>{
   const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];

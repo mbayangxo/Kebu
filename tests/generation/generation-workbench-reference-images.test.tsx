@@ -73,6 +73,23 @@ describe("GenerationWorkbench — Visual Reference Intelligence upload control",
     expect(await screen.findByText(/not a trusted media host/)).toBeTruthy();
   });
 
+  it("shows the model's own disclosed reference-limitation warnings for a saved run, rather than hiding a real capability gap", async () => {
+    const run = {
+      id: "run-1", target_kind: "builder", target_id: targetId, state: "ready", phase: "checking", revision: 1,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      data: { brief: { prompt: "Build a launch page", direction: "", output: "website", mode: "generate", preserveText: false, pageLimit: 3, maxRepairs: 1 }, direction: null, report: null, error: undefined, repairs: 0, calls: 1, maxCalls: 5, hasCandidate: true, pages: [{ id: "home", name: "Home" }], candidateWarnings: ["Could not represent the reference's 3D product carousel natively; used a static image row instead."], previousReports: [] },
+    };
+    const transport = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url === endpoint) return new Response(JSON.stringify({ runs: [run], configured: true }), { status: 200 });
+      throw new Error(`Unexpected fetch in test: ${url}`);
+    });
+    vi.stubGlobal("fetch", transport);
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference limitations");
+    expect(await screen.findByText(/3D product carousel/)).toBeTruthy();
+  });
+
   it("caps the upload control at 4 reference images, matching the server's own real cap", async () => {
     mockFetch({ uploadedUrls: Array.from({ length: 4 }, (_, i) => `https://project-ref.supabase.co/a/${i}.png`) });
     const user = userEvent.setup();
