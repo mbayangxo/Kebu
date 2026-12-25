@@ -203,6 +203,7 @@ export async function POST(req: Request, { params }: Params) {
   const createdIds: string[] = [];
   const archetypesUsed = new Set<string>();
   const createdConceptGroups: { designId: string; conceptGroupId: string }[] = [];
+  const createdDesignGroups: { designId: string; groupId: string | null }[] = [];
   for (const built of builtCanvases) {
     const finalCanvas = dna ? enforceBrandKit(built.canvas, dna) : built.canvas;
     if (finalCanvas.adCreative?.archetype) archetypesUsed.add(finalCanvas.adCreative.archetype);
@@ -221,6 +222,7 @@ export async function POST(req: Request, { params }: Params) {
     if (insErr || !design) continue;
     createdIds.push(design.id);
     designsOut.push(design);
+    createdDesignGroups.push({ designId: design.id, groupId: finalCanvas.adCreative?.conceptGroupId ?? null });
     if (finalCanvas.adCreative?.conceptGroupId) {
       createdConceptGroups.push({ designId: design.id, conceptGroupId: finalCanvas.adCreative.conceptGroupId });
     }
@@ -249,6 +251,19 @@ export async function POST(req: Request, { params }: Params) {
         conceptGroupId: g.conceptGroupId,
         input: zeroMetrics,
       }).catch(() => undefined);
+    }
+  }
+
+  // Seed a real, pending Creative Review Room item for every created design (roadmap §12) —
+  // generated content lands in the one shared review workspace, not only in the campaign's own
+  // design list. Siblings generated in this same call share their design's own real
+  // conceptGroupId (the same id variant-metrics grouping above just used), so a reviewer can
+  // compare them side-by-side via listReviewItemsForGroup. Best-effort: a failure here never
+  // blocks the generate call itself from returning the real designs it already created.
+  if (createdDesignGroups.length) {
+    const { createReviewItem } = await import("@/lib/studio/creative-review");
+    for (const g of createdDesignGroups) {
+      await createReviewItem(supabase, user.id, { designId: g.designId, groupId: g.groupId }).catch(() => undefined);
     }
   }
 

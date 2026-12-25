@@ -9,6 +9,16 @@ import type { StudioCampaignProjectRow } from "@/lib/studio/campaign-project";
 import { AD_FORMATS, AD_FORMAT_LABELS, platformsForFormat, platformSpec, type AdFormat, type AdPlatformKey } from "@/lib/studio/ad-format";
 
 type DesignRow = { id: string; title: string; design_type: string; updated_at?: string };
+type ReviewItem = {
+  id: string;
+  design_id: string;
+  group_id: string | null;
+  decision: "pending" | "approved" | "rejected";
+  decision_note: string;
+  is_favorite: boolean;
+  archived_at: string | null;
+  locked_layer_ids: string[];
+};
 type UgcSubmission = {
   id: string;
   submitter_name: string;
@@ -181,6 +191,69 @@ export default function CampaignDetailPage() {
     onAdFormatChange("ugc");
     setAdProductImageUrl(submission.media_url);
     setNote(`Using ${submission.submitter_name || "this submitter"}'s approved photo as the product image for a UGC concept.`);
+  }
+
+  // Creative Review Room (roadmap §12) — the shared approve/reject/favorite/archive workspace,
+  // scoped here to this campaign's own linked designs. One fetch per design is a reasonable
+  // first-slice choice for the handful of concepts a campaign typically holds; a batch
+  // endpoint is a fair later optimization, not attempted here.
+  const [reviewItemsByDesign, setReviewItemsByDesign] = useState<Record<string, ReviewItem[]>>({});
+  const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
+  const [reviewNoteDrafts, setReviewNoteDrafts] = useState<Record<string, string>>({});
+
+  const loadReviewItems = useCallback(async () => {
+    const entries = await Promise.all(
+      designs.map(async (d) => {
+        const res = await fetch(`/api/create/designs/${d.id}/review-items`, { credentials: "include" });
+        const data = await res.json().catch(() => ({}));
+        return [d.id, res.ok && Array.isArray(data.items) ? data.items : []] as const;
+      }),
+    );
+    setReviewItemsByDesign(Object.fromEntries(entries));
+  }, [designs]);
+
+  useEffect(() => {
+    if (designs.length) void loadReviewItems();
+  }, [designs, loadReviewItems]);
+
+  async function submitReviewDecision(designId: string, itemId: string, decision: "approved" | "rejected") {
+    setReviewBusyId(itemId);
+    try {
+      const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "decide", decision, note: reviewNoteDrafts[itemId] ?? "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not save this review decision.");
+        return;
+      }
+      await loadReviewItems();
+    } finally {
+      setReviewBusyId(null);
+    }
+  }
+
+  async function toggleReviewFavorite(designId: string, itemId: string, isFavorite: boolean) {
+    const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "favorite", isFavorite }),
+    });
+    if (res.ok) await loadReviewItems();
+  }
+
+  async function toggleReviewArchived(designId: string, itemId: string, archived: boolean) {
+    const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "archive", archived }),
+    });
+    if (res.ok) await loadReviewItems();
   }
 
   async function saveDirection() {
@@ -519,6 +592,99 @@ export default function CampaignDetailPage() {
             </ul>
           )}
         </section>
+
+        {designs.length > 0 ? (
+          <section
+            className="rounded-2xl p-5 mb-6 space-y-3"
+            style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
+          >
+            <h2 className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+              Creative Review
+            </h2>
+            <p className="text-xs" style={{ color: KEBU.muted }}>
+              Approve, reject, favorite or archive each generated concept. Rejecting records why —
+              it never regenerates anything on its own.
+            </p>
+            <ul className="space-y-3">
+              {designs.map((d) => {
+                const items = (reviewItemsByDesign[d.id] ?? []).filter((item) => !item.archived_at);
+                if (items.length === 0) return null;
+                return items.map((item) => (
+                  <li key={item.id} className="rounded-xl p-3 space-y-2" style={{ border: `1px solid ${KEBU.border}` }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{d.title}</span>
+                      <span
+                        className="text-[10px] font-bold uppercase"
+                        style={{ color: item.decision === "approved" ? KEBU.orange : item.decision === "rejected" ? KEBU.red : KEBU.muted }}
+                      >
+                        {item.decision}
+                      </span>
+                    </div>
+                    {item.locked_layer_ids.length > 0 ? (
+                      <p className="text-[11px]" style={{ color: KEBU.muted }}>
+                        Locked elements: {item.locked_layer_ids.join(", ")}
+                      </p>
+                    ) : null}
+                    {item.decision === "pending" ? (
+                      <input
+                        type="text"
+                        placeholder="Why? (optional — feeds future taste learning)"
+                        value={reviewNoteDrafts[item.id] ?? ""}
+                        onChange={(e) => setReviewNoteDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        className="block w-full rounded-lg border px-3 py-1.5 text-xs"
+                        style={{ borderColor: KEBU.border }}
+                      />
+                    ) : item.decision_note ? (
+                      <p className="text-[11px] italic" style={{ color: KEBU.muted }}>
+                        &ldquo;{item.decision_note}&rdquo;
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      {item.decision === "pending" ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={reviewBusyId === item.id}
+                            onClick={() => void submitReviewDecision(d.id, item.id, "approved")}
+                            className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
+                            style={{ background: KEBU.orange }}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewBusyId === item.id}
+                            onClick={() => void submitReviewDecision(d.id, item.id, "rejected")}
+                            className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                            style={{ borderColor: KEBU.border }}
+                          >
+                            Reject
+                          </button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void toggleReviewFavorite(d.id, item.id, !item.is_favorite)}
+                        className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                        style={{ borderColor: item.is_favorite ? KEBU.orange : KEBU.border, color: item.is_favorite ? KEBU.orange : undefined }}
+                      >
+                        {item.is_favorite ? "★ Favorited" : "☆ Favorite"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleReviewArchived(d.id, item.id, true)}
+                        className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                        style={{ borderColor: KEBU.border }}
+                      >
+                        Archive
+                      </button>
+                    </div>
+                  </li>
+                ));
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         {variantGroups && variantGroups.some((g) => g.items.length > 1) ? (
           <section

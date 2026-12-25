@@ -48,6 +48,11 @@ async function openDb(): Promise<Db> {
   await db.exec(readFileSync(resolve("supabase/migrations/20260922012000_fix_studio_design_rls_recursion.sql"), "utf8"));
   // The migration this test exists to prove.
   await db.exec(readFileSync(resolve("supabase/migrations/20261222070000_studio_design_comments.sql"), "utf8"));
+  // Creative Review Room's "video timestamp feedback" (roadmap §12) — a purely additive
+  // column on this same, already-RLS-tested table. See
+  // supabase/rollouts/studio-design-comments-video-timestamp.sql's own doc comment for why
+  // this reuses the existing annotation table instead of a second one.
+  await db.exec(readFileSync(resolve("supabase/rollouts/studio-design-comments-video-timestamp.sql"), "utf8"));
 
   await db.exec(`insert into auth.users(id) values ('${owner}'), ('${editor}'), ('${revokedCollaborator}'), ('${stranger}');`);
   await asUser(db, owner, "insert into create_designs(id, owner_id, title, design_type, canvas) values ($1,$2,'Comments fixture','social_square','{}'::jsonb)", [designId, owner]);
@@ -193,6 +198,34 @@ describe.skipIf(!root)("Studio design comments (real two-session RLS, COS20)", (
       await asUser(db, owner, "update studio_design_collaborators set status='revoked' where design_id=$1 and user_id=$2", [designId, revokedCollaborator]);
       const afterRevoke = await asUser<{ body: string }>(db, revokedCollaborator, "select body from studio_design_comments where design_id=$1", [designId]);
       expect(afterRevoke.rows).toHaveLength(0);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("Creative Review Room's video timestamp feedback: a real timestamp_seconds persists, existing image-anchor comments are unaffected, and a negative value is rejected", async () => {
+    const db = await openDb();
+    try {
+      const inserted = await asUser<{ id: string; timestamp_seconds: string | null }>(
+        db,
+        owner,
+        "insert into studio_design_comments(design_id, author_id, body, timestamp_seconds) values ($1,$2,'Color shifts here',$3) returning id, timestamp_seconds",
+        [designId, owner, 12.5],
+      );
+      expect(Number(inserted.rows[0]!.timestamp_seconds)).toBe(12.5);
+
+      // The pre-existing image-anchor shape (no timestamp at all) still works unchanged.
+      const imageOnly = await asUser<{ timestamp_seconds: string | null }>(
+        db,
+        owner,
+        "insert into studio_design_comments(design_id, author_id, body, anchor_x, anchor_y) values ($1,$2,'Still just a pin','0.5','0.5') returning timestamp_seconds",
+        [designId, owner],
+      );
+      expect(imageOnly.rows[0]!.timestamp_seconds).toBeNull();
+
+      await expect(
+        asUser(db, owner, "insert into studio_design_comments(design_id, author_id, body, timestamp_seconds) values ($1,$2,'Bad value',$3)", [designId, owner, -1]),
+      ).rejects.toThrow();
     } finally {
       await db.close();
     }
