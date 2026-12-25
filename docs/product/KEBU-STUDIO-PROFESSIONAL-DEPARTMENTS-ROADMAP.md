@@ -109,6 +109,17 @@ A dedicated workspace for business owners, retailers, fashion designers, manufac
 - **Assets** — creative media, graphics, fonts, 3D objects, materials, animation presets, reusable resources (including ad templates, §4). Never website designs.
 - Recover and extend the existing marketplace implementation (Stage 1 built real marketplace infrastructure — see the completion registry). Do not create a second, duplicate marketplace.
 
+## 10. Brand Development Studio (expanded, recorded 2026-12-25)
+
+Names explicitly, per owner instruction, what was previously only referenced inline alongside Advertising (§4) and Product & Fashion (§7) — the dedicated Brand Kit/identity work gets its own section so it isn't lost in a batch summary line:
+
+- **Professional logo design** — manual, AI-assisted, and conversational creation through the one shared Yandé architecture (never a separate agent); real, editable vector/mark output, not a flattened image; variations (horizontal/stacked/icon-only/monochrome) as real alternate forms of the same brand identity, not disconnected one-off generations.
+- **Production-ready packaging** — structural packaging design (dielines, fold lines, bleed/trim for boxes, labels, bags, bottles), building on the Graphic Design & Print Studio's real production-export work (§11) and Product & Fashion Studio's tech-pack work (§7), not a third parallel print pipeline.
+- **Manufacturer Handoff Center** — the real handoff point from a finished, approved design (packaging, apparel tech pack, product spec) to an actual manufacturer: production-ready file export, spec sheets, revision history, and sample-approval tracking. Reuses Product & Fashion Studio's tech-pack/colorway work (§7) and the Merchandise & Print-on-Demand manufacturing-integration work (§11) — this is the same handoff concern named twice from two directions (one maker-focused, one retail-focused), not two separate systems. Audit both before building; do not duplicate.
+- All of the above reuse Brand Kit, Brand Brain, and the Creative Review/Taste Lab/Archives discipline (§12) the same way every other department does — a logo or packaging design is reviewed, approved, revised, and locked through the same Creative Review Room as any other creative output, never a bespoke approval flow.
+
+**Future, explicitly not now:** OpportunityOS integration with Africa Industrial Intelligence — connecting a brand's real, Manufacturer-Handoff-Center-ready production specs to Opportunity OS's economic-discovery layer (`docs/OPPORTUNITY-OS-MASTER-SPEC.md`, `docs/KEBU-OPPORTUNITY-OS.md`) so a customer's production-ready design can eventually surface real African manufacturing capacity/opportunities. Recorded here so it is not lost, explicitly deferred — no Africa Industrial Intelligence data source, schema, or integration exists yet, and none is implied to exist by this entry.
+
 ## 11. Publishing, Print, Digital Products & Merchandise
 
 - **Professional Publishing & Editorial Studio:** magazines, books, e-books, newspapers, catalogs, lookbooks, journals, planners, workbooks, educational publications — professional typography, master pages, linked text frames, chapter management, editorial collaboration, print preflight, bleed/trim, color management, PDF/X and EPUB export. Interactive digital publications (animation, video, audio, interactive products, shoppable content) build on the real multi-page canvas model Stage 2's deck/moodboard/magazine generators already use — extend that, don't build a second document type.
