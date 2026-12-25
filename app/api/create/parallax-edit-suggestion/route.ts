@@ -3,8 +3,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { nativeParallaxSchema } from "@/lib/creative-core";
-import { buildParallaxEditSystemPrompt, parallaxEditPatchSchema } from "@/lib/yande/parallax-edit";
-import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { yandeConfigured } from "@/lib/yande/gateway";
+import { suggestYandeCreativeEdit } from "@/lib/yande/creative-tools";
+import "@/lib/yande/creative-tools-registry";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,13 @@ const payload = z.object({
  * exact same `setParallax` op (and the exact same `nativeParallaxSchema` re-validation) every
  * other visual-editor parallax edit already uses. Signed-in and rate-limited only, since there is
  * no specific project's data to check access against here.
+ *
+ * Routes through the shared Yandé creative-tool interface
+ * (lib/yande/creative-tools.ts, ledger D32 / queue #15) instead of calling
+ * the AI gateway directly — this route's own job is now only its HTTP
+ * contract (auth/rate-limit/validation/response shape), identical to
+ * before this refactor; the prompt-building and structured-output call are
+ * the one shared mechanism every registered capability now uses.
  */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
@@ -45,17 +53,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const systemPrompt = buildParallaxEditSystemPrompt(parsed.data.parallax, parsed.data.instruction);
-
   try {
-    const { output } = await yandeStructured({
-      feature: "parallax_edit_suggestion",
-      userId: user.id,
-      systemPrompt,
-      schema: parallaxEditPatchSchema,
-      data: { instruction: parsed.data.instruction, parallax: parsed.data.parallax },
-      maxTokens: 300,
-    });
+    const output = await suggestYandeCreativeEdit({ capability: "parallax", userId: user.id, state: parsed.data.parallax, instruction: parsed.data.instruction });
     return NextResponse.json({ patch: output });
   } catch {
     return NextResponse.json({ error: "Yande couldn't suggest that parallax change right now. Try again in a moment." }, { status: 502 });

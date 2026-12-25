@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
-import { buildCanvasEditSystemPrompt, canvasEditPatchSchema } from "@/lib/yande/canvas-edit";
-import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { yandeConfigured } from "@/lib/yande/gateway";
+import { suggestYandeCreativeEdit } from "@/lib/yande/creative-tools";
+import "@/lib/yande/creative-tools-registry";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,12 @@ const payload = z.object({
  * → the editor's own onChangeDoc/persist) every other edit already uses.
  * Signed-in and rate-limited only, since there is no specific design's
  * data to check access against here.
+ *
+ * Routes through the shared Yandé creative-tool interface
+ * (lib/yande/creative-tools.ts, ledger D32 / queue #15) instead of calling
+ * the AI gateway directly — this route's own job is now only its HTTP
+ * contract, identical to before this refactor; the recorded AI-usage
+ * feature tag ("canvas_edit_suggestion") is unchanged too.
  */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
@@ -56,17 +63,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input.", issues: parsed.error.flatten() }, { status: 400 });
   }
 
-  const systemPrompt = buildCanvasEditSystemPrompt(parsed.data.layer, parsed.data.instruction);
-
   try {
-    const { output } = await yandeStructured({
-      feature: "canvas_edit_suggestion",
-      userId: user.id,
-      systemPrompt,
-      schema: canvasEditPatchSchema,
-      data: { instruction: parsed.data.instruction, layer: parsed.data.layer },
-      maxTokens: 300,
-    });
+    const output = await suggestYandeCreativeEdit({ capability: "canvas_edit", userId: user.id, state: parsed.data.layer, instruction: parsed.data.instruction });
     return NextResponse.json({ patch: output });
   } catch {
     return NextResponse.json({ error: "Yande couldn't suggest that edit right now. Try again in a moment." }, { status: 502 });
