@@ -11,6 +11,12 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
   const [runs, setRuns] = useState<GenerationView[]>([]), [activeId, setActiveId] = useState(""), [configured, setConfigured] = useState(false), [loaded, setLoaded] = useState(false);
   const [prompt, setPrompt] = useState(""), [direction, setDirection] = useState(""), [mode, setMode] = useState<GenerationBrief["mode"]>("generate"), [output, setOutput] = useState<GenerationBrief["output"]>(kind === "builder" ? "website" : "social"), [preserveText, setPreserveText] = useState(false), [maxRepairs, setMaxRepairs] = useState(1), [pageLimit, setPageLimit] = useState(3);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [page, setPage] = useState(""), [previewWidth, setPreviewWidth] = useState(768), [basedOn, setBasedOn] = useState<string | undefined>();
+  // Visual Reference Intelligence — a customer's own uploaded reference
+  // screenshots/photos, analyzed and reconstructed as real native structure
+  // (see lib/generation/reference-images.ts); never a flattened background
+  // image. Capped at 4 to match the server's own real cap exactly.
+  const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>([]), [uploadingReferences, setUploadingReferences] = useState(false), [referenceWarnings, setReferenceWarnings] = useState<string[]>([]);
+  const MAX_REFERENCE_IMAGES = 4;
   const pending = useRef(false), requestKey = useRef<string | null>(null), mounted = useRef(true);
   const active = runs.find(run => run.id === activeId) ?? null;
   const endpoint = `/api/generation/${kind}/${targetId}`;
@@ -62,9 +68,10 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
     pending.current = true; setBusy(true); setError("");
     requestKey.current ??= crypto.randomUUID();
     try {
-      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}) }) });
+      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}) }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "The request was not confirmed. Retry with this same brief.");
       remember(body.run); setActiveId(body.run.id); setPage(""); requestKey.current = null;
+      setReferenceWarnings(Array.isArray(body.referenceWarnings) ? body.referenceWarnings : []);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The request was not confirmed."); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
@@ -82,18 +89,45 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The action was not confirmed."); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
-  function updateBrief(change: () => void) { change(); requestKey.current = null; }
+  function updateBrief(change: () => void) { change(); requestKey.current = null; setReferenceWarnings([]); }
   return <main className="min-h-screen bg-[#111214] px-4 py-8 text-white sm:px-8">
     <div className="mx-auto max-w-6xl space-y-8">
       <nav className="flex flex-wrap items-center justify-between gap-4"><Link href={editor} className="text-sm text-white/70">← Back to {kind === "builder" ? "Builder" : "Studio"}</Link><span className="text-xs uppercase tracking-[.2em] text-white/50">Kebu · Yande</span></nav>
       <header className="max-w-2xl space-y-3"><h1 className="text-3xl font-semibold sm:text-4xl">Create, check, refine.</h1><p className="text-sm leading-6 text-white/65">Build an editable {kind === "builder" ? "website" : "design"}, inspect every page, and review repairs before changing your saved draft. A full generation can replace pages and artwork; review every page before acceptance. Publishing is a separate action.</p></header>
       {error ? <p role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-4 text-sm">{error}</p> : null}
+      {referenceWarnings.length ? <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-950/20 p-4 text-sm text-amber-100"><p className="font-semibold">Some reference screenshots were not used:</p><ul className="mt-1 list-disc pl-5">{referenceWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : null}
       {loaded && !configured ? <p role="status" className="rounded-xl border border-white/15 p-4 text-sm text-white/70">Generation and browser review are not enabled in this environment. Your existing document is still editable.</p> : null}
       <div className="grid gap-8 lg:grid-cols-[340px_minmax(0,1fr)]">
         <section aria-label="Creative brief" className="space-y-4">
           <h2 className="text-lg font-semibold">Your brief</h2>
           <label className="block space-y-2 text-sm"><span>What are we making?</span><textarea className={`${control} min-h-36`} maxLength={12000} value={prompt} onChange={event => updateBrief(() => setPrompt(event.target.value))} placeholder="Describe the audience, content, style and result you want." /></label>
           <label className="block space-y-2 text-sm"><span>Visual direction</span><textarea className={control} maxLength={4000} value={direction} onChange={event => updateBrief(() => setDirection(event.target.value))} placeholder="Colors, typography, composition, motion, references…" /></label>
+          <div className="space-y-2 text-sm">
+            <label className="block space-y-2"><span className="block">Reference screenshots (optional)</span>
+            <span className="block text-xs text-white/55">JPG or PNG · up to {MAX_REFERENCE_IMAGES}. Yande analyzes and reconstructs these as real editable sections — never a flattened image.</span>
+            <input type="file" accept="image/jpeg,image/png" multiple disabled={uploadingReferences || referenceImageUrls.length >= MAX_REFERENCE_IMAGES} className="block w-full text-xs" onChange={event => {
+              const list = event.target.files; if (!list?.length) return;
+              void (async () => {
+                setUploadingReferences(true); setError("");
+                try {
+                  const form = new FormData(); const remaining = MAX_REFERENCE_IMAGES - referenceImageUrls.length;
+                  Array.from(list).slice(0, remaining).forEach(file => form.append("files", file));
+                  const response = await fetch("/api/create/draft-photos", { method: "POST", credentials: "include", body: form });
+                  const body = await response.json().catch(() => ({}));
+                  if (!response.ok) { setError(typeof body.error === "string" ? body.error : "Reference upload failed."); return; }
+                  const urls = Array.isArray(body.photoUrls) ? body.photoUrls as string[] : [];
+                  updateBrief(() => setReferenceImageUrls(current => [...current, ...urls].slice(0, MAX_REFERENCE_IMAGES)));
+                } catch { setError("Network error uploading reference screenshots."); }
+                finally { setUploadingReferences(false); event.target.value = ""; }
+              })();
+            }} /></label>
+            {uploadingReferences ? <p className="text-xs text-white/55">Uploading…</p> : null}
+            {referenceImageUrls.length ? <ul className="grid grid-cols-4 gap-2">{referenceImageUrls.map(url => <li key={url} className="relative aspect-square overflow-hidden rounded-lg border border-white/20">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt="" className="h-full w-full object-cover" />
+              <button type="button" className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white" onClick={() => updateBrief(() => setReferenceImageUrls(current => current.filter(item => item !== url)))}>×</button>
+            </li>)}</ul> : null}
+          </div>
           {kind === "studio" ? <label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
           <label className="block space-y-2 text-sm"><span>Task</span><select className={control} value={mode} onChange={event => updateBrief(() => setMode(event.target.value as GenerationBrief["mode"]))}><option value="generate">Generate a candidate</option><option value="revise">Revise my content</option><option value="inspect">Inspect saved work only</option></select></label>
           {mode !== "inspect" ? <label className="block space-y-2 text-sm"><span>Maximum pages</span><input className={control} type="number" min={1} max={kind === "builder" ? 12 : 20} value={pageLimit} onChange={event => updateBrief(() => setPageLimit(Math.max(1, Math.min(kind === "builder" ? 12 : 20, Number(event.target.value) || 1))))} /></label> : null}

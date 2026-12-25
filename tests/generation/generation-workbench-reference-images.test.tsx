@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+/**
+ * Real, rendered-DOM coverage for the Visual Reference Intelligence UI
+ * control added to GenerationWorkbench (queue item #10's "most
+ * customer-visible next piece"): uploading a reference screenshot, seeing
+ * it as a thumbnail, having its URL actually sent in the start-request
+ * body, seeing server-reported reference warnings, and the control
+ * respecting the same 4-image cap the server enforces.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { GenerationWorkbench } from "@/app/components/generation/generation-workbench";
+
+afterEach(cleanup);
+
+const targetId = "33333333-3333-4333-8333-333333333333";
+const endpoint = `/api/generation/builder/${targetId}`;
+
+function mockFetch(overrides: { uploadedUrls?: string[]; referenceWarnings?: string[] } = {}) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const transport = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push({ url, init });
+    if (url === endpoint && (!init || init.method === undefined)) {
+      return new Response(JSON.stringify({ runs: [], configured: true }), { status: 200 });
+    }
+    if (url === "/api/create/draft-photos") {
+      return new Response(JSON.stringify({ photoUrls: overrides.uploadedUrls ?? ["https://project-ref.supabase.co/storage/v1/object/public/site-assets/ref.png"] }), { status: 200 });
+    }
+    if (url === endpoint && init?.method === "POST") {
+      return new Response(JSON.stringify({
+        run: { id: "run-1", target_kind: "builder", target_id: targetId, state: "awaiting_approval", phase: "generating", revision: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), data: { brief: JSON.parse(init.body as string).brief, direction: null, report: null, error: undefined, repairs: 0, calls: 1, maxCalls: 5, hasCandidate: false, pages: [], previousReports: [] } },
+        ...(overrides.referenceWarnings ? { referenceWarnings: overrides.referenceWarnings } : {}),
+      }), { status: 202 });
+    }
+    throw new Error(`Unexpected fetch in test: ${url}`);
+  });
+  vi.stubGlobal("fetch", transport);
+  return { transport, calls };
+}
+
+describe("GenerationWorkbench — Visual Reference Intelligence upload control", () => {
+  it("uploads a reference screenshot, shows it as a thumbnail, and sends its URL in the start-request body", async () => {
+    const { calls } = mockFetch();
+    const user = userEvent.setup();
+    const { container } = render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference screenshots (optional)");
+    const fileInput = screen.getByLabelText(/JPG or PNG.*up to 4/i, { selector: "input[type=file]" }) as HTMLInputElement;
+    const file = new File(["fixture-bytes"], "reference.png", { type: "image/png" });
+    await user.upload(fileInput, file);
+    // Thumbnails use alt="" (decorative — a visible remove button carries the
+    // label), so they are intentionally excluded from the accessibility
+    // tree; query the real rendered DOM directly instead of by ARIA role.
+    const thumbnail = await waitFor(() => { const img = container.querySelector("img"); if (!img) throw new Error("no thumbnail yet"); return img; });
+    expect(thumbnail).toHaveAttribute("src", "https://project-ref.supabase.co/storage/v1/object/public/site-assets/ref.png");
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await waitFor(() => expect(calls.some(call => call.url === endpoint && call.init?.method === "POST")).toBe(true));
+    const started = calls.find(call => call.url === endpoint && call.init?.method === "POST")!;
+    const body = JSON.parse(started.init!.body as string);
+    expect(body.referenceImageUrls).toEqual(["https://project-ref.supabase.co/storage/v1/object/public/site-assets/ref.png"]);
+  });
+
+  it("surfaces server-reported reference warnings after a start request, rather than silently dropping them", async () => {
+    mockFetch({ referenceWarnings: ["https://unknown.invalid/a.png: not a trusted media host."] });
+    const user = userEvent.setup();
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference screenshots (optional)");
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await screen.findByText("Some reference screenshots were not used:");
+    expect(await screen.findByText(/not a trusted media host/)).toBeTruthy();
+  });
+
+  it("caps the upload control at 4 reference images, matching the server's own real cap", async () => {
+    mockFetch({ uploadedUrls: Array.from({ length: 4 }, (_, i) => `https://project-ref.supabase.co/a/${i}.png`) });
+    const user = userEvent.setup();
+    const { container } = render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference screenshots (optional)");
+    const fileInput = screen.getByLabelText(/JPG or PNG.*up to 4/i, { selector: "input[type=file]" }) as HTMLInputElement;
+    const files = Array.from({ length: 4 }, (_, i) => new File([`fixture-${i}`], `reference-${i}.png`, { type: "image/png" }));
+    await user.upload(fileInput, files);
+    await waitFor(() => expect(container.querySelectorAll("img").length).toBe(4));
+    expect(fileInput.disabled).toBe(true);
+  });
+});
