@@ -82,6 +82,16 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("set-state"), key: z.string().min(1).max(32), value: z.union([z.string().max(64), z.number(), z.boolean()]) }),
   z.object({ type: z.literal("toggle-state"), key: z.string().min(1).max(32) }),
   z.object({ type: z.literal("open-link"), href: httpsOrPath }),
+  /**
+   * Walk/click through into a DIFFERENT saved `ImmersiveSpace` environment —
+   * a real portal, not a page navigation. `spaceId` is whatever the host
+   * resolves environments by (a saved space's own id/slug); this module
+   * stays data-only and never resolves it itself, the same way `open-link`
+   * never performs the navigation itself. `stopId` is a chapter id *in the
+   * target space* (unvalidated here — it belongs to a document this one
+   * doesn't have), falling back to the target's first stop.
+   */
+  z.object({ type: z.literal("enter-portal"), spaceId: z.string().min(1).max(80), stopId: z.string().max(32).optional() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 
@@ -131,7 +141,7 @@ export type RuntimeState = {
   timelines: Record<string, { time: number; direction: 1 | -1 | 0 }>;
 };
 
-export type Effect = { type: "open-link"; href: string } | { type: "chapter"; index: number };
+export type Effect = { type: "open-link"; href: string } | { type: "chapter"; index: number } | { type: "portal"; spaceId: string; stopId?: string };
 
 export function initialRuntime(i: Interactivity, stops: { id: string }[]): RuntimeState {
   return {
@@ -226,7 +236,34 @@ function apply(i: Interactivity, stops: { id: string }[], s: RuntimeState, a: Ac
     case "set-state": return { ...s, vars: { ...s.vars, [a.key]: a.value } };
     case "toggle-state": return { ...s, vars: { ...s.vars, [a.key]: !s.vars[a.key] } };
     case "open-link": effects.push({ type: "open-link", href: a.href }); return s;
+    case "enter-portal": effects.push({ type: "portal", spaceId: a.spaceId, stopId: a.stopId }); return s;
   }
+}
+
+/** Every object/surface id a space's own click rules target — what the host should mark clickable (ImmersiveSpaceStage's `interactiveIds`) so a portal (or any other click rule) is actually reachable. */
+export function clickTargetsOf(i: Interactivity): string[] {
+  const targets = i.interactions
+    .map((r) => r.trigger)
+    .filter((t): t is Extract<Trigger, { type: "click" }> => t.type === "click")
+    .map((t) => t.target);
+  return [...new Set(targets)];
+}
+
+/** A portal traversal's real duration (ms): deliberately short — a blink, not a cutscene. */
+export const PORTAL_TRANSITION_MS = 700;
+
+/**
+ * The portal overlay's opacity over elapsed time (0 = see-through, 1 =
+ * fully opaque): ramps up to fully opaque exactly at the midpoint — the
+ * moment the host should actually swap the active space, hidden behind the
+ * overlay so the swap itself is invisible — then ramps back down. Pure and
+ * generic: any host wiring a portal effect uses the same real timing, not a
+ * one-off per site.
+ */
+export function portalOverlayOpacity(elapsedMs: number, totalMs: number = PORTAL_TRANSITION_MS): number {
+  const half = Math.max(1, totalMs / 2);
+  const clamped = Math.max(0, Math.min(totalMs, elapsedMs));
+  return clamped <= half ? clamped / half : 1 - (clamped - half) / half;
 }
 
 /** Advance time-driven timelines by dt seconds (stopping or looping at the ends). */

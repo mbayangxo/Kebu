@@ -83,7 +83,7 @@ export function FreeNavigationFixture() {
         </div>
       ) : null}
       <pre data-testid="free-nav-pose" style={{ fontSize: 11 }}>{pose}</pre>
-      <div style={{ width: 480, height: 320 }}>
+      <div style={{ width: 480, height: 320, position: "relative" }}>
         <ImmersiveSpaceStage
           ref={stageRef}
           space={space}
