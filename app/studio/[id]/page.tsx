@@ -35,6 +35,7 @@ import {
   exportCanvasPagesZipBlob,
 } from "@/lib/studio/export-pack";
 import { checkPrintPreflight } from "@/lib/studio/print-preflight";
+import { exportCanvasPagesEpubBlob } from "@/lib/studio/epub-export";
 import {
   estimateTimelineDurationSeconds,
   exportCanvasMotionToWebmBlob,
@@ -741,6 +742,26 @@ export default function StudioEditorPage() {
     }
   }
 
+  /** Publishing & Editorial Studio (roadmap §11) — a real, fixed-layout EPUB export (one
+   * image-based page per design page, inside a real EPUB3 container). Not reflowable text —
+   * disclosed in the exporter itself and in the menu label below. */
+  async function downloadEpub() {
+    if (!doc || !design) return;
+    setPackBusy(true);
+    setExportNote("Building EPUB…");
+    try {
+      const result = await exportCanvasPagesEpubBlob(documentWithResolvedMedia(doc), design.title || "Kebu Studio design", 1);
+      if ("error" in result) {
+        setExportNote(result.error);
+        return;
+      }
+      downloadStudioExport(result.blob, `${design.title || "kebu-studio"}.epub`);
+      setExportNote("EPUB downloaded (fixed-layout — one page-image per spread).");
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
   function applyResize(next: CanvasDocument, designType?: StudioDesignType) {
     if (!canEdit) return;
     onChangeDoc(next);
@@ -1039,6 +1060,7 @@ export default function StudioEditorPage() {
             <button type="button" onClick={downloadSvg} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download editable SVG</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export PDF</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadPrintPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export print-ready PDF</button>
+            <button type="button" disabled={packBusy} onClick={()=>void downloadEpub()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export EPUB (fixed-layout)</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadZip()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download pages ZIP</button>
             <button type="button" disabled={motionBusy} onClick={()=>void downloadMotion()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export timeline</button>
             {canEdit ? <button type="button" disabled={videoBusy || syncState==="conflict"} onClick={()=>void turnDesignIntoVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Turn into video</button> : null}

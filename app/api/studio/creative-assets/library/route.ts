@@ -18,6 +18,13 @@ export async function GET() {
       .map((i) => ({
         id: i.id,
         acquiredAt: i.created_at,
+        // The real license terms as they read when this was acquired (see
+        // lib/studio/creative-asset-license.ts) — never the listing's possibly-since-edited
+        // current note. A row acquired before this snapshot existed falls back to the live
+        // note, honestly flagged, rather than silently presenting it as if it were captured.
+        license: i.license_terms
+          ? { noteAtAcquisition: i.license_terms.noteAtAcquisition, capturedAt: i.license_terms.capturedAt, isSnapshot: true }
+          : { noteAtAcquisition: i.asset!.license_note, capturedAt: null, isSnapshot: false },
         asset: {
           id: i.asset!.id,
           kind: i.asset!.kind,
