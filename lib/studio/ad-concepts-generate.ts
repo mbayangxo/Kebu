@@ -114,6 +114,14 @@ export async function generateDistinctAdConcepts(opts: {
     angles = archetypes.map((a) => fallbackAngleCopy(a, opts.prompt, opts.businessName));
   }
 
+  // One shared conceptGroupId for the WHOLE batch (not one per concept) — these are genuinely
+  // sibling variants of the same generate-ads call, and Advertising & Campaign Studio's A/B
+  // variant comparison (lib/studio/ad-variant-metrics.ts) groups by this exact field. Derived
+  // from the seed alone, deterministically, so the same seed still reproduces the same id.
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  const conceptGroupId = `cg_${hash.toString(36)}_${Date.now().toString(36)}`.slice(0, 40);
+
   const concepts: GeneratedAdConcept[] = archetypes.map((archetype, i) => {
     const angle = angles![i]!;
     const spec: AdConceptSpec = {
@@ -122,7 +130,6 @@ export async function generateDistinctAdConcepts(opts: {
       colors: opts.colors,
       productImageUrl: opts.productImageUrl,
     };
-    const conceptGroupId = `cg_${seed.length}_${i}_${archetype}`.slice(0, 40);
     const canvas = buildAdConceptCanvas({ format: opts.format, platform: opts.platform, spec, conceptGroupId });
     return { title: `${opts.businessName} — ${AD_ARCHETYPE_LABELS[archetype]}`.slice(0, 120), canvas, spec };
   });

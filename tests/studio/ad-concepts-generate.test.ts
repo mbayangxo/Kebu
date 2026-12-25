@@ -38,4 +38,19 @@ describe("generateDistinctAdConcepts (no AI key configured in test env — hones
     expect(a.concepts.map((c) => c.spec.archetype)).toEqual(b.concepts.map((c) => c.spec.archetype));
     expect(a.concepts.map((c) => c.spec.copy.headline)).toEqual(b.concepts.map((c) => c.spec.copy.headline));
   });
+
+  it("gives every sibling concept in ONE batch the SAME conceptGroupId — real variant-comparison grouping (lib/studio/ad-variant-metrics.ts), not one group per concept", async () => {
+    const result = await generateDistinctAdConcepts({
+      prompt: "Launch week",
+      businessName: "Baobab Glow",
+      format: "static",
+      platform: "instagram_feed",
+      colors,
+      conceptCount: 4,
+      seed: "group-seed",
+    });
+    const groupIds = result.concepts.map((c) => c.canvas.adCreative?.conceptGroupId);
+    expect(new Set(groupIds).size).toBe(1);
+    expect(groupIds[0]).toBeTruthy();
+  });
 });

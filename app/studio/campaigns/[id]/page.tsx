@@ -38,6 +38,69 @@ export default function CampaignDetailPage() {
   const [ownedAdTemplates, setOwnedAdTemplates] = useState<{ id: string; name: string }[] | null>(null);
   const [selectedAdTemplateId, setSelectedAdTemplateId] = useState("");
 
+  // Basic A/B variant comparison (roadmap §4's honestly-disclosed remaining scope, item 2) —
+  // a real, user-entered comparison record, not automatic analytics (no live ad-pixel
+  // pipeline exists here; see lib/studio/ad-variant-metrics.ts's module doc).
+  type VariantRow = { design_id: string; impressions: number; clicks: number; conversions: number; note: string };
+  type VariantGroup = { conceptGroupId: string; items: VariantRow[]; comparison: { ranked: { designId: string; ctr: number | null; hasData: boolean }[]; bestDesignId: string | null } };
+  const [variantGroups, setVariantGroups] = useState<VariantGroup[] | null>(null);
+  const [variantDrafts, setVariantDrafts] = useState<Record<string, { impressions: string; clicks: string; conversions: string; note: string }>>({});
+  const [variantSavingId, setVariantSavingId] = useState<string | null>(null);
+
+  const loadVariants = useCallback(async () => {
+    const res = await fetch(`/api/studio/campaigns/${id}/ad-variants`, { credentials: "include" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return;
+    const groups: VariantGroup[] = Array.isArray(data.conceptGroups) ? data.conceptGroups : [];
+    setVariantGroups(groups);
+    setVariantDrafts((prev) => {
+      const next = { ...prev };
+      for (const group of groups) {
+        for (const item of group.items) {
+          if (!next[item.design_id]) {
+            next[item.design_id] = { impressions: String(item.impressions), clicks: String(item.clicks), conversions: String(item.conversions), note: item.note };
+          }
+        }
+      }
+      return next;
+    });
+  }, [id]);
+
+  useEffect(() => {
+    void loadVariants();
+  }, [loadVariants]);
+
+  async function saveVariantMetrics(designId: string, conceptGroupId: string) {
+    const draft = variantDrafts[designId];
+    if (!draft) return;
+    setVariantSavingId(designId);
+    try {
+      const res = await fetch(`/api/studio/campaigns/${id}/ad-variants`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          designId,
+          conceptGroupId,
+          metrics: {
+            impressions: Number(draft.impressions) || 0,
+            clicks: Number(draft.clicks) || 0,
+            conversions: Number(draft.conversions) || 0,
+            note: draft.note,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Could not save these numbers.");
+        return;
+      }
+      await loadVariants();
+    } finally {
+      setVariantSavingId(null);
+    }
+  }
+
   useEffect(() => {
     fetch("/api/studio/creative-assets/library", { credentials: "include" })
       .then((res) => res.json())
@@ -404,6 +467,93 @@ export default function CampaignDetailPage() {
             </ul>
           )}
         </section>
+
+        {variantGroups && variantGroups.some((g) => g.items.length > 1) ? (
+          <section
+            className="rounded-2xl p-5 mb-6 space-y-4"
+            style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
+          >
+            <h2 className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+              Compare variants
+            </h2>
+            <p className="text-xs" style={{ color: KEBU.muted }}>
+              Enter your own real numbers from wherever you actually ran each concept (Meta Ads Manager, TikTok Ads,
+              Google Ads, …) — this isn&apos;t automatic tracking, just a place to compare what you measured.
+            </p>
+            {variantGroups
+              .filter((g) => g.items.length > 1)
+              .map((group) => (
+                <div key={group.conceptGroupId} className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: KEBU.muted }}>
+                    Batch {group.conceptGroupId}
+                  </p>
+                  <ul className="space-y-2">
+                    {group.items.map((item) => {
+                      const draft = variantDrafts[item.design_id] ?? { impressions: "0", clicks: "0", conversions: "0", note: "" };
+                      const design = designs.find((d) => d.id === item.design_id);
+                      const isBest = group.comparison.bestDesignId === item.design_id;
+                      const rank = group.comparison.ranked.find((r) => r.designId === item.design_id);
+                      return (
+                        <li
+                          key={item.design_id}
+                          className="rounded-xl p-3 space-y-2"
+                          style={{ border: `1px solid ${isBest ? KEBU.orange : KEBU.border}` }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold">{design?.title ?? item.design_id}</span>
+                            {isBest ? (
+                              <span className="text-[10px] font-bold uppercase" style={{ color: KEBU.orange }}>Best so far</span>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.impressions}
+                              onChange={(e) => setVariantDrafts((prev) => ({ ...prev, [item.design_id]: { ...draft, impressions: e.target.value } }))}
+                              placeholder="Impressions"
+                              className="w-28 rounded-lg border px-2 py-1 text-xs"
+                              style={{ borderColor: KEBU.border }}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.clicks}
+                              onChange={(e) => setVariantDrafts((prev) => ({ ...prev, [item.design_id]: { ...draft, clicks: e.target.value } }))}
+                              placeholder="Clicks"
+                              className="w-24 rounded-lg border px-2 py-1 text-xs"
+                              style={{ borderColor: KEBU.border }}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.conversions}
+                              onChange={(e) => setVariantDrafts((prev) => ({ ...prev, [item.design_id]: { ...draft, conversions: e.target.value } }))}
+                              placeholder="Conversions"
+                              className="w-28 rounded-lg border px-2 py-1 text-xs"
+                              style={{ borderColor: KEBU.border }}
+                            />
+                            <button
+                              type="button"
+                              disabled={variantSavingId === item.design_id}
+                              onClick={() => void saveVariantMetrics(item.design_id, group.conceptGroupId)}
+                              className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
+                              style={{ borderColor: KEBU.border }}
+                            >
+                              {variantSavingId === item.design_id ? "Saving…" : "Save"}
+                            </button>
+                          </div>
+                          {rank?.ctr != null ? (
+                            <p className="text-[11px]" style={{ color: KEBU.muted }}>CTR: {(rank.ctr * 100).toFixed(2)}%</p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+          </section>
+        ) : null}
       </main>
     </AppShell>
   );

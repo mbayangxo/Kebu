@@ -202,6 +202,7 @@ export async function POST(req: Request, { params }: Params) {
   const designsOut: { id: string; title: string; design_type: string }[] = [];
   const createdIds: string[] = [];
   const archetypesUsed = new Set<string>();
+  const createdConceptGroups: { designId: string; conceptGroupId: string }[] = [];
   for (const built of builtCanvases) {
     const finalCanvas = dna ? enforceBrandKit(built.canvas, dna) : built.canvas;
     if (finalCanvas.adCreative?.archetype) archetypesUsed.add(finalCanvas.adCreative.archetype);
@@ -220,10 +221,35 @@ export async function POST(req: Request, { params }: Params) {
     if (insErr || !design) continue;
     createdIds.push(design.id);
     designsOut.push(design);
+    if (finalCanvas.adCreative?.conceptGroupId) {
+      createdConceptGroups.push({ designId: design.id, conceptGroupId: finalCanvas.adCreative.conceptGroupId });
+    }
   }
 
   if (!createdIds.length) {
     return NextResponse.json({ error: "Could not create any ad creatives for this campaign." }, { status: 500 });
+  }
+
+  // Seed a real, all-zero "no data yet" variant-metrics row for every sibling in a genuine
+  // multi-concept batch, so Advertising & Campaign Studio's comparison view has something to
+  // show and edit right away — best-effort, never blocks the generate call itself on failure
+  // (same discipline as the marketplace's own best-effort acquire-time copy).
+  const groupCounts = new Map<string, number>();
+  for (const g of createdConceptGroups) groupCounts.set(g.conceptGroupId, (groupCounts.get(g.conceptGroupId) ?? 0) + 1);
+  const multiConceptGroups = createdConceptGroups.filter((g) => (groupCounts.get(g.conceptGroupId) ?? 0) > 1);
+  if (multiConceptGroups.length) {
+    const { upsertVariantMetrics, variantMetricsInputSchema } = await import("@/lib/studio/ad-variant-metrics");
+    const zeroMetrics = variantMetricsInputSchema.parse({});
+    for (const g of multiConceptGroups) {
+      await upsertVariantMetrics(supabase, {
+        userId: user.id,
+        businessId: campaign.business_id,
+        campaignId: campaign.id,
+        designId: g.designId,
+        conceptGroupId: g.conceptGroupId,
+        input: zeroMetrics,
+      }).catch(() => undefined);
+    }
   }
 
   const designIds = [...new Set([...campaign.design_ids, ...createdIds])].slice(0, 40);
