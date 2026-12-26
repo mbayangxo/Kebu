@@ -22,7 +22,7 @@ async function pipelineFor(cacheDir: string) {
     cached = import("@huggingface/transformers").then(async (t) => {
       t.env.cacheDir = cacheDir;
       t.env.allowRemoteModels = true;
-      return t.pipeline("image-segmentation", "onnx-community/BiRefNet_lite-ONNX", { dtype: "fp16" }) as unknown as Promise<(input: unknown) => Promise<{ mask: BiRefNetMaskOutput }[]>>;
+      return t.pipeline("image-segmentation", "onnx-community/BiRefNet_lite-ONNX", { dtype: "fp16", session_options: { intraOpNumThreads: 2, interOpNumThreads: 1, enableCpuMemArena: false } }) as unknown as Promise<(input: unknown) => Promise<{ mask: BiRefNetMaskOutput }[]>>;
     }).then((p) => p);
   }
   return cached;

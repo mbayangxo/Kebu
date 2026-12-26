@@ -9,12 +9,13 @@ import { exportAllSubjects, exportSubject, newSubject, nextSubjectId, nextSubjec
 import { checkProductPhotoSubject, checkSubjectOverlaps, mergeProductPhotoReports, type ProductPhotoReport } from "@/lib/create/product-photo-checks";
 
 export type CutoutUpload = (file: File) => Promise<{ ok: true; url: string } | { ok: false; error: string }>;
-type Tool = "erase" | "keep" | "wand-remove" | "wand-keep";
+type Tool = "point" | "erase" | "keep" | "wand-remove" | "wand-keep";
 type Backdrop = "checker" | "dark" | "pink";
 type Loaded = { width: number; height: number; pixels: Uint8ClampedArray; name: string };
 
 const HISTORY = 24;
 const TOOLS: { id: Tool; label: string; hint: string }[] = [
+  { id: "point", label: "Select object", hint: "Click a subject to send this photo to Kebu for selection" },
   { id: "erase", label: "Erase", hint: "Paint over areas to remove" },
   { id: "keep", label: "Restore", hint: "Paint back parts of the subject" },
   { id: "wand-remove", label: "Wand remove", hint: "Click a color area to remove it" },
@@ -172,9 +173,34 @@ export function CutoutStudio({ src, upload, onSaved, onClose }: {
     const box = e.currentTarget.getBoundingClientRect();
     return (brush / 2) * ((image?.width ?? box.width) / box.width);
   }
+  const selection = useRef<AbortController | null>(null);
+  useEffect(() => () => { selection.current?.abort(); }, [image, active]);
+  async function selectSubject(mode: "portrait" | "point" | "salient", at?: { x: number; y: number }) {
+    if (!image || !active || busy || selection.current) return;
+    const controller = new AbortController();
+    selection.current = controller;
+    setBusy(true);
+    setStatus({ tone: "neutral", text: "Selecting subject…" });
+    try {
+      const { automaticCutout } = await import("@/lib/create/automatic-cutout");
+      const result = await automaticCutout(image, mode, controller.signal, at);
+      if (controller.signal.aborted) return;
+      if (!keptShare(result)) throw new Error("No subject found. Try clicking the object instead.");
+      commit(result);
+      setCheckReport(null);
+      setStatus({ tone: "success", text: "Selection ready. Refine with Erase or Restore, or undo." });
+    } catch (e) {
+      setStatus({ tone: "error", text: controller.signal.aborted ? "Selection cancelled." : e instanceof Error ? e.message : "Selection failed." });
+    } finally {
+      selection.current = null;
+      setBusy(false);
+    }
+  }
+
   function onPointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!image || !active || busy) return;
     const p = point(e);
+    if (tool === "point") { void selectSubject("point", p); return; }
     if (tool === "wand-remove" || tool === "wand-keep") {
       commit(wandSelect(image.pixels, image.width, image.height, active.mask, p.x, p.y, tolerance, tool === "wand-keep" ? "keep" : "remove"));
       return;
@@ -450,7 +476,13 @@ export function CutoutStudio({ src, upload, onSaved, onClose }: {
               <p className="mt-1 text-[10px] leading-snug text-black/50">Detects a plain backdrop that touches the photo&apos;s edges. Runs on your device; this isn&apos;t an AI model.</p>
             </section>
 
-            <fieldset disabled={!image}>
+            <section className="space-y-2">
+              <p className="text-[11px] text-black/60">Automatic selection sends this photo to Kebu for processing.</p>
+              <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("portrait")}>Select portrait</button>
+              <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("salient")}>Select main subject</button>
+              {busy && selection.current && <button type="button" onClick={() => selection.current?.abort()}>Cancel selection</button>}
+            </section>
+            <fieldset disabled={!image || busy}>
               <legend className="mb-2 font-bold">Tool</legend>
               <div className="grid grid-cols-2 gap-1.5">
                 {TOOLS.map((t) => (

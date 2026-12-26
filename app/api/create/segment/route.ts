@@ -1,3 +1,4 @@
+import { segmentSource, readSegmentUpload } from "@/lib/create/segment-upload";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import sharp from "sharp";
@@ -13,7 +14,7 @@ const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_DIMENSION = 2000; // real inference cost scales with pixel count; see D36 investigation
 
 const bodySchema = z.object({
-  imageUrl: z.string().trim().url().max(2000),
+  imageUrl: segmentSource,
   mode: z.enum(["portrait", "point"]),
   point: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 }).refine((v) => v.mode !== "point" || Boolean(v.point), { message: "A point is required for mode \"point\".", path: ["point"] });
@@ -72,8 +73,8 @@ export async function POST(req: Request) {
   const { imageUrl, mode, point } = parsed.data;
 
   try {
-    const raw = await fetchImageSafely(imageUrl);
-    const image = sharp(raw).ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
+    const raw = readSegmentUpload(imageUrl) ?? await fetchImageSafely(imageUrl);
+    const image = sharp(raw, { limitInputPixels: 40000000 }).toColourspace("srgb").ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
     const pixels = new Uint8ClampedArray(data.buffer, data.byteOffset, data.length);
 

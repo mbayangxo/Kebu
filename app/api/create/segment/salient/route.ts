@@ -1,3 +1,4 @@
+import { segmentSource, readSegmentUpload } from "@/lib/create/segment-upload";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import sharp from "sharp";
@@ -23,7 +24,7 @@ export const maxDuration = 60;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_DIMENSION = 1600; // BiRefNet's own real cost scales sharply with pixel count
 
-const bodySchema = z.object({ imageUrl: z.string().trim().url().max(2000) });
+const bodySchema = z.object({ imageUrl: segmentSource });
 
 async function fetchImageSafely(url: string): Promise<Buffer> {
   const parsed = new URL(url);
@@ -73,8 +74,8 @@ export async function POST(req: Request) {
   let pixels: Uint8ClampedArray;
   let info: { width: number; height: number };
   try {
-    const raw = await fetchImageSafely(parsed.data.imageUrl);
-    const image = sharp(raw).ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
+    const raw = readSegmentUpload(parsed.data.imageUrl) ?? await fetchImageSafely(parsed.data.imageUrl);
+    const image = sharp(raw, { limitInputPixels: 40000000 }).toColourspace("srgb").ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
     const result = await image.raw().toBuffer({ resolveWithObject: true });
     pixels = new Uint8ClampedArray(result.data.buffer, result.data.byteOffset, result.data.length);
     info = result.info;

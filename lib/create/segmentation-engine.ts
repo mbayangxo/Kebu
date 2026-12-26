@@ -81,7 +81,7 @@ function getSegmentationPipeline(modelId: string, dtype: "fp32" | "fp16" = "fp32
   const key = `${modelId}:${dtype}`;
   let cached = pipelineCache.get(key);
   if (!cached) {
-    cached = transformers().then((t) => t.pipeline("image-segmentation", modelId, { dtype }) as unknown as Promise<Pipeline>);
+    cached = transformers().then((t) => t.pipeline("image-segmentation", modelId, { dtype, session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 } }) as unknown as Promise<Pipeline>);
     pipelineCache.set(key, cached);
   }
   return cached;
@@ -143,7 +143,7 @@ export async function autoSegmentAtPoint(pixels: Rgba, width: number, height: nu
   const t0 = Date.now();
   const { SamModel, AutoProcessor, RawImage } = await transformers();
   const modelId = "Xenova/slimsam-77-uniform";
-  const model = await SamModel.from_pretrained(modelId, { dtype: "fp32" });
+  const model = await SamModel.from_pretrained(modelId, { dtype: "fp32", session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 } });
   const processor = await AutoProcessor.from_pretrained(modelId);
   const raw = new RawImage(pixels, width, height, 4);
   const inputs = await processor(raw, { input_points: [[[x, y]]] });
