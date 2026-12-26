@@ -8,23 +8,25 @@ import { yandeStructured } from "./gateway";
  * native capability Yandé can conversationally touch registers ONE small
  * descriptor here instead of a whole hand-rolled API route: the route
  * boilerplate (auth, rate-limit, Yandé-configured check, prompt-building,
- * the structured-output call, error handling) is written once, in
- * `suggestYandeCreativeEdit` below, not copy-pasted per capability.
+ * the structured-output call, merge-and-revalidate, error handling) is
+ * written once, in `suggestYandeCreativeEdit` below, not copy-pasted per
+ * capability.
  *
- * Deliberately narrow for this first slice: it unifies the "ask Yandé to
- * suggest a bounded patch for one already-selected thing" shape that
- * `lib/yande/parallax-edit.ts` and `lib/yande/canvas-edit.ts` already
- * proved real and safe, one capability each. It returns the model's own
- * schema-validated patch — the same contract both existing routes already
- * had — not a merged/re-validated full state; each capability's own
- * `applyXEditPatch`-shaped merge step (where one exists) stays exactly
- * where it already is. Generalizing *that* step too, and adding a
- * project-scoped `authorize` hook for capabilities that need one (neither
- * of this slice's two capabilities touches a specific project's row), are
- * both real, named next pieces — see
- * docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md's own "next slices" section
- * — not silently folded into this one.
+ * `applyPatch` is **required**, not optional: every registered capability
+ * must merge Yandé's proposed patch into the real current state and
+ * re-validate the WHOLE result against its own real native schema before
+ * any caller ever sees it — reject, never clamp, an invalid merge. This
+ * closes a real asymmetry found auditing the first two capabilities wired
+ * through this interface: `lib/yande/parallax-edit.ts` already had this
+ * full-object revalidation step; `lib/yande/canvas-edit.ts` did not (it
+ * returned the model's raw, only-per-field-validated patch for the client
+ * to apply directly). Requiring `applyPatch` on every tool, not leaving it
+ * an optional per-capability choice, is how this interface actually
+ * prevents that asymmetry recurring for a future capability rather than
+ * only fixing this one instance of it.
  */
+export type YandeCreativeEditResult<TState> = { ok: true; state: TState } | { ok: false; error: string };
+
 export interface YandeCreativeTool<TState, TPatch extends z.ZodType> {
   /** A short, stable identifier. Also becomes the recorded AI-usage `feature` tag (`"<capability>_edit_suggestion"`), so usage accounting stays attributable per capability without each route inventing its own tag. */
   capability: string;
@@ -32,6 +34,8 @@ export interface YandeCreativeTool<TState, TPatch extends z.ZodType> {
   patchSchema: TPatch;
   /** Builds the system prompt from the thing's own real current state and the plain-language instruction. Must describe only fields `patchSchema` actually allows. */
   buildPrompt(state: TState, instruction: string): string;
+  /** Merges a proposed patch into the current state and re-validates the WHOLE result against the capability's real native schema. Reject (return `{ok:false}`), never clamp, an invalid merge. */
+  applyPatch(state: TState, patch: z.output<TPatch>): YandeCreativeEditResult<TState>;
   /** Default token budget for this capability's suggestions; a small bounded patch never needs much. */
   maxTokens?: number;
 }
@@ -68,18 +72,23 @@ export function getYandeCreativeTool<TState = unknown, TPatch extends z.ZodType 
 /**
  * The one shared mechanism every native-capability "ask Yandé to suggest a
  * change" route calls through: look up the registered tool, build its
- * prompt from the real current state, and get back a schema-forced patch.
- * Throws when the capability isn't registered (a real configuration bug to
- * surface, not a silent no-op) or when the underlying provider call fails
+ * prompt from the real current state, get back a schema-forced patch, then
+ * merge and re-validate it through the tool's own `applyPatch` — callers
+ * receive either the new, fully-validated state or a specific reason the
+ * suggestion could not be applied, never a raw unmerged patch. Throws when
+ * the capability isn't registered (a real configuration bug to surface,
+ * not a silent no-op) or when the underlying provider call fails
  * (`yandeStructured`'s own error) — callers keep their existing
- * try/catch-to-502 shape unchanged.
+ * try/catch-to-502 shape unchanged for that case; an invalid *merge* is
+ * returned as `{ok:false}`, not thrown, since it is a normal, expected
+ * outcome of an AI suggestion, not a transport failure.
  */
 export async function suggestYandeCreativeEdit<TState, TPatch extends z.ZodType>(opts: {
   capability: string;
   userId: string | null;
   state: TState;
   instruction: string;
-}): Promise<z.output<TPatch>> {
+}): Promise<YandeCreativeEditResult<TState>> {
   const tool = getYandeCreativeTool<TState, TPatch>(opts.capability);
   if (!tool) throw new Error(`No Yandé creative tool is registered for "${opts.capability}".`);
   const systemPrompt = tool.buildPrompt(opts.state, opts.instruction);
@@ -91,5 +100,5 @@ export async function suggestYandeCreativeEdit<TState, TPatch extends z.ZodType>
     data: { instruction: opts.instruction, state: opts.state },
     maxTokens: tool.maxTokens ?? 300,
   });
-  return output;
+  return tool.applyPatch(opts.state, output);
 }

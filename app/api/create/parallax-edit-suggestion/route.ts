@@ -27,9 +27,12 @@ const payload = z.object({
  * Routes through the shared Yandé creative-tool interface
  * (lib/yande/creative-tools.ts, ledger D32 / queue #15) instead of calling
  * the AI gateway directly — this route's own job is now only its HTTP
- * contract (auth/rate-limit/validation/response shape), identical to
- * before this refactor; the prompt-building and structured-output call are
- * the one shared mechanism every registered capability now uses.
+ * contract (auth/rate-limit/validation/response shape); the prompt-
+ * building, structured-output call, and merge-and-revalidate step are the
+ * one shared mechanism every registered capability now uses. The response
+ * now carries the already-merged-and-validated `parallax` settings (not a
+ * raw patch) — the client applies them directly, with no separate
+ * client-side merge/validate step of its own.
  */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
@@ -54,8 +57,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const output = await suggestYandeCreativeEdit({ capability: "parallax", userId: user.id, state: parsed.data.parallax, instruction: parsed.data.instruction });
-    return NextResponse.json({ patch: output });
+    const result = await suggestYandeCreativeEdit({ capability: "parallax", userId: user.id, state: parsed.data.parallax, instruction: parsed.data.instruction });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: 422 });
+    return NextResponse.json({ parallax: result.state });
   } catch {
     return NextResponse.json({ error: "Yande couldn't suggest that parallax change right now. Try again in a moment." }, { status: 502 });
   }

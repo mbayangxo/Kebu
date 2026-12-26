@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { canonicalStringify } from "@/lib/creative-core";
 import { getPage, patchLayerInPage, type CanvasDocument } from "@/lib/studio/canvas-document";
 
 /**
@@ -47,32 +48,27 @@ export function StudioYandeEdit({
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instruction: text,
-          layer: {
-            type: layer.type,
-            name: layer.name,
-            text: layer.text,
-            fontSize: layer.fontSize,
-            color: layer.color,
-            fill: layer.fill,
-            opacity: layer.opacity,
-            rotation: layer.rotation,
-            textAlign: layer.textAlign,
-          },
-        }),
+        // The full real layer, not just the narrow subset Yande may change —
+        // the server merges a proposed patch into it and re-validates the
+        // WHOLE object against the real canvasLayerSchema before it is ever
+        // returned (lib/yande/creative-tools.ts; see
+        // docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md §1 for the asymmetry
+        // this closes). The prompt Yande actually sees still only names the
+        // small, bounded set of fields it may change.
+        body: JSON.stringify({ instruction: text, layer }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!res.ok || !data.layer) {
         setNote(typeof data.error === "string" ? data.error : "Couldn't suggest that edit.");
         return;
       }
-      const patch = data.patch as Record<string, unknown>;
-      if (!patch || Object.keys(patch).length === 0) {
+      // This is a no-op check, not a second validation — the server already
+      // merged and re-validated the suggestion.
+      if (canonicalStringify(data.layer) === canonicalStringify(layer)) {
         setNote("Yande wasn't sure what to change — try being more specific.");
         return;
       }
-      onChange(patchLayerInPage(document, page.id, layer.id, patch));
+      onChange(patchLayerInPage(document, page.id, layer.id, data.layer));
       setNote("Applied — undo if it's not what you meant.");
       setInstruction("");
     } finally {

@@ -2,27 +2,24 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
+import { canvasLayerSchema } from "@/lib/studio/canvas-document";
 import { yandeConfigured } from "@/lib/yande/gateway";
 import { suggestYandeCreativeEdit } from "@/lib/yande/creative-tools";
 import "@/lib/yande/creative-tools-registry";
 
 export const dynamic = "force-dynamic";
 
-const layerSchema = z.object({
-  type: z.string().trim().min(1).max(40),
-  name: z.string().trim().max(80).default("Layer"),
-  text: z.string().max(500).optional(),
-  fontSize: z.number().min(8).max(200).optional(),
-  color: z.string().trim().max(40).optional(),
-  fill: z.string().trim().max(40).optional(),
-  opacity: z.number().min(0).max(1).default(1),
-  rotation: z.number().min(-360).max(360).default(0),
-  textAlign: z.enum(["left", "center", "right"]).optional(),
-});
-
 const payload = z.object({
   instruction: z.string().trim().min(1).max(300),
-  layer: layerSchema,
+  // The real, full layer schema — not a hand-rolled narrow subset — so the
+  // server can merge-and-revalidate Yandé's suggestion against the exact
+  // same schema the visual editor already enforces (see
+  // docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md §1 for the asymmetry this
+  // closes). The prompt itself still only mentions the small, bounded set
+  // of fields Yandé may change (buildCanvasEditSystemPrompt reads only
+  // those) — sending the full layer does not widen what Yandé is asked to
+  // touch, only what the server can correctly validate.
+  layer: canvasLayerSchema,
 });
 
 /**
@@ -30,16 +27,18 @@ const payload = z.object({
  * instruction into a small, bounded patch for the already-selected
  * Studio canvas layer the client sends. Stateless and read-only on its
  * own — it touches no design, no DB row, no storage; the client applies
- * the returned patch through the exact same commit path (patchLayerInPage
- * → the editor's own onChangeDoc/persist) every other edit already uses.
- * Signed-in and rate-limited only, since there is no specific design's
- * data to check access against here.
+ * the returned, already-merged-and-validated layer through the exact same
+ * commit path (patchLayerInPage → the editor's own onChangeDoc/persist)
+ * every other edit already uses. Signed-in and rate-limited only, since
+ * there is no specific design's data to check access against here.
  *
  * Routes through the shared Yandé creative-tool interface
  * (lib/yande/creative-tools.ts, ledger D32 / queue #15) instead of calling
  * the AI gateway directly — this route's own job is now only its HTTP
- * contract, identical to before this refactor; the recorded AI-usage
- * feature tag ("canvas_edit_suggestion") is unchanged too.
+ * contract; the prompt-building, structured-output call, and merge-and-
+ * revalidate step are the one shared mechanism every registered
+ * capability now uses. The recorded AI-usage feature tag
+ * ("canvas_edit_suggestion") is unchanged.
  */
 export async function POST(req: Request) {
   const limited = builderRateLimit(req);
@@ -64,8 +63,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const output = await suggestYandeCreativeEdit({ capability: "canvas_edit", userId: user.id, state: parsed.data.layer, instruction: parsed.data.instruction });
-    return NextResponse.json({ patch: output });
+    const result = await suggestYandeCreativeEdit({ capability: "canvas", userId: user.id, state: parsed.data.layer, instruction: parsed.data.instruction });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: 422 });
+    return NextResponse.json({ layer: result.state });
   } catch {
     return NextResponse.json({ error: "Yande couldn't suggest that edit right now. Try again in a moment." }, { status: 502 });
   }
