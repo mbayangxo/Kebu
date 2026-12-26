@@ -123,6 +123,35 @@ describe("portals — ledger D34 (enter-portal action, the portal Effect, and th
   });
 });
 
+describe("2D panels on a 3D screen — ledger D34 business-workflow integration (D26/D27's structural blocker)", () => {
+  const counter: Interactivity = interactivityFieldsSchema.parse({
+    interactions: [
+      { id: "kiosk", trigger: { type: "click", target: "counter" }, actions: [{ type: "open-panel", panelId: "registration" }] },
+      { id: "sofa", trigger: { type: "click", target: "sofa" }, actions: [{ type: "toggle-state", key: "seated" }] },
+    ],
+  });
+
+  it("clicking the panel's own object emits a real panel effect naming the panel — dispatch never resolves or renders it itself", () => {
+    const s = initialRuntime(counter, [{ id: "room" }]);
+    expect(dispatch(counter, [{ id: "room" }], s, { type: "click", target: "counter" }).effects).toEqual([{ type: "panel", panelId: "registration" }]);
+  });
+
+  it("clicking anything else never opens a panel", () => {
+    const s = initialRuntime(counter, [{ id: "room" }]);
+    expect(dispatch(counter, [{ id: "room" }], s, { type: "click", target: "sofa" }).effects).toEqual([]);
+  });
+
+  it("clickTargetsOf includes the panel's own trigger object alongside every other click target", () => {
+    expect(clickTargetsOf(counter).sort()).toEqual(["counter", "sofa"]);
+  });
+
+  it("a space with an open-panel rule validates — panelId has nothing local to dangle against, same as a portal's spaceId", () => {
+    const room = screeningRoom();
+    const space = { ...room, objects: [...room.objects, { id: "counter", type: "counter" as const, position: [0, 0, 3] as const }], ...counter };
+    expect(parseImmersiveSpace(space)).toMatchObject({ ok: true });
+  });
+});
+
 describe("pruneInteractivity and section media", () => {
   it("drops what pointed at a deleted object instead of breaking the space", async () => {
     const { mediaGallery, pruneSpace, parseImmersiveSpace } = await import("@/lib/create/immersive-space");

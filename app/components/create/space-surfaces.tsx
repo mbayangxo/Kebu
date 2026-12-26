@@ -81,6 +81,16 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: {
    * unhandled host effect would.
    */
   onPortal?: (spaceId: string, stopId?: string) => void;
+  /**
+   * A visitor reached a real 2D panel — a form, a generated per-visitor
+   * document, a checkout (ledger D26/D27's structural blocker) — hosted
+   * alongside the 3D scene (ledger D34 §business-workflow integration).
+   * This hook never resolves `panelId` to actual content itself, the same
+   * way it never resolves a portal's `spaceId`; the host decides what a
+   * given id renders. Omit it and an open-panel rule is schema-valid but
+   * silently does nothing here.
+   */
+  onPanel?: (panelId: string) => void;
 }) {
   const inter: Interactivity = useMemo(() => ({
     surfaces: space.surfaces ?? [], interactions: space.interactions ?? [], timelines: space.timelines ?? [], state: space.state ?? {},
@@ -98,6 +108,8 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: {
   useEffect(() => { onChapter.current = opts.onChapter; });
   const onPortal = useRef(opts.onPortal);
   useEffect(() => { onPortal.current = opts.onPortal; });
+  const onPanel = useRef(opts.onPanel);
+  useEffect(() => { onPanel.current = opts.onPanel; });
 
   // Spec edited in Builder: start the runtime again from the new rules.
   useEffect(() => { send({ type: "set", state: initialRuntime(inter, space.stops) }); send({ type: "event", event: { type: "load" } }); }, [inter, space.stops]);
@@ -112,6 +124,7 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: {
       if (e.type === "chapter" && e === box.effects.filter((x) => x.type === "chapter").at(-1)) onChapter.current(e.index);
       else if (e.type === "open-link" && e === last) window.location.assign(e.href);
       else if (e.type === "portal" && e === last) onPortal.current?.(e.spaceId, e.stopId);
+      else if (e.type === "panel" && e === last) onPanel.current?.(e.panelId);
     }
     send({ type: "set", state: box.rt });
   }, [box]);

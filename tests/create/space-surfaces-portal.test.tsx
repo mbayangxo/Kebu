@@ -59,3 +59,46 @@ describe("useSpaceRuntime — the portal effect reaches a real host callback", (
     expect(() => act(() => { result.current.onObjectClick("portal-surface"); })).not.toThrow();
   });
 });
+
+function spaceWithKiosk(panelId: string): ImmersiveSpace {
+  const base = restaurantRoom();
+  return {
+    ...base,
+    objects: [{ id: "counter", type: "counter", position: [0, 0, 0], rotationY: 0 }],
+    surfaces: [],
+    timelines: [],
+    state: {},
+    interactions: [
+      { id: "kiosk", trigger: { type: "click", target: "counter" }, conditions: [], actions: [{ type: "open-panel", panelId }] },
+      { id: "other", trigger: { type: "click", target: "other-thing" }, conditions: [], actions: [{ type: "toggle-state", key: "mode" }] },
+    ],
+  };
+}
+
+describe("useSpaceRuntime — the panel effect reaches a real host callback (ledger D34 business-workflow integration, D26/D27's structural blocker)", () => {
+  afterEach(() => cleanup());
+
+  it("calls onPanel with the panel id when the visitor clicks the kiosk", () => {
+    const onPanel = vi.fn();
+    const space = spaceWithKiosk("registration");
+    const { result } = renderHook(() => useSpaceRuntime(space, { reducedMotion: false, stop: 0, scroll: 0, onChapter: vi.fn(), onPanel }));
+
+    act(() => { result.current.onObjectClick("counter"); });
+    expect(onPanel).toHaveBeenCalledWith("registration");
+  });
+
+  it("clicking anything else never calls onPanel", () => {
+    const onPanel = vi.fn();
+    const space = spaceWithKiosk("registration");
+    const { result } = renderHook(() => useSpaceRuntime(space, { reducedMotion: false, stop: 0, scroll: 0, onChapter: vi.fn(), onPanel }));
+
+    act(() => { result.current.onObjectClick("other-thing"); });
+    expect(onPanel).not.toHaveBeenCalled();
+  });
+
+  it("omitting onPanel is safe — an open-panel rule is schema-valid but does nothing here, never throws", () => {
+    const space = spaceWithKiosk("registration");
+    const { result } = renderHook(() => useSpaceRuntime(space, { reducedMotion: false, stop: 0, scroll: 0, onChapter: vi.fn() }));
+    expect(() => act(() => { result.current.onObjectClick("counter"); })).not.toThrow();
+  });
+});
