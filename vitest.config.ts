@@ -26,6 +26,9 @@ export default defineConfig({
       "@": path.resolve(__dirname, "."),
       // next/font transforms run in Next compilation; unit renders use the loader shape.
       "next/font/google": path.resolve(__dirname, "tests/shims/next-font-google.ts"),
+      // "server-only" is resolved by Next's own bundler, not a real installed package; see the
+      // shim's own doc comment for why a no-op is the correct behavior under plain Vitest.
+      "server-only": path.resolve(__dirname, "tests/shims/server-only.ts"),
     },
   },
 });
