@@ -53,7 +53,7 @@ import {
   type StudioElementDef,
   type StudioElementCategory,
 } from "@/lib/studio/elements-pack";
-import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { mediaFilterCss, matchPagePhotos } from "@/lib/studio/media-adjustments";
 import { layerMotionAtTime } from "@/lib/studio/layer-motion";
 import { fillFrameWithAsset, mediaLayerFromAsset, type StudioDroppedAsset } from "@/lib/studio/asset-canvas-operations";
 import { studioLayerFillCss, STUDIO_BLEND_MODES } from "@/lib/studio/layer-paint";
@@ -2080,6 +2080,12 @@ export function StudioCanvasEditor({
                     layer={selected}
                     onChange={(patch) => updateLayer(selected.id, patch)}
                   />
+                  {!readOnly && layers.some(l => l.type === "image" && !l.locked && l.id !== selected.id) &&
+                    <button type="button" className="w-full rounded-lg border border-current/20 p-2 text-xs"
+                      onClick={() => {
+                        const updated = matchPagePhotos(layers,selected.id);
+                        if (updated !== layers) setPageLayers(updated);
+                      }}>Match unlocked photos on this page</button>}
                 </div>
               ) : null}
               {selected.type === "video" ? (

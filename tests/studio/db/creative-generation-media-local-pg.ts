@@ -201,9 +201,13 @@ export async function applyMediaGenerationRollout(db: Db): Promise<void> {
 
 export async function dropCreativeGenerationMediaTestDb(db: Db | null): Promise<void> {
   if (!db) return;
-  await db.pool.end().catch(() => {});
-  await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}" WITH (FORCE)`).catch(() => {});
-  await db.adminPool.end().catch(() => {});
+  try {
+    await db.pool.end();
+    // Allow PostgreSQL to finish closing clients without killing a live socket.
+    await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}"`);
+  } finally {
+    await db.adminPool.end();
+  }
 }
 
 export type PgRows = { rows: Array<Record<string, unknown>>; rowCount: number | null };

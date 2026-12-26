@@ -56,3 +56,18 @@ it("retains photo grading and blend mode when converted to an editable video", a
   expect(mediaFilterCss(converted)).toBe("brightness(0.9) contrast(1.15) saturate(1.3)");
   expect(converted.blendMode).toBe("multiply");
 });
+
+it("copies only image adjustments to unlocked photos and avoids an empty history entry", async () => {
+  const {matchPagePhotos,photoLooks}=await import("@/lib/studio/media-adjustments");
+  const layers=[
+    {id:"a",type:"image",...photoLooks.Product},
+    {id:"b",type:"image",brightness:0.8,cropW:0.3},
+    {id:"c",type:"image",brightness:0.8,locked:true},
+    {id:"d",type:"video",brightness:0.8},
+  ];
+  const next=matchPagePhotos(layers,"a");
+  expect(next[1]).toEqual({...layers[1],...photoLooks.Product});
+  expect(next[2]).toBe(layers[2]);
+  expect(next[3]).toBe(layers[3]);
+  expect(matchPagePhotos(next,"a")).toBe(next);
+});

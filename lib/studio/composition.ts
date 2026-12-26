@@ -128,7 +128,15 @@ export const compositionTrackSchema = z.object({
 
 export type CompositionTrack = z.infer<typeof compositionTrackSchema>;
 
+export const productionFields = {
+  action: "Action and framing", camera: "Camera and lens", lighting: "Lighting",
+  set: "Location and set", props: "Props", cast: "Characters",
+  wardrobe: "Wardrobe and jewelry", beauty: "Hair and makeup",
+  sound: "Dialogue and sound", continuity: "Continuity notes",
+} as const;
+
 export const storyboardSceneSchema = z.object({
+  production: z.partialRecord(z.enum(Object.keys(productionFields) as [keyof typeof productionFields, ...(keyof typeof productionFields)[]]), z.string().max(500)).optional(),
   id: z.string().trim().min(1).max(40),
   name: z.string().trim().max(120),
   intent: z.string().trim().max(500).optional().nullable(),
@@ -499,8 +507,14 @@ export function compileStoryboardToClips(
   composition: StudioComposition,
   videoTrackId: string,
 ): StudioComposition {
-  let t = 0;
-  const scenes = [...composition.storyboard].sort((a, b) => a.order - b.order);
+  const track = composition.tracks.find(t => t.id === videoTrackId);
+  if (!track || track.locked || track.kind !== "video") return composition;
+  const current = composition.clips.filter(c => c.trackId === videoTrackId);
+  const placed = new Set(current.map(c => c.sceneId));
+  let t = Math.max(0, ...current.map(c => c.startMs + c.durationMs));
+  const scenes = composition.storyboard.filter(s => !placed.has(s.id)).sort((a,b) => a.order-b.order);
+  if (!scenes.length || composition.clips.length + scenes.length > 200 ||
+      scenes.reduce((end,s) => end+s.durationMs,t) > 600000) return composition;
   const clips = scenes.map((scene) => {
     const clip = {
       id: newCompositionId("cl"),
@@ -529,7 +543,7 @@ export function compileStoryboardToClips(
     t += scene.durationMs;
     return clip;
   });
-  return { ...composition, clips: [...composition.clips.filter((c) => c.trackId !== videoTrackId), ...clips] };
+  return { ...composition, clips: [...composition.clips, ...clips] };
 }
 
 export function addStoryboardScene(
@@ -556,13 +570,14 @@ export function removeStoryboardScene(c: StudioComposition, sceneId: string): St
     .filter((s) => s.id !== sceneId)
     .sort((a, b) => a.order - b.order)
     .map((s, i) => ({ ...s, order: i }));
-  return { ...c, storyboard: next };
+  return { ...c, storyboard: next, clips: c.clips.map(clip =>
+    clip.sceneId === sceneId ? {...clip,sceneId:null} : clip) };
 }
 
 export function updateStoryboardScene(
   c: StudioComposition,
   sceneId: string,
-  patch: Partial<Pick<StoryboardScene, "name" | "durationMs" | "intent">>,
+  patch: Partial<Pick<StoryboardScene, "name" | "durationMs" | "intent" | "production">>,
 ): StudioComposition {
   return {
     ...c,

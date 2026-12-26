@@ -319,11 +319,15 @@ export default function StudioEditorPage() {
   const loadedDesignType = design?.design_type;
   useEffect(() => { if (loadedDesignType) draftTypeRef.current = loadedDesignType as StudioDesignType; }, [loadedDesignType]);
 
+  const lastWrite = useRef<{canvas:CanvasDocument; type:StudioDesignType; revision:string} | null>(null);
   const persist = useCallback(
     async (canvas: CanvasDocument, designType?: StudioDesignType) => {
       if (!canEdit || canvas !== docRef.current) return;
       if (designType) draftTypeRef.current = designType;
+      // A manual save or reconnect already covers this pending autosave.
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       const requestType = draftTypeRef.current;
+      const queuedRevision = saveQueue.getRevision();
       const isCurrent = saveQueue.current();
       const writeLatestDraft = async (acknowledged?: CanvasDocument) => {
         if (!userId || !studioOfflineSupported()) return false;
@@ -350,6 +354,17 @@ export default function StudioEditorPage() {
       return saveQueue.run(async context => {
         if (!context.active() || context.blocked()) return;
         if (docRef.current !== canvas || draftTypeRef.current !== requestType) return;
+        // An autosave may already have been queued during the offline write.
+        // Only coalesce after a matching server receipt for this exact edit.
+        const previous = lastWrite.current;
+        if (queuedRevision !== context.revision() && previous?.canvas === canvas &&
+            previous.type === requestType && previous.revision === context.revision()) {
+          await writeLatestDraft(canvas);
+          if (context.active() && docRef.current === canvas && draftTypeRef.current === requestType) {
+            setSyncState("online"); setSaveState("saved");
+          }
+          return;
+        }
         if (!navigator.onLine) {
           setSaveState(localSaved ? "offline" : "error");
           setSyncState(localSaved ? "offline" : "online");
@@ -383,6 +398,7 @@ export default function StudioEditorPage() {
           const revision = data.design.updated_at;
           context.acknowledge(revision); setServerRevision(revision);
           lastSavedDocRef.current = canvas;
+          lastWrite.current = {canvas,type:requestType,revision};
           const cached = await writeLatestDraft(canvas);
           if (!context.active()) return;
           const dirty = docRef.current !== canvas || draftTypeRef.current !== requestType;

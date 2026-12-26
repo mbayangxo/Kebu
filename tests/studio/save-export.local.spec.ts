@@ -1592,7 +1592,10 @@ async function mockYandeEdit(page: Page, response: { patch?: Record<string, unkn
   await page.route("**/api/studio/canvas-edit-suggestion", (route) =>
     "error" in response
       ? route.fulfill({ status: response.status ?? 502, json: { error: response.error } })
-      : route.fulfill({ json: { patch: response.patch ?? {} } }),
+      // The canvas route now returns the complete, validated layer.
+      : route.fulfill({ json: { layer: canvasLayerSchema.parse({
+          ...route.request().postDataJSON().layer, ...response.patch,
+        }) } }),
   );
 }
 
@@ -1689,4 +1692,80 @@ test("presenter navigates slides and reopens saved speaker notes with notes hidd
   await page.keyboard.press("Escape");
   await expect(show).not.toBeVisible();
   expect(fixture.errors).toEqual([]);
+});
+
+test("photographer can match a page without changing locked photos or source crops", async ({page}) => {
+  const fixture=await setup(page);
+  const doc=fixture.server().canvas!;
+  const original=doc.pages[0].layers.find(l=>l.id==="image")!;
+  doc.pages[0].layers.push({...original,id:"copy",x:160,cropW:0.5}, {...original,id:"fixed",x:300,locked:true});
+  doc.layers=doc.pages[0].layers;
+  await page.reload();
+  await page.locator('[data-studio-layer-id="image"]').click();
+  await page.getByRole("button",{name:"Apply Portrait photo settings"}).click();
+  await page.getByRole("button",{name:"Match unlocked photos on this page"}).click();
+  await page.getByRole("button",{name:"Save draft",exact:true}).click();
+  const saved = (id:string) => fixture.server().canvas?.pages[0].layers.find(l=>l.id===id);
+  await expect.poll(()=>saved("copy")?.brightness).toBe(1.07);
+  expect(saved("copy")?.cropW).toBe(0.5);
+  expect(saved("fixed")?.brightness).toBe(original.brightness);
+  await page.reload();
+  await page.locator('[data-studio-layer-id="copy"]').click();
+  await expect(page.getByLabel("Brightness",{exact:true})).toHaveValue("107");
+  expect(fixture.errors).toEqual([]);
+});
+
+test("shot plan persists and compiles after existing footage without duplicating a scene", async ({page}) => {
+  const fixture=await setup(page,{video:true});
+  await page.getByRole("button",{name:"Add scene",exact:true}).click();
+  await page.getByText("Shot plan · Scene 1").click();
+  await page.getByLabel("Wardrobe and jewelry").fill("Linen jacket");
+  await page.getByRole("button",{name:"Compile to timeline"}).click();
+  await page.getByRole("button",{name:"Compile to timeline"}).click();
+  await expect.poll(()=>fixture.server().composition?.clips.length).toBe(2);
+  expect(fixture.server().composition?.clips[0].id).toBe("text");
+  await page.reload();
+  const downloaded=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Download shot list"}).click();
+  const sheet=readFileSync(await (await downloaded).path(),"utf8");
+  expect(sheet).toContain("Linen jacket");
+  expect(sheet).toContain("Timeline");
+  expect(fixture.errors).toEqual([]);
+});
+
+test("library favorites survive reopening and can be removed through the Saved filter", async ({page}) => {
+  await setup(page);
+  let favorite=false;
+  const asset={id:"aaaabbbb-cccc-4ddd-8eee-ffffffffffff",kind:"image",file_name:"Look.png",
+    url:"/demo/studio/red-160x90.png",created_at:rev(1)};
+  await page.route("**/api/studio/uploads", async route => {
+    if(route.request().method()==="PATCH"){
+      const body=route.request().postDataJSON();
+      expect(body.id).toBe(asset.id);
+      favorite=body.favorite;
+      return route.fulfill({json:{asset:{id:asset.id,favorite}}});
+    }
+    return route.fulfill({json:{uploads:[{...asset,favorite}]}});
+  });
+  const media=page.getByRole("button",{name:"Media",exact:true});
+  const toggle=page.getByRole("button",{name:"Favorite Look.png"});
+  const local=page.getByRole("button",{name:"Offline copy of Look.png"});
+  await media.click();
+  await local.click();
+  await expect(local).toHaveAttribute("aria-pressed","true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed","true");
+  await page.reload();
+  await media.click();
+  await expect(local).toHaveAttribute("aria-pressed","true");
+  await local.click();
+  await expect(local).toHaveAttribute("aria-pressed","false");
+  await page.reload();
+  await media.click();
+  await expect(local).toHaveAttribute("aria-pressed","false");
+  await page.getByRole("button",{name:"★ Saved"}).click();
+  await expect(toggle).toHaveAttribute("aria-pressed","true");
+  await toggle.click();
+  await expect(toggle).toHaveCount(0);
+  expect(favorite).toBe(false);
 });

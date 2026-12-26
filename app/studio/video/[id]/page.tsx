@@ -1,6 +1,7 @@
 "use client";
 
 import { YandeTimeline } from "@/app/components/studio/yande-timeline";
+import { ScenePlan, downloadProductionPlan } from "@/app/components/studio/scene-plan";
 import { ClipKey, previewFilters } from "@/app/components/studio/clip-key";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
@@ -684,8 +685,16 @@ export default function StudioVideoEditorPage() {
       setError("Add at least one storyboard scene first.");
       return;
     }
-    applyComp(compileStoryboardToClips(comp, trackId));
-    setNote(`Compiled ${comp.storyboard.length} scene(s) onto the video track.`);
+    const next = compileStoryboardToClips(comp, trackId);
+    if (next === comp) {
+      if (comp.tracks.find(t => t.id === trackId)?.locked) setError("Unlock the video track first.");
+      else if (comp.storyboard.every(s => comp.clips.some(c => c.trackId === trackId && c.sceneId === s.id)))
+        setNote("All scenes are already on the timeline.");
+      else setError("The scenes would exceed the clip or timeline limit. Shorten the plan and try again.");
+      return;
+    }
+    applyComp(next);
+    setNote(`Added ${next.clips.length-comp.clips.length} scene(s) after the existing footage.`);
   }
 
   function runQuickEdit() {
@@ -1324,20 +1333,22 @@ export default function StudioVideoEditorPage() {
           <div className="p-2 border-t border-white/10 space-y-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-orange-400">Storyboard</p>
             <p className="text-[10px] opacity-50 leading-relaxed">
-              CapCut-path V2: outline scenes, then compile to the video track.
+              Plan each shot, then append unplaced scenes after your footage.
             </p>
             <button
               type="button"
-              onClick={addScene}
+              onClick={addScene} disabled={comp.storyboard.length >= 100}
               className="w-full rounded-lg py-1.5 text-[11px] font-bold bg-white/10 hover:bg-white/15"
             >
               Add scene
             </button>
-            <ul className="max-h-36 overflow-y-auto space-y-1">
+            {comp.storyboard.length > 0 && <button type="button" className="w-full rounded-lg bg-white/10 py-2 text-xs" onClick={() => downloadProductionPlan(comp)}>Download shot list</button>}
+            <ul className="max-h-80 overflow-y-auto space-y-1">
               {[...comp.storyboard]
                 .sort((a, b) => a.order - b.order)
                 .map((s) => (
                   <li key={s.id} className="rounded-lg border border-white/10 p-1.5 space-y-1">
+                    <ScenePlan scene={s} comp={comp} apply={applyComp} />
                     <input
                       value={s.name}
                       onChange={(e) => applyComp(updateStoryboardScene(comp, s.id, { name: e.target.value }))}
