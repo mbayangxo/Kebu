@@ -2,11 +2,17 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 import {NextRequest} from "next/server";
 import {starterFiles} from "@/lib/kebu-code/workspace";
 
-const mocks=vi.hoisted(()=>({client:vi.fn(),ai:vi.fn(),store:vi.fn()}));
+const mocks=vi.hoisted(()=>({client:vi.fn(),ai:vi.fn(),store:vi.fn(),refImages:vi.fn()}));
 vi.mock("@/lib/supabase/server",()=>({createClient:mocks.client}));
 vi.mock("@/lib/yande/gateway",()=>({yandeConfigured:()=>true,yandeStructured:mocks.ai}));
 vi.mock("@/lib/create/public-site-loader",()=>({loadPublicDeployment:mocks.store}));
 vi.mock("@/lib/api-guard",()=>({aiRateLimit:()=>null}));
+// Style-reference fetch is its own, separately-tested mechanism
+// (lib/generation/reference-images.test.ts); this suite proves only that
+// Kebu Code's propose action threads fetched images/warnings through to
+// yandeStructured and the response — the same reuse §28 established for
+// Build It For Me, not a re-test of the fetch/trust logic itself.
+vi.mock("@/lib/generation/reference-images",()=>({fetchReferenceImages:mocks.refImages}));
 import {GET,POST} from "@/app/api/code/route";
 
 const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
@@ -22,7 +28,7 @@ function db({signedIn=true,found=true,raced=false}={}){
  mocks.client.mockResolvedValue({auth:{getUser:async()=>({data:{user:signedIn?{id:owner}:null}})},from:vi.fn().mockReturnValue(q)});
  return q;
 }
-beforeEach(()=>vi.resetAllMocks());
+beforeEach(()=>{vi.resetAllMocks();mocks.refImages.mockResolvedValue({images:[],warnings:[]});});
 describe("Kebu Code signed-in workflow",()=>{
  it("rejects unsigned, cross-origin, and foreign workspace writes",async()=>{
    db({signedIn:false});
@@ -39,9 +45,30 @@ describe("Kebu Code signed-in workflow",()=>{
    mocks.ai.mockResolvedValue({output:{summary:"Updated the layout.",files:updated}});
    const res=await action({action:"propose",id,base:2,prompt:"Add a shop link",design:"Cream background, keep navigation.",store:"creamery"});
    expect(res.status).toBe(200);
-   expect(await res.json()).toEqual({base:2,summary:"Updated the layout.",files:updated});
-   expect(mocks.ai).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({designDirection:"Cream background, keep navigation.",publishedStore:expect.objectContaining({subdomain:"creamery",url:"https://kebu.test/sites/creamery"})})}));
+   expect(await res.json()).toEqual({base:2,summary:"Updated the layout.",files:updated,referenceWarnings:undefined});
+   expect(mocks.ai).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({designDirection:"Cream background, keep navigation.",publishedStore:expect.objectContaining({subdomain:"creamery",url:"https://kebu.test/sites/creamery"})}),images:undefined}));
+   expect(mocks.refImages).not.toHaveBeenCalled();
    expect(q.update).not.toHaveBeenCalled();
+ });
+ it("threads a real style-reference image into yandeStructured with a style-only instruction, and surfaces fetch warnings",async()=>{
+   db();
+   mocks.refImages.mockResolvedValue({images:[{data:"ZmFrZQ==",mediaType:"image/png"}],warnings:["https://bad.example/x.png: could not be downloaded."]});
+   mocks.ai.mockResolvedValue({output:{summary:"Styled.",files:updated}});
+   const res=await action({action:"propose",id,base:2,prompt:"Add a shop link",store:"",imageUrls:["https://project.supabase.co/style.png","https://bad.example/x.png"]});
+   expect(res.status).toBe(200);
+   expect(mocks.refImages).toHaveBeenCalledWith(["https://project.supabase.co/style.png","https://bad.example/x.png"]);
+   expect(mocks.ai).toHaveBeenCalledWith(expect.objectContaining({
+     images:[{data:"ZmFrZQ==",mediaType:"image/png"}],
+     systemPrompt:expect.stringContaining("Never copy its literal text, data, or layout structure"),
+   }));
+   expect(await res.json()).toMatchObject({referenceWarnings:["https://bad.example/x.png: could not be downloaded."]});
+ });
+ it("never fetches or attaches a reference image when none was supplied — zero behavior change for every existing proposal",async()=>{
+   db();
+   mocks.ai.mockResolvedValue({output:{summary:"ok",files:updated}});
+   await action({action:"propose",id,base:2,prompt:"Add a shop link",store:""});
+   expect(mocks.refImages).not.toHaveBeenCalled();
+   expect(mocks.ai).toHaveBeenCalledWith(expect.objectContaining({images:undefined,systemPrompt:expect.not.stringContaining("visual style")}));
  });
  it("saves a revision and snapshots prior source; a racing write cannot overwrite",async()=>{
    let q=db();

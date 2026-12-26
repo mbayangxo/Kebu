@@ -63,6 +63,18 @@ async function recordInteraction(entry: {
 
 export type YandeChatResult = { reply: string; model: string; inputTokens: number; outputTokens: number; sources?: { url: string; title: string }[]; webStatus?: "cited" | "unavailable" | "not_used" };
 
+/**
+ * A customer's own already-uploaded reference image, base64-encoded.
+ * Structurally identical to lib/generation/provider.ts's own ReviewImage —
+ * callers may pass that type's values here directly (e.g. the output of
+ * lib/generation/reference-images.ts's fetchReferenceImages) without an
+ * import, so this gateway and the generation engine share one real image
+ * shape instead of maintaining two incompatible ones.
+ */
+export type YandeImage = { data: string; mediaType: "image/jpeg" | "image/png" };
+const MAX_CHAT_IMAGES = 4;
+const MAX_CHAT_IMAGE_BYTES = 1_500_000;
+
 /** Free-text chat — the shape the site-wide Yande assistant uses. */
 export async function yandeChat(opts: {
   feature: string;
@@ -77,9 +89,22 @@ export async function yandeChat(opts: {
   timeoutMs?: number;
   /** Generators must not accept truncated, refused or unfinished text as a finished asset. */
   requireComplete?: boolean;
+  /**
+   * Optional visual references attached to the user's turn (e.g. a style
+   * screenshot for Build It For Me's mood/direction guidance). Capped at
+   * MAX_CHAT_IMAGES / MAX_CHAT_IMAGE_BYTES each, mirroring
+   * lib/generation/provider.ts's own caps exactly so the two multimodal
+   * paths reject oversized input the same way. Images never replace
+   * webSearch's citation path and are not supported together with it.
+   */
+  images?: YandeImage[];
 }): Promise<YandeChatResult> {
   if (!yandeConfigured()) throw new Error("Yande is not configured on this server yet (missing AI key).");
   const model = opts.model?.trim() || YANDE_MODEL;
+  const images = opts.images?.slice(0, MAX_CHAT_IMAGES) ?? [];
+  if (images.some((image) => Buffer.byteLength(image.data, "base64") > MAX_CHAT_IMAGE_BYTES)) {
+    throw new Error("One of the attached reference images is too large for Yande to use.");
+  }
 
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
@@ -88,8 +113,14 @@ export async function yandeChat(opts: {
     ...(process.env.ANTHROPIC_BASE_URL ? { baseURL: process.env.ANTHROPIC_BASE_URL } : {}),
   });
   const system = `${YANDE_IDENTITY}\n\n${opts.systemPrompt}`;
-  const messages: Anthropic.MessageParam[] = [...(opts.history ?? []), { role: "user", content: opts.userMessage }];
-  assertInputSize({ system, messages });
+  const userContent: Anthropic.MessageParam["content"] = images.length
+    ? [
+        ...images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
+        { type: "text" as const, text: opts.userMessage },
+      ]
+    : opts.userMessage;
+  const messages: Anthropic.MessageParam[] = [...(opts.history ?? []), { role: "user", content: userContent }];
+  assertInputSize({ system, messages: opts.history ?? [], userMessage: opts.userMessage });
   let inputTokens = 0;
   let outputTokens = 0;
 
@@ -159,9 +190,15 @@ export async function yandeStructured<T extends z.ZodType>(opts: {
   signal?: AbortSignal;
   /** Preserve the native reviewable-proposal protocol when using this gateway. */
   toolName?: "submit_result" | "submit_proposal";
+  /** Same visual-reference mechanism as yandeChat's images — see YandeImage. */
+  images?: YandeImage[];
 }): Promise<YandeStructuredResult<z.output<T>>> {
   if (!yandeConfigured()) throw new Error("Yande is not configured on this server yet (missing AI key).");
   assertInputSize(opts.data);
+  const images = opts.images?.slice(0, MAX_CHAT_IMAGES) ?? [];
+  if (images.some((image) => Buffer.byteLength(image.data, "base64") > MAX_CHAT_IMAGE_BYTES)) {
+    throw new Error("One of the attached reference images is too large for Yande to use.");
+  }
 
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
@@ -173,13 +210,20 @@ export async function yandeStructured<T extends z.ZodType>(opts: {
   const toolName = opts.toolName ?? "submit_result";
   let inputTokens = 0;
   let outputTokens = 0;
+  const dataText = `DATA\n${JSON.stringify(opts.data)}`;
+  const userContent: Anthropic.MessageParam["content"] = images.length
+    ? [
+        ...images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
+        { type: "text" as const, text: dataText },
+      ]
+    : dataText;
 
   try {
     const response = await client.messages.create({
       model: YANDE_MODEL,
       max_tokens: opts.maxTokens ?? 8000,
       system,
-      messages: [{ role: "user", content: `DATA\n${JSON.stringify(opts.data)}` }],
+      messages: [{ role: "user", content: userContent }],
       tools: [{
         name: toolName,
         description: "Return the result without executing any change.",

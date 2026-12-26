@@ -41,6 +41,9 @@ export default function CodeWorkspaceView(){
   const [prompt,setPrompt]=useState("");
   const [store,setStore]=useState("");
   const [design,setDesign]=useState("");
+  const [referenceUrls,setReferenceUrls]=useState<string[]>([]);
+  const [uploadingReference,setUploadingReference]=useState(false);
+  const [referenceWarnings,setReferenceWarnings]=useState<string[]>([]);
   const [stores,setStores]=useState<Store[]>([]);
   const [storeId,setStoreId]=useState("");
   const [checkoutUrl,setCheckoutUrl]=useState("");
@@ -200,14 +203,40 @@ location.assign(checkout.href);`}</pre>
         </section>
         <section className={styles.card}><h2>Ask Yande to change the app</h2><p>{assistant?"Yande proposes source changes from your last saved revision. You decide what to keep.":"AI generation is unavailable here. You can still edit, preview, save, and export code."}</p>
           <form className={styles.form} onSubmit={e=>submit(e,async()=>{
-            setProposal(undefined);
-            setProposal(await request("",{action:"propose",id:project.id,base:project.revision,prompt,design,store}));
+            setProposal(undefined);setReferenceWarnings([]);
+            const result=await request("",{action:"propose",id:project.id,base:project.revision,prompt,design,store,imageUrls:referenceUrls.length?referenceUrls:undefined});
+            setProposal(result);
+            setReferenceWarnings(Array.isArray(result.referenceWarnings)?result.referenceWarnings:[]);
             setMessage("Proposal ready. Your source is unchanged.");
           })}><label htmlFor="code-prompt">Describe the change</label><textarea id="code-prompt" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={1600} required/>
             <label htmlFor="code-design">Design direction (optional)</label><textarea id="code-design" value={design} onChange={e=>setDesign(e.target.value)} maxLength={1200} placeholder="Example: cream background, red accents, large flavor photos. Keep checkout and navigation unchanged."/>
+            <label htmlFor="code-reference">Style reference (optional)</label>
+            <input id="code-reference" type="file" aria-label="Upload a style reference image" accept="image/jpeg,image/png" multiple disabled={uploadingReference||referenceUrls.length>=4} onChange={e=>{
+              const list=e.target.files;if(!list?.length)return;
+              void (async()=>{
+                setUploadingReference(true);
+                try{
+                  const form=new FormData();
+                  Array.from(list).slice(0,4-referenceUrls.length).forEach(f=>form.append("files",f));
+                  const res=await fetch("/api/create/draft-photos",{method:"POST",credentials:"include",body:form});
+                  const data=await res.json().catch(()=>({}));
+                  if(!res.ok){setFailure(typeof data.error==="string"?data.error:"Style reference upload failed.");return;}
+                  const urls=Array.isArray(data.photoUrls)?data.photoUrls as string[]:[];
+                  setReferenceUrls(prev=>[...prev,...urls].slice(0,4));
+                }catch{setFailure("Network error uploading the style reference.");}
+                finally{setUploadingReference(false);e.target.value="";}
+              })();
+            }}/>
+            <p>Yande uses this only for style and mood — never copies its text, data, or layout into your app.</p>
+            {referenceUrls.length>0&&<div className={styles.toolbar}>{referenceUrls.map(url=><span key={url}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt="" style={{height:40,width:40,objectFit:"cover",borderRadius:6}}/>
+              <button type="button" className={styles.secondary} onClick={()=>setReferenceUrls(prev=>prev.filter(u=>u!==url))}>Remove</button>
+            </span>)}</div>}
             <label htmlFor="code-store">Published Kebu store subdomain (optional)</label><input id="code-store" value={store} onChange={e=>setStore(e.target.value)} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*"/><p>Yande can link to a published storefront. Checkout, loyalty, gift cards and royalty accounting aren’t connected to your code workspace.</p>
-            <button disabled={!assistant||busy||dirty}>Propose changes</button>{dirty&&<p>Save your edits before asking Yande for a proposal.</p>}
+            <button disabled={!assistant||busy||dirty||uploadingReference}>Propose changes</button>{dirty&&<p>Save your edits before asking Yande for a proposal.</p>}
           </form>
+          {referenceWarnings.length>0&&<p className={styles.problem} role="alert">Some style references were not used: {referenceWarnings.join(" ")}</p>}
           {proposal&&<div className={styles.proposal}><h3>Review changes</h3><p>{proposal.summary}</p>{changed.map(name=><details key={name}><summary>{name}</summary><div className={styles.compare}><div><h4>Saved</h4><pre>{project.files[name]}</pre></div><div><h4>Proposed</h4><pre>{proposal.files[name]}</pre></div></div></details>)}
             {changed.length===0&&<p>No source changes were proposed.</p>}
             <div className={styles.toolbar}><button disabled={busy||dirty||changed.length===0||proposal.base!==project.revision} onClick={()=>void run(()=>save(proposal.files))}>Save proposed revision</button><button className={styles.secondary} disabled={busy} onClick={()=>setProposal(undefined)}>Discard proposal</button></div>

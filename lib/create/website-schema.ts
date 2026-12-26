@@ -1605,6 +1605,24 @@ export const createWebsiteBriefSchema = z.object({
     )
     .max(8)
     .optional(),
+  /**
+   * Build It For Me style/mood references — a customer's own uploaded
+   * screenshot(s) of a site or design they like. Used ONLY for Yande's
+   * visual direction (palette/typography/mood/layout feel); never copied
+   * as literal content, layout, or text. Deliberately a separate field
+   * from photoUrls, which supplies real content media placed into the
+   * site as-is. Capped at 4, mirroring lib/generation/reference-images.ts's
+   * own limit so both multimodal paths behave the same way to a customer.
+   */
+  styleReferenceUrls: z
+    .array(
+      z.union([
+        z.string().trim().url().max(500),
+        z.string().trim().max(500).regex(/^\/[a-zA-Z0-9._\-/]+$/),
+      ]),
+    )
+    .max(4)
+    .optional(),
   subdomain: z
     .string()
     .trim()

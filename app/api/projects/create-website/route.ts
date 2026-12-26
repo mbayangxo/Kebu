@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
   let usedAi = false;
   let repaired = false;
   let templateId: string | null = null;
+  let referenceWarnings: string[] | undefined;
 
   if (brief.mode === "blank") {
     definition = buildStructuredSiteFromBrief(brief);
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest) {
     definition = ai.definition;
     usedAi = ai.usedAi;
     repaired = ai.repaired;
+    referenceWarnings = ai.referenceWarnings;
 
   }
 
@@ -202,6 +204,7 @@ export async function POST(req: NextRequest) {
       message: usedAi
         ? "Yande built a draft site from your words. Edit anything, then publish."
         : undefined,
+      referenceWarnings,
       publicPathPreview: `/sites/${subdomain}`,
     },
     { status: 201 }

@@ -76,6 +76,55 @@ describe("yandeChat", () => {
     vi.doUnmock("@anthropic-ai/sdk");
   });
 
+  it("attaches reference images as real multimodal content blocks ahead of the text", async () => {
+    mockInsert();
+    const create = vi.fn().mockResolvedValue(messageWithText("Styled as requested."));
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    const image = { data: Buffer.from("fake-image-bytes").toString("base64"), mediaType: "image/png" as const };
+    await yandeChat({ feature: "builder_website_generate", userId: "user-1", systemPrompt: "Design.", userMessage: "Make it feel like this.", images: [image] });
+    const sent = create.mock.calls[0][0].messages[0];
+    expect(sent.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/png", data: image.data } },
+      { type: "text", text: "Make it feel like this." },
+    ]);
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("caps attached reference images at 4 and never sends a fifth", async () => {
+    mockInsert();
+    const create = vi.fn().mockResolvedValue(messageWithText("ok"));
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    const image = { data: Buffer.from("x").toString("base64"), mediaType: "image/jpeg" as const };
+    await yandeChat({ feature: "builder_website_generate", userId: "user-1", systemPrompt: "Design.", userMessage: "hi", images: [image, image, image, image, image] });
+    const sent = create.mock.calls[0][0].messages[0];
+    expect(Array.isArray(sent.content) ? sent.content.filter((b: { type: string }) => b.type === "image").length : 0).toBe(4);
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("rejects an oversized reference image before ever calling the model", async () => {
+    mockInsert();
+    const create = vi.fn();
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    const huge = { data: Buffer.alloc(2_000_000, 1).toString("base64"), mediaType: "image/jpeg" as const };
+    await expect(yandeChat({ feature: "builder_website_generate", userId: "user-1", systemPrompt: "Design.", userMessage: "hi", images: [huge] }))
+      .rejects.toThrow(/too large/);
+    expect(create).not.toHaveBeenCalled();
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("sends plain text (no content-block array) when no images are attached — zero behavior change for every existing caller", async () => {
+    mockInsert();
+    const create = vi.fn().mockResolvedValue(messageWithText("ok"));
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeChat } = await import("@/lib/yande/gateway");
+    await yandeChat({ feature: "chat_assistant", userId: "user-1", systemPrompt: "Help.", userMessage: "Hi" });
+    expect(create.mock.calls[0][0].messages[0].content).toBe("Hi");
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
   it("never lets a logging failure break the real response", async () => {
     createServiceClient.mockImplementation(() => { throw new Error("db down"); });
     const create = vi.fn().mockResolvedValue(messageWithText("Still works."));
@@ -127,6 +176,29 @@ describe("yandeStructured", () => {
     const huge = { blob: "x".repeat(70_000) };
     await expect(yandeStructured({ feature: "liguey_applicant_insight", userId: null, systemPrompt: "Review.", schema, data: huge })).rejects.toThrow(/too large/);
     expect(create).not.toHaveBeenCalled();
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("attaches a real reference image as a multimodal content block ahead of the DATA text block", async () => {
+    mockInsert();
+    const create = vi.fn().mockResolvedValue(toolUseMessage({ summary: "Styled proposal." }));
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeStructured } = await import("@/lib/yande/gateway");
+    const image = { data: Buffer.from("fake-reference").toString("base64"), mediaType: "image/png" as const };
+    await yandeStructured({ feature: "kebu_code", userId: "user-1", systemPrompt: "Propose.", schema, data: { a: 1 }, images: [image] });
+    const sent = create.mock.calls[0][0].messages[0].content;
+    expect(sent[0]).toMatchObject({ type: "image", source: { type: "base64", media_type: "image/png", data: image.data } });
+    expect(sent.at(-1)).toMatchObject({ type: "text", text: expect.stringContaining("DATA") });
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("sends the plain DATA string (no content-block array) when no images are attached", async () => {
+    mockInsert();
+    const create = vi.fn().mockResolvedValue(toolUseMessage({ summary: "ok" }));
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { create }; } }));
+    const { yandeStructured } = await import("@/lib/yande/gateway");
+    await yandeStructured({ feature: "liguey_applicant_insight", userId: "user-1", systemPrompt: "Review.", schema, data: { a: 1 } });
+    expect(create.mock.calls[0][0].messages[0].content).toContain("DATA");
     vi.doUnmock("@anthropic-ai/sdk");
   });
 });
