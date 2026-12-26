@@ -45,6 +45,7 @@ import {
   type AudioReactivePreset,
 } from "@/lib/studio/keyframes";
 import { applyAiMusicCommand } from "@/lib/studio/ai-music-edit";
+import { ClipMixer, TimelineAudio } from "@/app/components/studio/clip-mixer";
 import { downsamplePeaks, normalizeClipVolume, duckMusicUnderVoice, cutClipsOnBeats, fitSequenceToDuration, setTrackMix, setMasterVolume, effectiveClipVolume } from "@/lib/studio/audio-engine";
 import { deleteClips, moveClips, rippleDeleteClip, linkClips, unlinkClips, linkedClipIds, trimClipEdge, slipClip, setTrackState } from "@/lib/studio/timeline-operations";
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -526,7 +527,7 @@ export default function StudioVideoEditorPage() {
     el.style.transform = layer
       ? `translate(${layer.x * scaleToPreview}px, ${layer.y * scaleToPreview}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`
       : `translate(${xf.x * scaleToPreview}px, ${xf.y * scaleToPreview}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
-    el.volume = Math.min(1, effectiveClipVolume(comp,clip.id) * xf.volume);
+    el.volume = Math.min(1, effectiveClipVolume(comp, clip.id, xf.volume));
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     el.style.filter = cssFilterFromGrade({
       brightness: clip.brightness ?? 0,
@@ -544,8 +545,12 @@ export default function StudioVideoEditorPage() {
 
   useEffect(() => {
     const audio = soundtrackRef.current;
-    const url = comp?.music?.soundtrackUrl;
-    if (!audio || !url) return;
+    if (!audio || !comp) return;
+    // Older designs have beat metadata without a music clip.
+    const url = comp.music?.method === "design" && !comp.clips.some(c => comp.tracks.some(t => t.id === c.trackId && t.kind === "music"))
+      ? comp.music.soundtrackUrl : null;
+    if (!url) { audio.pause(); return; }
+    audio.volume = Math.min(1, comp.masterVolume);
     const resolvedUrl = offlineMediaUrls[url] ?? url;
     if (audio.src !== resolvedUrl) audio.src = resolvedUrl;
     try {
@@ -1009,6 +1014,7 @@ export default function StudioVideoEditorPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#101010] text-white selection:bg-[#FF6A00]/30">
+      <TimelineAudio comp={comp} playheadMs={playheadMs} playing={playing} urls={offlineMediaUrls} />
       <audio ref={soundtrackRef} preload="auto" className="hidden" />
       <header className="shrink-0 border-b border-white/[.08] bg-[#151515] px-3 py-2 flex flex-wrap items-center gap-2">
         <Link href="/studio" className="rounded-md px-2 py-1 text-[10px] text-white/50 hover:bg-white/[.06] hover:text-white">
@@ -1516,6 +1522,7 @@ export default function StudioVideoEditorPage() {
             </div>
           ) : (
             <>
+            <ClipMixer key={selected.id} comp={comp} clip={selected} playheadMs={playheadMs} apply={applyComp} seek={ms => setPlayhead(ms, false)} />
             <ClipInspector
               clip={selected}
               playheadLocalMs={Math.max(0, playheadMs - selected.startMs)}

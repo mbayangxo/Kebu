@@ -393,7 +393,7 @@ function syncAudioAtTime(
 
     const localMs = (timeMs - clip.startMs) * clip.speed + clip.sourceInMs;
     const xf = clipTransformAtTime(composition, clip, timeMs);
-    prepared.gain.gain.value = Math.max(0, Math.min(2, effectiveClipVolume(composition, clip.id) * xf.volume));
+    prepared.gain.gain.value = effectiveClipVolume(composition, clip.id, xf.volume);
     prepared.element.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     if (Math.abs(prepared.element.currentTime * 1000 - localMs) > 160) {
       try { prepared.element.currentTime = localMs / 1000; } catch { /* still loading */ }

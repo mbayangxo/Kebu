@@ -39,3 +39,22 @@ describe("Studio design scene transitions", () => {
     expect(composition.transitions).toEqual([]);
   });
 });
+
+it("imports a soundtrack once, trims to scenes and retains the full audio asset", () => {
+  const doc = defaultCanvasDocument("instagram_post");
+  const soundtrack = {
+    url: "https://example.org/design.wav", durationMs: 90000,
+    bpm: 120, beatsMs: [0, 500], snapToBeats: true,
+  };
+  const c = designDocumentToComposition({ ...doc, soundtrack });
+  const music = c.tracks.find(t => t.kind === "music")!;
+  const clips = c.clips.filter(clip => clip.trackId === music.id);
+  expect(clips).toHaveLength(1);
+  expect(clips[0].sourceUrl).toBe(soundtrack.url);
+  expect(clips[0].durationMs).toBeLessThan(soundtrack.durationMs);
+  expect(c.assets.find(a => a.url === soundtrack.url)?.durationMs).toBe(90000);
+  expect(c.music?.beatsMs).toEqual([0, 500]);
+  expect(c.music?.method).toBe("design_timeline");
+  const short = designDocumentToComposition({ ...doc, soundtrack: { ...soundtrack, durationMs: 700 } });
+  expect(short.clips.find(clip => clip.sourceUrl === soundtrack.url)?.durationMs).toBe(700);
+});

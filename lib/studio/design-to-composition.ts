@@ -1,5 +1,6 @@
 import type { CanvasDocument, CanvasLayer } from "@/lib/studio/canvas-document";
 import {
+  compositionClipSchema,
   emptyStudioComposition,
   newCompositionId,
   studioCompositionSchema,
@@ -104,6 +105,19 @@ export function designDocumentToComposition(doc: CanvasDocument): StudioComposit
     });
   }
 
-  c={...c,clips,keyframes,transitions,storyboard,music:doc.soundtrack?{bpm:doc.soundtrack.bpm,beatsMs:doc.soundtrack.beatsMs,downbeatsMs:[],sections:[],confidence:doc.soundtrack.confidence,method:"design",soundtrackUrl:doc.soundtrack.url,fileName:doc.soundtrack.fileName,durationMs:doc.soundtrack.durationMs,peaks:[],energyMs:[],energyValues:[],analyzedAt:doc.soundtrack.analyzedAt}:null,snapToBeats:doc.soundtrack?.snapToBeats??true};
+  // Retain the full audio asset even when the scenes end before it does.
+  if (doc.soundtrack) {
+    const { url, fileName, durationMs } = doc.soundtrack;
+    const musicTrack = c.tracks.find(t => t.kind === "music")!;
+    c.assets.push({
+      id: newCompositionId("asset"), kind: "audio", url, fileName, durationMs, provider: "upload",
+    });
+    clips.push(compositionClipSchema.parse({
+      id: newCompositionId("clip"), trackId: musicTrack.id, sourceUrl: url,
+      name: fileName?.slice(0, 120) || "Design soundtrack",
+      startMs: 0, durationMs: Math.min(durationMs, cursor),
+    }));
+  }
+  c={...c,clips,keyframes,transitions,storyboard,music:doc.soundtrack?{bpm:doc.soundtrack.bpm,beatsMs:doc.soundtrack.beatsMs,downbeatsMs:[],sections:[],confidence:doc.soundtrack.confidence,method:"design_timeline",soundtrackUrl:doc.soundtrack.url,fileName:doc.soundtrack.fileName,durationMs:doc.soundtrack.durationMs,peaks:[],energyMs:[],energyValues:[],analyzedAt:doc.soundtrack.analyzedAt}:null,snapToBeats:doc.soundtrack?.snapToBeats??true};
   return studioCompositionSchema.parse(c);
 }

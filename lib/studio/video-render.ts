@@ -214,7 +214,9 @@ function curve(c: StudioComposition, clip: CompositionClip, property: "x" | "y" 
 }
 
 function gain(c: StudioComposition, clip: CompositionClip) {
-  return `volume='clip(${curve(c, clip, "volume")},0,2)':eval=frame`;
+  const track = c.tracks.find(t => t.id === clip.trackId);
+  const level = (track?.volume ?? 1) * clamp(c.masterVolume, 0, 2);
+  return `volume='clip(clip(${curve(c, clip, "volume")},0,2)*${level},0,2)':eval=frame`;
 }
 
 /** Skip building an audio chain entirely for a clip that's silent throughout (no audio filter work, no wasted input). */
@@ -595,12 +597,14 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
       // Sample the pre-scaled (max-size) source at the point that, scaled
       // DOWN by the current ratio around the anchor, would land on (X,Y) —
       // i.e. the inverse of "shrink toward the anchor by ratio".
-      const ix = `(${cx}+(X-(${cx}))/(${ratioExpr}))`;
-      const iy = `(${cy}+(Y-(${cy}))/(${ratioExpr}))`;
-      const validExpr = `(between(${ix},0,${boxW - 1})*between(${iy},0,${boxH - 1}))`;
-      chain.push(
-        `geq=r='${validExpr}*r(${ix},${iy})':g='${validExpr}*g(${ix},${iy})':b='${validExpr}*b(${ix},${iy})':a='${validExpr}*alpha(${ix},${iy})'`,
-      );
+      // Reuse the scale within each row and plane of the geq evaluator.
+      const ix = `(${cx}+(X-(${cx}))/ld(0))`;
+      const iy = `(${cy}+(Y-(${cy}))/ld(0))`;
+      const valid = `between(${ix},0,${boxW - 1})*between(${iy},0,${boxH - 1})`;
+      // Only cache the frame-wide ratio. Pixel coordinates vary across workers.
+      const sample = (plane: string) =>
+        `if(eq(X,0),st(0,${ratioExpr}));if(${valid},${plane}(${ix},${iy}),0)`;
+      chain.push(`geq=r='${sample("r")}':g='${sample("g")}':b='${sample("b")}':a='${sample("alpha")}'`);
     }
     // Rotation keyframes: the `rotate` filter's own angle parameter correctly
     // re-evaluates per frame (confirmed by actually running it) — but its
@@ -718,13 +722,13 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
       const achain: string[] = ["asetpts=PTS-STARTPTS"];
       if (clip.speed !== 1) achain.push(atempoChain(clip.speed));
       achain.push("aformat=channel_layouts=stereo");
-      achain.push(gain(composition, clip));
       if (clip.fadeInMs > 0) achain.push(`afade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}`);
       if (clip.fadeOutMs > 0) {
         const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
         achain.push(`afade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}`);
       }
-      achain.push(`adelay=${Math.round(startSec * 1000)}|${Math.round(startSec * 1000)}`);
+      achain.push(gain(composition, clip));
+      achain.push(`adelay=${Math.round(startSec * 1000)}|${Math.round(startSec * 1000)}`, "apad", `atrim=duration=${durationSec}`);
       const alabel = `a${idx}`;
       filterParts.push(`[${idx}:a]${achain.join(",")}[${alabel}]`);
       audioLabels.push(alabel);
@@ -758,13 +762,13 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     ];
     if (clip.speed !== 1) achain.push(atempoChain(clip.speed));
     achain.push("aformat=channel_layouts=stereo");
-    achain.push(gain(composition, clip));
     if (clip.fadeInMs > 0) achain.push(`afade=t=in:st=0:d=${(clip.fadeInMs / 1000).toFixed(3)}`);
     if (clip.fadeOutMs > 0) {
       const fadeStart = Math.max(0, localDurSec - clip.fadeOutMs / 1000);
       achain.push(`afade=t=out:st=${fadeStart.toFixed(3)}:d=${(clip.fadeOutMs / 1000).toFixed(3)}`);
     }
-    achain.push(`adelay=${Math.round(startSec * 1000)}|${Math.round(startSec * 1000)}`);
+    achain.push(gain(composition, clip));
+    achain.push(`adelay=${Math.round(startSec * 1000)}|${Math.round(startSec * 1000)}`, "apad", `atrim=duration=${durationSec}`);
     const alabel = `a${idx}`;
     filterParts.push(`[${idx}:a]${achain.join(",")}[${alabel}]`);
     audioLabels.push(alabel);
@@ -776,9 +780,9 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
   inputIndex += 1;
   audioLabels.unshift(`${silentIdx}:a`);
 
-  const masterVolume = clamp(composition.masterVolume, 0, 2);
+  // Undo amix averaging. Pad every input so the divisor stays constant.
   filterParts.push(
-    `${audioLabels.map((l) => `[${l}]`).join("")}amix=inputs=${audioLabels.length}:duration=longest:dropout_transition=0,volume=${masterVolume}[aout]`,
+    `${audioLabels.map((l) => `[${l}]`).join("")}amix=inputs=${audioLabels.length}:duration=first:dropout_transition=0,volume=${audioLabels.length}[aout]`,
   );
 
   filterParts.push(`${current}format=yuv420p[vout]`);
