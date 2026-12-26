@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { readSegmentUpload } from "@/lib/create/segment-upload";
+import { readSegmentUpload, loadSegmentSource } from "@/lib/create/segment-upload";
 import { POST } from "@/app/api/create/segment/route";
 
 vi.mock("server-only", () => ({}));
@@ -32,4 +32,20 @@ it("rejects malformed or oversized working copies", () => {
   bad.writeUInt32BE(0x89504e47);
   bad.writeUInt32BE(1601,16);
   expect(() => readSegmentUpload("data:image/png;base64," + bad.toString("base64"))).toThrow();
+});
+
+it("only fetches objects from the configured storage origin", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.example");
+  const fetcher = vi.fn(async () => new Response("image"));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    await expect(loadSegmentSource("https://other.example/storage/v1/object/public/a")).rejects.toThrow();
+    await expect(loadSegmentSource("https://project.example/other")).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect((await loadSegmentSource("https://project.example/storage/v1/object/sign/a")).toString()).toBe("image");
+    expect(fetcher).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({redirect:"error"}));
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });

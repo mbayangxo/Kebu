@@ -1,4 +1,4 @@
-import { segmentSource, readSegmentUpload } from "@/lib/create/segment-upload";
+import { segmentSource, loadSegmentSource } from "@/lib/create/segment-upload";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import sharp from "sharp";
@@ -21,20 +21,9 @@ export const dynamic = "force-dynamic";
 // per-invocation serverless isolation is superseded by this.
 export const maxDuration = 60;
 
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_DIMENSION = 1600; // BiRefNet's own real cost scales sharply with pixel count
 
 const bodySchema = z.object({ imageUrl: segmentSource });
-
-async function fetchImageSafely(url: string): Promise<Buffer> {
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:") throw new Error("Image address must use https://.");
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`Could not fetch the image (${res.status}).`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength > MAX_IMAGE_BYTES) throw new Error("Image is too large.");
-  return buf;
-}
 
 /**
  * BiRefNet's real, explicit slow tier (ledger D36): the UI calling this MUST show a real
@@ -74,7 +63,7 @@ export async function POST(req: Request) {
   let pixels: Uint8ClampedArray;
   let info: { width: number; height: number };
   try {
-    const raw = readSegmentUpload(parsed.data.imageUrl) ?? await fetchImageSafely(parsed.data.imageUrl);
+    const raw = await loadSegmentSource(parsed.data.imageUrl);
     const image = sharp(raw, { limitInputPixels: 40000000 }).toColourspace("srgb").ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
     const result = await image.raw().toBuffer({ resolveWithObject: true });
     pixels = new Uint8ClampedArray(result.data.buffer, result.data.byteOffset, result.data.length);

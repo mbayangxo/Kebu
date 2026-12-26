@@ -1,4 +1,4 @@
-import { segmentSource, readSegmentUpload } from "@/lib/create/segment-upload";
+import { segmentSource, loadSegmentSource } from "@/lib/create/segment-upload";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import sharp from "sharp";
@@ -10,7 +10,6 @@ import { autoSegmentAtPoint, autoSegmentPortrait } from "@/lib/create/segmentati
 
 export const dynamic = "force-dynamic";
 
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_DIMENSION = 2000; // real inference cost scales with pixel count; see D36 investigation
 
 const bodySchema = z.object({
@@ -18,21 +17,6 @@ const bodySchema = z.object({
   mode: z.enum(["portrait", "point"]),
   point: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
 }).refine((v) => v.mode !== "point" || Boolean(v.point), { message: "A point is required for mode \"point\".", path: ["point"] });
-
-/** Minimal, honest safety gate on the source image — not a full trusted-host allowlist system
- * (lib/create/reference-images.ts's richer fetcher is a reasonable future consolidation point
- * once that module exists on this branch); https-only, size-capped, short timeout. */
-async function fetchImageSafely(url: string): Promise<Buffer> {
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:") throw new Error("Image address must use https://.");
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`Could not fetch the image (${res.status}).`);
-  const contentLength = Number(res.headers.get("content-length") ?? "0");
-  if (contentLength && contentLength > MAX_IMAGE_BYTES) throw new Error("Image is too large.");
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength > MAX_IMAGE_BYTES) throw new Error("Image is too large.");
-  return buf;
-}
 
 /**
  * Automatic-segmentation entry point — Professional Photography and Imaging Studio's
@@ -73,7 +57,7 @@ export async function POST(req: Request) {
   const { imageUrl, mode, point } = parsed.data;
 
   try {
-    const raw = readSegmentUpload(imageUrl) ?? await fetchImageSafely(imageUrl);
+    const raw = await loadSegmentSource(imageUrl);
     const image = sharp(raw, { limitInputPixels: 40000000 }).toColourspace("srgb").ensureAlpha().resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true });
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
     const pixels = new Uint8ClampedArray(data.buffer, data.byteOffset, data.length);
