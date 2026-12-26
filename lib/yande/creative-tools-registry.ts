@@ -4,6 +4,7 @@ import type { CanvasLayer } from "@/lib/studio/canvas-document";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
+import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
 
 /**
  * Registers this slice's two real, already-shipped Yandé creative tools
@@ -43,5 +44,18 @@ registerYandeCreativeTool<CanvasLayer, typeof canvasEditPatchSchema>({
   applyPatch: (state, patch): YandeCreativeEditResult<CanvasLayer> => {
     const result = applyCanvasEditPatch(state, patch);
     return result.ok ? { ok: true, state: result.layer } : result;
+  },
+});
+
+// The first genuinely NEW capability wired through the shared interface —
+// proving it generalizes beyond the two that already existed and already
+// worked (docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md §12).
+registerYandeCreativeTool<InteractionActionEditState, typeof interactionActionEditPatchSchema>({
+  capability: "interaction_action",
+  patchSchema: interactionActionEditPatchSchema,
+  buildPrompt: buildInteractionActionEditSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<InteractionActionEditState> => {
+    const result = applyInteractionActionEditPatch(state, patch);
+    return result.ok ? { ok: true, state: { ...state, current: result.action } } : result;
   },
 });
