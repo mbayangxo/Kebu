@@ -18,7 +18,9 @@ import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREE
  */
 
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+/** Exported so other modules (e.g. lib/yande/immersive-space-edit.ts) validate the same hex
+ * color shape rather than duplicating this regex and risking drift. */
+export const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 /**
  * A stable key for one vertex-position GROUP on an imported model's own

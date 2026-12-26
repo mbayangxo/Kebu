@@ -1,10 +1,17 @@
 import "server-only";
 import type { NativeParallax } from "@/lib/creative-core";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
+import type { ImmersiveSpace } from "@/lib/create/immersive-space";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
 import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
+import {
+  immersiveSpaceEditPatchSchema,
+  buildImmersiveSpaceEditSystemPrompt,
+  applyImmersiveSpaceEditPatch,
+  authorizeImmersiveSpaceEdit,
+} from "./immersive-space-edit";
 
 /**
  * Registers this slice's two real, already-shipped Yandé creative tools
@@ -58,4 +65,19 @@ registerYandeCreativeTool<InteractionActionEditState, typeof interactionActionEd
     const result = applyInteractionActionEditPatch(state, patch);
     return result.ok ? { ok: true, state: { ...state, current: result.action } } : result;
   },
+});
+
+// Closes the D32 audit's single largest confirmed gap: 3D had zero Yandé access across every
+// dimension except manual availability and persistence. The first capability wired through
+// this interface whose real state is a specific project's row (not client-held) — the first to
+// genuinely need, and use, `authorize`.
+registerYandeCreativeTool<ImmersiveSpace, typeof immersiveSpaceEditPatchSchema>({
+  capability: "immersive_space",
+  patchSchema: immersiveSpaceEditPatchSchema,
+  buildPrompt: buildImmersiveSpaceEditSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<ImmersiveSpace> => {
+    const result = applyImmersiveSpaceEditPatch(state, patch);
+    return result.ok ? { ok: true, state: result.space } : result;
+  },
+  authorize: authorizeImmersiveSpaceEdit,
 });
