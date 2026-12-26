@@ -43,7 +43,8 @@
 // Node built-in imports (`node:os`, `node:fs`) would also fail a client bundle immediately.
 import os from "node:os";
 import path from "node:path";
-import { fullMask, type Mask, type Rgba } from "./cutout-mask";
+import { decontaminateEdges, fullMask, type Mask, type Rgba } from "./cutout-mask";
+import { runBiRefNetCore } from "./segmentation-birefnet-core";
 
 export type SegmentationModel = "modnet-portrait" | "slimsam-point" | "birefnet-salient";
 
@@ -183,8 +184,12 @@ export async function autoSegmentAtPoint(pixels: Rgba, width: number, height: nu
  */
 export async function runSalientSegmentationInWorker(pixels: Rgba, width: number, height: number): Promise<SegmentationResult> {
   const t0 = Date.now();
-  const segmenter = await getSegmentationPipeline("onnx-community/BiRefNet_lite-ONNX", "fp16");
-  const [{ mask }] = await segmenter(await rgbaToRawImage(pixels, width, height));
+  // Shared with the real, separate child-process worker (segmentation-worker-process.ts +
+  // scripts/run-salient-segmentation-worker.mjs) — one real implementation, imported by both, not
+  // a second pipeline. This in-process call itself is used only by this module's own tests and by
+  // any caller that has already decided to accept same-process risk; the real API route
+  // (app/api/create/segment/salient) goes through the process-isolated path instead.
+  const mask = await runBiRefNetCore(pixels, width, height, segmentationModelCacheDir());
   const result = await maskFromPipelineOutput(mask, width, height);
   return { mask: result, model: "birefnet-salient", elapsedMs: Date.now() - t0 };
 }
@@ -212,3 +217,93 @@ export function defaultMaskForUnknownSubject(width: number, height: number): Mas
   // (nothing removed) is the only output that doesn't *pretend* a background was identified.
   return fullMask(width, height);
 }
+
+/**
+ * The real, customer-facing "quick" vs "professional" distinction. Both modes run the exact same
+ * segmentation model — "professional" is never a different, slower model, only an explicit extra
+ * finishing step on top of the same mask:
+ *   - "quick": the raw mask only (what every mode already produced before this was added).
+ *   - "professional": additionally runs `decontaminateEdges` (lib/create/cutout-mask.ts) over the
+ *     mask's real semi-transparent edge band, removing the old-background colour spill that is
+ *     physically mixed into soft/feathered edge pixels (hair, fine fabric). Confirmed by direct
+ *     inspection that neither MODNet's nor BiRefNet's own output already does this — both only
+ *     ever return an alpha-style mask, never decontaminated RGB — so this is a genuinely separate,
+ *     previously-missing step, not a relabelling of something the models already did.
+ */
+export type ExtractionMode = "quick" | "professional";
+
+export interface ExtractionResult extends SegmentationResult {
+  mode: ExtractionMode;
+  /** Only present for "professional": the same pixels with edge-band colour decontamination
+   * applied. Absent for "quick" — callers must not assume this field exists and fall back to the
+   * original pixels unmodified, exactly as "quick" promises. */
+  decontaminatedPixels?: Rgba;
+}
+
+export async function extractSubject(
+  pixels: Rgba,
+  width: number,
+  height: number,
+  segment: () => Promise<SegmentationResult>,
+  mode: ExtractionMode,
+): Promise<ExtractionResult> {
+  const result = await segment();
+  if (mode === "quick") return { ...result, mode };
+  const decontaminatedPixels = decontaminateEdges(pixels, result.mask, width, height);
+  return { ...result, mode, decontaminatedPixels };
+}
+
+/**
+ * Batch processing with bounded memory (ledger D36 gap): runs several subjects' segmentation in
+ * one customer action (e.g. "extract every photo in this product shoot") without ever holding
+ * more than `concurrency` models' worth of memory in flight at once. The two synchronous models
+ * (MODNet, SlimSAM) are cheap enough to run a few at a time; BiRefNet is NOT — a real OOM was
+ * reproduced running just TWO BiRefNet images in one process during the D36 investigation, so a
+ * BiRefNet batch must default to true one-at-a-time, never the same concurrency a portrait/point
+ * batch could safely use. Each item's own success or failure is reported independently — one
+ * failing image (including a real "killed" outcome from the worker-process path) never aborts or
+ * corrupts the rest of the batch, and never silently drops a result.
+ */
+export interface BatchSegmentationItem<T> {
+  id: string;
+  input: T;
+}
+
+export interface BatchSegmentationOutcome {
+  id: string;
+  ok: boolean;
+  result?: SegmentationResult;
+  error?: string;
+}
+
+export async function batchSegment<T>(
+  items: BatchSegmentationItem<T>[],
+  run: (input: T) => Promise<SegmentationResult>,
+  concurrency: number,
+): Promise<BatchSegmentationOutcome[]> {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new RangeError("concurrency must be a positive integer.");
+  }
+  const outcomes: BatchSegmentationOutcome[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      const item = items[i];
+      try {
+        const result = await run(item.input);
+        outcomes[i] = { id: item.id, ok: true, result };
+      } catch (err) {
+        outcomes[i] = { id: item.id, ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  }
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return outcomes;
+}
+
+/** BiRefNet's own, stricter default — never the general `batchSegment` default, given the real
+ * OOM this exact model reproduced at concurrency 2 in this sandbox during the D36 investigation. */
+export const BIREFNET_BATCH_CONCURRENCY = 1;
