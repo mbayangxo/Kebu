@@ -204,3 +204,37 @@ test.describe("Cutout Studio", () => {
     });
   });
 });
+
+test("automatic selection accepts the working image, supports undo and preserves edits on failure", async ({ page }) => {
+  await page.goto(FIXTURE, { waitUntil: "networkidle" });
+  const dialog = page.getByRole("dialog", { name: "Cut out a photo" });
+  const maskPngBase64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 400;
+    c.height = 300;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, 400, 300);
+    ctx.fillStyle = "white";
+    ctx.fillRect(90, 60, 220, 180);
+    return c.toDataURL().split(",")[1];
+  });
+  await page.route("**/api/create/segment", async route => {
+    const data = route.request().postDataJSON();
+    expect(data.imageUrl).toMatch(/^data:image\/png;base64,/);
+    if (data.mode === "point") expect(data.point.x).toBeCloseTo(200, -1);
+    await route.fulfill({ json: { width: 400, height: 300, maskPngBase64 } });
+  });
+  await dialog.getByRole("button", { name: "Select portrait" }).click();
+  await expect.poll(() => alphaAt(page, 0.02, 0.02)).toBe(0);
+  await dialog.getByRole("button", { name: /Undo/i }).click();
+  await expect.poll(() => alphaAt(page, 0.02, 0.02)).toBe(255);
+  await dialog.getByRole("button", { name: "Select object" }).click();
+  await dialog.locator("canvas").click();
+  await expect.poll(() => alphaAt(page, 0.02, 0.02)).toBe(0);
+  await page.route("**/api/create/segment/salient", route => route.fulfill({ status: 503 }));
+  await dialog.getByRole("button", { name: "Select main subject" }).click();
+  await expect(dialog.locator("[data-cutout-status=error]")).toContainText("Selection unavailable");
+  expect(await alphaAt(page, 0.02, 0.02)).toBe(0);
+  expect(await alphaAt(page, 0.5, 0.5)).toBe(255);
+});
