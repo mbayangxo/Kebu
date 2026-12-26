@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 import { interactivityOf, kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
 import { dispatch, initialRuntime, type Effect } from "@/lib/create/space-interactions";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
-import { RegistrationForm } from "@/app/components/create/registration-form";
-import { registrationConfirmationCode, registrationSeat, type RegistrationField, type RegistrationValues } from "@/lib/create/space-registration";
+import { BoardingRegistration, PassDownload } from "./boarding-registration";
+import { registrationConfirmationCode, registrationSeat, type RegistrationValues } from "@/lib/create/space-registration";
 import STILLS from "@/lib/create/kdirection-cabin-stills.json";
 import "./cabin.css";
 
@@ -61,15 +61,6 @@ const STOPS: Stop[] = [
   },
 ];
 
-/**
- * Real registration fields for the boarding pass (ledger D26's
- * complimentary path) — a boarding pass reasonably needs just the
- * passenger's name; a different business wiring the same open-panel
- * primitive would configure its own fields, which is the actual point:
- * nothing here is hardcoded into the platform, only into this one site's
- * own content.
- */
-const BOARDING_FIELDS: RegistrationField[] = [{ id: "name", label: "Passenger name", type: "text", required: true }];
 
 type Still = (typeof STILLS.stills.landscape)[number];
 
@@ -311,6 +302,7 @@ export function Cabin() {
                   <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
                   <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat(registration)}</dd></div>
                 </dl>
+                <PassDownload name={registration.name} />
               </div>
               {/* The stub shows this visitor's own real confirmation code — a real
                   airline-pass convention (a booking reference on the tear-off
@@ -323,7 +315,7 @@ export function Cabin() {
               <div className="kd-pass-main">
                 <small>Boarding pass · K Direction</small>
                 <strong>Register to print your pass</strong>
-                <RegistrationForm fields={BOARDING_FIELDS} submitLabel="Print boarding pass" onSubmit={setRegistration} />
+                <BoardingRegistration onPass={setRegistration} />
               </div>
             </aside>
           )
