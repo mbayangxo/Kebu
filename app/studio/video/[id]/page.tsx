@@ -1,7 +1,7 @@
 "use client";
 
 import { YandeTimeline } from "@/app/components/studio/yande-timeline";
-import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { ClipKey, previewFilters } from "@/app/components/studio/clip-key";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
 import { VideoBrandKitPanel } from "@/app/components/studio/video-brand-kit-panel";
@@ -36,7 +36,7 @@ import {
 } from "@/lib/studio/composition";
 import { buildQuickEditMontage, quickEditSummary } from "@/lib/studio/quick-edit";
 import { nestProjectAsClip } from "@/lib/studio/nested-sequence";
-import { cssFilterFromGrade } from "@/lib/studio/clip-color";
+import { videoLooks } from "@/lib/studio/video-color";
 import { analyzeMusicFromUrl } from "@/lib/studio/music-analysis";
 import {
   applyAudioReactivePreset,
@@ -529,11 +529,7 @@ export default function StudioVideoEditorPage() {
       : `translate(${xf.x * scaleToPreview}px, ${xf.y * scaleToPreview}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
     el.volume = Math.min(1, effectiveClipVolume(comp, clip.id, xf.volume));
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
-    el.style.filter = cssFilterFromGrade({
-      brightness: clip.brightness ?? 0,
-      contrast: clip.contrast ?? 0,
-      saturation: clip.saturation ?? 0,
-    });
+    el.style.filter = previewFilters(clip);
     try {
       if (Math.abs(el.currentTime * 1000 - local) > 200) el.currentTime = local / 1000;
     } catch {
@@ -1412,6 +1408,9 @@ export default function StudioVideoEditorPage() {
                 aspectRatio: `${comp.width} / ${comp.height}`,
               }}
             >
+              <svg width="0" height="0" className="absolute" aria-hidden="true"><defs>
+                {comp.clips.filter(c => c.chromaEnabled).map(c => <ClipKey key={c.id} clip={c} />)}
+              </defs></svg>
               <video ref={videoPreviewRef} data-preview-clip-main className="absolute inset-0 w-full h-full object-contain" playsInline />
               {(() => {
                 // Every other picture clip on screen (overlays, image clips, the other
@@ -1781,7 +1780,7 @@ function SemanticDesignVideoLayer({
             marginTop: `${(-cropY / cropH) * 100}%`,
             objectFit: "fill",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: mediaFilterCss(layer) ?? "none",
+            filter: previewFilters(clip),
           }}
         />
       </div>
@@ -1802,7 +1801,7 @@ function SemanticDesignVideoLayer({
             height: "100%",
             objectFit: layer.objectFit ?? "cover",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: mediaFilterCss(layer) ?? "none",
+            filter: previewFilters(clip),
           }}
         />
       </div>
@@ -2091,6 +2090,19 @@ function ClipInspector({
       </label>
 
       <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 pt-1">Color</p>
+      <div className="flex flex-wrap gap-1">
+        {Object.entries(videoLooks).map(([label, look]) =>
+          <button key={label} type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20"
+            aria-label={"Apply " + label + " color grade"} onClick={() => onChange(look)}>{label}</button>)}
+      </div>
+      <label className="block">Hue · {clip.hueDegrees ?? 0}°
+        <input className="w-full" aria-label="Hue rotation" type="range" min={-180} max={180}
+          value={clip.hueDegrees ?? 0} onChange={e => onChange({hueDegrees:e.currentTarget.valueAsNumber})} />
+      </label>
+      <label className="block">Sepia · {Math.round((clip.sepia ?? 0)*100)}%
+        <input className="w-full" aria-label="Sepia strength" type="range" min={0} max={1} step={0.01}
+          value={clip.sepia ?? 0} onChange={e => onChange({sepia:e.currentTarget.valueAsNumber})} />
+      </label>
       <label className="block opacity-80">
         Brightness
         <input
@@ -2135,7 +2147,7 @@ function ClipInspector({
           checked={Boolean(clip.chromaEnabled)}
           onChange={(e) => onChange({ chromaEnabled: e.target.checked })}
         />
-        Enable (preview uses key color; full canvas keying in export later)
+        Remove key color
       </label>
       <label className="block opacity-80">
         Key color
@@ -2270,7 +2282,7 @@ function PreviewMediaLayer({ layer, zIndex, playheadMs, playing, previewScale, s
     position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex,
     opacity: layer.opacity,
     transform: `translate(${layer.x * previewScale}px, ${layer.y * previewScale}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`,
-    filter: cssFilterFromGrade({ brightness: clip.brightness ?? 0, contrast: clip.contrast ?? 0, saturation: clip.saturation ?? 0 }),
+    filter: previewFilters(clip),
     pointerEvents: "none",
   };
   return layer.media === "image"

@@ -101,6 +101,7 @@ export const canvasLayerSchema = z.object({
 export type CanvasLayer = z.infer<typeof canvasLayerSchema>;
 
 export const canvasPageSchema = z.object({
+  speakerNotes: z.string().max(4000).optional(),
   id: z.string().trim().min(1).max(40),
   name: z.string().trim().max(80).default("Page"),
   width: z.number().int().min(200).max(4096),
@@ -337,7 +338,7 @@ export function patchLayerInPage(
 export function updatePage(
   doc: CanvasDocument,
   pageId: string,
-  patch: Partial<Pick<CanvasPage, "name" | "width" | "height" | "backgroundColor" | "layers" | "durationMs" | "transitionKind" | "transitionDurationMs">>,
+  patch: Partial<Pick<CanvasPage, "speakerNotes" | "name" | "width" | "height" | "backgroundColor" | "layers" | "durationMs" | "transitionKind" | "transitionDurationMs">>,
 ): CanvasDocument {
   const pages = doc.pages.map((p) => (p.id === pageId ? { ...p, ...patch } : p));
   const active = pages.find((p) => p.id === pageId) ?? pages[0]!;

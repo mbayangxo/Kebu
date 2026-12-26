@@ -1667,3 +1667,26 @@ test("a failed suggestion shows a plain error and never writes or crashes the ed
   expect(fixture.writes).toHaveLength(0);
   expect(fixture.errors).toEqual([]);
 });
+
+test("presenter navigates slides and reopens saved speaker notes with notes hidden initially", async ({page}) => {
+  const fixture = await setup(page,{twoPages:true});
+  const present = page.getByRole("button",{name:"Present",exact:true});
+  await present.click();
+  const show = page.getByRole("dialog",{name:"Slide show"});
+  await expect(show.getByRole("img")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(show.getByText("2 / 2")).toBeVisible();
+  await show.getByRole("button",{name:"Notes"}).click();
+  await show.getByLabel("Speaker notes").fill("Introduce the collection");
+  await show.getByRole("button",{name:"Exit show"}).click();
+  await expect.poll(() => fixture.server().canvas?.pages[1].speakerNotes).toBe("Introduce the collection");
+  await page.reload();
+  await present.click();
+  await expect(show.getByLabel("Speaker notes")).toHaveCount(0);
+  await show.getByRole("button",{name:"Next slide"}).click();
+  await show.getByRole("button",{name:"Notes"}).click();
+  await expect(show.getByLabel("Speaker notes")).toHaveValue("Introduce the collection");
+  await page.keyboard.press("Escape");
+  await expect(show).not.toBeVisible();
+  expect(fixture.errors).toEqual([]);
+});

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { SlideShow } from "@/app/components/studio/slide-show";
 import {exportEditableSvg} from "@/lib/studio/vector-export";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -1037,6 +1038,7 @@ export default function StudioEditorPage() {
           <Link href="/dashboard" className="shrink-0 text-[9px] font-semibold text-white/55 no-underline">← Kebu</Link><span className="text-white/15">|</span><Link href="/studio" className="shrink-0 text-[11px] font-semibold text-white no-underline">Studio</Link>
           <span className="text-[10px] text-white/60">Design</span>
           <nav aria-label="Studio navigation" className="ml-auto flex items-center gap-4 text-[11px] text-white/70">
+            <SlideShow doc={doc} resolve={documentWithResolvedMedia} activeId={activePageId} edit={canEdit ? onChangeDoc : undefined} />
             <Link href="/studio">Projects</Link><Link href="/studio/templates">Templates</Link>
           </nav>
         </div>

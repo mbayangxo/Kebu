@@ -1,3 +1,4 @@
+import { mp4ClipFilters } from "./video-color";
 /**
  * Kebu Studio — real server-side NLE render.
  *
@@ -574,6 +575,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
     else chain.push(`setpts=PTS-STARTPTS`);
     chain.push(`scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`);
     chain.push("format=rgba");
+    chain.push(...mp4ClipFilters(clip));
     if (scaleKeyframed) {
       // Anchor matches the browser exactly (see the module doc comment): a
       // design-layer clip translates to (x,y) and scales from there, so its

@@ -104,6 +104,8 @@ export const compositionClipSchema = z.object({
     .default("#00FF00"),
   chromaSimilarity: z.number().min(0.05).max(1).optional().default(0.4),
   /** Basic color grade */
+  hueDegrees: z.number().min(-180).max(180).optional(),
+  sepia: z.number().min(0).max(1).optional(),
   brightness: z.number().min(-1).max(1).optional().default(0),
   contrast: z.number().min(-1).max(1).optional().default(0),
   saturation: z.number().min(-1).max(1).optional().default(0),

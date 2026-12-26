@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import { spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { compositionClipSchema, emptyStudioComposition, studioCompositionSchema } from "@/lib/studio/composition";
+import { clipFilters, keyFramePixels, mp4ClipFilters, videoLooks } from "@/lib/studio/video-color";
+import { FFMPEG_PATH, renderCompositionToVideoFile } from "@/lib/studio/video-render";
+
+function scene() {
+  const c = emptyStudioComposition({width:320, height:240});
+  c.clips = ["red","blue"].map((name,i) => compositionClipSchema.parse({
+    id:name, trackId:c.tracks.find(t => t.kind === "video")!.id, name,
+    startMs: i*500, durationMs:500, sourceUrl:"https://example.org/"+name+".png",
+  }));
+  return c;
+}
+
+test("grade bounds, reset, and saved hue and sepia", () => {
+  const clip = scene().clips[0];
+  expect(mp4ClipFilters(clip)).toEqual([]);
+  expect(compositionClipSchema.safeParse({...clip, hueDegrees:181}).success).toBe(false);
+  expect(compositionClipSchema.safeParse({...clip, sepia:-1}).success).toBe(false);
+  const graded = compositionClipSchema.parse({...clip,...videoLooks.Amber});
+  expect(clipFilters(graded)).toContain("hue-rotate(-6deg) sepia(0.35)");
+  expect(mp4ClipFilters({...graded, ...videoLooks.Original})).toEqual([]);
+});
+
+test("keying keeps the source alpha on non-key pixels", () => {
+  const data = new Uint8ClampedArray([0,255,0,255, 255,0,0,120]);
+  keyFramePixels(data,{...scene().clips[0],chromaEnabled:true});
+  expect(Array.from(data)).toEqual([0,255,0,0,255,0,0,120]);
+});
+
+test("decoded MP4 contains the saved grade and key removal", async () => {
+  const c = scene();
+  Object.assign(c.clips[0],videoLooks.Noir);
+  Object.assign(c.clips[1],videoLooks.Amber,{chromaEnabled:true,chromaColor:"#1428e6",chromaSimilarity:0.1});
+  const dir = await mkdtemp(join(tmpdir(),"studio-grade-"));
+  try {
+    const rendered = await renderCompositionToVideoFile(studioCompositionSchema.parse(JSON.parse(JSON.stringify(c))), {
+      outputDir:dir, outputName:"grade", resolveSource:async clip => ({path:resolve("public/demo/studio/"+clip.id+"-160x90.png")}),
+    });
+    if (!rendered.ok) throw Error(rendered.error);
+    const rgb = (time:string) => {
+      const r=spawnSync(FFMPEG_PATH, ["-v","error","-ss",time,"-i",rendered.outputPath,"-frames:v","1","-vf","crop=32:32,scale=1:1","-f","rawvideo","-pix_fmt","rgb24","-"]);
+      expect(r.status).toBe(0);
+      expect(r.stdout.length).toBe(3);
+      return Array.from(r.stdout);
+    };
+    const red = rgb("0.2");
+    expect(Math.max(...red)-Math.min(...red)).toBeLessThan(8);
+    expect(red[0]).toBeGreaterThan(15);
+    expect(red[0]).toBeLessThan(60);
+    expect(Math.max(...rgb("0.75"))).toBeLessThan(30);
+  } finally {
+    await rm(dir,{recursive:true,force:true});
+  }
+},30000);
