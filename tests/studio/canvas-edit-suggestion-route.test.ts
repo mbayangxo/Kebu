@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 
 const { requireUser, yandeStructured, yandeConfigured, builderRateLimit } = vi.hoisted(() => ({
   requireUser: vi.fn(),
