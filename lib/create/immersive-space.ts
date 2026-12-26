@@ -53,7 +53,10 @@ export type SpaceMaterial = z.infer<typeof materialSchema>;
 export const TIMES_OF_DAY = ["day", "sunset", "night"] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 
-const aircraftLayout = z.object({
+// Exported (alongside `hex` above) so other modules — e.g. lib/yande/immersive-space-edit.ts —
+// build a patch schema from these exact bounds via .partial(), rather than duplicating them and
+// risking drift.
+export const aircraftLayout = z.object({
   kind: z.literal("aircraft"),
   rows: z.number().int().min(1).max(8),
   /** Distance between seat rows. */
@@ -65,7 +68,7 @@ const aircraftLayout = z.object({
   door: z.boolean(),
 });
 
-const roomLayout = z.object({
+export const roomLayout = z.object({
   kind: z.literal("room"),
   tableRows: z.number().int().min(0).max(6),
   tableCols: z.number().int().min(0).max(6),

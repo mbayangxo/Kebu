@@ -40,11 +40,38 @@ describe("immersiveSpaceEditPatchSchema", () => {
     expect(immersiveSpaceEditPatchSchema.safeParse({ materials: { floor: { roughness: 1.5 } } }).success).toBe(false);
   });
 
-  it("has no field at all for shell, layout, objects or stills — those stay visual-editor-only for this first slice", () => {
-    const result = immersiveSpaceEditPatchSchema.safeParse({ shell: { length: 20 }, objects: [] });
+  it("has no field at all for shell or stills — those stay visual-editor-only for every slice", () => {
+    const result = immersiveSpaceEditPatchSchema.safeParse({ shell: { length: 20 }, stills: {} });
     // Unknown keys are stripped by a plain z.object(), not rejected — the real guarantee is
     // that the *parsed output* never carries them through to applyPatch at all.
-    expect(result.success && !("shell" in result.data) && !("objects" in result.data)).toBe(true);
+    expect(result.success && !("shell" in result.data) && !("stills" in result.data)).toBe(true);
+  });
+
+  it("accepts a bounded layout patch for either real kind, requiring kind to be stated", () => {
+    expect(immersiveSpaceEditPatchSchema.safeParse({ layout: { kind: "aircraft", rows: 6, facing: "forward" } }).success).toBe(true);
+    expect(immersiveSpaceEditPatchSchema.safeParse({ layout: { kind: "room", tableRows: 3 } }).success).toBe(true);
+    expect(immersiveSpaceEditPatchSchema.safeParse({ layout: { rows: 6 } }).success).toBe(false); // kind is required
+  });
+
+  it("rejects layout fields outside their real bounded ranges", () => {
+    expect(immersiveSpaceEditPatchSchema.safeParse({ layout: { kind: "aircraft", rows: 12 } }).success).toBe(false);
+    expect(immersiveSpaceEditPatchSchema.safeParse({ layout: { kind: "room", tableRows: 10 } }).success).toBe(false);
+  });
+
+  it("strips a layout field that doesn't belong to the stated kind — the real cross-kind-field mixup check happens in applyPatch, not here", () => {
+    const result = immersiveSpaceEditPatchSchema.safeParse({ layout: { kind: "aircraft", tableRows: 2 } });
+    expect(result.success && result.data.layout?.kind === "aircraft" && !("tableRows" in result.data.layout)).toBe(true);
+  });
+
+  it("accepts a bounded per-object patch and rejects a malformed id or out-of-enum material", () => {
+    expect(immersiveSpaceEditPatchSchema.safeParse({ objects: [{ id: "bench", material: "wood", label: "Oak bench" }] }).success).toBe(true);
+    expect(immersiveSpaceEditPatchSchema.safeParse({ objects: [{ id: "bad id with spaces", material: "wood" }] }).success).toBe(false);
+    expect(immersiveSpaceEditPatchSchema.safeParse({ objects: [{ id: "bench", material: "chrome" }] }).success).toBe(false);
+  });
+
+  it("has no field for an object's position, rotation, size, type, animation or model data — only material/label", () => {
+    const result = immersiveSpaceEditPatchSchema.safeParse({ objects: [{ id: "bench", position: [0, 0, 0], type: "sofa" }] });
+    expect(result.success && !("position" in (result.data.objects?.[0] ?? {})) && !("type" in (result.data.objects?.[0] ?? {}))).toBe(true);
   });
 });
 
@@ -61,6 +88,24 @@ describe("buildImmersiveSpaceEditSystemPrompt", () => {
   it("names every real material key so Yandé never has to invent one", () => {
     const prompt = buildImmersiveSpaceEditSystemPrompt(mediaGallery(), "darken the wood");
     expect(prompt).toContain("shell, trim, floor, upholstery, accent, wood, metal, light");
+  });
+
+  it("names this space's real current layout kind and only that kind's real bounded fields", () => {
+    const space = mediaGallery(); // real layout.kind === "room"
+    const prompt = buildImmersiveSpaceEditSystemPrompt(space, "add two more rows of tables");
+    expect(prompt).toContain('layout is "room"');
+    expect(prompt).toContain("tableRows (0-6)");
+    expect(prompt).not.toContain("rowPitch"); // the OTHER kind's fields never appear
+    expect(prompt).toContain("cannot switch to the other layout kind");
+  });
+
+  it("lists this space's real existing objects (id/type/material/label) so Yandé never invents one", () => {
+    const space = mediaGallery();
+    const prompt = buildImmersiveSpaceEditSystemPrompt(space, "retexture the bench");
+    expect(prompt).toContain('"id":"bench"');
+    expect(prompt).toContain('"type":"sofa"');
+    expect(prompt).toContain('"id":"art-left"');
+    expect(prompt).toContain('"material":"wood"');
   });
 });
 
@@ -115,6 +160,57 @@ describe("applyImmersiveSpaceEditPatch", () => {
   it("is the honest no-op when the patch is empty", () => {
     const space = mediaGallery();
     expect(applyImmersiveSpaceEditPatch(space, {})).toEqual({ ok: true, space });
+  });
+
+  it("merges a bounded layout patch into the current same-kind layout", () => {
+    const space = mediaGallery(); // real layout.kind === "room"
+    const result = applyImmersiveSpaceEditPatch(space, { layout: { kind: "room", tableRows: 2, tableCols: 3 } });
+    expect(result.ok).toBe(true);
+    if (result.ok && result.space.layout.kind === "room") {
+      expect(result.space.layout.tableRows).toBe(2);
+      expect(result.space.layout.tableCols).toBe(3);
+      // Untouched room fields stay exactly as they were.
+      expect(result.space.layout.pendants).toBe(space.layout.kind === "room" ? space.layout.pendants : undefined);
+    }
+  });
+
+  it("rejects switching the layout's kind — a structural change this capability does not attempt", () => {
+    const space = mediaGallery(); // real layout.kind === "room"
+    const result = applyImmersiveSpaceEditPatch(space, { layout: { kind: "aircraft", rows: 4 } });
+    expect(result).toEqual({ ok: false, error: 'This space\'s layout is "room" — it cannot be switched to "aircraft".' });
+  });
+
+  it("re-skins a real existing object's material and label without touching its position, type or anything else", () => {
+    const space = mediaGallery();
+    const bench = space.objects.find((o) => o.id === "bench")!;
+    const result = applyImmersiveSpaceEditPatch(space, { objects: [{ id: "bench", material: "wood", label: "Oak bench" }] });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const updated = result.space.objects.find((o) => o.id === "bench")!;
+      expect(updated.material).toBe("wood");
+      expect(updated.label).toBe("Oak bench");
+      expect(updated.position).toEqual(bench.position);
+      expect(updated.type).toBe(bench.type);
+      expect(updated.rotationY).toBe(bench.rotationY);
+    }
+  });
+
+  it("leaves every other object untouched when only one object is patched", () => {
+    const space = mediaGallery();
+    const result = applyImmersiveSpaceEditPatch(space, { objects: [{ id: "bench", material: "wood" }] });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      for (const original of space.objects) {
+        if (original.id === "bench") continue;
+        expect(result.space.objects.find((o) => o.id === original.id)).toEqual(original);
+      }
+    }
+  });
+
+  it("rejects a hallucinated object id — a check the native schema alone cannot perform", () => {
+    const space = mediaGallery();
+    const result = applyImmersiveSpaceEditPatch(space, { objects: [{ id: "a-sofa-that-does-not-exist", material: "wood" }] });
+    expect(result).toEqual({ ok: false, error: 'Object "a-sofa-that-does-not-exist" does not exist in this space.' });
   });
 
   it("runs the full real validator (parseImmersiveSpace), not just the bare schema — rejects a merge that would leave materials incomplete", () => {
