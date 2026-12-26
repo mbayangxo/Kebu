@@ -2,8 +2,11 @@
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
+import { interactivityOf, kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
+import { dispatch, initialRuntime, type Effect } from "@/lib/create/space-interactions";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
+import { RegistrationForm } from "@/app/components/create/registration-form";
+import { registrationConfirmationCode, registrationSeat, type RegistrationField, type RegistrationValues } from "@/lib/create/space-registration";
 import STILLS from "@/lib/create/kdirection-cabin-stills.json";
 import "./cabin.css";
 
@@ -41,7 +44,7 @@ type Stop = {
 const STOPS: Stop[] = [
   { id: "cabin", title: "Cabin", heading: "Welcome aboard", body: "Flight KD001. Look around, then pick a seat, a window or the cabin door." },
   {
-    id: "artists", title: "Artists", heading: "May Lècor", body: "Seat 1A · New York → Dakar · KD001. Your boarding pass is printing.",
+    id: "artists", title: "Artists", heading: "May Lècor", body: "New York → Dakar · KD001. Register below and your own boarding pass prints with your seat.",
     link: { label: "Enter May’s world", href: "https://www.maylecor.com/" },
   },
   {
@@ -57,6 +60,16 @@ const STOPS: Stop[] = [
     link: { label: "Contact the team", href: "https://www.k-direction.com/contact" },
   },
 ];
+
+/**
+ * Real registration fields for the boarding pass (ledger D26's
+ * complimentary path) — a boarding pass reasonably needs just the
+ * passenger's name; a different business wiring the same open-panel
+ * primitive would configure its own fields, which is the actual point:
+ * nothing here is hardcoded into the platform, only into this one site's
+ * own content.
+ */
+const BOARDING_FIELDS: RegistrationField[] = [{ id: "name", label: "Passenger name", type: "text", required: true }];
 
 type Still = (typeof STILLS.stills.landscape)[number];
 
@@ -98,7 +111,18 @@ export function Cabin() {
   const [view, setView] = useState<View>("3d");
   const [time, setTime] = useState<TimeOfDay>("day");
   const [baseSpace] = useState<ImmersiveSpace>(() => kdirectionAircraft());
-  const space = useMemo<ImmersiveSpace>(() => ({ ...baseSpace, time }), [baseSpace, time]);
+  const space = useMemo<ImmersiveSpace>(() => ({
+    ...baseSpace,
+    time,
+    // A real dispatch-driven rule (ledger D34's open-panel primitive,
+    // reusing the exact same `dispatch()` every other space interaction
+    // already goes through) — replacing what used to be a bare
+    // `STOPS[i].id === "artists"` check with a real interaction any
+    // business's own saved space could equally define.
+    interactions: [
+      { id: "boarding-pass", trigger: { type: "chapter-enter", target: "artists" }, conditions: [], actions: [{ type: "open-panel", panelId: "boarding-pass" }] },
+    ],
+  }), [baseSpace, time]);
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     const mq = matchMedia("(prefers-reduced-motion: reduce)");
@@ -112,7 +136,13 @@ export function Cabin() {
   const [stop, setStop] = useState(0);
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [stage, setStage] = useState({ w: 1280, h: 720 });
-  const [passOpen, setPassOpen] = useState(false);
+  // The real open-panel effect's current target (or none), and this
+  // visit's own submitted registration — reset when the dialog closes,
+  // so the next "Enter the cabin" starts as a genuinely new visitor
+  // (ledger D27's own acceptance bar: a real per-visitor document, not
+  // static copy shared by everyone).
+  const [panelId, setPanelId] = useState<string | null>(null);
+  const [registration, setRegistration] = useState<RegistrationValues | null>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const current = STOPS[stop]!;
   const still = cabinStill(stage, stop);
@@ -143,7 +173,12 @@ export function Cabin() {
   function go(i: number) {
     setStop(i);
     setLook({ x: 0, y: 0 });
-    setPassOpen(STOPS[i]!.id === "artists");
+    const stopId = space.stops[i]?.id;
+    if (!stopId) { setPanelId(null); return; }
+    const runtime = initialRuntime(interactivityOf(space), space.stops);
+    const { effects } = dispatch(interactivityOf(space), space.stops, { ...runtime, stop: i }, { type: "chapter-enter", stopId });
+    const panel = effects.find((e): e is Extract<Effect, { type: "panel" }> => e.type === "panel");
+    setPanelId(panel?.panelId ?? null);
   }
 
   // The world keeps a fixed layout size (cover scale) and zooms with a transform, so
@@ -164,7 +199,7 @@ export function Cabin() {
         requestAnimationFrame(measure);
       }}>Enter the cabin　↗</button>
       <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id} data-view={view}
-        onClose={() => { setAboard(false); setPassOpen(false); trigger.current?.focus(); }}
+        onClose={() => { setAboard(false); setPanelId(null); setRegistration(null); trigger.current?.focus(); }}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
           const step = 0.25;
@@ -261,18 +296,37 @@ export function Cabin() {
           <nav aria-label="Cabin destinations">{STOPS.map((s, i) => <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => go(i)}>{s.title}</button>)}</nav>
           <p className="kd-hint">{view === "3d" ? "Drag, tilt or use the arrow keys to look around. Tap a glowing marker to fly there." : "Lite view: stills rendered from our 3D aircraft. Drag, tilt or use the arrow keys."}</p>
         </div>
-        {passOpen ? (
-          <aside className="kd-pass" aria-label="Boarding pass: May Lècor, KD001">
-            <div className="kd-pass-main">
-              <small>Boarding pass · K Direction</small>
-              <strong>May Lècor</strong>
-              <dl>
-                <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
-                <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>1A</dd></div>
-              </dl>
-            </div>
-            <div className="kd-pass-stub" aria-hidden="true"><span>KD001</span><i /></div>
-          </aside>
+        {panelId === "boarding-pass" ? (
+          registration ? (
+            // A real, per-visitor boarding pass: the passenger name is
+            // whatever was actually typed in, and the seat/confirmation
+            // are real, deterministic values derived from it (ledger D27
+            // — two different visitors genuinely get two different,
+            // correctly-corresponding passes, not the same static copy).
+            <aside className="kd-pass" aria-label={`Boarding pass: ${registration.name}, KD001`}>
+              <div className="kd-pass-main">
+                <small>Boarding pass · K Direction</small>
+                <strong>{registration.name}</strong>
+                <dl>
+                  <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
+                  <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat(registration)}</dd></div>
+                </dl>
+              </div>
+              {/* The stub shows this visitor's own real confirmation code — a real
+                  airline-pass convention (a booking reference on the tear-off
+                  stub) that also happens to be the clearest place to show the
+                  one genuinely per-visitor identifier at a glance. */}
+              <div className="kd-pass-stub" aria-hidden="true"><span>{registrationConfirmationCode(registration)}</span><i /></div>
+            </aside>
+          ) : (
+            <aside className="kd-pass" aria-label="Register for your boarding pass">
+              <div className="kd-pass-main">
+                <small>Boarding pass · K Direction</small>
+                <strong>Register to print your pass</strong>
+                <RegistrationForm fields={BOARDING_FIELDS} submitLabel="Print boarding pass" onSubmit={setRegistration} />
+              </div>
+            </aside>
+          )
         ) : null}
       </dialog>
     </>

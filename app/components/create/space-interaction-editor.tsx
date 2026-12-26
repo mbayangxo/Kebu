@@ -199,6 +199,8 @@ const ACTION_LABEL: Record<Action["type"], string> = {
   "go-to-chapter": "Go to chapter", "next-item": "Next picture/video", "previous-item": "Previous picture/video", "set-item": "Show item number",
   play: "Play video", pause: "Pause video", "toggle-play": "Play / pause", "toggle-power": "Screen on / off",
   "play-timeline": "Play timeline", "reverse-timeline": "Play timeline backwards", "set-state": "Set value", "toggle-state": "Flip value", "open-link": "Open link",
+  "enter-portal": "Enter another space (portal)",
+  "open-panel": "Open a form or document",
 };
 
 function ActionEditor({ id, action, space, field, onChange }: { id: string; action: Action; space: ImmersiveSpace; field: string; onChange: (a: Action) => void }) {
@@ -214,6 +216,16 @@ function ActionEditor({ id, action, space, field, onChange }: { id: string; acti
       case "set-state": return { type, key: "mode", value: true };
       case "toggle-state": return { type, key: "mode" };
       case "open-link": return { type, href: "/" };
+      // A portal's target is another saved space's own id — this editor has
+      // no registry of other spaces to default to, so the author fills in
+      // the real one; the placeholder is only non-empty so the action
+      // starts schema-valid (spaceId requires length ≥ 1) instead of
+      // invisibly broken until they type something.
+      case "enter-portal": return { type, spaceId: "other-space" };
+      // A panel's content (a form, a generated document) is whatever the
+      // host resolves `panelId` to — this editor has no registry of panels
+      // either, same reasoning as the portal's own placeholder above.
+      case "open-panel": return { type, panelId: "registration" };
     }
   };
   return (
@@ -239,6 +251,13 @@ function ActionEditor({ id, action, space, field, onChange }: { id: string; acti
         </span>
       ) : action.type === "toggle-state" ? (
         <input className={field} aria-label={`${id} value name`} value={action.key} onChange={(e) => e.target.value && onChange({ ...action, key: e.target.value })} />
+      ) : action.type === "enter-portal" ? (
+        <span className="grid grid-cols-2 gap-1">
+          <input className={field} aria-label={`${id} portal space`} placeholder="Other space's id" value={action.spaceId} onChange={(e) => e.target.value && onChange({ ...action, spaceId: e.target.value })} />
+          <input className={field} aria-label={`${id} portal chapter`} placeholder="Chapter there (optional)" value={action.stopId ?? ""} onChange={(e) => onChange({ ...action, stopId: e.target.value || undefined })} />
+        </span>
+      ) : action.type === "open-panel" ? (
+        <input className={field} aria-label={`${id} panel`} placeholder="Form or document id" value={action.panelId} onChange={(e) => e.target.value && onChange({ ...action, panelId: e.target.value })} />
       ) : <span />}
       {action.type === "set-item" ? (
         <input className={field} type="number" min={1} max={60} aria-label={`${id} item number`} value={action.index + 1} onChange={(e) => onChange({ ...action, index: Math.max(0, Math.min(59, (Number(e.target.value) || 1) - 1)) })} />

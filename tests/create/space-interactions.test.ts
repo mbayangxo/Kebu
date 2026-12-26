@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   advanceTimelines,
+  clickTargetsOf,
   dispatch,
   initialRuntime,
   interactivityFieldsSchema,
+  PORTAL_TRANSITION_MS,
+  portalOverlayOpacity,
   sampleTimeline,
   type Interactivity,
 } from "@/lib/create/space-interactions";
@@ -60,6 +63,92 @@ describe("space interactions", () => {
     expect(parseImmersiveSpace(bad)).toMatchObject({ ok: false, error: expect.stringContaining("ghost") });
     const offScreen = { ...space, surfaces: [{ ...tvRules.surfaces[0]!, objectId: "sofa" }] };
     expect(parseImmersiveSpace(offScreen)).toMatchObject({ ok: false, error: expect.stringContaining("no screen") });
+  });
+});
+
+describe("portals — ledger D34 (enter-portal action, the portal Effect, and the generic crossfade timing)", () => {
+  const doorway: Interactivity = interactivityFieldsSchema.parse({
+    interactions: [
+      { id: "arch", trigger: { type: "click", target: "arch" }, actions: [{ type: "enter-portal", spaceId: "artist-world", stopId: "welcome" }] },
+      { id: "sofa", trigger: { type: "click", target: "sofa" }, actions: [{ type: "toggle-state", key: "seated" }] },
+      { id: "p", trigger: { type: "key", key: "p" }, actions: [{ type: "toggle-state", key: "paused" }] },
+    ],
+  });
+
+  it("clicking the portal's own object emits a real portal effect naming the target space and chapter — dispatch never resolves it itself", () => {
+    const s = initialRuntime(doorway, [{ id: "room" }]);
+    const { effects, state } = dispatch(doorway, [{ id: "room" }], s, { type: "click", target: "arch" });
+    expect(effects).toEqual([{ type: "portal", spaceId: "artist-world", stopId: "welcome" }]);
+    expect(state.stop).toBe(0); // unlike go-to-chapter, a portal never touches the CURRENT space's own chapter index
+  });
+
+  it("a stopId is optional — the host falls back to the target's own first chapter", () => {
+    const minimal: Interactivity = interactivityFieldsSchema.parse({
+      interactions: [{ id: "arch", trigger: { type: "click", target: "arch" }, actions: [{ type: "enter-portal", spaceId: "artist-world" }] }],
+    });
+    const s = initialRuntime(minimal, [{ id: "room" }]);
+    expect(dispatch(minimal, [{ id: "room" }], s, { type: "click", target: "arch" }).effects).toEqual([{ type: "portal", spaceId: "artist-world", stopId: undefined }]);
+  });
+
+  it("clicking anything else never fires the portal", () => {
+    const s = initialRuntime(doorway, [{ id: "room" }]);
+    expect(dispatch(doorway, [{ id: "room" }], s, { type: "click", target: "sofa" }).effects).toEqual([]);
+  });
+
+  it("clickTargetsOf names every object a click rule targets — what a host marks clickable — and only click rules, not key/hover/other triggers", () => {
+    expect(clickTargetsOf(doorway).sort()).toEqual(["arch", "sofa"]);
+  });
+
+  it("a space with a portal rule validates — enter-portal's spaceId has nothing local to dangle against", () => {
+    const room = screeningRoom();
+    const space = { ...room, objects: [...room.objects, { id: "arch", type: "arch" as const, position: [0, 0, 3] as const }], ...doorway };
+    expect(parseImmersiveSpace(space)).toMatchObject({ ok: true });
+  });
+
+  it("portalOverlayOpacity ramps to fully opaque exactly at the midpoint (the real swap point), then back down to see-through", () => {
+    expect(portalOverlayOpacity(0, 1000)).toBe(0);
+    expect(portalOverlayOpacity(500, 1000)).toBeCloseTo(1);
+    expect(portalOverlayOpacity(1000, 1000)).toBeCloseTo(0);
+    expect(portalOverlayOpacity(250, 1000)).toBeCloseTo(0.5);
+    expect(portalOverlayOpacity(750, 1000)).toBeCloseTo(0.5);
+  });
+
+  it("portalOverlayOpacity defaults to the real, named transition duration when none is given", () => {
+    expect(portalOverlayOpacity(PORTAL_TRANSITION_MS / 2)).toBeCloseTo(1);
+  });
+
+  it("portalOverlayOpacity never goes outside 0..1 even for out-of-range elapsed times", () => {
+    expect(portalOverlayOpacity(-100, 1000)).toBe(0);
+    expect(portalOverlayOpacity(5000, 1000)).toBe(0);
+  });
+});
+
+describe("2D panels on a 3D screen — ledger D34 business-workflow integration (D26/D27's structural blocker)", () => {
+  const counter: Interactivity = interactivityFieldsSchema.parse({
+    interactions: [
+      { id: "kiosk", trigger: { type: "click", target: "counter" }, actions: [{ type: "open-panel", panelId: "registration" }] },
+      { id: "sofa", trigger: { type: "click", target: "sofa" }, actions: [{ type: "toggle-state", key: "seated" }] },
+    ],
+  });
+
+  it("clicking the panel's own object emits a real panel effect naming the panel — dispatch never resolves or renders it itself", () => {
+    const s = initialRuntime(counter, [{ id: "room" }]);
+    expect(dispatch(counter, [{ id: "room" }], s, { type: "click", target: "counter" }).effects).toEqual([{ type: "panel", panelId: "registration" }]);
+  });
+
+  it("clicking anything else never opens a panel", () => {
+    const s = initialRuntime(counter, [{ id: "room" }]);
+    expect(dispatch(counter, [{ id: "room" }], s, { type: "click", target: "sofa" }).effects).toEqual([]);
+  });
+
+  it("clickTargetsOf includes the panel's own trigger object alongside every other click target", () => {
+    expect(clickTargetsOf(counter).sort()).toEqual(["counter", "sofa"]);
+  });
+
+  it("a space with an open-panel rule validates — panelId has nothing local to dangle against, same as a portal's spaceId", () => {
+    const room = screeningRoom();
+    const space = { ...room, objects: [...room.objects, { id: "counter", type: "counter" as const, position: [0, 0, 3] as const }], ...counter };
+    expect(parseImmersiveSpace(space)).toMatchObject({ ok: true });
   });
 });
 

@@ -4,10 +4,14 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import type * as Three from "three";
 import "./immersive-space.css";
 import {
+  advanceFlyCamera,
+  advanceOrbitCamera,
+  advanceWalkCamera,
   cameraBetween,
   lookAround,
   quadMatrix3d,
   type CameraPose,
+  type FreeNavigationInput,
   type ImmersiveSpace,
   type Vec3,
 } from "@/lib/create/immersive-space";
@@ -129,13 +133,33 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   onObjectHover?: (objectId: string | null) => void;
   /** Objects that react to clicks (shown with a pointer cursor). */
   interactiveIds?: string[];
-}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen, screens, poses, onObjectClick, onObjectHover, interactiveIds }, ref) {
+  /**
+   * Continuous navigation mode (ledger D34). "chapters" (the default) jumps
+   * between fixed authored camera chapters exactly as before — every
+   * existing caller is unaffected. "walk"/"fly" advance the pose every
+   * frame from `navInput`; "orbit" advances it from `orbitInput`, rotating
+   * around the current chapter's own authored camera target. Switching
+   * away from "chapters" and back resumes the normal chapter flight from
+   * wherever the visitor ends up — it never snaps.
+   */
+  navigationMode?: "chapters" | "walk" | "fly" | "orbit";
+  /** Per-frame walk/fly input (ledger D34); ignored outside those two modes. */
+  navInput?: FreeNavigationInput;
+  /** Per-frame orbit input (ledger D34); ignored outside "orbit" mode. */
+  orbitInput?: { yawDelta: number; pitchDelta: number; zoom: number };
+}>(function ImmersiveSpaceStage({ space, stop, look, reducedMotion, onSelectStop, onReady, onFail, label, hotspotsInTabOrder = false, screen, screens, poses, onObjectClick, onObjectHover, interactiveIds, navigationMode = "chapters", navInput, orbitInput }, ref) {
   const allScreens = screens ?? (screen ? [screen] : []);
   const screenEls = useRef<(HTMLDivElement | null)[]>([]);
   const screensRef = useRef(allScreens);
   screensRef.current = allScreens;
   const posesRef = useRef(poses);
   posesRef.current = poses;
+  const navigationModeRef = useRef(navigationMode);
+  navigationModeRef.current = navigationMode;
+  const navInputRef = useRef(navInput);
+  navInputRef.current = navInput;
+  const orbitInputRef = useRef(orbitInput);
+  orbitInputRef.current = orbitInput;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spots = useRef<(HTMLButtonElement | null)[]>([]);
@@ -155,6 +179,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     /** Gap between consecutive rendered frames (catches a slow GPU, not just slow JS). */
     gap: 0,
     lastRender: 0,
+    /** Last frame's timestamp while a continuous navigation mode (walk/fly/orbit) is active — 0 right after switching modes, so that frame's dt is 0 instead of a huge jump. */
+    lastMoveAt: 0,
     /**
      * True while `recordFlythrough` owns the camera/renderer for a video
      * export — the live loop below must not also drive the camera or call
@@ -274,6 +300,9 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   }, [look]);
   // Re-render when timeline poses move objects.
   useEffect(() => { state.current.dirty = true; }, [poses]);
+  // Switching navigation modes starts continuous movement's own dt clock
+  // fresh, so the first frame in the new mode never applies a stale gap.
+  useEffect(() => { state.current.lastMoveAt = 0; state.current.dirty = true; }, [navigationMode]);
 
   // Render loop: runs only while the camera moves, the look eases or the sky drifts.
   useEffect(() => {
@@ -302,7 +331,32 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       const rt = runtime.current;
       if (!rt || !visible || !s.to || s.recording) return;
       let moving = false;
-      if (s.from && !reducedMotion) {
+      const mode = navigationModeRef.current;
+      if (mode !== "chapters" && s.pose) {
+        // Continuous free navigation (ledger D34) owns the pose directly;
+        // no chapter flight is in progress while it's active — a later
+        // go-to-chapter action, or switching back to "chapters", resumes
+        // the normal cameraBetween flight from wherever the visitor ended
+        // up (it never snaps back to the chapter's authored pose).
+        const dt = s.lastMoveAt ? Math.min(0.25, (now - s.lastMoveAt) / 1000) : 0;
+        s.lastMoveAt = now;
+        const shell = space.shell;
+        if (mode === "walk") {
+          const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
+          s.pose = advanceWalkCamera(s.pose, input, dt, shell);
+          if (input.forward || input.strafe) moving = true;
+        } else if (mode === "fly") {
+          const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
+          s.pose = advanceFlyCamera(s.pose, input, dt, shell);
+          if (input.forward || input.strafe || input.rise) moving = true;
+        } else {
+          const input = orbitInputRef.current ?? { yawDelta: 0, pitchDelta: 0, zoom: 0 };
+          const pivot = s.to?.target ?? s.pose.target;
+          s.pose = advanceOrbitCamera(s.pose, pivot, input, dt);
+          if (input.yawDelta || input.pitchDelta || input.zoom) moving = true;
+        }
+        s.from = null;
+      } else if (s.from && !reducedMotion) {
         const t = Math.min(1, (now - s.startedAt) / 1400);
         s.pose = cameraBetween(s.from, s.to, t);
         if (t < 1) moving = true; else s.from = null;
@@ -367,7 +421,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [ready, reducedMotion, space.stops]);
+  }, [ready, reducedMotion, space.stops, space.shell]);
 
   useImperativeHandle(ref, () => ({
     async exportGlb() {

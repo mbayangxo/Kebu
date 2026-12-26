@@ -1,5 +1,6 @@
 import type { CanvasDocument, CanvasLayer, CanvasPage, StudioDesignType } from "@/lib/studio/canvas-document";
 import { artboardSize, mirrorPageToDocument, newLayerId, newGroupId, studioLayerBounds } from "@/lib/studio/canvas-document";
+import { retargetCanvasPage } from "@/lib/studio/platform-resize";
 
 /** Normalized crop window into the source image (0–1). Full image = x0 y0 w1 h1. */
 export function normalizeCrop(layer: {
@@ -158,7 +159,20 @@ export function layersFromClipboardPayload(raw: string): CanvasLayer[] | null {
   }
 }
 
-/** Scale all pages + layers to a new artboard size (S14). */
+/**
+ * Change this design's artboard size (a named format, e.g. switching from Instagram Post to
+ * Story, or an exact custom width/height), rescaling every page's layers to fit.
+ *
+ * Root-cause fix: this used to scale x/width by a separate factor from y/height whenever the
+ * aspect ratio changed, which stretches or squashes every layer non-uniformly — a circle
+ * becomes an oval, text gets squeezed. It now reuses `retargetCanvasPage` (the same
+ * geometry-aware "uniform scale, keep content centered, never show space outside the original
+ * artwork" algorithm the Social Media & Content Studio "resize for platform" feature uses,
+ * already proven by its own test suite) for every page, so every caller of this function —
+ * the resize dialog's format presets, its custom width/height field, and the editor's "create
+ * size variant" action — gets the same honest, non-distorting resize, not three different
+ * qualities of the same operation.
+ */
 export function resizeCanvasDocument(
   doc: CanvasDocument,
   next: { width: number; height: number } | { designType: StudioDesignType },
@@ -168,19 +182,7 @@ export function resizeCanvasDocument(
   const width = Math.max(200, Math.min(4096, Math.round(size.width)));
   const height = Math.max(200, Math.min(4096, Math.round(size.height)));
 
-  const pages: CanvasPage[] = doc.pages.map((page) => {
-    const sx = width / page.width;
-    const sy = height / page.height;
-    const layers = page.layers.map((l) => ({
-      ...l,
-      x: l.x * sx,
-      y: l.y * sy,
-      width: Math.max(1, l.width * sx),
-      height: Math.max(1, l.height * sy),
-      fontSize: l.fontSize != null ? Math.max(8, Math.min(200, l.fontSize * Math.min(sx, sy))) : l.fontSize,
-    }));
-    return { ...page, width, height, layers };
-  });
+  const pages: CanvasPage[] = doc.pages.map((page) => retargetCanvasPage(page, width, height));
 
   return mirrorPageToDocument({ ...doc, pages, width, height }, pages[0]!);
 }
