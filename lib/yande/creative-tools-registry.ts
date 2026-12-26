@@ -1,4 +1,5 @@
 import "server-only";
+import { timelinePatch, suggestFrames, type TimelineState } from "./timeline-edit";
 import type { NativeParallax } from "@/lib/creative-core";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
 import type { ImmersiveSpace } from "@/lib/create/immersive-space";
@@ -80,4 +81,12 @@ registerYandeCreativeTool<ImmersiveSpace, typeof immersiveSpaceEditPatchSchema>(
     return result.ok ? { ok: true, state: result.space } : result;
   },
   authorize: authorizeImmersiveSpaceEdit,
+});
+
+registerYandeCreativeTool<TimelineState, typeof timelinePatch>({
+  capability: "timeline",
+  patchSchema: timelinePatch,
+  maxTokens: 1400,
+  buildPrompt: () => "Suggest 1-16 keyframes for the selected Studio clip. Use clip-local milliseconds from 0 to base.durationMs. Include a starting frame for movement. Existing frames (first 64 shown) remain unless replaced at the same property and time. Never duplicate a property and time. Use x/y in pixels ±4000, rotation in degrees ±360, scale 0.05–8, volume 0–2, opacity 0–1. Easing applies to the incoming segment.",
+  applyPatch: suggestFrames,
 });
