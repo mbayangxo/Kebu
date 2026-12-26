@@ -71,13 +71,6 @@ export async function POST(req: Request, { params }: Params) {
     .eq("is_active", true)
     .maybeSingle();
 
-  if (productError && /is_subscription|subscription_interval/i.test(productError.message ?? "")) {
-    return NextResponse.json(
-      { error: "Subscriptions need migration 066_remaining_slices.sql on this database." },
-      { status: 503 },
-    );
-  }
-
   if (productError || !product) {
     return NextResponse.json({ error: "That product is not available." }, { status: 404 });
   }
@@ -120,14 +113,7 @@ export async function POST(req: Request, { params }: Params) {
       projectId: live.project_id,
       message: subError?.message,
     });
-    return NextResponse.json(
-      {
-        error: subError?.message?.includes("does not exist")
-          ? "Apply migration 066_remaining_slices.sql."
-          : "Could not start subscription.",
-      },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Could not start subscription." }, { status: 500 });
   }
 
   const priceLabel = formatSubscriptionPriceLabel(priceXof, interval);

@@ -31,7 +31,7 @@ export async function GET(_req: Request, { params }: Params) {
     .limit(200);
 
   if (error) {
-    return NextResponse.json({ error: "Apply migration 066_remaining_slices.sql." }, { status: 500 });
+    return NextResponse.json({ error: "Could not load reviews." }, { status: 500 });
   }
 
   return NextResponse.json({ reviews: ((data ?? []) as ReviewRow[]).map(mapReview) });

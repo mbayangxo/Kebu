@@ -36,7 +36,7 @@ export async function GET(_req: Request, { params }: Params) {
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: "Apply migration 066_remaining_slices.sql." }, { status: 500 });
+    return NextResponse.json({ error: "Could not load subscriptions." }, { status: 500 });
   }
 
   return NextResponse.json({ subscriptions: ((data ?? []) as SubscriptionRow[]).map(mapSubscription) });
