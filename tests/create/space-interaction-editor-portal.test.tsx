@@ -61,3 +61,41 @@ describe("SpaceInteractionEditor — manual portal authoring", () => {
     expect(labels).toContain("Enter another space (portal)");
   });
 });
+
+/**
+ * Manual accessibility proof for ledger D34's 2D-panel-on-a-3D-screen
+ * primitive (D26/D27's structural blocker): an author must be able to
+ * wire a click to open a real form or document through the SAME editor,
+ * not a capability that exists only in code.
+ */
+describe("SpaceInteractionEditor — manual panel (form/document) authoring", () => {
+  afterEach(() => cleanup());
+
+  it("an author can add a rule, pick 'Open a form or document', and type a real panel id — it commits onto the space", async () => {
+    const user = userEvent.setup();
+    let latest: ImmersiveSpace | null = null;
+    render(<Host initial={screeningRoom()} onCommit={(s) => { latest = s; }} />);
+
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    const ruleId = latest!.interactions![0]!.id;
+
+    const actionSelect = screen.getByRole("combobox", { name: `${ruleId} action 1 type` });
+    await user.selectOptions(actionSelect, "open-panel");
+    expect(latest!.interactions![0]!.actions[0]).toEqual({ type: "open-panel", panelId: "registration" });
+
+    const panelInput = screen.getByRole("textbox", { name: `${ruleId} action 1 panel` });
+    fireEvent.change(panelInput, { target: { value: "boarding-pass" } });
+    expect(latest!.interactions![0]!.actions[0]).toEqual({ type: "open-panel", panelId: "boarding-pass" });
+  });
+
+  it("“Open a form or document” is a real, selectable option alongside every other action", async () => {
+    const user = userEvent.setup();
+    let latest: ImmersiveSpace | null = null;
+    render(<Host initial={screeningRoom()} onCommit={(s) => { latest = s; }} />);
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    const ruleId = latest!.interactions![0]!.id;
+    const options = screen.getByRole("combobox", { name: `${ruleId} action 1 type` }).querySelectorAll("option");
+    const labels = [...options].map((o) => o.textContent);
+    expect(labels).toContain("Open a form or document");
+  });
+});

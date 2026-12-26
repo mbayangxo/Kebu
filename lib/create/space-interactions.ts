@@ -92,6 +92,17 @@ export const actionSchema = z.discriminatedUnion("type", [
    * doesn't have), falling back to the target's first stop.
    */
   z.object({ type: z.literal("enter-portal"), spaceId: z.string().min(1).max(80), stopId: z.string().max(32).optional() }),
+  /**
+   * Opens a real 2D overlay — a form, a generated per-visitor document, a
+   * checkout, anything a business workflow needs — hosted alongside the 3D
+   * scene (ledger D26/D27's structural blocker). `panelId` is whatever the
+   * host resolves panels by; this module stays data-only and never
+   * renders anything itself, the same way `open-link`/`enter-portal` never
+   * perform their own effect. Generic on purpose: a kiosk/counter object
+   * wired to this is not K-Direction's ticket counter specifically — any
+   * business's 3D environment can host any form or document this way.
+   */
+  z.object({ type: z.literal("open-panel"), panelId: z.string().min(1).max(80) }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 
@@ -141,7 +152,7 @@ export type RuntimeState = {
   timelines: Record<string, { time: number; direction: 1 | -1 | 0 }>;
 };
 
-export type Effect = { type: "open-link"; href: string } | { type: "chapter"; index: number } | { type: "portal"; spaceId: string; stopId?: string };
+export type Effect = { type: "open-link"; href: string } | { type: "chapter"; index: number } | { type: "portal"; spaceId: string; stopId?: string } | { type: "panel"; panelId: string };
 
 export function initialRuntime(i: Interactivity, stops: { id: string }[]): RuntimeState {
   return {
@@ -237,6 +248,7 @@ function apply(i: Interactivity, stops: { id: string }[], s: RuntimeState, a: Ac
     case "toggle-state": return { ...s, vars: { ...s.vars, [a.key]: !s.vars[a.key] } };
     case "open-link": effects.push({ type: "open-link", href: a.href }); return s;
     case "enter-portal": effects.push({ type: "portal", spaceId: a.spaceId, stopId: a.stopId }); return s;
+    case "open-panel": effects.push({ type: "panel", panelId: a.panelId }); return s;
   }
 }
 
