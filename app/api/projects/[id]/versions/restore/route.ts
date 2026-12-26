@@ -73,6 +73,28 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Version not found." }, { status: 404 });
   }
 
+  // KCD-native (operation-editing) published snapshots are a different, newer shape
+  // (`{format:"kcd-1", document, rendererRequirement, contentHash, publishedAt}`) than the
+  // legacy `WebsiteDefinition` this route otherwise restores. Running one through
+  // `validateWebsiteDefinition` always fails schema validation — not because the version is
+  // corrupt, but because this route has no restore path for that format yet. Telling the
+  // owner "Saved version is no longer valid" in that case is false: the version is intact
+  // and was saved correctly. Detect the format up front and say so honestly instead of
+  // letting the legacy validator produce a misleading error. See
+  // docs/KEBU_DEFERRED_ITEMS_LEDGER.md ("Version History: KCD-native restore") for the
+  // real implementation this still needs.
+  const snapshotFormat = (version.snapshot as Record<string, unknown> | null)?.format;
+  if (snapshotFormat === "kcd-1") {
+    return NextResponse.json(
+      {
+        error: "Restoring this version is not yet supported for operation-editing drafts.",
+        detail:
+          "This version was saved correctly and is intact. Kebu cannot yet restore an operation-editing (KCD) draft from version history — undo/redo and manual edits remain available, and this version is still safely stored.",
+      },
+      { status: 501 },
+    );
+  }
+
   const validated = validateWebsiteDefinition(version.snapshot);
   if (!validated.ok) {
     return NextResponse.json(
