@@ -46,15 +46,15 @@ test.describe("Form + generated document on a 3D screen — real browser (ledger
 
     const dialog = fixture.getByRole("dialog", { name: "Register for the show" });
     await expect(dialog).toBeVisible();
-    await dialog.getByTestId("panel-name").fill("Amina Diallo");
-    await dialog.getByTestId("panel-email").fill("amina@example.com");
-    await dialog.getByTestId("panel-submit").click();
+    await dialog.getByTestId("registration-name").fill("Amina Diallo");
+    await dialog.getByTestId("registration-email").fill("amina@example.com");
+    await dialog.getByTestId("registration-submit").click();
 
     const confirmed = fixture.getByRole("dialog", { name: "Registration confirmed" });
     await expect(confirmed).toBeVisible();
     await expect(confirmed.getByTestId("document-name")).toHaveText("Amina Diallo");
     const code1 = await confirmed.getByTestId("document-code").innerText();
-    expect(code1).toMatch(/^KD-\d{5}$/);
+    expect(code1).toMatch(/^KBU-\d{5}$/);
 
     // Close it for real, and the counter is usable again.
     await confirmed.getByRole("button", { name: /Close/ }).click();
@@ -64,14 +64,14 @@ test.describe("Form + generated document on a 3D screen — real browser (ledger
     // per-visitor generation, not a fixed output copy-pasted for everyone.
     await clickCounter(page);
     const dialog2 = fixture.getByRole("dialog", { name: "Register for the show" });
-    await dialog2.getByTestId("panel-name").fill("Omar Ndiaye");
-    await dialog2.getByTestId("panel-email").fill("omar@example.com");
-    await dialog2.getByTestId("panel-submit").click();
+    await dialog2.getByTestId("registration-name").fill("Omar Ndiaye");
+    await dialog2.getByTestId("registration-email").fill("omar@example.com");
+    await dialog2.getByTestId("registration-submit").click();
 
     const confirmed2 = fixture.getByRole("dialog", { name: "Registration confirmed" });
     await expect(confirmed2.getByTestId("document-name")).toHaveText("Omar Ndiaye");
     const code2 = await confirmed2.getByTestId("document-code").innerText();
-    expect(code2).toMatch(/^KD-\d{5}$/);
+    expect(code2).toMatch(/^KBU-\d{5}$/);
     expect(code2).not.toBe(code1); // genuinely different input produced a genuinely different code
   });
 
@@ -79,18 +79,18 @@ test.describe("Form + generated document on a 3D screen — real browser (ledger
     const fixture = page.locator("[data-space-panel-fixture]");
     await clickCounter(page);
     const dialog = fixture.getByRole("dialog", { name: "Register for the show" });
-    await dialog.getByTestId("panel-name").fill("Repeat Visitor");
-    await dialog.getByTestId("panel-email").fill("repeat@example.com");
-    await dialog.getByTestId("panel-submit").click();
+    await dialog.getByTestId("registration-name").fill("Repeat Visitor");
+    await dialog.getByTestId("registration-email").fill("repeat@example.com");
+    await dialog.getByTestId("registration-submit").click();
     const confirmed = fixture.getByRole("dialog", { name: "Registration confirmed" });
     const firstCode = await confirmed.getByTestId("document-code").innerText();
     await confirmed.getByRole("button", { name: /Close/ }).click();
 
     await clickCounter(page);
     const dialog2 = fixture.getByRole("dialog", { name: "Register for the show" });
-    await dialog2.getByTestId("panel-name").fill("Repeat Visitor");
-    await dialog2.getByTestId("panel-email").fill("repeat@example.com");
-    await dialog2.getByTestId("panel-submit").click();
+    await dialog2.getByTestId("registration-name").fill("Repeat Visitor");
+    await dialog2.getByTestId("registration-email").fill("repeat@example.com");
+    await dialog2.getByTestId("registration-submit").click();
     const confirmed2 = fixture.getByRole("dialog", { name: "Registration confirmed" });
     await expect(confirmed2.getByTestId("document-code")).toHaveText(firstCode);
   });
