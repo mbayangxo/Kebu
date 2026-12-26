@@ -30,6 +30,7 @@ import { PublicShopAssistantWidget } from "@/app/components/create/public-shop-a
 import { SiteFormSection } from "@/app/components/create/site-form-section";
 import { SiteBlogSection } from "@/app/components/create/site-blog-section";
 import { SiteCountdown } from "@/app/components/create/site-countdown";
+import { SiteScheduledDrops } from "@/app/components/create/site-scheduled-drops";
 import { SiteSocialProof } from "@/app/components/create/site-social-proof";
 import { SiteProductReviews } from "@/app/components/create/site-product-reviews";
 import { PublicSiteCommunity } from "@/app/components/create/public-site-community";
@@ -147,6 +148,8 @@ function sectionAnchor(section: { id?: string; type: string }): string | undefin
       return "whatsapp";
     case "countdown":
       return "countdown";
+    case "scheduled-drops":
+      return "launches";
     case "reviews":
       return "reviews";
     default:
@@ -2086,6 +2089,25 @@ const LegacySectionView = memo(function LegacySectionView({
                   labelHours={p.labelHours}
                   labelMinutes={p.labelMinutes}
                   labelSeconds={p.labelSeconds}
+                />
+              </section>,
+            );
+          }
+          case "scheduled-drops": {
+            const p = _ep as {
+              heading?: string; subheading?: string; background?: string;
+              upcomingLabel?: string; liveLabel?: string;
+              items?: { id?: string; title: string; description?: string; image?: string; revealAt: string; recurrence?: "none" | "weekly" | "monthly" | "yearly"; link?: string }[];
+            };
+            return wrap(
+              <section key={key} id={anchor} className="kebu-section scroll-mt-20">
+                <SiteScheduledDrops
+                  heading={p.heading}
+                  subheading={p.subheading}
+                  background={p.background}
+                  upcomingLabel={p.upcomingLabel}
+                  liveLabel={p.liveLabel}
+                  items={p.items ?? []}
                 />
               </section>,
             );

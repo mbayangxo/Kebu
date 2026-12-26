@@ -64,6 +64,7 @@ export const SECTION_TYPES = [
   "editorial-cover",
   "crt-screen",
   "direction-grid",
+  "scheduled-drops",
 ] as const;
 
 export const sectionTypeSchema = z.enum(SECTION_TYPES);
@@ -934,6 +935,40 @@ export const sectionPropsSchemas = {
    * Hero-sized countdown timer — great for drops, launches, flash sales, events.
    * Shows DD · HH · MM · SS with live JS countdown.
    */
+  /**
+   * Universal recurring-launch / content-drop section (ledger D29 — K-Direction's "recurring
+   * artist launches" generalized: a product restock, a new episode, a seasonal menu, a monthly
+   * drop — any customer's own concept, not hardcoded to any one business). Status (upcoming /
+   * live / past) and recurrence rollover are pure date math computed at render time; see
+   * lib/create/scheduled-drops.ts.
+   */
+  "scheduled-drops": z.object({
+    heading: z.string().trim().max(160).optional().default("Launches"),
+    subheading: z.string().trim().max(240).optional(),
+    items: z.preprocess(
+      (v) => (Array.isArray(v) ? v : []),
+      z
+        .array(
+          z.object({
+            id: z.string().trim().max(60).optional(),
+            title: z.string().trim().min(1).max(120),
+            description: z.string().trim().max(500).optional(),
+            image: imageUrl.optional().default(""),
+            /** ISO 8601 datetime of the first (or only) occurrence. */
+            revealAt: z.string().trim().max(40),
+            recurrence: z.enum(["none", "weekly", "monthly", "yearly"]).optional().default("none"),
+            link: safeHref.optional(),
+          }),
+        )
+        .max(24)
+        .default([]),
+    ),
+    upcomingLabel: z.string().trim().max(40).optional().default("Coming"),
+    liveLabel: z.string().trim().max(40).optional().default("Out now"),
+    background: z.string().trim().max(40).optional(),
+    hidden: z.boolean().optional(),
+    deviceOverrides: deviceOverridesSchema,
+  }),
   countdown: z.object({
     heading: z.string().trim().max(160).optional(),
     subheading: z.string().trim().max(240).optional(),
