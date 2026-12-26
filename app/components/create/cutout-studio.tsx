@@ -323,13 +323,14 @@ export function CutoutStudio({ src, upload, onSaved, onClose }: {
     const exportedSubjects = exportAllSubjects(image, subjects, 4);
     if (!exportedSubjects.length) { setStatus({ tone: "error", text: "None of the subjects have anything left to export." }); return; }
 
-    const perSubjectReports = exportedSubjects.map((exported) =>
+    // Validate every mask, including completely empty ones omitted by exportAllSubjects.
+    const perSubjectReports = subjects.map((subject) =>
       checkProductPhotoSubject({
-        subjectId: exported.id,
+        subjectId: subject.id,
         imageWidth: image.width,
         imageHeight: image.height,
-        mask: subjects.find((s) => s.id === exported.id)!.mask,
-        exported,
+        mask: subject.mask,
+        exported: exportedSubjects.find(e => e.id === subject.id) ?? null,
       }),
     );
     const overlapIssues = checkSubjectOverlaps(exportedSubjects.map((e) => ({ id: e.id, bounds: e.bounds })));
@@ -351,11 +352,11 @@ export function CutoutStudio({ src, upload, onSaved, onClose }: {
     // the asset URL picker) close this dialog on the very first `onSaved`
     // call, which would otherwise unmount this component mid-batch.
     const savedUrls: string[] = [];
-    let failed = 0, skippedBlocked = 0;
+    let failed = 0, skippedBlocked = subjects.length - exportedSubjects.length;
     try {
       for (let i = 0; i < exportedSubjects.length; i++) {
         const exported = exportedSubjects[i];
-        const subjectReport = perSubjectReports[i];
+        const subjectReport = perSubjectReports[subjects.findIndex(s => s.id === exported.id)];
         if (!subjectReport.ready) { skippedBlocked++; continue; } // never upload a subject with a blocking issue (its mask is effectively empty)
         const result = await uploadOneSubject(exported, `-${subjectSlug(exported.name)}-cutout`);
         if (result.ok) savedUrls.push(result.url); else failed++;

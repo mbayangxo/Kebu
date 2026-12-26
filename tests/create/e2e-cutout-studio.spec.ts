@@ -191,7 +191,9 @@ test.describe("Cutout Studio", () => {
       await dialog.getByRole("button", { name: "Erase", exact: true }).click();
       const box = (await dialog.locator("canvas").boundingBox())!;
       // Erase almost the entire canvas — well past the "nearly empty" threshold.
-      await eraseRect(page, box, 0, 0, 1, 1, 24);
+      // Start inside the canvas and overlap the 24px brush at any viewport height.
+      await eraseRect(page, box, 1 / box.width, 1 / box.height, 1 - 1 / box.width, 1 - 1 / box.height, Math.ceil(box.height / 16));
+      await expect.poll(() => alphaAt(page, 0.5, 0.5)).toBe(0);
 
       let confirmed = false;
       page.once("dialog", (d) => { confirmed = true; void d.accept(); });
