@@ -1,5 +1,11 @@
 # Durable Kebu development checkpoints
 
+## December 26 — authoritative branch moved; `workspace:check` was silently stale
+
+**Supersedes every earlier mention of `work/kebu-completion-audit-oct13` below as the authoritative branch.** A fresh agent, correctly following `workspace:check`, was handed that stale branch — genuinely disjoint git history from the real current integration line (`git merge-base` between them returns no common ancestor at all). `scripts/check-workspace-checkpoint.mjs` hardcoded `expected = "work/kebu-completion-audit-oct13"` and reported it as authoritative unconditionally; this doc's own October/November entries independently repeated the same stale name. The check wasn't broken or bypassed — it was correctly answering against a reference point nobody had updated once the real integration work moved to `work/kebu-creative-integration-candidate`.
+
+**The authoritative development branch is now `origin/work/kebu-creative-integration-candidate` in `mbayangxo/Kebu`.** The script's constant is fixed in this same commit. Every entry below that names `work/kebu-completion-audit-oct13` is historical record of what was true at that date, not a standing instruction — do not fork from it. If this pointer ever needs to move again, update it here AND in `scripts/check-workspace-checkpoint.mjs` in the same commit, so this doesn't repeat.
+
 ## November 17 — hosted QA foundation repair applied
 
 Supersedes the earlier expired-confirmation blocker: Supabase successfully applied `qa_company_foundations` to **Kebu-qa only** (`skqnxyaeimvbyrmdfzvk`), ledger version `20261117183845`. All 47 manifest tables exist with RLS enabled; anonymous SELECT and authenticated TRUNCATE are denied. Three Cloud integrity constraints are validated, the active-call uniqueness index and four realtime policies exist, and baseline data digests plus the shared timestamp helper are unchanged. Anonymous execution is denied on the checked company/invite RPCs; employer review remains unavailable to ordinary authenticated users.

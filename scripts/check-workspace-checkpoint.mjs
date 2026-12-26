@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 
 // Read/fetch only: never reset, clean, stash, checkout, rebase or overwrite a user's work.
-const expected = "work/kebu-completion-audit-oct13";
+const expected = "work/kebu-creative-integration-candidate";
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 try {
   const branch = git("branch", "--show-current");
