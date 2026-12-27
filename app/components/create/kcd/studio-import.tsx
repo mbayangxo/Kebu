@@ -1,23 +1,57 @@
 "use client";
 
 import { useState } from "react";
-import { keyBetween, type KcdDocument, type Op, type PageId } from "@/lib/creative-core";
+import { type KcdDocument, type Op, type PageId } from "@/lib/creative-core";
+import { sectionCopy } from "@/lib/create/kcd-section-copy";
 import type { KcdFromCanvasResult } from "@/lib/create/kcd-canvas-translator";
 
 type Design = { id: string; title: string; business_id: string | null; accessRole: string };
 
 export function studioPageInsertion(target: KcdDocument, pageId: PageId, source: KcdDocument, sourceId: string): Op {
-  const last = Object.values(target.nodes)
-    .filter(node => node.pageId === pageId && node.parentId === null)
-    .map(node => node.orderKey).sort().at(-1) ?? null;
   const nodes = Object.values(source.nodes).filter(node => node.pageId === sourceId);
   const root = nodes.find(node => node.parentId === null);
   if (!root || nodes.length < 2) throw new Error("This page has no supported layers to import.");
-  return { op: "insertSubtree", nodes: [root, ...nodes.filter(node => node !== root)].map(node => {
-    const { version, ...copy } = node;
-    void version;
-    return { ...copy, pageId, orderKey: node === root ? keyBetween(last, null) : node.orderKey };
-  }) };
+  if (nodes.filter(node => node.parentId === null).length !== 1) throw new Error("Expected one Studio section.");
+  return sectionCopy(target, pageId, source, root.id);
+}
+
+export function ReuseSection({ target, pageId, submit }: {
+  target: KcdDocument;
+  pageId: PageId;
+  submit: (label: string, operations: Op[]) => Promise<unknown>;
+}) {
+  const [selected, setSelected] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const roots = Object.values(target.nodes).filter(n => n.parentId === null && n.type === "section")
+    .sort((a, b) => a.orderKey < b.orderKey ? -1 : a.orderKey > b.orderKey ? 1 : a.id.localeCompare(b.id));
+  if (!roots.length) return null;
+  const source = roots.find(n => n.id === selected);
+  async function insert() {
+    if (!source || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await submit("Reuse section", [sectionCopy(target, pageId, target, source.id)]);
+      setNotice("Editable copy added at the end of this page.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not add the section.");
+    } finally { setBusy(false); }
+  }
+  return <fieldset disabled={busy} className="grid min-w-0 gap-2 text-xs">
+    <legend>Reuse a section</legend>
+    <select aria-label="Source section" className="min-w-0 w-full" value={source?.id ?? ""}
+      onChange={event => { setSelected(event.target.value); setNotice(""); }}>
+      <option value="">Choose from this site</option>
+      {target.pages.map(page => <optgroup key={page.id} label={page.title}>
+        {roots.filter(n => n.pageId === page.id).map((node, i) =>
+          <option key={node.id} value={node.id}>{page.title} · Section {i + 1}</option>)}
+      </optgroup>)}
+    </select>
+    <p>Copies include layers and responsive settings. Edits stay independent of the original.</p>
+    <button type="button" disabled={!source} onClick={() => void insert()}>Add editable copy</button>
+    {notice && <p role="status">{notice}</p>}
+  </fieldset>;
 }
 
 export function StudioImport({ target, pageId, businessId, submit }: {

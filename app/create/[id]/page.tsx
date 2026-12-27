@@ -120,6 +120,7 @@ import { generateDeviceOverrides, COMPOSABLE_SECTION_TYPES } from "@/lib/create/
  * true, so its chunk is fetched on demand instead of shipping in the Builder's initial bundle.
  */
 const StudioImport = dynamic(() => import("@/app/components/create/kcd/studio-import").then(module => module.StudioImport));
+const ReuseSection = dynamic(() => import("@/app/components/create/kcd/studio-import").then(module => module.ReuseSection));
 const KcdPrimitivePanel = dynamic(() => import("@/app/components/create/kcd/primitive-panel").then((module) => module.KcdPrimitivePanel));
 const ExperienceDnaControls = dynamic(() => import("@/app/components/create/kcd/experience-dna-controls").then(module => module.ExperienceDnaControls));
 const ExperienceEngineControls = dynamic(() => import("@/app/components/create/kcd/experience-engine-controls").then(module => module.ExperienceEngineControls));
@@ -2732,7 +2733,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                 })()
               ) : null}
 
-              {project && operationEditing && operations.document && editPageId ? <BuilderPanelScope><StudioImport key={editPageId} target={operations.document} pageId={editPageId as PageId} businessId={project.business_id ?? null} submit={operations.submit} /><KcdPrimitivePanel
+              {project && operationEditing && operations.document && editPageId ? <BuilderPanelScope><ReuseSection key={`reuse-${editPageId}`} target={operations.document} pageId={editPageId as PageId} submit={operations.submit} /><StudioImport key={editPageId} target={operations.document} pageId={editPageId as PageId} businessId={project.business_id ?? null} submit={operations.submit} /><KcdPrimitivePanel
                 key={`${editPageId}:${selectedSectionId ?? "list"}:${device}`}
                 document={operations.document} pageId={editPageId as PageId} device={device}
                 selectedId={selectedSectionId} onSelect={setSelectedSectionId} onSubmit={operations.submit}

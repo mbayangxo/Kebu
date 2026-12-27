@@ -2,7 +2,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StudioImport } from "@/app/components/create/kcd/studio-import";
+import { sectionCopy } from "@/lib/create/kcd-section-copy";
+import { StudioImport, ReuseSection } from "@/app/components/create/kcd/studio-import";
 import { applyTransaction, expectFor, type Op } from "@/lib/creative-core";
 import { builderRegistry } from "@/lib/create/kcd-adapter";
 import { kcdFromCanvasDocument } from "@/lib/create/kcd-canvas-translator";
@@ -65,4 +66,34 @@ it("makes the shared cutout editor accessible for imported images and respects l
   render(<KcdPrimitivePanel document={{ ...document, nodes: { ...document.nodes, [id]: { ...document.nodes[id], locked: true } } }}
     pageId={document.pages[0].id} selectedId={id} device="desktop" onSelect={vi.fn()} onSubmit={vi.fn()} />);
   expect(screen.getByText("Cut out and refine image")).toBeDisabled();
+});
+
+it("reuses a native section across pages with fresh identities and independent edits", async () => {
+  const canvas = emptyCanvasDocument({ width: 800, height: 800 });
+  canvas.pages[0].layers = [canvasLayerSchema.parse({
+    id: "title", type: "text", text: "Original", x: 50, y: 20, width: 200, height: 50,
+  })];
+  const { document: target, layerNodeIds } = kcdFromCanvasDocument(canvas);
+  const pageId = crypto.randomUUID() as typeof target.pages[number]["id"];
+  target.pages.push({ ...target.pages[0], id: pageId, title: "Next", slug: "next", orderKey: "W" });
+  const rootId = target.nodes[layerNodeIds.title].parentId!;
+  const submit = vi.fn(async (label: string, ops: Op[]) => ({ label, ops }));
+  const user = userEvent.setup();
+  render(<ReuseSection target={target} pageId={pageId} submit={submit} />);
+  await user.selectOptions(screen.getByLabelText("Source section"), rootId);
+  await user.click(screen.getByText("Add editable copy"));
+  const [label, ops] = submit.mock.calls[0];
+  const applied = applyTransaction(target, { label, ops, origin: "user", txId: crypto.randomUUID(), expect: expectFor(target, ops) }, builderRegistry);
+  if (!applied.ok) throw new Error(JSON.stringify(applied));
+  const copies = Object.values(applied.document.nodes).filter(n => n.pageId === pageId);
+  expect(copies).toHaveLength(2);
+  const title = copies.find(n => n.props.text === "Original")!;
+  expect(title.parentId).toBe(copies.find(n => n.type === "section")!.id);
+  expect(title.parentId).not.toBe(rootId);
+  title.props.text = "Edited";
+  expect(applied.document.nodes[layerNodeIds.title].props.text).toBe("Original");
+  const next = sectionCopy(applied.document, pageId, applied.document, rootId);
+  expect(next.nodes.every(n => !applied.document.nodes[n.id])).toBe(true);
+  expect(next.nodes[0].orderKey > applied.document.nodes[title.parentId!].orderKey).toBe(true);
+  expect(() => sectionCopy(target, pageId, target, layerNodeIds.title)).toThrow(/native section/);
 });
