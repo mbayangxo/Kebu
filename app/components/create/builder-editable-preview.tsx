@@ -43,6 +43,7 @@ export function BuilderEditablePreview({
   device = "desktop",
   editor,
   onAssetDrop,
+  placement,
   pageTitle = "Home",
   /** When true, site fills the pane — no + Add section strip under the canvas. */
   canvasFill = false,
@@ -56,6 +57,7 @@ export function BuilderEditablePreview({
   device?: BuilderDevice;
   editor: BuilderEditorState;
   /** Drop from Media library onto the canvas. */
+  placement?: { cancel: () => void; place: (id: string, drop: { leftPct: number; topPct: number }) => void };
   onAssetDrop?: (asset: KebuDragAsset, drop: { leftPct: number; topPct: number }) => void;
   pageTitle?: string;
   canvasFill?: boolean;
@@ -95,6 +97,20 @@ export function BuilderEditablePreview({
         onAssetDrop(asset, drop);
       }}
     >
+      {placement && <>
+        <div className="absolute inset-0 z-[100] cursor-crosshair" data-photo-placement=""
+          onClick={event => {
+            event.stopPropagation();
+            const section = document.elementsFromPoint(event.clientX, event.clientY)
+              .find((element): element is HTMLElement => element instanceof HTMLElement &&
+                !!element.dataset.sectionId && !!rootRef.current?.contains(element));
+            if (section?.dataset.sectionId) placement.place(section.dataset.sectionId,
+              dropPercentFromClient(section, event.clientX, event.clientY));
+          }}
+        />
+        <button type="button" className="fixed bottom-16 left-1/2 z-[110] -translate-x-1/2 rounded-xl bg-black p-3 text-xs text-white"
+          onClick={placement.cancel}>Tap a collage or freeform section to place your photo · Cancel</button>
+      </>}
       {dragOver ? (
         <div
           className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[10px] border border-dashed shadow-[inset_0_0_0_1px_rgba(255,106,0,.08)]"

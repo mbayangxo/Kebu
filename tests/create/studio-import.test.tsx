@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StudioImport } from "@/app/components/create/kcd/studio-import";
+import { applyTransaction, expectFor, type Op } from "@/lib/creative-core";
+import { builderRegistry } from "@/lib/create/kcd-adapter";
+import { kcdFromCanvasDocument } from "@/lib/create/kcd-canvas-translator";
+import { canvasLayerSchema, emptyCanvasDocument } from "@/lib/studio/canvas-document";
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function setup(owner: string) {
+  const canvas = emptyCanvasDocument({ width: 800, height: 800 });
+  const target = kcdFromCanvasDocument(canvas).document;
+  canvas.pages[0].layers = [canvasLayerSchema.parse({
+    id: "title", type: "text", text: "Headline", x: 50, y: 20, width: 200, height: 50,
+  })];
+  const design = { id: "a", title: "Poster", business_id: "business", accessRole: "owner" };
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ designs: [design, { ...design, id: "b", business_id: null, title: "Private" }] }))
+    .mockResolvedValueOnce(Response.json({ design: { ...design, canvas, owner_id: owner }, userId: "owner" })));
+  const submit = vi.fn(async (label: string, ops: Op[]) => ({ label, ops }));
+  render(<StudioImport target={target} pageId={target.pages[0].id} businessId="business" submit={submit} />);
+  return { target, submit, user: userEvent.setup() };
+}
+
+it("reviews a Studio design then appends an undoable native section", async () => {
+  const { target, submit, user } = setup("owner");
+  await user.click(screen.getByText("Import from Studio"));
+  await user.click(await screen.findByText("Review Poster"));
+  expect(screen.queryByText("Review Private")).toBeNull();
+  expect(submit).not.toHaveBeenCalled();
+  await user.click(await screen.findByText("Add page as section"));
+  const [label, ops] = submit.mock.calls[0];
+  const applied = applyTransaction(target, { label, ops, origin: "user", txId: crypto.randomUUID(), expect: expectFor(target, ops) }, builderRegistry);
+  if (!applied.ok) throw new Error(JSON.stringify(applied));
+  expect(Object.values(applied.document.nodes).some(node => node.props.text === "Headline")).toBe(true);
+  const undone = applyTransaction(applied.document, { label, ops: applied.inverse, origin: "user", txId: crypto.randomUUID(), expect: expectFor(applied.document, applied.inverse) }, builderRegistry);
+  if (!undone.ok) throw new Error(JSON.stringify(undone));
+  expect(undone.document.nodes).toEqual(target.nodes);
+});
+
+it("refuses a design whose ownership changed during selection", async () => {
+  const { user, submit } = setup("different");
+  await user.click(screen.getByText("Import from Studio"));
+  await user.click(await screen.findByText("Review Poster"));
+  await screen.findByText(/Choose your own design/);
+  expect(submit).not.toHaveBeenCalled();
+});
