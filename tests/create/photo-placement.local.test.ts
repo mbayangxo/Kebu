@@ -36,7 +36,8 @@ it.each([390, 820])("places a library image on the editable collage by touch at 
       await page.goto(`http://127.0.0.1:${address.port}/fixture`);
       await page.getByText("Place on canvas", {exact:true}).first().tap();
       await page.getByRole("button", {name:/Cancel/}).tap();
-      expect(await page.locator("output").last().innerText()).toBe("[]");
+      await page.locator("[data-photo-placement]").waitFor({ state: "detached" });
+      expect(await page.getByTestId("placed-photos").textContent()).toBe("[]");
       await page.getByText("Place on canvas", {exact:true}).first().tap();
       const section = page.locator('[data-section-id="kd-home"]').first();
       const box = await section.boundingBox();
@@ -45,7 +46,7 @@ it.each([390, 820])("places a library image on the editable collage by touch at 
       const y = Math.round(box.y + Math.min(230,box.height * 0.4));
       await page.touchscreen.tap(x,y);
       await page.locator("[data-photo-placement]").waitFor({ state: "detached" });
-      const photos = JSON.parse(await page.locator("output").last().innerText());
+      const photos = JSON.parse((await page.getByTestId("placed-photos").textContent()) ?? "");
       expect(errors).toEqual([]);
       expect(photos).toHaveLength(1);
       expect(photos[0].leftPct).toBeCloseTo(100*(x-box.x)/box.width,1);

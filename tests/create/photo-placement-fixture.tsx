@@ -29,7 +29,7 @@ function Fixture() {
         setPhotos(plan.photos);
         setUrl("");
       } } : undefined} />
-    <output>{JSON.stringify(photos)}</output>
+    <output data-testid="placed-photos">{JSON.stringify(photos)}</output>
   </>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

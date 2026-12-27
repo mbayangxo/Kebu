@@ -113,7 +113,7 @@ it("opens the shared cutout editor and cancel keeps the original reference", asy
   await user.click(await screen.findByRole("button", { name: "Refine cutout" }));
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(screen.getByRole("button", { name: "Start request" })).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  await user.click(screen.getByRole("button", { name: /^Cancel$/ }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(container.querySelector("img")).toHaveAttribute("src",
     "https://project-ref.supabase.co/storage/v1/object/public/site-assets/ref.png");
