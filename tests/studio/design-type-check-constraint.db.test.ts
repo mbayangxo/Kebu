@@ -83,6 +83,7 @@ describe.skipIf(SKIP)("create_designs_design_type_check (real Postgres)", () => 
       await c.query(sql("supabase/migrations/20261223120000_studio_design_type_check_expansion.sql"));
       await c.query(sql("supabase/migrations/20261224020000_studio_moodboard_design_type.sql"));
       await c.query(sql("supabase/migrations/20261224030000_studio_magazine_design_type.sql"));
+      await c.query(sql("supabase/migrations/20261224110000_studio_design_type_full_alignment.sql"));
 
       const owner = await c.query(
         `INSERT INTO auth.users (email) VALUES ('design-type-probe@example.test') RETURNING id`,

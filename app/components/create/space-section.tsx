@@ -186,7 +186,7 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
             </li>
           ))}
         </ol>
-        {panel ? <SpaceOverlayPanel label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
+        {panel ? <SpaceOverlayPanel key="space-overlay" label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
       </section>
     );
   }
@@ -304,7 +304,7 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
           </div>
         ) : null}
       </div>
-      {panel ? <SpaceOverlayPanel label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
+      {panel ? <SpaceOverlayPanel key="space-overlay" label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
     </section>
   );
 }

@@ -189,7 +189,7 @@ describe("acquireCreativeAsset — motion_preset auto-copy into the buyer's own 
         });
         builder.update = vi.fn(self);
         if (table === "marketplace_creative_assets") {
-          builder.maybeSingle = vi.fn().mockResolvedValue({ data: { id: assetId, name: "Pop in", kind: "motion_preset", status: "published", price_cents: 0, acquire_count: 0, payload: motionPreset }, error: null });
+          builder.maybeSingle = vi.fn().mockResolvedValue({ data: { id: assetId, name: "Pop in", kind: "motion_preset", status: "published", price_cents: 0, acquire_count: 0, license_note: "For use in Kebu designs", payload: motionPreset }, error: null });
         } else if (table === "creative_asset_library") {
           builder.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null }); // not already owned
         }

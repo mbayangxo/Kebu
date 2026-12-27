@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const roots: string[] = [];
-const baseline = "work/kebu-completion-audit-oct13";
+const baseline = "work/kebu-creative-integration-candidate";
 const script = path.resolve("scripts/check-workspace-checkpoint.mjs");
 describe("workspace recovery guard", { timeout: 30000 }, () => {
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })));

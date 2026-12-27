@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const script = resolve("scripts/check-workspace-checkpoint.mjs");
-const branch = "work/kebu-completion-audit-oct13";
+const branch = "work/kebu-creative-integration-candidate";
 const roots: string[] = [];
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 function repository() {

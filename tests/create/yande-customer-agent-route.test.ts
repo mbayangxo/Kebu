@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { loadSiteVisibility, hasSiteAccess, loadPublicDeployment, loadCustomerAgentProject, loadCustomerCatalog, yandeChat, yandeConfigured, aiRateLimit } =
   vi.hoisted(() => ({
@@ -56,7 +56,10 @@ const deployment = {
   customDomainUrl: null,
 };
 
+afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-only");
   vi.clearAllMocks();
   aiRateLimit.mockReturnValue(null);
   yandeConfigured.mockReturnValue(true);
