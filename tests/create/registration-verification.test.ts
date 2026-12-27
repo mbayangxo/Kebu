@@ -8,7 +8,7 @@ vi.mock("@/lib/create/auth", () => ({
   requireUser: async () => account ? { user: { id: account } } : { error: new Response(null, { status: 401 }) },
 }));
 const fixture = spawn(process.execPath, ["scripts/local-registration-fixture.mjs"], {
-  env: { PATH: process.env.PATH, KEBU_LOCAL_PGLITE_ROOT: resolve("node_modules/@electric-sql/pglite"), REGISTRATION_FIXTURE_PORT: "0" },
+  env: { NODE_ENV: "test", PATH: process.env.PATH, KEBU_LOCAL_PGLITE_ROOT: resolve("node_modules/@electric-sql/pglite"), REGISTRATION_FIXTURE_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 beforeAll(async () => {

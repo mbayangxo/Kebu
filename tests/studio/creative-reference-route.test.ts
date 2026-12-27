@@ -8,6 +8,8 @@ let role = "designer";
 let entry: Record<string, unknown> | null;
 let original: Buffer | null;
 const remove = vi.fn(async () => { original = null; return { error:null }; });
+const constraint = vi.fn();
+const page = vi.fn(async () => ({data: Array.from({length:51}, (_,id) => ({id})), error:null}));
 const storage = {
   upload: vi.fn(async (_path:string, bytes:Buffer) => { original = Buffer.from(bytes); return {error:null}; }),
   download: vi.fn(async () => ({data:original && new Blob([new Uint8Array(original)])})),
@@ -15,7 +17,7 @@ const storage = {
 };
 vi.mock("@/lib/create/auth", () => ({requireUser: async () => ({
   user:{id:actor}, supabase:{from:(table:string) => ({
-    select(){return this;}, eq(){return this;},
+    select(){return this;}, eq(key:string,value:string){constraint(key,value);return this;}, order(){return this;}, range:page,
     maybeSingle: async () => ({data:table === "creative_references" ? entry : {business_id:business,owner_id:actor}}),
   })},
 })}));
@@ -53,4 +55,18 @@ it("denies viewer uploads before any privileged storage access", async () => {
   role="viewer";
   expect((await upload()).status).toBe(403);
   expect(storage.upload).not.toHaveBeenCalled();
+});
+
+it("filters by board and record type before pagination and reports read-only access", async () => {
+  role = "viewer";
+  const response = await GET(new Request(url + "&kind=decision&offset=50"));
+  const result = await response.json();
+  expect(result.canEdit).toBe(false);
+  expect(result.items).toHaveLength(50);
+  expect(result.hasMore).toBe(true);
+  expect(constraint).toHaveBeenCalledWith("board_id",board);
+  expect(constraint).toHaveBeenCalledWith("kind","decision");
+  expect(page).toHaveBeenCalledWith(50,100);
+  expect((await GET(new Request(url + "&kind=unknown"))).status).toBe(400);
+  expect(page).toHaveBeenCalledTimes(1);
 });

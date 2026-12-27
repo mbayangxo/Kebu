@@ -30,17 +30,20 @@ async function archive(req: Request) {
     .select("owner_id,business_id").eq("id", board).maybeSingle();
   if (error || !parent || parent.business_id !== scope.activeBusinessId ||
       (!parent.business_id && parent.owner_id !== user.id)) return fail("Board unavailable.", 404);
-  if (req.method !== "GET" && parent.business_id &&
-      !["founder","administrator","developer","designer"].includes(scope.role ?? ""))
+  const canEdit = !parent.business_id || ["founder","administrator","developer","designer"].includes(scope.role ?? "");
+  if (req.method !== "GET" && !canEdit)
     return fail("Board edit permission required.", 403);
 
   const query = supabase.from("creative_references").select(fields).eq("board_id", board);
   if (req.method === "GET" && !id) {
     const offset = Number(params.get("offset") ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) return fail("Invalid offset.");
-    const result = await query.order("created_at", { ascending: false }).order("id").range(offset,offset+49);
+    const kind = kinds.optional().safeParse(params.get("kind") ?? undefined);
+    if (!kind.success) return fail("Invalid record type.");
+    const filtered = kind.data ? query.eq("kind", kind.data) : query;
+    const result = await filtered.order("created_at", { ascending: false }).order("id").range(offset,offset+50);
     if (result.error) return fail("Archive unavailable.", 503);
-    return Response.json({ items: result.data }, { headers });
+    return Response.json({ items: result.data.slice(0,50), hasMore: result.data.length > 50, canEdit }, { headers });
   }
 
   const admin = createAdminClient();
