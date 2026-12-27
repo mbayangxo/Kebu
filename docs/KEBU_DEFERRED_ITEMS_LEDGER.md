@@ -4,6 +4,12 @@
 
 **Rule this ledger enforces, retroactively applied:** `docs/KEBU_IMPLEMENTATION_QUEUE.md` marks a batch "DONE" only when every item in its own spec is closed (built, tested, or explicitly and permanently out of scope by the owner's own decision — never just "deferred for now"). A batch with any row below still open stays "IN PROGRESS" in the queue, however many real slices have already landed. Three queue rows were corrected from "completed" back to "in progress" when this ledger was created, because they had only a first/foundation slice accepted: Film Creative Direction (queue #6), Professional Content and Creative Production (queue #6), and Product & Fashion Studio (queue #6).
 
+### December 27 implementation handoff
+
+Claude resumes Builder core, immersive rooms, animation and parallax, interactive experiences, Builder mobile and tablet, Screenshot to Website, Build It For Me, and flagship acceptance. Codex owns Professional Studio and the Studio side of Builder interoperability. For shared work, Codex owns Studio tools and Studio permissions in D32, and Claude owns Builder tools. Codex owns the saved Studio design and the translation boundary in D22, and Claude owns editing and publishing in Builder. D33/D44 evidence remains workflow-specific. D46 stays with Claude. The canonical branch advances only after the integration gates pass.
+
+Video Studio already had five clip grade fields, appearance presets and grade-aware MP4 rendering. Editors can now match those five fields from another picture clip through the existing undo and save path. Matching preserves source media, timing, keying, audio and transforms, and checks the destination track lock. The focused test checks serialization and export filter parity. Customer-browser persistence and live-account export, advanced effects, grading scopes and the remaining Video department scope are still open.
+
 | # | Item | From batch | Dependency | Completion criteria | Return point | Status |
 |---|---|---|---|---|---|---|
 | D1 | No Builder/Studio/Code UI screens for the production hierarchy / Visual Bible data model | Film Creative Direction (queue #6) | None blocking — the data model + API layer is real and tested | A real Builder or Studio screen exists that reads/writes the hierarchy and Visual Bible through the shipped API, verified in a real browser | Next Film Creative Direction slice | Open |

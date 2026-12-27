@@ -1,4 +1,4 @@
-import type { CompositionClip } from "./composition";
+import { updateClip, type CompositionClip, type StudioComposition } from "./composition";
 import { cssFilterFromGrade, parseHexColor } from "./clip-color";
 import { mediaFilterCss, normalizeMediaAdjustments } from "./media-adjustments";
 
@@ -8,6 +8,28 @@ export const videoLooks = {
   Amber: { brightness: 0.06, contrast: 0.1, saturation: 0.12, hueDegrees: -6, sepia: 0.35 },
   Faded: { brightness: 0.08, contrast: -0.17, saturation: -0.22, hueDegrees: 0, sepia: 0.12 },
 };
+
+export function gradeSources(composition: StudioComposition, targetId: string) {
+  const pictureTracks = new Set(composition.tracks.filter(track =>
+    track.kind === "video" || track.kind === "overlay").map(track => track.id));
+  const target = composition.clips.find(clip => clip.id === targetId);
+  if (!target || !pictureTracks.has(target.trackId) ||
+    composition.tracks.some(track => track.id === target.trackId && track.locked)) return [];
+  return composition.clips.filter(clip => clip.id !== targetId && pictureTracks.has(clip.trackId));
+}
+
+/** Copy the explicit grade only. Timing, keying, media and design adjustments stay intact. */
+export function matchClipGrade(composition: StudioComposition, targetId: string, sourceId: string) {
+  const source = gradeSources(composition, targetId).find(clip => clip.id === sourceId);
+  if (!source) return { error: "Choose another picture clip and unlock the destination track." };
+  return updateClip(composition, targetId, {
+    brightness: source.brightness ?? 0,
+    contrast: source.contrast ?? 0,
+    saturation: source.saturation ?? 0,
+    hueDegrees: source.hueDegrees ?? 0,
+    sepia: source.sepia ?? 0,
+  });
+}
 
 export function clipFilters(clip: CompositionClip) {
   return [clip.designLayer && mediaFilterCss(clip.designLayer), (clip.brightness || clip.contrast || clip.saturation) && cssFilterFromGrade(clip),

@@ -37,7 +37,7 @@ import {
 } from "@/lib/studio/composition";
 import { buildQuickEditMontage, quickEditSummary } from "@/lib/studio/quick-edit";
 import { nestProjectAsClip } from "@/lib/studio/nested-sequence";
-import { videoLooks } from "@/lib/studio/video-color";
+import { gradeSources, matchClipGrade, videoLooks } from "@/lib/studio/video-color";
 import { analyzeMusicFromUrl } from "@/lib/studio/music-analysis";
 import {
   applyAudioReactivePreset,
@@ -1535,6 +1535,12 @@ export default function StudioVideoEditorPage() {
             <ClipMixer key={selected.id} comp={comp} clip={selected} playheadMs={playheadMs} apply={applyComp} seek={ms => setPlayhead(ms, false)} />
             <ClipInspector
               clip={selected}
+              gradeOptions={gradeSources(comp, selected.id)}
+              onMatchGrade={(sourceId) => {
+                const next = matchClipGrade(comp, selected.id, sourceId);
+                if ("error" in next) setError(next.error);
+                else applyComp(next);
+              }}
               playheadLocalMs={Math.max(0, playheadMs - selected.startMs)}
               onChange={(patch) => {
                 const next = updateClip(comp, selected.id, patch);
@@ -1941,6 +1947,8 @@ function TimelineClipBlock({
 
 function ClipInspector({
   clip,
+  gradeOptions,
+  onMatchGrade,
   playheadLocalMs,
   onChange,
   onDelete,
@@ -1954,6 +1962,8 @@ function ClipInspector({
   transitionIn,
 }: {
   clip: CompositionClip;
+  gradeOptions: CompositionClip[];
+  onMatchGrade: (sourceId: string) => void;
   playheadLocalMs: number;
   onChange: (patch: Partial<CompositionClip>) => void;
   onDelete: () => void;
@@ -2106,6 +2116,16 @@ function ClipInspector({
           <button key={label} type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20"
             aria-label={"Apply " + label + " color grade"} onClick={() => onChange(look)}>{label}</button>)}
       </div>
+      {gradeOptions.length > 0 && <label className="block">
+        Match grade from another clip
+        <select className="mt-1 block w-full rounded bg-black/40 p-2" value=""
+          onChange={event => { if (event.target.value) onMatchGrade(event.target.value); }}>
+          <option value="">Choose a picture clip</option>
+          {gradeOptions.map(source => <option key={source.id} value={source.id}>
+            {source.name} · {(source.startMs / 1000).toFixed(2)}s
+          </option>)}
+        </select>
+      </label>}
       <label className="block">Hue · {clip.hueDegrees ?? 0}°
         <input className="w-full" aria-label="Hue rotation" type="range" min={-180} max={180}
           value={clip.hueDegrees ?? 0} onChange={e => onChange({hueDegrees:e.currentTarget.valueAsNumber})} />

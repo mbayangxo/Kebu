@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { compositionClipSchema, emptyStudioComposition, studioCompositionSchema } from "@/lib/studio/composition";
-import { clipFilters, keyFramePixels, mp4ClipFilters, videoLooks } from "@/lib/studio/video-color";
+import { clipFilters, keyFramePixels, matchClipGrade, mp4ClipFilters, videoLooks } from "@/lib/studio/video-color";
 import { FFMPEG_PATH, renderCompositionToVideoFile } from "@/lib/studio/video-render";
 
 function scene() {
@@ -57,3 +57,18 @@ test("decoded MP4 contains the saved grade and key removal", async () => {
     await rm(dir,{recursive:true,force:true});
   }
 },30000);
+
+test("matches only the picture grade, reopens it, and respects locked tracks", () => {
+  const composition = scene();
+  Object.assign(composition.clips[0], videoLooks.Amber, {chromaEnabled:true});
+  Object.assign(composition.clips[1], {volume:0.2, rotation:45, chromaEnabled:false});
+  const matched = matchClipGrade(composition, "blue", "red");
+  if ("error" in matched) throw new Error(matched.error);
+  const reopened = studioCompositionSchema.parse(JSON.parse(JSON.stringify(matched)));
+  expect(reopened.clips[0]).toEqual(composition.clips[0]);
+  expect(reopened.clips[1]).toEqual({...composition.clips[1], ...videoLooks.Amber});
+  expect(mp4ClipFilters(reopened.clips[1])).toEqual(mp4ClipFilters({...composition.clips[1], ...videoLooks.Amber}));
+  expect(matchClipGrade(composition, "blue", "blue")).toHaveProperty("error");
+  const locked = {...composition, tracks:composition.tracks.map(track => ({...track, locked:true}))};
+  expect(matchClipGrade(locked, "blue", "red")).toHaveProperty("error");
+});
