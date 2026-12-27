@@ -23,6 +23,7 @@ vi.mock("@/lib/create/brand-brain", async () => {
 
 import { GET as getBoards, POST as createBoard, PATCH as appendItem } from "@/app/api/studio/creative-director/boards/route";
 import { POST as analyzeBoard } from "@/app/api/studio/creative-director/analyze/route";
+import { POST as proposeBoard } from "@/app/api/studio/creative-director/propose/route";
 
 const userId = "owner-1";
 const boardId = "11111111-1111-4111-8111-111111111111";
@@ -148,5 +149,38 @@ describe("Creative Director inspiration analysis route (TAAR receiving side, rea
     const res = await analyzeBoard(post("/api/studio/creative-director/analyze", { items: realItems }));
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain("private provider detail");
+  });
+});
+
+describe("Yandé board proposal", () => {
+  const path = "/api/studio/creative-director/propose";
+  const brief = {brief:"Design an editorial shoot for blue ceramics."};
+  const identity = "11111111-1111-4111-8111-111111111112";
+  beforeEach(() => { requireUser.mockResolvedValue({user:{id:identity},supabase:{}}); });
+  it("returns native editable items and performs no writes before review", async () => {
+    yandeStructured.mockResolvedValueOnce({output:{title:"Blue",concept:"Light and clay",colors:["#284877"],shots:["Window close-up"]}});
+    const response = await proposeBoard(post(path,brief));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({creator:identity, workspace:null, draft:{title:"Blue",items:[
+      {kind:"concept",title:"Blue",description:"Light and clay"},
+      {kind:"palette",colors:["#284877"]},{kind:"shot",description:"Window close-up",shotType:""},
+    ]}});
+    expect(yandeStructured).toHaveBeenCalledWith(expect.objectContaining({data:brief,userId:identity}));
+  });
+  it("prevents read-only members from requesting generation", async () => {
+    loadActiveWorkspaceScope.mockResolvedValue({activeBusinessId:boardId,role:"member"});
+    expect((await proposeBoard(post(path,brief))).status).toBe(403);
+    expect(yandeStructured).not.toHaveBeenCalled();
+  });
+  it("rejects malformed output and reports unavailable providers", async () => {
+    yandeStructured.mockResolvedValueOnce({output:{title:"Only a title"}});
+    expect((await proposeBoard(post(path,brief))).status).toBe(502);
+    yandeConfigured.mockReturnValue(false);
+    expect((await proposeBoard(post(path,brief))).status).toBe(503);
+  });
+  it("blocks saving a reviewed draft in a different workspace or account", async () => {
+    for (const review of [{creator:identity,workspace:boardId},{creator:boardId,workspace:null}]) {
+      expect((await createBoard(post("/boards",{title:"New board",review}))).status).toBe(409);
+    }
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { BoardProposal } from "./board-proposal";
 import { ReferenceArchive } from "./reference-archive";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -70,6 +71,10 @@ export default function CreativeDirector() {
       {busy && <p role="status">Working…</p>}
       <fieldset disabled={busy} className="grid min-w-0 gap-8 md:grid-cols-[15rem_1fr]">
         <aside>
+          <BoardProposal onCreated={created => {
+            setBoards(old => [created, ...old.filter(b => b.id !== created.id)]);
+            setId(created.id); setAnalysis(undefined); setText(""); setError("");
+          }} />
           <form className="mb-6 grid gap-2" onSubmit={e => { e.preventDefault(); void send("POST", { title }); }}>
             <input className={field} aria-label="Board name" placeholder="Board name" value={title} maxLength={160} onChange={e => setTitle(e.target.value)} />
             <button className={button} disabled={!title.trim()}>Create board</button>

@@ -30,9 +30,14 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const parsed = boardDraftSchema.safeParse(await read(req));
+  const parsed = boardDraftSchema.extend({
+    review: z.object({ creator:z.uuid(), workspace:z.uuid().nullable() }).optional(),
+  }).safeParse(await read(req));
   if (!parsed.success) return json({ error: "Check the board's title and items." }, 400);
   const scope = await loadActiveWorkspaceScope(auth.supabase, auth.user.id);
+  const review = parsed.data.review;
+  if (review && (review.creator !== auth.user.id || review.workspace !== (scope.activeBusinessId ?? null)))
+    return json({ error: "The active workspace changed. Return to the original workspace before saving." }, 409);
   const { data, error } = await auth.supabase
     .from("studio_creative_director_boards")
     .insert({ title: parsed.data.title, items: parsed.data.items, owner_id: auth.user.id, business_id: scope.activeBusinessId })
