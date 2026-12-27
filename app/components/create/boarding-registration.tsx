@@ -42,7 +42,7 @@ export function BoardingRegistration({ onPass }: { onPass: (values: Registration
         return;
       }
       try { if (receipt) sessionStorage.setItem(storageKey, receipt); } catch { /* Download remains available */ }
-      onPass({ name: body.name, verification: res.headers.get("X-Kebu-Verification") ?? "" });
+      onPass({ name: body.name, method:useAccount ? "account" : "guest", verification: res.headers.get("X-Kebu-Verification") ?? "" });
     } catch {
       if (!controller.signal.aborted) setError("Could not confirm your pass. Please try again.");
     } finally {
@@ -61,7 +61,18 @@ export function BoardingRegistration({ onPass }: { onPass: (values: Registration
   </>;
 }
 
-export function PassDownload({ name, verification }: { name: string; verification?: string }) {
+export function PassDownload({ name, verification, account }: { name: string; verification?: string; account?: boolean }) {
+  const [mail,setMail] = useState<"ready"|"sending"|"sent"|"failed">("ready");
+  async function email() {
+    setMail("sending");
+    try {
+      const result = await fetch("/api/create/registrations", {
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event:"kd001",account:true,emailConfirmation:verification}),
+      });
+      setMail(result.status === 202 ? "sent" : "failed");
+    } catch { setMail("failed"); }
+  }
   const qr = useRef<HTMLCanvasElement>(null);
   const link = verification ? new URL("/api/create/registrations?event=kd001&verify=" + encodeURIComponent(verification), window.location.origin).href : "";
   const [status, setStatus] = useState<"ready" | "busy" | "error">("ready");
@@ -74,5 +85,12 @@ export function PassDownload({ name, verification }: { name: string; verificatio
       await downloadBoardingPass(name, qr.current);
       setStatus("ready");
     } catch { setStatus("error"); }
-  }}>{status === "busy" ? "Preparing PDF…" : status === "error" ? "Download failed · retry PDF" : "Download PDF"}</button></>;
+  }}>{status === "busy" ? "Preparing PDF…" : status === "error" ? "Download failed · retry PDF" : "Download PDF"}</button>
+    {account && verification && <>
+      <button type="button" className="kd-receipt" disabled={mail === "sending" || mail === "sent"} onClick={email}>
+        {mail === "sending" ? "Requesting email…" : mail === "sent" ? "Email requested" : "Email my confirmation"}
+      </button>
+      {mail === "failed" && <span role="alert">Could not request email. Download your pass or retry.</span>}
+    </>}
+  </>;
 }

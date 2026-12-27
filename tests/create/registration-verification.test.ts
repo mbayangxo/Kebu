@@ -4,8 +4,13 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/create/registrations/route";
 
 let account = "";
+let confirmed = true;
+const send = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/email/send-campaign", () => ({sendCampaignEmail:send}));
 vi.mock("@/lib/create/auth", () => ({
-  requireUser: async () => account ? { user: { id: account } } : { error: new Response(null, { status: 401 }) },
+  requireUser: async () => account ? { user: { id: account }, supabase:{auth:{
+    getUser:async () => ({data:{user:{id:account,email:"member@example.test",email_confirmed_at:confirmed ? "verified" : null}}}),
+  }} } : { error: new Response(null, { status: 401 }) },
 }));
 const fixture = spawn(process.execPath, ["scripts/local-registration-fixture.mjs"], {
   env: { NODE_ENV: "test", PATH: process.env.PATH, KEBU_LOCAL_PGLITE_ROOT: resolve("node_modules/@electric-sql/pglite"), REGISTRATION_FIXTURE_PORT: "0" },
@@ -63,4 +68,33 @@ it("deduplicates concurrent requests per account without treating identical name
   const other = await post({account:true,answers});
   expect(other.status).toBe(200);
   expect(other.headers.get("X-Kebu-Verification")).not.toBe(id);
+});
+
+it("only requests mail for a separately confirmed account and its own saved pass", async () => {
+  account = crypto.randomUUID();
+  const pass = await post({account:true,answers});
+  const id = pass.headers.get("X-Kebu-Verification");
+  expect(id).toBeTruthy();
+  const request = {account:true,emailConfirmation:id};
+  expect((await post({...request,answers})).status).toBe(400);
+  expect((await post({...request,to:"other@example.test"})).status).toBe(400);
+  expect((await post({receipt:crypto.randomUUID(),emailConfirmation:id})).status).toBe(400);
+  confirmed = false;
+  expect((await post(request)).status).toBe(403);
+  confirmed = true;
+  expect((await post({...request,emailConfirmation:crypto.randomUUID()})).status).toBe(409);
+  vi.stubEnv("RESEND_API_KEY","");
+  expect((await post(request)).status).toBe(503);
+  expect(send).not.toHaveBeenCalled();
+  vi.stubEnv("RESEND_FROM_EMAIL","team@example.test");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL","https://site.example.test");
+  vi.stubEnv("RESEND_API_KEY","test-no-network");
+  send.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(true);
+  expect((await post(request)).status).toBe(503);
+  expect((await post(request)).status).toBe(202);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0][0]).toEqual(send.mock.calls[1][0]);
+  expect(send.mock.calls[1][0]).toMatchObject({to:"member@example.test",idempotencyKey:"registration-"+id,
+    text:expect.stringContaining("https://site.example.test/api/create/registrations?event=kd001&verify="+id)});
+  expect(await (await post({account:true})).json()).toEqual(answers);
 });

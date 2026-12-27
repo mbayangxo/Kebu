@@ -302,7 +302,7 @@ export function Cabin() {
                   <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
                   <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat({name:registration.name})}</dd></div>
                 </dl>
-                <PassDownload name={registration.name} verification={registration.verification} />
+                <PassDownload account={registration.method === "account"} name={registration.name} verification={registration.verification} />
               </div>
               {/* The stub shows this visitor's own real confirmation code — a real
                   airline-pass convention (a booking reference on the tear-off
