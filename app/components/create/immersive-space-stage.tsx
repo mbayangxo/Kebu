@@ -363,7 +363,10 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       } else if (s.from && !reducedMotion) {
         const t = Math.min(1, (now - s.startedAt) / 1400);
         s.pose = cameraBetween(s.from, s.to, t);
-        if (t < 1) moving = true; else s.from = null;
+        // The last interpolated pose still needs rendering and hotspot projection.
+        // In lite mode there may be no ambient frame to pick it up afterwards.
+        moving = true;
+        if (t >= 1) s.from = null;
       } else s.pose = s.to;
       const k = reducedMotion ? 1 : 0.14;
       s.look.x += (s.wantLook.x - s.look.x) * k;

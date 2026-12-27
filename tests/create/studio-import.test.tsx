@@ -48,3 +48,21 @@ it("refuses a design whose ownership changed during selection", async () => {
   await screen.findByText(/Choose your own design/);
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("makes the shared cutout editor accessible for imported images and respects locked layers", async () => {
+  const { KcdPrimitivePanel } = await import("@/app/components/create/kcd/primitive-panel");
+  const canvas = emptyCanvasDocument({width: 900, height: 900});
+  canvas.pages[0].layers = [canvasLayerSchema.parse({
+    id: "photo", type: "image", x: 30, y: 30, width: 300, height: 300, imageUrl: "https://example.com/photo.png",
+  })];
+  const { document, layerNodeIds } = kcdFromCanvasDocument(canvas);
+  const id = layerNodeIds.photo;
+  const panel = <KcdPrimitivePanel document={document} pageId={document.pages[0].id} selectedId={id}
+    device="desktop" onSelect={vi.fn()} onSubmit={vi.fn()} />;
+  const view = render(panel);
+  expect(screen.getByText("Cut out and refine image")).toBeEnabled();
+  view.unmount();
+  render(<KcdPrimitivePanel document={{ ...document, nodes: { ...document.nodes, [id]: { ...document.nodes[id], locked: true } } }}
+    pageId={document.pages[0].id} selectedId={id} device="desktop" onSelect={vi.fn()} onSubmit={vi.fn()} />);
+  expect(screen.getByText("Cut out and refine image")).toBeDisabled();
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReferenceArchive } from "./reference-archive";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BoardItem, CreativeDirectorBoard } from "@/lib/studio/creative-director";
@@ -78,6 +79,7 @@ export default function CreativeDirector() {
         </aside>
         {board && <section className="min-w-0 space-y-4">
           <h2 className="break-words text-2xl font-semibold">{board.title}</h2>
+          <ReferenceArchive key={board.id} boardId={board.id} />
           <form className="grid gap-2" onSubmit={e => {
             e.preventDefault();
             const value = text.trim();
