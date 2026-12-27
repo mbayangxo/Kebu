@@ -1,11 +1,38 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
+const CutoutStudio = dynamic(() => import("@/app/components/create/cutout-studio").then(module => module.CutoutStudio));
 const kinds = ["Original","Frame","Moodboard","Approved","Rejected","Instruction","Decision"];
 
 type Entry = {id:string; notes:string; kind:string; filename:string|null; created_at:string};
 export function ReferenceArchive({ boardId }: { boardId:string }) {
   const base = "/api/studio/creative-director/references?board=" + encodeURIComponent(boardId);
+  const [source, setSource] = useState<{entry:Entry; url:string} | null>(null);
+  useEffect(() => {
+    if (!source) return;
+    return () => URL.revokeObjectURL(source.url);
+  }, [source]);
+
+  async function prepareCutout(entry: Entry) {
+    if (busy || !canEdit) return;
+    setBusy(true);
+    setStatus("Opening the original…");
+    try {
+      const response = await fetch(base + "&id=" + encodeURIComponent(entry.id), {cache:"no-store"});
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      const signature = new Uint8Array(await blob.slice(0,12).arrayBuffer());
+      const type = signature[0] === 255 && signature[1] === 216 && signature[2] === 255 ? "image/jpeg"
+        : signature.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => signature[i] === v) ? "image/png"
+        : String.fromCharCode(...signature.slice(0,4)) === "RIFF" && String.fromCharCode(...signature.slice(8)) === "WEBP" ? "image/webp" : null;
+      if (!type) throw new Error();
+      setSource({entry, url:URL.createObjectURL(blob.slice(0,blob.size,type))});
+      setStatus("");
+    } catch { setStatus("Cannot open this image. Check access and the original file."); }
+    finally { setBusy(false); }
+  }
+
   const [items,setItems] = useState<Entry[]>([]);
   const [filter,setFilter] = useState("");
   const [canEdit,setCanEdit] = useState(false);
@@ -86,6 +113,8 @@ export function ReferenceArchive({ boardId }: { boardId:string }) {
         <strong className="capitalize">{entry.kind}</strong> · {new Date(entry.created_at).toLocaleString()}
         <p className="whitespace-pre-wrap">{entry.notes}</p>
         {entry.filename && <a className="block underline" href={base + "&id=" + entry.id} download>{entry.filename}</a>}
+        {canEdit && entry.filename && /\.(png|jpe?g|webp)$/i.test(entry.filename) &&
+          <button type="button" className="mr-4 text-sm underline" onClick={() => void prepareCutout(entry)}>Edit cutout</button>}
         {canEdit && <button type="button" className="text-sm text-red-800" onClick={() => {
           if (window.confirm("Permanently delete this record and its attached file?")) void change(undefined,entry.id);
         }}>Delete record</button>}
@@ -96,5 +125,24 @@ export function ReferenceArchive({ boardId }: { boardId:string }) {
         {hasMore && <button type="button" onClick={() => setOffset(offset+50)}>Older</button>}
       </div>
     </fieldset>
+    {canEdit && source && <CutoutStudio src={source.url} onClose={() => setSource(null)}
+      upload={async file => {
+        const data = new FormData();
+        data.set("file", file);
+        data.set("kind", "frame");
+        data.set("notes", "Cutout from " + source.entry.filename + " (" + source.entry.id + ")");
+        const response = await fetch(base, { method:"POST", body:data });
+        if (!response.ok) return { ok:false, error:"Could not save this cutout. Check board access and file size." };
+        const {id} = await response.json();
+        return { ok:true, url:base + "&id=" + encodeURIComponent(id) };
+      }}
+      onSaved={() => {
+        setOffset(0);
+        setFilter("");
+        setRevision(value => value + 1);
+        setStatus("Cutout saved as a new frame. Original preserved.");
+        setSource(null);
+      }} />}
+
   </details>;
 }
