@@ -169,4 +169,50 @@ describe.skipIf(!root)("S7 supplemental local PostgreSQL transaction checks",()=
   const inverse=prepared.prediction.inverse;expect((await apply({txId:crypto.randomUUID(),origin:"user",label:"Undo conversion",ops:inverse,expect:expectFor(saved,inverse)})).status).toBe("committed");const restored=kcdPublishDocument(await source());expect(restored.nodes[id].type).toBe("legacy-section:hero");expect(restored.nodes[id].props).toMatchObject(props);
  });
 
+ it("publishes editable Studio photo adjustments and preserves the independent source design", async () => {
+  const { emptyCanvasDocument, canvasLayerSchema } = await import("@/lib/studio/canvas-document");
+  const { kcdFromCanvasDocument } = await import("@/lib/create/kcd-canvas-translator");
+  const { studioPageInsertion } = await import("@/app/components/create/kcd/studio-import");
+  const { prepareBuilderTransaction } = await import("@/lib/create/kcd-write-boundary");
+  const design = crypto.randomUUID();
+  const imageUrl = "https://example.com/studio-photo.png";
+  const canvas = emptyCanvasDocument({ width: 800, height: 800 });
+  canvas.pages[0].layers = [canvasLayerSchema.parse({
+   id: "photo", type: "image", x: 25, y: 55, width: 240, height: 320,
+   imageUrl, brightness: 1.25, saturation: 0.6, blur: 3,
+  })];
+  const asOwner = async <T>(run: () => Promise<T>) => {
+   await db.exec(`select set_config('request.jwt.claim.sub','${owner}',false);set role authenticated`);
+   try { return await run(); }
+   finally { await db.exec("reset role;select set_config('request.jwt.claim.sub','',false)"); }
+  };
+  const apply = async (ops: ReturnType<typeof primitivePropertyOperations>) => {
+   const doc = kcdPublishDocument(await source());
+   const tx = { txId: crypto.randomUUID(), origin: "user" as const, label: "Edit Studio photo", ops, expect: expectFor(doc, ops) };
+   const prepared = prepareBuilderTransaction(doc, tx);
+   expect(prepared.ok).toBe(true);
+   return asOwner(async () => (await db.query<{ result: { status: string } }>(
+    "select public.apply_node_ops($1,$2) as result", [project, tx])).rows[0].result);
+  };
+  await asOwner(() => db.query("insert into create_designs(id,owner_id,title,canvas) values($1,$2,'Product photo',$3)", [design, owner, canvas]));
+  const readDesign = () => asOwner(async () => (await db.query<{ canvas: typeof canvas }>(
+   "select canvas from create_designs where id=$1", [design])).rows[0].canvas);
+  const translated = kcdFromCanvasDocument(await readDesign());
+  expect(translated.warnings).toEqual([]);
+  const target = kcdPublishDocument(await source());
+  expect(await apply([studioPageInsertion(target, target.pages[0].id, translated.document, translated.document.pages[0].id)]))
+   .toMatchObject({ status: "committed" });
+  const reopened = kcdPublishDocument(await source());
+  const photo = Object.values(reopened.nodes).find(node => node.props.src === imageUrl);
+  expect(photo?.props).toMatchObject({ brightness: 1.25, saturation: 0.6, blur: 3 });
+  expect(await apply(primitivePropertyOperations(photo!, "mobile", "brightness", 0.8))).toMatchObject({ status: "committed" });
+  expect((await readDesign()).pages[0].layers[0].brightness).toBe(1.25);
+  await publish("local-studio-photo");
+  const row = (await db.query<{ snapshot: { document: ReturnType<typeof kcdPublishDocument> } }>(
+   "select snapshot from deployments where status='live'")).rows[0];
+  const publishedPhoto = Object.values(row.snapshot.document.nodes).find(node => node.props.src === imageUrl);
+  expect(publishedPhoto?.props).toMatchObject({ brightness: 1.25, saturation: 0.6, blur: 3 });
+  expect(publishedPhoto?.overrides.mobile).toMatchObject({ brightness: 0.8 });
+ });
+
 });

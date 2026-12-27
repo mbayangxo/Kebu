@@ -186,3 +186,23 @@ describe("canvasFromKcd", () => {
     expect(layerBack).toMatchObject({ x: 40, y: 60, width: 300, height: 60, rotation: -8, opacity: 0.75, text: "Studio to Builder and back", fontSize: 32, color: "#ff8800", textAlign: "left" });
   });
 });
+
+it("keeps supported photo adjustments editable across Studio and Builder and reports limits", () => {
+  const canvas = emptyCanvasDocument({ width: 800, height: 800 });
+  canvas.pages[0].layers = [
+    layer({ id: "photo", name: "Retouched photo", type: "image", x: 25, y: 55, width: 240, height: 320,
+      imageUrl: "https://example.com/product.png", brightness: 1.2, saturation: 0, blur: 4 }),
+    layer({ id: "limited", name: "Heavy edit", type: "image", x: 25, y: 440, width: 240, height: 320,
+      imageUrl: "https://example.com/close-up.png", brightness: 0, saturation: 3, blur: 27, contrast: 1.2 }),
+  ];
+  const { document, warnings, layerNodeIds } = kcdFromCanvasDocument(canvas);
+  expect(document.nodes[layerNodeIds.photo].props).toMatchObject({ brightness: 1.2, saturation: 0, blur: 4 });
+  expect(document.nodes[layerNodeIds.limited].props).not.toHaveProperty("brightness");
+  expect(document.nodes[layerNodeIds.limited].props).not.toHaveProperty("saturation");
+  expect(document.nodes[layerNodeIds.limited].props).not.toHaveProperty("blur");
+  expect(warnings).toHaveLength(4);
+  expect(warnings.every(warning => warning.includes("Heavy edit"))).toBe(true);
+  const restored = canvasFromKcd(document, document.pages[0].id).canvas.pages[0].layers
+    .find(item => item.imageUrl === "https://example.com/product.png");
+  expect(restored).toMatchObject({ brightness: 1.2, saturation: 0, blur: 4 });
+});

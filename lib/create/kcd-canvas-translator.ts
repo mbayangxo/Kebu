@@ -131,8 +131,16 @@ function kcdNodeForLayer(layer: CanvasLayer, warnings: string[]): { type: string
     }
     const props: Record<string, unknown> = { ...spatial, opacity, src: url };
     if (layer.objectFit) props.fit = layer.objectFit;
+    for (const [key, min, max] of [
+      ["brightness", 0.25, 2], ["saturation", 0, 2], ["blur", 0, 20],
+    ] as const) {
+      const value = layer[key];
+      if (value === undefined) continue;
+      if (value >= min && value <= max) props[key] = value;
+      else warnings.push(`Layer "${layer.name}": ${key} ${value} is outside Builder's ${min}–${max} range and was not carried over.`);
+    }
     if (layer.type === "image" && layer.cornerRadius !== undefined) props.radius = cornerRadiusToKcd(layer.cornerRadius);
-    for (const [field, value] of [["a crop window", Boolean(layer.cropW !== undefined || layer.cropH !== undefined)], ["non-destructive image adjustments", Boolean(layer.brightness !== undefined || layer.contrast !== undefined || layer.saturation !== undefined || layer.grayscale !== undefined || layer.blur !== undefined)], ["a flip", Boolean(layer.flipX || layer.flipY)], ["a clip trim", Boolean(layer.trimStartMs !== undefined || layer.trimDurationMs !== undefined)]] as const) {
+    for (const [field, value] of [["a crop window", Boolean(layer.cropW !== undefined || layer.cropH !== undefined)], ["contrast", layer.contrast !== undefined && layer.contrast !== 1], ["grayscale", layer.grayscale !== undefined && layer.grayscale !== 0], ["a flip", Boolean(layer.flipX || layer.flipY)], ["a clip trim", Boolean(layer.trimStartMs !== undefined || layer.trimDurationMs !== undefined)]] as const) {
       if (value) warnings.push(`Layer "${layer.name}": ${field} isn't supported by Builder's native ${layer.type} yet — not carried over.`);
     }
     return { type: layer.type, props, a11y: undefined };
@@ -242,7 +250,7 @@ export function canvasFromKcd(document: KcdDocument, pageId: PageId, size: { wid
         layers.push(canvasLayerSchema.parse({ ...base, type: "text", text: String(resolved.text ?? ""), fontFamily: resolved.fontFamily, fontWeight: resolved.fontWeight, fontSize: resolved.fontSize, lineHeight: resolved.lineHeight, letterSpacing: resolved.letterSpacing, color: resolved.color, textAlign: resolved.align === "start" ? "left" : resolved.align === "end" ? "right" : "center" }));
       } else if (canvasType === "image" || canvasType === "video") {
         const url = typeof resolved.src === "string" ? resolved.src : "";
-        layers.push(canvasLayerSchema.parse({ ...base, type: canvasType, [canvasType === "image" ? "imageUrl" : "videoUrl"]: url, objectFit: resolved.fit }));
+        layers.push(canvasLayerSchema.parse({ ...base, type: canvasType, [canvasType === "image" ? "imageUrl" : "videoUrl"]: url, objectFit: resolved.fit, brightness: resolved.brightness, saturation: resolved.saturation, blur: resolved.blur }));
       } else {
         layers.push(canvasLayerSchema.parse({ ...base, type: resolved.mask === "ellipse" ? "ellipse" : "rect", fill: typeof resolved.background === "string" ? resolved.background : "#cccccc" }));
       }
