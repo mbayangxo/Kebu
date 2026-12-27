@@ -89,11 +89,13 @@ function coerceDefault(prop: PropDraft): string | number | boolean {
  * *values*, never generated markup, to the server.
  */
 export function ComponentsPanel({
+  projects = [],
   project,
   request,
   onWorkspaceUpdated,
   dirty,
 }: {
+  projects?: { id: string; title: string }[];
   project: CodeWorkspace;
   request: (path: string, body?: unknown) => Promise<{ workspace: CodeWorkspace }>;
   onWorkspaceUpdated: (workspace: CodeWorkspace) => void;
@@ -102,6 +104,8 @@ export function ComponentsPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sourceId, setSourceId] = useState("");
+  const [library, setLibrary] = useState<CodeWorkspace["components"] | null>(null);
   const [name, setName] = useState("");
   const [html, setHtml] = useState("");
   const [css, setCss] = useState("");
@@ -131,6 +135,40 @@ export function ComponentsPanel({
       <p>Build an HTML/CSS snippet once, with named properties, then place it on your page as many times as you like — each placement keeps its own values. Editing a property re-renders only that one placement; everything else you&rsquo;ve written stays untouched.</p>
       {error ? <p className={styles.problem} role="alert">{error}</p> : null}
       {dirty ? <p className={styles.notice}>Save your source edits above before changing components — they save a new revision from your last saved source.</p> : null}
+
+      {projects.some(item => item.id !== project.id) && (
+        <details>
+          <summary>Copy from another project</summary>
+          <p>Copy a template and its editable properties. The original and its placements stay unchanged.</p>
+          <select aria-label="Source project" disabled={busy} value={sourceId} onChange={event => {
+            const id = event.target.value;
+            setSourceId(id);
+            setLibrary(null);
+            if (id) void run(async () => {
+              const { workspace } = await request("?id=" + encodeURIComponent(id));
+              setLibrary(workspace.components ?? []);
+            });
+          }}>
+            <option value="">Choose a project</option>
+            {projects.filter(item => item.id !== project.id).map(item =>
+              <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+          {library?.length === 0 && <p>No components saved in this project.</p>}
+          {library?.map(({ id, name, html, css, props }) => {
+            const duplicate = project.components.some(item => item.name.toLowerCase() === name.toLowerCase());
+            return <div className={styles.form} key={id}>
+              <strong>{name}</strong>
+              <pre>{html}</pre>
+              <button type="button" disabled={busy || dirty || duplicate || project.components.length >= 20}
+                onClick={() => void run(async () => {
+                  const result = await request("", { action: "addComponent", id: project.id,
+                    base: project.revision, draft: { name, html, css, props } });
+                  onWorkspaceUpdated(result.workspace);
+                })}>{duplicate ? "Name already in use" : "Copy " + name}</button>
+            </div>;
+          })}
+        </details>
+      )}
 
       <h3>Your library ({project.components.length}/20)</h3>
       {project.components.length === 0 ? <p>No components yet — build one below.</p> : null}

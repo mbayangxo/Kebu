@@ -53,7 +53,7 @@ export default function CodeWorkspaceView(){
   const changed=proposal&&project?fileNames.filter(name=>proposal.files[name]!==project.files[name]):[];
 
   function open(workspace:CodeWorkspace){
-    setProject(workspace);setDraft(workspace.files);setProposal(undefined);setPreview("");setPreviewLog([]);setPreviewReady(null);setStoreId(workspace.store_project_id??"");setCatalog(undefined);setStorefront(undefined);setCheckoutUrl("");
+    setProject({ ...workspace, components: workspace.components ?? [], instances: workspace.instances ?? [] });setDraft(workspace.files);setProposal(undefined);setPreview("");setPreviewLog([]);setPreviewReady(null);setStoreId(workspace.store_project_id??"");setCatalog(undefined);setStorefront(undefined);setCheckoutUrl("");
     setList(items=>[{id:workspace.id,title:workspace.title,revision:workspace.revision},...items.filter(x=>x.id!==workspace.id)]);
   }
   useEffect(()=>{
@@ -135,7 +135,7 @@ export default function CodeWorkspaceView(){
           </div>}
           <p>Your real HTML, CSS and JavaScript run together here, isolated: the preview cannot read your Kebu session, call Kebu as you, or navigate this page. Errors and console output above come from your own app.js.</p>
         </section>
-        <ComponentsPanel project={project} request={request} onWorkspaceUpdated={open} dirty={dirty} />
+        <ComponentsPanel key={project.id} projects={list} project={project} request={request} onWorkspaceUpdated={open} dirty={dirty} />
         <section className={styles.card}><h2>Store connection</h2>
           <p>Connect a Kebu Store project you own to inspect its current catalog and stock. The catalog is read-only. Export a storefront link to send customers to Shop for orders and payments.</p>
           <div className={styles.toolbar}><button className={styles.secondary} disabled={busy} onClick={()=>void run(async()=>{setStores((await request("?stores=1")).stores);setMessage("Your stores loaded.");})}>Load my stores</button>
