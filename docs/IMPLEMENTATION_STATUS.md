@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## December 27 — Builder restore and local generation acceptance
+
+The recovery branch includes the Creative Director, immersive timeline, advanced parallax, document translation and Yandé room editing commits already reconciled from the development branches. Continue from the recovery branch while the canonical candidate awaits its integration gate.
+
+- Legacy Builder replacement now saves the pages, sections and version history in one PostgreSQL transaction. The regression test replayed the selected migrations locally and proved rollback after a failed second page, denial for another account, and preservation of mobile section order on a successful restore.
+- The standard focused gate passed 53 tests across Builder restoration, publishing boundaries, Creative Director and Studio cutouts. The migration hygiene check found 276 unique migrations. Full migration replay remains open.
+- The local generation gate passed all 103 tests with zero skips. It exercised Builder and Studio in Chromium at desktop and mobile widths, including preview repair and acceptance into saved drafts. The suite uses controlled provider outputs. Live image, video and 3D provider acceptance, the full integration gate and production verification remain open.
+
 ## December 24 — Film Creative Direction, TAAR's receiving side and Creative Director: first real slice (IMPLEMENTED, locally TESTED)
 
 Branch `feature/film-creative-direction`, built on the consolidated `work/kebu-creative-integration-candidate` @ `4d6f05ee` (Stage 2's five flagship sites are done). Queue item #6's first slice, scoped explicitly to: the production hierarchy (production→season→episode→scene→shot) with characters/locations, the Visual Bible with real inheritance/override, Lighting & Cinematography, Costume & Character Styling, Script Intelligence via Yandé, TAAR's receiving side, and the Creative Director shared workspace.
