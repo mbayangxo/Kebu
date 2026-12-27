@@ -18,7 +18,9 @@ import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREE
  */
 
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+/** Exported so other modules (e.g. lib/yande/immersive-space-edit.ts) validate the same hex
+ * color shape rather than duplicating this regex and risking drift. */
+export const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 /**
  * A stable key for one vertex-position GROUP on an imported model's own
@@ -51,7 +53,10 @@ export type SpaceMaterial = z.infer<typeof materialSchema>;
 export const TIMES_OF_DAY = ["day", "sunset", "night"] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 
-const aircraftLayout = z.object({
+// Exported (alongside `hex` above) so other modules — e.g. lib/yande/immersive-space-edit.ts —
+// build a patch schema from these exact bounds via .partial(), rather than duplicating them and
+// risking drift.
+export const aircraftLayout = z.object({
   kind: z.literal("aircraft"),
   rows: z.number().int().min(1).max(8),
   /** Distance between seat rows. */
@@ -63,7 +68,7 @@ const aircraftLayout = z.object({
   door: z.boolean(),
 });
 
-const roomLayout = z.object({
+export const roomLayout = z.object({
   kind: z.literal("room"),
   tableRows: z.number().int().min(0).max(6),
   tableCols: z.number().int().min(0).max(6),
@@ -144,6 +149,69 @@ export const spaceAudioSchema = z.object({
   maxDistance: z.number().min(1).max(200).default(30),
 });
 export type SpaceAudio = z.infer<typeof spaceAudioSchema>;
+
+/**
+ * A real, continuously-emitting particle system placed at this object's own position (sparkle,
+ * dust, smoke, confetti, embers — any small drifting flourish). A bounded, native capability
+ * like every other object field: no arbitrary shader/script, a capped particle count, and the
+ * same "absent = none of this object's rendering changes" convention `audio`/`physics` already
+ * use. Kept deliberately CPU-side (plain position/velocity math updated once a frame, not a
+ * GPU shader) — simple, debuggable, and avoids the one real, documented performance risk this
+ * engine already has evidence for (a synchronous GPU pixel-readback — e.g. a screenshot —
+ * competing with an expensive per-frame GPU workload under this sandbox's software/SwiftShader
+ * WebGL, per the rig-blend flake's own root-cause writeup); this system never reads pixels back,
+ * so it doesn't trigger that failure mode at all, regardless of how it's rendered or verified.
+ */
+export const spaceParticlesSchema = z.object({
+  count: z.number().int().min(1).max(200).default(40),
+  /** Hex colour (no theme-token reference here; this is a raw 3D material, not a themed UI element). */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#ffffff"),
+  /** Point sprite size, in metres. */
+  size: z.number().min(0.005).max(2).default(0.05),
+  /** Average outward speed, metres/second. */
+  speed: z.number().min(0).max(10).default(0.6),
+  /** Cone half-angle particles emit within, degrees. 180 = every direction (a full sphere burst). */
+  spreadDeg: z.number().min(0).max(180).default(45),
+  /** Seconds a particle lives before it's recycled back to the emitter. */
+  lifetimeSeconds: z.number().min(0.2).max(10).default(2.5),
+  /** Downward acceleration, metres/second². Negative = drifts upward instead (embers, bubbles). */
+  gravity: z.number().min(-5).max(5).default(0.3),
+});
+export type SpaceParticles = z.infer<typeof spaceParticlesSchema>;
+
+/**
+ * One particle's position after `elapsed` seconds of its own life, given its own fixed random
+ * draw (`seed`, 0–1, resolved once per particle so replays are deterministic) and the emitter
+ * config — pure math, no THREE/DOM dependency, so the real update rule is unit-testable
+ * headlessly (the renderer re-applies this same function every frame, never a second copy of
+ * the math). Loops: a particle past its own lifetime wraps to a fresh launch, forever, like a
+ * continuous fountain rather than a one-shot burst.
+ */
+export function particlePoseAt(
+  particles: SpaceParticles,
+  seed: { direction: [number, number, number]; speedScale: number; phase: number },
+  elapsed: number,
+): { position: [number, number, number]; alive: boolean } {
+  const life = particles.lifetimeSeconds;
+  const t = ((elapsed + seed.phase * life) % life + life) % life;
+  const speed = particles.speed * (0.5 + 0.5 * seed.speedScale);
+  const [dx, dy, dz] = seed.direction;
+  const x = dx * speed * t;
+  const y = dy * speed * t - 0.5 * particles.gravity * t * t;
+  const z = dz * speed * t;
+  return { position: [x, y, z], alive: Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) };
+}
+
+/** A deterministic, well-spread direction inside the emitter's cone for particle index `i` of `count` (golden-angle spiral — even coverage with no RNG, so two renders of the same object always match). */
+export function particleSeedDirection(i: number, count: number, spreadDeg: number): [number, number, number] {
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const spreadRad = (Math.min(180, Math.max(0, spreadDeg)) * Math.PI) / 180;
+  const frac = count <= 1 ? 0 : i / (count - 1);
+  const theta = spreadRad * Math.sqrt(frac);
+  const phi = i * goldenAngle;
+  const sinT = Math.sin(theta);
+  return [sinT * Math.cos(phi), Math.cos(theta), sinT * Math.sin(phi)];
+}
 
 export const spaceObjectSchema = z
   .object({
@@ -309,6 +377,8 @@ export const spaceObjectSchema = z
       .optional(),
     /** Positional sound this object plays from its own place in the room (see `spaceAudioSchema`). Independent of `physics`/`animation` — a sound source can also fall, swing or spin. */
     audio: spaceAudioSchema.optional(),
+    /** A continuous particle emitter at this object's own place in the room (see `spaceParticlesSchema`). Independent of every other field — an object can emit particles while also falling, spinning or playing a sound. */
+    particles: spaceParticlesSchema.optional(),
   })
   .superRefine((o, ctx) => {
     if (o.type === "model" && !o.modelUrl) {
@@ -585,6 +655,121 @@ export function lookAround(pose: CameraPose, look: { x: number; y: number }, ran
   const pitch = Math.asin(Math.max(-1, Math.min(1, dy / dist))) - look.y * range.pitch;
   const flat = Math.cos(pitch) * dist;
   return { ...pose, target: [px + Math.sin(yaw) * flat, py + Math.sin(pitch) * dist, pz + Math.cos(yaw) * flat] };
+}
+
+/* ---------------- free navigation (ledger D34 — queue #14 §5.1) ----------------
+ *
+ * Every chapter so far is a fixed, authored CameraPose; `cameraBetween` only
+ * flies between two of them, and `lookAround` only rotates the view at a
+ * fixed position. Confirmed by reading this file and the render loop in
+ * `app/components/create/immersive-space-stage.tsx` in full: neither K-Direction's
+ * cabin nor NDAOAN House's screening room — nor the shared engine underneath
+ * either — has any camera TRANSLATION capability at all. The three pure
+ * functions below are that real, reusable addition: walking (flat movement,
+ * ignoring pitch, so looking up or down never sinks the visitor into the
+ * floor or lifts them through the ceiling), flying (full 3D movement along
+ * the actual view direction, plus independent rise/fall), and orbiting
+ * (rotating around a fixed pivot, reusing the exact same yaw/pitch
+ * spherical-coordinate math `lookAround` already established, for
+ * consistency rather than inventing a second convention).
+ *
+ * Deliberately a first, honestly-scoped slice: bounded against the room's
+ * own real `shell` dimensions (a simple box/footprint clamp), not against
+ * individual furniture or imported-model geometry — real per-object
+ * collision is a separate, larger, not-yet-built piece (see
+ * docs/KEBU_UNIVERSAL_IMMERSIVE_ENVIRONMENT_AUDIT.md). Not yet wired into
+ * `ImmersiveSpaceStage`'s render loop or either flagship site in this
+ * batch — that loop also drives chapter transitions, hotspot projection,
+ * and still/video recording, and safely extending it needs real browser
+ * verification this sandbox cannot perform; the exact integration point
+ * (where the render loop finalises `s.pose` before calling `lookAround`) is
+ * named as the next real sub-slice rather than guessed at here.
+ *
+ * Reduced motion is deliberately NOT handled inside these functions: the
+ * same convention `cameraBetween`'s own caller already uses (jumping
+ * straight to `to` instead of easing) — whoever drives continuous movement
+ * decides whether to call these at all under `prefers-reduced-motion`, not
+ * these pure functions themselves.
+ */
+
+/** Continuous per-frame input, each axis normalised -1..1 (0 = not held) — the same convention `look` already uses. */
+export type FreeNavigationInput = { forward: number; strafe: number; rise: number };
+
+/** Clamps a position to the room's own real footprint and height — a real, simple bound (not per-object collision, a separate, named next piece). `margin` keeps the camera from clipping through a wall at its very edge. */
+export function clampToShell(position: Vec3, shell: { length: number; width: number; height: number }, margin = 0.3): Vec3 {
+  const halfWidth = Math.max(0, shell.width / 2 - margin), halfLength = Math.max(0, shell.length / 2 - margin);
+  return [
+    Math.max(-halfWidth, Math.min(halfWidth, position[0])),
+    Math.max(margin, Math.min(Math.max(margin, shell.height - margin), position[1])),
+    Math.max(-halfLength, Math.min(halfLength, position[2])),
+  ];
+}
+
+/**
+ * Advances a walking camera: moves along the FLAT (yaw-only) forward/strafe
+ * directions implied by the current view, ignoring pitch and `rise` — a
+ * visitor looking up or down while walking stays at the same eye height,
+ * exactly like walking in a real room. Clamped to the room's own shell.
+ */
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = pose.target[0] - px, dz = pose.target[2] - pz;
+  const flat = Math.hypot(dx, dz) || 1;
+  const forwardX = dx / flat, forwardZ = dz / flat;
+  const rightX = forwardZ, rightZ = -forwardX; // perpendicular to forward, in the ground plane
+  const rawX = forwardX * input.forward + rightX * input.strafe, rawZ = forwardZ * input.forward + rightZ * input.strafe;
+  const rawLen = Math.hypot(rawX, rawZ);
+  // Cap combined forward+strafe at the same top speed as either alone, so a diagonal hold doesn't move faster.
+  const magnitude = Math.min(1, Math.hypot(input.forward, input.strafe));
+  const moveX = rawLen > 0 ? (rawX / rawLen) * magnitude : 0, moveZ = rawLen > 0 ? (rawZ / rawLen) * magnitude : 0;
+  const distance = speed * Math.max(0, dtSeconds);
+  const nextPosition = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
+  const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
+  return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
+}
+
+/**
+ * Advances a flying camera: moves along the FULL 3D view direction
+ * (including pitch, so looking up and moving forward actually climbs),
+ * plus an independent `rise` for pure up/down, like a drone. Clamped to the
+ * room's own shell.
+ */
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
+  const dist3 = Math.hypot(dx, dy, dz) || 1;
+  const forwardX = dx / dist3, forwardY = dy / dist3, forwardZ = dz / dist3;
+  const flatLen = Math.hypot(forwardX, forwardZ) || 1;
+  const rightX = forwardZ / flatLen, rightZ = -forwardX / flatLen; // flat right vector — no roll
+  const distance = speed * Math.max(0, dtSeconds);
+  const delta: Vec3 = [
+    (forwardX * input.forward + rightX * input.strafe) * distance,
+    (forwardY * input.forward + input.rise) * distance,
+    (forwardZ * input.forward + rightZ * input.strafe) * distance,
+  ];
+  const nextPosition = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
+  const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
+  return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
+}
+
+/**
+ * Orbits the camera around a fixed pivot (a chapter's own target, or a
+ * single showcased object) — the same yaw/pitch spherical-coordinate math
+ * `lookAround` already uses, rotated around `pivot` instead of the camera's
+ * own position, plus a zoom input for distance. `pitchDelta` is clamped so
+ * the camera can approach, but never cross, straight up/down.
+ */
+export function advanceOrbitCamera(pose: CameraPose, pivot: Vec3, input: { yawDelta: number; pitchDelta: number; zoom: number }, dtSeconds: number, bounds = { min: 1, max: 12 }, speed = 1.2): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = px - pivot[0], dy = py - pivot[1], dz = pz - pivot[2];
+  const dist = Math.hypot(dx, dy, dz) || 1;
+  const dt = Math.max(0, dtSeconds);
+  const yaw = Math.atan2(dx, dz) + input.yawDelta * speed * dt;
+  const pitch = Math.max(-1.3, Math.min(1.3, Math.asin(Math.max(-1, Math.min(1, dy / dist))) + input.pitchDelta * speed * dt));
+  const nextDistance = Math.max(bounds.min, Math.min(bounds.max, dist - input.zoom * speed * dt));
+  const flat = Math.cos(pitch) * nextDistance;
+  const position: Vec3 = [pivot[0] + Math.sin(yaw) * flat, pivot[1] + Math.sin(pitch) * nextDistance, pivot[2] + Math.cos(yaw) * flat];
+  return { ...pose, position, target: pivot };
 }
 
 const wood: SpaceMaterial = { color: "#6b3a1f", roughness: 0.38, metalness: 0, pattern: "grain" };

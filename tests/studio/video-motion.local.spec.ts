@@ -17,7 +17,7 @@ async function open(page: Page) {
   const composition = JSON.parse(JSON.stringify(base).replaceAll("http://localhost:3000", BASE_URL));
   await page.route(`**/api/studio/video/${ID}`, async (route) => {
     if (route.request().method() === "GET") {
-      return route.fulfill({ json: { project: { id: ID, title: "Fixture film", composition, updated_at: "2026-12-17T00:00:00.000Z", business_id: null } } });
+      return route.fulfill({ json: { project: { id: ID, title: "Fixture film", composition: saves.at(-1)?.composition ?? composition, updated_at: "2026-12-17T00:00:00.000Z", business_id: null } } });
     }
     saves.push(route.request().postDataJSON());
     revision++;
@@ -87,4 +87,53 @@ test.describe("Video Studio transitions and camera moves", () => {
     await page.locator("[data-camera-controls]").getByRole("button", { name: "Remove camera move" }).click();
     await expect.poll(() => saves.at(-1)?.composition.keyframes.length).toBe(0);
   });
+});
+
+test("Yandé motion needs approval and survives reopening the saved project", async ({ page }) => {
+  const saves = await open(page);
+  const frames = [0, 2000].map((timeMs, i) => ({ property: "scale", timeMs, value: 1 + i, easing: "linear" }));
+  await page.route("**/api/studio/timeline-edit-suggestion", async route => {
+    expect(route.request().postData()).not.toContain("demo.mp4");
+    await route.fulfill({ json: { frames } });
+  });
+  await page.locator('[role="button"]', { hasText: "demo.mp4" }).first().click();
+  await page.getByLabel("Animate with Yandé").fill("Double the scale over two seconds");
+  await page.getByText("Suggest keyframes").click();
+  await page.getByText("Discard", { exact: true }).click();
+  expect(saves.at(-1)?.composition.keyframes ?? []).toEqual([]);
+  await page.getByText("Suggest keyframes").click();
+  await page.getByText("Apply keyframes").click();
+  await expect.poll(() => saves.at(-1)?.composition.keyframes.length).toBe(2);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => saves.at(-1)?.composition.keyframes.length).toBe(0);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect.poll(() => saves.at(-1)?.composition.keyframes.length).toBe(2);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByLabel("Magnetic snap").uncheck();
+  await scrub(page, 1000);
+  await expect.poll(async () => (await previewStyle(page)).transform).toContain("scale(1.5)");
+});
+
+test("volume automation survives reopen and supports delete and undo", async ({page}) => {
+  const saves = await open(page);
+  const select = () => page.locator('[role="button"]', {hasText:"demo.mp4"}).first().click();
+  const preview = () => page.locator("video").first().evaluate((v: HTMLVideoElement) => v.volume);
+  await select();
+  await scrub(page, 1000);
+  await page.getByLabel("Volume keyframe level").evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "0.4");
+    el.dispatchEvent(new Event("input", {bubbles:true}));
+  });
+  await page.getByRole("button", {name:"Add volume keyframe"}).click();
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
+  await expect.poll(() => saves.at(-1)?.composition.keyframes.some(k => k.property === "volume" && k.value === 0.4)).toBe(true);
+  await page.reload({waitUntil:"networkidle"});
+  await select();
+  await scrub(page, 1000);
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
+  await page.getByLabel("Remove volume keyframe at 1000 ms").click();
+  await expect.poll(preview).toBeCloseTo(1, 2);
+  await page.getByRole("button", {name:"Undo", exact:true}).click();
+  await scrub(page, 1000);
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
 });

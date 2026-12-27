@@ -30,3 +30,27 @@ export function mediaFilterCss(input: StudioMediaAdjustments): string | undefine
   if (value.blur > 0.001) parts.push("blur(" + value.blur + "px)");
   return parts.length ? parts.join(" ") : undefined;
 }
+
+export const photoLooks = {
+  Portrait: {brightness:1.07,contrast:0.96,saturation:1.04,grayscale:0,blur:0},
+  Product: {brightness:1.04,contrast:1.12,saturation:1.08,grayscale:0,blur:0},
+  Monochrome: {brightness:1,contrast:1.15,saturation:1,grayscale:1,blur:0},
+} satisfies Record<string,Required<StudioMediaAdjustments>>;
+
+/** Copy only adjustments. Never replace the source, transform, or crop. */
+export function matchPagePhotos<T extends StudioMediaAdjustments & {id:string;type:string;locked?:boolean}>(
+  layers:T[], sourceId:string,
+):T[] {
+  const source = layers.find(l => l.id === sourceId && l.type === "image");
+  if (!source) return layers;
+  const adjustments = normalizeMediaAdjustments(source);
+  let changed = false;
+  const updated = layers.map(layer => {
+    if (layer.locked || layer.type !== "image" || layer.id === sourceId) return layer;
+    const current = normalizeMediaAdjustments(layer);
+    if ((Object.keys(adjustments) as (keyof StudioMediaAdjustments)[]).every(k => adjustments[k] === current[k])) return layer;
+    changed = true;
+    return {...layer,...adjustments};
+  });
+  return changed ? updated : layers;
+}

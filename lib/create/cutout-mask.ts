@@ -188,6 +188,51 @@ export function applyMask(img: Rgba, mask: Mask): Rgba {
   return out;
 }
 
+/** Mean colour of fully-removed pixels (mask below `threshold`) — the real estimate
+ * `decontaminateEdges` unmixes against when no caller-supplied colour is given. Returns null when
+ * nothing was removed (nothing to decontaminate against). */
+export function estimateRemovedBackgroundColor(img: Rgba, mask: Mask, threshold = 16): { r: number; g: number; b: number } | null {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let p = 0; p < mask.length; p++) {
+    if (mask[p] > threshold) continue;
+    const i = p * 4;
+    r += img[i]; g += img[i + 1]; b += img[i + 2]; n++;
+  }
+  if (!n) return null;
+  return { r: r / n, g: g / n, b: b / n };
+}
+
+/**
+ * Background-colour decontamination ("defringing" / spill suppression): a cutout's own real
+ * remaining problem AFTER masking, not covered by feathering or the mask itself. A feathered or
+ * naturally soft (hair, fur, fine fabric) edge pixel is genuinely a blend of the kept subject and
+ * the removed background — reducing only its alpha (what `applyMask` does) leaves that old
+ * background colour physically mixed into the pixel's RGB, so compositing the cutout onto a NEW
+ * background still shows a visible fringe of the OLD one. This unmixes the real linear blend
+ * (`pixel = alpha*foreground + (1-alpha)*background`) to recover the foreground colour alone,
+ * only on the genuinely semi-transparent edge band (`0 < mask < 255`) — fully kept and fully
+ * removed pixels are returned unchanged, exactly as they already were.
+ *
+ * `backgroundColor` defaults to `estimateRemovedBackgroundColor`'s own real estimate (the mean
+ * colour of what this exact mask actually removed) when not supplied — never a guessed constant.
+ */
+export function decontaminateEdges(img: Rgba, mask: Mask, width: number, height: number, backgroundColor?: { r: number; g: number; b: number }): Rgba {
+  assertSize(img, width, height);
+  const bg = backgroundColor ?? estimateRemovedBackgroundColor(img, mask);
+  const out = new Uint8ClampedArray(img);
+  if (!bg) return out; // nothing was removed by this mask — nothing to unmix against
+  for (let p = 0; p < mask.length; p++) {
+    const m = mask[p];
+    if (m <= 0 || m >= 255) continue; // only the genuine semi-transparent edge band
+    const alpha = m / 255;
+    const i = p * 4;
+    out[i] = Math.round((img[i] - (1 - alpha) * bg.r) / alpha);
+    out[i + 1] = Math.round((img[i + 1] - (1 - alpha) * bg.g) / alpha);
+    out[i + 2] = Math.round((img[i + 2] - (1 - alpha) * bg.b) / alpha);
+  }
+  return out;
+}
+
 /** Tight bounds of visible pixels (alpha above threshold), or null if nothing is kept. */
 export function visibleBounds(img: Rgba, width: number, height: number, padding = 0, threshold = 8): Bounds | null {
   assertSize(img, width, height);

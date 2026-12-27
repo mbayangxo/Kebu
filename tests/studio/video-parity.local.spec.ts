@@ -32,8 +32,9 @@ function composition() {
   return c;
 }
 
-async function open(page: Page) {
+async function open(page: Page, keyBlue = false) {
   const comp = composition();
+  if (keyBlue) Object.assign(comp.clips[1], {chromaEnabled:true, chromaColor:"#1428e6", chromaSimilarity:0.1});
   await page.route(`**/api/studio/video/${ID}`, (r) => r.request().method() === "GET"
     ? r.fulfill({ json: { project: { id: ID, title: "Parity", composition: comp, updated_at: "2026-12-17T00:00:00.000Z", business_id: null } } })
     : r.fulfill({ json: { project: { id: ID, updated_at: "2026-12-17T00:00:01.000Z" } } }));
@@ -108,4 +109,21 @@ test.describe("Video preview and export agree on overlapping clips", () => {
     expect(close(best.rgb, mid, 30), `export ${best.rgb} at ${best.t}s vs preview ${mid}`).toBe(true);
     expect(Math.abs(best.t - 1.5)).toBeLessThanOrEqual(0.25);
   });
+});
+
+test("graded red stays neutral behind keyed blue in preview and browser export", async ({ page }, info) => {
+  test.setTimeout(120000);
+  await open(page, true);
+  await page.locator('[role="button"]', { hasText: "Red" }).first().click({position:{x:14,y:12}});
+  await page.getByRole("button", { name: "Apply Noir color grade" }).click();
+  await scrub(page, 1500);
+  const mid = await previewColour(page);
+  expect(Math.max(...mid)-Math.min(...mid)).toBeLessThan(8);
+  expect(mid[0]).toBeGreaterThan(15);
+  const download = page.waitForEvent("download", {timeout:90000});
+  await page.getByRole("button", {name:"Export video"}).click();
+  const file = info.outputPath("graded.webm");
+  await (await download).saveAs(file);
+  expect(close(exportColour(file, 1.5), mid, 15)).toBe(true);
+  expect(Math.max(...exportColour(file, 2.5))).toBeLessThan(30);
 });

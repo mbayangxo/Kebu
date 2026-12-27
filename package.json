@@ -16,6 +16,7 @@
     "test:db": "vitest run 'tests/**/*.db.test.ts'",
     "test:rls": "vitest run 'tests/**/*.rls.test.ts'",
     "test:e2e": "playwright test",
+    "test:gate": "node scripts/test-gate/run.mjs",
     "ci": "npm run migration:check && npm run typecheck && npm run lint && npm test && npm run build",
     "migration:check": "node scripts/check-migration-hygiene.mjs && node scripts/qa-company-foundations.mjs --check",
     "generation:worker": "node scripts/creative-generation-worker.mjs"
@@ -28,6 +29,7 @@
     "@fal-ai/client": "^1.11.0",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@huggingface/transformers": "^4.3.2",
     "@sparticuz/chromium": "140.0.0",
     "@stripe/stripe-js": "^9.8.0",
     "@supabase/ssr": "^0.10.3",
@@ -48,6 +50,7 @@
     "maplibre-gl": "^6.17.0",
     "motion": "^12.40.0",
     "next": "16.4.5",
+    "onnxruntime-node": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "playwright": "1.61.0",
     "pptxgenjs": "^4.0.1",

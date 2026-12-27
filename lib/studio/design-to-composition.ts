@@ -1,5 +1,6 @@
 import type { CanvasDocument, CanvasLayer } from "@/lib/studio/canvas-document";
 import {
+  compositionClipSchema,
   emptyStudioComposition,
   newCompositionId,
   studioCompositionSchema,
@@ -7,16 +8,22 @@ import {
   type StudioComposition,
 } from "@/lib/studio/composition";
 
-export type DesignLayerPayload = Pick<CanvasLayer,
+// A Kebu Code embed has no video-timeline representation (see the `continue`
+// below) — excluded here too, so this type only ever claims shapes this
+// module actually produces.
+export type DesignLayerPayload = Omit<Pick<CanvasLayer,
   "type"|"text"|"fontSize"|"fontFamily"|"fontWeight"|"fontStyle"|"color"|"textAlign"|"letterSpacing"|"lineHeight"|"textDecoration"|"textTransform"|
   "fill"|"fillType"|"gradientFrom"|"gradientTo"|"gradientAngle"|"blendMode"|"stroke"|"strokeWidth"|"cornerRadius"|"shadowColor"|"shadowBlur"|"shadowX"|"shadowY"|"imageUrl"|"videoUrl"|"flipX"|"flipY"|
   "objectFit"|"cropX"|"cropY"|"cropW"|"cropH"|"brightness"|"contrast"|"saturation"|"grayscale"|"blur"|"iconKey"|"frameStyle"|
   "animationPreset"|"animationDurationMs"|"animationDelayMs"
->;
+>, "type"> & { type: Exclude<CanvasLayer["type"], "embed"> };
 
+// Never actually called with an "embed" layer — the one call site below
+// `continue`s past embed layers first — so the cast here only restates a
+// precondition this function cannot itself express structurally.
 function payload(layer: CanvasLayer): DesignLayerPayload {
   const { type,text,fontSize,fontFamily,fontWeight,fontStyle,color,textAlign,letterSpacing,lineHeight,textDecoration,textTransform,fill,fillType,gradientFrom,gradientTo,gradientAngle,blendMode,stroke,strokeWidth,cornerRadius,shadowColor,shadowBlur,shadowX,shadowY,imageUrl,videoUrl,flipX,flipY,objectFit,cropX,cropY,cropW,cropH,brightness,contrast,saturation,grayscale,blur,iconKey,frameStyle,animationPreset,animationDurationMs,animationDelayMs }=layer;
-  return {type,text,fontSize,fontFamily,fontWeight,fontStyle,color,textAlign,letterSpacing,lineHeight,textDecoration,textTransform,fill,fillType,gradientFrom,gradientTo,gradientAngle,blendMode,stroke,strokeWidth,cornerRadius,shadowColor,shadowBlur,shadowX,shadowY,imageUrl,videoUrl,flipX,flipY,objectFit,cropX,cropY,cropW,cropH,brightness,contrast,saturation,grayscale,blur,iconKey,frameStyle,animationPreset,animationDurationMs,animationDelayMs};
+  return {type,text,fontSize,fontFamily,fontWeight,fontStyle,color,textAlign,letterSpacing,lineHeight,textDecoration,textTransform,fill,fillType,gradientFrom,gradientTo,gradientAngle,blendMode,stroke,strokeWidth,cornerRadius,shadowColor,shadowBlur,shadowX,shadowY,imageUrl,videoUrl,flipX,flipY,objectFit,cropX,cropY,cropW,cropH,brightness,contrast,saturation,grayscale,blur,iconKey,frameStyle,animationPreset,animationDurationMs,animationDelayMs} as DesignLayerPayload;
 }
 
 function designMotionKeyframes(layer: CanvasLayer, clipId: string, clipStartMs: number) {
@@ -74,6 +81,9 @@ export function designDocumentToComposition(doc: CanvasDocument): StudioComposit
     let representativeClipId: string | null = null;
     for (let li=0;li<page.layers.length;li+=1) {
       const layer=page.layers[li]!;
+      // A Kebu Code embed is a live, interactive app reference, not a frame of
+      // visual content — it has no video-timeline representation to convert to.
+      if (layer.type==="embed") continue;
       const trackId=layer.type==="text"?textTrack.id:visualTrack.id;
       const clipId=newCompositionId("cl");
       clips.push({
@@ -104,6 +114,19 @@ export function designDocumentToComposition(doc: CanvasDocument): StudioComposit
     });
   }
 
-  c={...c,clips,keyframes,transitions,storyboard,music:doc.soundtrack?{bpm:doc.soundtrack.bpm,beatsMs:doc.soundtrack.beatsMs,downbeatsMs:[],sections:[],confidence:doc.soundtrack.confidence,method:"design",soundtrackUrl:doc.soundtrack.url,fileName:doc.soundtrack.fileName,durationMs:doc.soundtrack.durationMs,peaks:[],energyMs:[],energyValues:[],analyzedAt:doc.soundtrack.analyzedAt}:null,snapToBeats:doc.soundtrack?.snapToBeats??true};
+  // Retain the full audio asset even when the scenes end before it does.
+  if (doc.soundtrack) {
+    const { url, fileName, durationMs } = doc.soundtrack;
+    const musicTrack = c.tracks.find(t => t.kind === "music")!;
+    c.assets.push({
+      id: newCompositionId("asset"), kind: "audio", url, fileName, durationMs, provider: "upload",
+    });
+    clips.push(compositionClipSchema.parse({
+      id: newCompositionId("clip"), trackId: musicTrack.id, sourceUrl: url,
+      name: fileName?.slice(0, 120) || "Design soundtrack",
+      startMs: 0, durationMs: Math.min(durationMs, cursor),
+    }));
+  }
+  c={...c,clips,keyframes,transitions,storyboard,music:doc.soundtrack?{bpm:doc.soundtrack.bpm,beatsMs:doc.soundtrack.beatsMs,downbeatsMs:[],sections:[],confidence:doc.soundtrack.confidence,method:"design_timeline",soundtrackUrl:doc.soundtrack.url,fileName:doc.soundtrack.fileName,durationMs:doc.soundtrack.durationMs,peaks:[],energyMs:[],energyValues:[],analyzedAt:doc.soundtrack.analyzedAt}:null,snapToBeats:doc.soundtrack?.snapToBeats??true};
   return studioCompositionSchema.parse(c);
 }

@@ -87,6 +87,8 @@ function CreateWebsiteWizardInner() {
   const [sharePhotos,setSharePhotos]=useState(false);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [styleReferenceUrls, setStyleReferenceUrls] = useState<string[]>([]);
+  const [uploadingStyleReferences, setUploadingStyleReferences] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -161,7 +163,7 @@ function CreateWebsiteWizardInner() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingRef.current || uploadingPhotos) return;
+    if (submittingRef.current || uploadingPhotos || uploadingStyleReferences) return;
     if (!isBuilderCreateModeImplemented(mode)) {
       setError("This creation mode is not implemented yet. Use AI, an aesthetic, or blank.");
       return;
@@ -210,6 +212,7 @@ function CreateWebsiteWizardInner() {
         templateSlug: mode === "template" ? templateSlug : undefined,
         experience: (mode==="photos"||mode==="ai") && experience ? experience : undefined,
         photoUrls: mode === "photos" || (mode==="ai" && sharePhotos) ? photoUrls : undefined,
+        styleReferenceUrls: mode === "ai" && styleReferenceUrls.length ? styleReferenceUrls : undefined,
         subdomain: subdomain.trim().toLowerCase(),
       };
       if (businessId) payload.businessId = businessId;
@@ -230,8 +233,9 @@ function CreateWebsiteWizardInner() {
         return;
       }
       const usedAi = data.usedAi === true;
+      const refWarn = Array.isArray(data.referenceWarnings) && data.referenceWarnings.length > 0;
       router.replace(
-        `/create/${data.project.id}?created=1&usedAi=${usedAi ? "1" : "0"}`,
+        `/create/${data.project.id}?created=1&usedAi=${usedAi ? "1" : "0"}${refWarn ? "&refWarn=1" : ""}`,
       );
     } catch {
       setError("Network error. Retry.");
@@ -440,6 +444,79 @@ function CreateWebsiteWizardInner() {
             </BuilderSurface>
           ) : null}
 
+          {mode === "ai" ? (
+            <BuilderSurface className="space-y-3">
+              <BuilderFieldLabel hint="Optional · JPG / PNG · up to 4 images. Yande uses these only for style and mood — never copies their text, layout, or content.">
+                Style reference (optional)
+              </BuilderFieldLabel>
+              <p className="text-xs" style={{ color: BUILDER.muted }}>
+                Have a site or design you love the feel of? Upload a screenshot so Yande can match the mood — not the words or layout.
+              </p>
+              <input
+                type="file"
+                aria-label="Upload a style reference image"
+                accept="image/jpeg,image/png"
+                multiple
+                disabled={uploadingStyleReferences || styleReferenceUrls.length >= 4}
+                onChange={(e) => {
+                  const list = e.target.files;
+                  if (!list?.length) return;
+                  void (async () => {
+                    setUploadingStyleReferences(true);
+                    setError(null);
+                    try {
+                      const form = new FormData();
+                      const remaining = 4 - styleReferenceUrls.length;
+                      Array.from(list)
+                        .slice(0, remaining)
+                        .forEach((f) => form.append("files", f));
+                      const res = await fetch("/api/create/draft-photos", {
+                        method: "POST",
+                        credentials: "include",
+                        body: form,
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        setError(typeof data.error === "string" ? data.error : "Style reference upload failed.");
+                        return;
+                      }
+                      const urls = Array.isArray(data.photoUrls) ? (data.photoUrls as string[]) : [];
+                      setStyleReferenceUrls((prev) => [...prev, ...urls].slice(0, 4));
+                    } catch {
+                      setError("Network error uploading the style reference.");
+                    } finally {
+                      setUploadingStyleReferences(false);
+                      e.target.value = "";
+                    }
+                  })();
+                }}
+                className="block w-full text-xs"
+              />
+              {uploadingStyleReferences ? (
+                <p className="text-xs" style={{ color: BUILDER.muted }}>
+                  Uploading…
+                </p>
+              ) : null}
+              {styleReferenceUrls.length > 0 ? (
+                <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {styleReferenceUrls.map((url) => (
+                    <li key={url} className="relative aspect-square overflow-hidden rounded-lg border">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white"
+                        onClick={() => setStyleReferenceUrls((prev) => prev.filter((u) => u !== url))}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </BuilderSurface>
+          ) : null}
+
           {mode === "template" && (
             <BuilderSurface className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -620,7 +697,7 @@ function CreateWebsiteWizardInner() {
 
           <button
             type="submit"
-            disabled={submitting || uploadingPhotos}
+            disabled={submitting || uploadingPhotos || uploadingStyleReferences}
             className="w-full rounded-full py-4 text-sm font-bold disabled:opacity-50 transition-all hover:brightness-105"
             style={{ background: BUILDER.gradient, color: "#FFFFFF", boxShadow: BUILDER.shadow }}
           >

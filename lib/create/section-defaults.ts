@@ -182,6 +182,23 @@ export function defaultSectionProps(type: SectionType): Record<string, unknown> 
       };
     case "reviews":
       return { heading: "Avis clients", showForm: true, maxVisible: 6, layout: "list" };
+    case "scheduled-drops":
+      return {
+        heading: "Launches",
+        subheading: "New drops, on a schedule",
+        upcomingLabel: "Coming",
+        liveLabel: "Out now",
+        items: [
+          {
+            id: "drop-1",
+            title: "Next drop",
+            description: "A real future date — edit this to your own launch.",
+            // 10 days out, so a freshly added section reads as genuinely upcoming.
+            revealAt: new Date(Date.now() + 10 * 86400000).toISOString(),
+            recurrence: "none",
+          },
+        ],
+      };
     default:
       return {};
   }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { SlideShow } from "@/app/components/studio/slide-show";
 import {exportEditableSvg} from "@/lib/studio/vector-export";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -17,6 +18,7 @@ const StudioVersionHistoryPanel = dynamic(() => import("@/app/components/studio/
 const StudioCommentsPanel = dynamic(() => import("@/app/components/studio/studio-comments-panel").then(m => m.StudioCommentsPanel));
 const StudioReachPromote = dynamic(() => import("@/app/components/studio/studio-reach-promote").then(m => m.StudioReachPromote));
 const StudioResizeDialog = dynamic(() => import("@/app/components/studio/studio-resize-dialog").then(m => m.StudioResizeDialog));
+const StudioColorwaysDialog = dynamic(() => import("@/app/components/studio/studio-colorways-dialog").then(m => m.StudioColorwaysDialog));
 const StudioTimelinePanel = dynamic(() => import("@/app/components/studio/studio-timeline-panel").then(m => m.StudioTimelinePanel));
 const StudioCoachPanel = dynamic(() => import("@/app/components/studio/studio-coach-panel").then(m => m.StudioCoachPanel));
 import {
@@ -30,8 +32,11 @@ import {
 import {
   downloadStudioExport,
   exportCanvasPagesPdfBlob,
+  exportCanvasPagesPrintPdfBlob,
   exportCanvasPagesZipBlob,
 } from "@/lib/studio/export-pack";
+import { checkPrintPreflight } from "@/lib/studio/print-preflight";
+import { exportCanvasPagesEpubBlob } from "@/lib/studio/epub-export";
 import {
   estimateTimelineDurationSeconds,
   exportCanvasMotionToWebmBlob,
@@ -92,6 +97,7 @@ export default function StudioEditorPage() {
   const [showVersions, setShowVersions] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [showResize, setShowResize] = useState(false);
+  const [showColorways, setShowColorways] = useState(false);
   const [showCoach, setShowCoach] = useState(true);
   const [packBusy, setPackBusy] = useState(false);
   const [motionBusy, setMotionBusy] = useState(false);
@@ -313,11 +319,15 @@ export default function StudioEditorPage() {
   const loadedDesignType = design?.design_type;
   useEffect(() => { if (loadedDesignType) draftTypeRef.current = loadedDesignType as StudioDesignType; }, [loadedDesignType]);
 
+  const lastWrite = useRef<{canvas:CanvasDocument; type:StudioDesignType; revision:string} | null>(null);
   const persist = useCallback(
     async (canvas: CanvasDocument, designType?: StudioDesignType) => {
       if (!canEdit || canvas !== docRef.current) return;
       if (designType) draftTypeRef.current = designType;
+      // A manual save or reconnect already covers this pending autosave.
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       const requestType = draftTypeRef.current;
+      const queuedRevision = saveQueue.getRevision();
       const isCurrent = saveQueue.current();
       const writeLatestDraft = async (acknowledged?: CanvasDocument) => {
         if (!userId || !studioOfflineSupported()) return false;
@@ -344,6 +354,17 @@ export default function StudioEditorPage() {
       return saveQueue.run(async context => {
         if (!context.active() || context.blocked()) return;
         if (docRef.current !== canvas || draftTypeRef.current !== requestType) return;
+        // An autosave may already have been queued during the offline write.
+        // Only coalesce after a matching server receipt for this exact edit.
+        const previous = lastWrite.current;
+        if (queuedRevision !== context.revision() && previous?.canvas === canvas &&
+            previous.type === requestType && previous.revision === context.revision()) {
+          await writeLatestDraft(canvas);
+          if (context.active() && docRef.current === canvas && draftTypeRef.current === requestType) {
+            setSyncState("online"); setSaveState("saved");
+          }
+          return;
+        }
         if (!navigator.onLine) {
           setSaveState(localSaved ? "offline" : "error");
           setSyncState(localSaved ? "offline" : "online");
@@ -377,6 +398,7 @@ export default function StudioEditorPage() {
           const revision = data.design.updated_at;
           context.acknowledge(revision); setServerRevision(revision);
           lastSavedDocRef.current = canvas;
+          lastWrite.current = {canvas,type:requestType,revision};
           const cached = await writeLatestDraft(canvas);
           if (!context.active()) return;
           const dirty = docRef.current !== canvas || draftTypeRef.current !== requestType;
@@ -712,6 +734,51 @@ export default function StudioEditorPage() {
     }
   }
 
+  /** Publishing/Print Studio (roadmap §11) — a print-ready export: real preflight on every
+   * page first (flags content too close to the trim edge or a transparent background), then
+   * a PDF with real crop marks at each page's true trim corners. */
+  async function downloadPrintPdf() {
+    if (!doc || !design) return;
+    setPackBusy(true);
+    try {
+      const issues = doc.pages.flatMap((p) => checkPrintPreflight(p).issues.map((i) => `${p.name}: ${i.message}`));
+      if (issues.length && !window.confirm(`Preflight found ${issues.length} issue(s):\n\n${issues.slice(0, 5).join("\n")}${issues.length > 5 ? "\n…" : ""}\n\nExport anyway?`)) {
+        setExportNote("Export cancelled — resolve the preflight issues and try again.");
+        return;
+      }
+      setExportNote("Building print-ready PDF…");
+      const result = await exportCanvasPagesPrintPdfBlob(documentWithResolvedMedia(doc), 1);
+      if ("error" in result) {
+        setExportNote(result.error);
+        return;
+      }
+      downloadStudioExport(result.blob, `${design.title || "kebu-studio"}-print.pdf`);
+      setExportNote(issues.length ? "Print-ready PDF downloaded (with crop marks) — preflight issues were acknowledged." : "Print-ready PDF downloaded (with crop marks). Preflight clean.");
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
+  /** Publishing & Editorial Studio (roadmap §11) — a real, fixed-layout EPUB export (one
+   * image-based page per design page, inside a real EPUB3 container). Not reflowable text —
+   * disclosed in the exporter itself and in the menu label below. */
+  async function downloadEpub() {
+    if (!doc || !design) return;
+    setPackBusy(true);
+    setExportNote("Building EPUB…");
+    try {
+      const result = await exportCanvasPagesEpubBlob(documentWithResolvedMedia(doc), design.title || "Kebu Studio design", 1);
+      if ("error" in result) {
+        setExportNote(result.error);
+        return;
+      }
+      downloadStudioExport(result.blob, `${design.title || "kebu-studio"}.epub`);
+      setExportNote("EPUB downloaded (fixed-layout — one page-image per spread).");
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
   function applyResize(next: CanvasDocument, designType?: StudioDesignType) {
     if (!canEdit) return;
     onChangeDoc(next);
@@ -987,6 +1054,7 @@ export default function StudioEditorPage() {
           <Link href="/dashboard" className="shrink-0 text-[9px] font-semibold text-white/55 no-underline">← Kebu</Link><span className="text-white/15">|</span><Link href="/studio" className="shrink-0 text-[11px] font-semibold text-white no-underline">Studio</Link>
           <span className="text-[10px] text-white/60">Design</span>
           <nav aria-label="Studio navigation" className="ml-auto flex items-center gap-4 text-[11px] text-white/70">
+            <SlideShow doc={doc} resolve={documentWithResolvedMedia} activeId={activePageId} edit={canEdit ? onChangeDoc : undefined} />
             <Link href="/studio">Projects</Link><Link href="/studio/templates">Templates</Link>
           </nav>
         </div>
@@ -997,9 +1065,11 @@ export default function StudioEditorPage() {
           <span role="status" className="max-w-[110px] shrink-0 text-[10px] leading-tight text-white/70">{saveLabel}</span>
           <button type="button" onClick={() => setShowBrandKit((v)=>!v)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 lg:block">Brand</button>
           {canEdit ? <button type="button" onClick={()=>setShowResize(true)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 lg:block">Resize</button> : null}
+          {canEdit ? <button type="button" onClick={()=>setShowColorways(true)} className="hidden shrink-0 rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[11px] font-semibold text-white/70 xl:block">Colorways</button> : null}
           <select aria-label="Create editable size variant" disabled={!canEdit || variantBusy || syncState==="conflict"} defaultValue="" onChange={(e)=>{const value=e.target.value as StudioDesignType;if(value)void createVariant(value);e.currentTarget.value=""}} className="hidden max-w-[110px] shrink-0 rounded-[8px] border border-white/10 bg-[#171719] px-3 py-2 text-[11px] font-semibold text-white/70 xl:block"><option value="">{variantBusy?"Creating…":"Variant"}</option><option value="instagram_post">Instagram post</option><option value="instagram_story">Instagram story</option><option value="whatsapp_status">WhatsApp status</option><option value="facebook_post">Facebook post</option><option value="flyer">Flyer</option><option value="poster">Poster</option><option value="banner">Banner</option><option value="business_card">Business card</option></select><details className="relative"><summary className="cursor-pointer list-none rounded-[8px] border border-white/10 bg-white/[.035] px-3 py-2 text-[9px] font-semibold text-white/70">More</summary><div className="absolute right-0 top-11 z-50 w-[190px] rounded-[12px] border border-white/10 bg-[#171719] p-2 shadow-2xl">
             <button type="button" onClick={()=>setShowBrandKit(v=>!v)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] lg:hidden">Brand</button>
             {canEdit ? <button type="button" onClick={()=>setShowResize(true)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] lg:hidden">Resize</button> : null}
+            {canEdit ? <button type="button" onClick={()=>setShowColorways(true)} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06] xl:hidden">Colorways</button> : null}
             <label className="block px-3 py-2 text-[11px] text-white/80 xl:hidden">Size variant<select aria-label="Create editable size variant" disabled={!canEdit || variantBusy || syncState==="conflict"} defaultValue="" onChange={e=>{const value=e.target.value as StudioDesignType;if(value)void createVariant(value);e.currentTarget.value=""}} className="mt-1 w-full rounded border border-white/20 bg-[#171719] p-2"><option value="">{variantBusy?"Creating…":"Choose size"}</option>{(["instagram_post","instagram_story","whatsapp_status","facebook_post","flyer","poster","banner","business_card"] as const).map(value=><option key={value} value={value}>{value.replaceAll("_"," ")}</option>)}</select></label>
             <button type="button" onClick={()=>{setShowShare(v=>!v);setShowVersions(false);setShowComments(false)}} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 sm:hidden">Share</button>
             <button type="button" onClick={()=>{setTimelineOverride(!timelineVisible);if(timelineVisible){setTimelinePlaying(false);setPlayheadMs(0)}}} className="block w-full rounded-lg px-3 py-2 text-left text-[11px] text-white/80 hover:bg-white/[.06]">{timelineVisible ? "Hide timeline" : "Show timeline"}</button>
@@ -1007,6 +1077,8 @@ export default function StudioEditorPage() {
             <button type="button" onClick={()=>void downloadJpg()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download JPG</button>
             <button type="button" onClick={downloadSvg} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download editable SVG</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export PDF</button>
+            <button type="button" disabled={packBusy} onClick={()=>void downloadPrintPdf()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export print-ready PDF</button>
+            <button type="button" disabled={packBusy} onClick={()=>void downloadEpub()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export EPUB (fixed-layout)</button>
             <button type="button" disabled={packBusy} onClick={()=>void downloadZip()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Download pages ZIP</button>
             <button type="button" disabled={motionBusy} onClick={()=>void downloadMotion()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Export timeline</button>
             {canEdit ? <button type="button" disabled={videoBusy || syncState==="conflict"} onClick={()=>void turnDesignIntoVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-[9px] text-white/70 hover:bg-white/[.06]">Turn into video</button> : null}
@@ -1061,6 +1133,16 @@ export default function StudioEditorPage() {
           document={doc}
           onApply={applyResize}
           onClose={() => setShowResize(false)}
+        />
+      ) : null}
+
+      {showColorways && canEdit ? (
+        <StudioColorwaysDialog
+          document={doc}
+          page={doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0]!}
+          selectedLayerIds={selectedLayerIds}
+          onApply={(next) => { onChangeDoc(next); void persist(next); setExportNote(`Added colorway pages (${next.pages.length} total).`); }}
+          onClose={() => setShowColorways(false)}
         />
       ) : null}
 

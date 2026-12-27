@@ -10,4 +10,10 @@ export function fitSequenceToDuration(c:StudioComposition,ids:string[],targetMs:
 
 export function setTrackMix(c:StudioComposition,id:string,p:{volume?:number;muted?:boolean;solo?:boolean}){return studioCompositionSchema.parse({...c,tracks:c.tracks.map(t=>t.id===id?{...t,...p}:t)})}
 export function setMasterVolume(c:StudioComposition,volume:number){return studioCompositionSchema.parse({...c,masterVolume:Math.min(2,Math.max(0,volume))})}
-export function effectiveClipVolume(c:StudioComposition,clipId:string){const x=c.clips.find(v=>v.id===clipId);if(!x)return 0;const t=c.tracks.find(v=>v.id===x.trackId);if(!t||t.muted)return 0;const solo=c.tracks.some(v=>v.solo);if(solo&&!t.solo)return 0;return Math.min(2,x.volume*t.volume*c.masterVolume)}
+export function effectiveClipVolume(c: StudioComposition, clipId: string, resolvedGain?: number) {
+  const clip = c.clips.find(v => v.id === clipId);
+  if (!clip) return 0;
+  const track = c.tracks.find(v => v.id === clip.trackId);
+  if (!track || track.muted || (!track.solo && c.tracks.some(v => v.solo))) return 0;
+  return Math.min(2, Math.max(0, (resolvedGain ?? clip.volume) * track.volume * c.masterVolume));
+}

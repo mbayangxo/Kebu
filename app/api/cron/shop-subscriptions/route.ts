@@ -43,14 +43,7 @@ export async function GET(req: NextRequest) {
     .limit(100);
 
   if (error) {
-    return NextResponse.json(
-      {
-        error: error.message?.includes("does not exist")
-          ? "Apply migration 066_remaining_slices.sql."
-          : sanitizeApiError(error.message),
-      },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: sanitizeApiError(error.message) }, { status: 500 });
   }
 
   let renewed = 0;

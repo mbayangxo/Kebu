@@ -21,8 +21,12 @@ async function translateOf(locator: Locator): Promise<string> {
 
 /** Scroll so `locator`'s own travel window sits at `fraction` (0 = just below the viewport, 1 =
  * fully scrolled past) — the same real-scroll convention native-parallax-browser.local.spec.ts
- * already uses for this exact engine. */
+ * already uses for this exact engine. Polls for the scroll-driven recompute to actually land
+ * (rather than a fixed sleep) because this shared QA page now carries many real fixtures at
+ * once, so how long a busy page takes to get around to its next scroll-driven rAF recompute
+ * varies with total page load, not with whether the parallax engine itself is correct. */
 async function scrollThrough(page: Page, locator: Locator, fraction: number) {
+  const before = await translateOf(locator);
   const { top, height } = await locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
     return { top: r.top + window.scrollY, height: r.height };
@@ -30,7 +34,9 @@ async function scrollThrough(page: Page, locator: Locator, fraction: number) {
   const viewportHeight = await page.evaluate(() => window.innerHeight);
   const scrollY = Math.round(top - viewportHeight + fraction * (viewportHeight + height));
   await page.evaluate((y) => window.scrollTo(0, y), scrollY);
-  await page.waitForTimeout(150);
+  await expect
+    .poll(async () => translateOf(locator), { timeout: 15_000, message: "scroll-driven parallax recompute never landed" })
+    .not.toBe(before);
 }
 
 test.describe("decomposed legally-blonde-hero — real browser verification", () => {

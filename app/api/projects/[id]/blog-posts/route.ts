@@ -42,7 +42,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("project_blog_posts") ? "Apply migration 066_remaining_slices.sql." : "Could not load posts." },
+      { error: "Could not load posts." },
       { status: 500 },
     );
   }

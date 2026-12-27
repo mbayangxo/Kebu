@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   const { data, error } = await supabase
     .from("studio_design_comments")
-    .select("id, design_id, author_id, body, anchor_x, anchor_y, resolved_at, created_at, updated_at")
+    .select("id, design_id, author_id, body, anchor_x, anchor_y, timestamp_seconds, resolved_at, created_at, updated_at")
     .eq("design_id", designId)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -74,8 +74,9 @@ export async function POST(req: Request, { params }: Params) {
       body: parsed.data.body,
       anchor_x: parsed.data.anchorX ?? null,
       anchor_y: parsed.data.anchorY ?? null,
+      timestamp_seconds: parsed.data.timestampSeconds ?? null,
     })
-    .select("id, design_id, author_id, body, anchor_x, anchor_y, resolved_at, created_at, updated_at")
+    .select("id, design_id, author_id, body, anchor_x, anchor_y, timestamp_seconds, resolved_at, created_at, updated_at")
     .single();
 
   if (error || !data) {

@@ -19,9 +19,17 @@ test("kinetic typography splits text into real, individually animated letter spa
   // Letters actually render the right text back out, in order — a real split, not a guess.
   const joined = await units.evaluateAll((els) => els.map((e) => e.textContent).join(""));
   expect(joined.replace(/\u00A0/g, " ")).toBe("Kinetic letters");
-  // The staggered, load-triggered entrance really plays: wait past the longest delay+duration
-  // and confirm every span ends up fully opaque.
-  await page.waitForTimeout(1200);
-  const opacities = await units.evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
-  expect(opacities.every((o) => Number(o) === 1)).toBe(true);
+  // The staggered, load-triggered entrance really plays: poll until every span ends up fully
+  // opaque, rather than a fixed sleep — this shared QA page now carries many real fixtures at
+  // once, so how long any one of them takes to actually start its entrance after mount varies
+  // with total page load, not with whether the stagger itself finishes correctly.
+  await expect
+    .poll(
+      async () => {
+        const opacities = await units.evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
+        return opacities.every((o) => Number(o) === 1);
+      },
+      { timeout: 15_000, message: "not every kinetic letter span reached full opacity" },
+    )
+    .toBe(true);
 });

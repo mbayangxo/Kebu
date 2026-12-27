@@ -1,4 +1,4 @@
-import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { clipFilters, keyFramePixels } from "./video-color";
 import { effectiveClipVolume } from "@/lib/studio/audio-engine";
 import {
   compositionDurationMs,
@@ -15,6 +15,27 @@ import { activeClipsInDrawOrder } from "@/lib/studio/preview-layers";
 type PreparedVisual =
   | { kind: "image"; element: HTMLImageElement }
   | { kind: "video"; element: HTMLVideoElement };
+
+const keyBuffers = new WeakMap<PreparedVisual, HTMLCanvasElement>();
+
+function frameSource(media: PreparedVisual, clip: CompositionClip) {
+  if (!clip.chromaEnabled) return media.element;
+  const { width, height } = mediaDimensions(media);
+  const canvas = keyBuffers.get(media) ?? document.createElement("canvas");
+  keyBuffers.set(media, canvas);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const ctx = canvas.getContext("2d", {willReadFrequently:true});
+  if (!ctx) throw Error("Unable to prepare the chroma key frame.");
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(media.element, 0, 0);
+  const frame = ctx.getImageData(0, 0, width, height);
+  keyFramePixels(frame.data, clip);
+  ctx.putImageData(frame, 0, 0);
+  return canvas;
+}
 
 type PreparedAudio = {
   element: HTMLMediaElement;
@@ -152,7 +173,7 @@ function drawSemanticLayer(
     const lines = (layer.text ?? "").split(/\n/).slice(0, 40);
     lines.forEach((line, index) => ctx.fillText(line, x, index * lineHeight, width));
   } else if ((layer.type === "image" || layer.type === "video") && media) {
-    ctx.filter = mediaFilterCss(layer) ?? "none";
+    ctx.filter = clipFilters(clip);
     ctx.save();
     if (layer.flipX || layer.flipY) {
       ctx.translate(layer.flipX ? width : 0, layer.flipY ? height : 0);
@@ -162,7 +183,7 @@ function drawSemanticLayer(
     const cropH = Math.max(0.05, Math.min(1, layer.cropH ?? 1));
     const cropX = Math.max(0, Math.min(1 - cropW, layer.cropX ?? 0));
     const cropY = Math.max(0, Math.min(1 - cropH, layer.cropY ?? 0));
-    const source = media.element;
+    const source = frameSource(media, clip);
     const { width: sourceWidth, height: sourceHeight } = mediaDimensions(media);
     ctx.drawImage(
       source,
@@ -284,11 +305,12 @@ async function drawFrame(
     ctx.translate(composition.width / 2 + xf.x + effect.offsetX * composition.width, composition.height / 2 + xf.y);
     ctx.rotate((xf.rotation * Math.PI) / 180);
     ctx.scale(xf.scale, xf.scale);
-    const source = media.element;
+    const source = frameSource(media, clip);
     const { width: sw, height: sh } = mediaDimensions(media);
     const ratio = Math.min(composition.width / Math.max(1, sw), composition.height / Math.max(1, sh));
     const width = sw * ratio;
     const height = sh * ratio;
+    ctx.filter = clipFilters(clip);
     ctx.drawImage(source, -width / 2, -height / 2, width, height);
     ctx.restore();
   }
@@ -393,7 +415,7 @@ function syncAudioAtTime(
 
     const localMs = (timeMs - clip.startMs) * clip.speed + clip.sourceInMs;
     const xf = clipTransformAtTime(composition, clip, timeMs);
-    prepared.gain.gain.value = Math.max(0, Math.min(2, effectiveClipVolume(composition, clip.id) * xf.volume));
+    prepared.gain.gain.value = effectiveClipVolume(composition, clip.id, xf.volume);
     prepared.element.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
     if (Math.abs(prepared.element.currentTime * 1000 - localMs) > 160) {
       try { prepared.element.currentTime = localMs / 1000; } catch { /* still loading */ }
@@ -502,6 +524,9 @@ export async function exportStudioComposition(
   const totalFrames = Math.max(1, Math.ceil(durationMs / frameMs));
   try {
     recorder.start(250);
+    // MediaRecorder timestamps frames in wall time. Pace against a single
+    // clock so drawing and video seeks don't accumulate as extra duration.
+    let start = 0;
     for (let frame = 0; frame < totalFrames; frame += 1) {
       if (recorder.state === "inactive") throw new Error("Video encoder stopped early.");
       const timeMs = Math.min(durationMs - 1, Math.round(frame * frameMs));
@@ -511,7 +536,13 @@ export async function exportStudioComposition(
       scaled.drawImage(frameCanvas, 0, 0, width, height);
       captureTrack?.requestFrame?.();
       opts.onProgress?.({ frame: frame + 1, totalFrames, elapsedMs: timeMs, durationMs });
-      await sleep(frameMs);
+      if (frame === 0) start = performance.now();
+      const deadline = start + Math.min(durationMs, (frame+1)*frameMs);
+      await sleep(Math.max(0, deadline-performance.now()));
+      // When rendering falls behind, sample the current timeline position.
+      // Always request the final frame before flushing the recorder.
+      const elapsedFrames = Math.floor((performance.now()-start)/frameMs);
+      frame = Math.max(frame, Math.min(totalFrames-2, elapsedFrames-1));
     }
   } catch {
     if (recorder.state !== "inactive") { recorder.stop(); await finished.catch(() => undefined); }

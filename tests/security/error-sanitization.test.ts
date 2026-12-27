@@ -155,6 +155,13 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
         "lowercased copy used only to pattern-match known upload failure classes (bucket missing, etc.); the raw fallback branch below is wrapped in sanitizeApiError",
     },
   ],
+  "app/api/studio/campaigns/[id]/ugc-submissions/upload/route.ts": [
+    {
+      line: 91,
+      reason:
+        "same pattern as app/api/studio/upload/route.ts above (this route deliberately mirrors it): lowercased copy used only to pattern-match known upload failure classes (bucket missing, etc.); the raw fallback branch below is wrapped in sanitizeApiError",
+    },
+  ],
   "app/api/cron/platform-worker/route.ts": [
     {
       line: 26,
