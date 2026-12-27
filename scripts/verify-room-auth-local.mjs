@@ -85,6 +85,10 @@ try {
   await reopened.logout();
   const third = await session(account);
   assert.deepEqual((await third.request(path))[0].props.space, actual);
+  if (process.env.KEBU_ROOM_BROWSER === "1") {
+    const { checkRoomBrowser } = await import("./room-browser-local.mjs");
+    await checkRoomBrowser(project,account,section);
+  }
   console.log("PASS room persistence, fresh logins, cross-account denial, motion, portal and panel dispatch, continued editing");
 } finally {
   await vite.close();
