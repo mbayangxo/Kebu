@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import type { GenerationTarget, GenerationBrief } from "@/lib/generation/contracts";
 import type { GenerationView } from "@/lib/generation/api";
 import { shouldSendAdvance } from "@/lib/generation/poll";
+const ReferenceCutout = dynamic(() => import("@/app/components/create/cutout-studio").then(module => module.CutoutStudio));
 const control = "w-full rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-sm";
 const button = "rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold disabled:opacity-40";
 const labels: Record<string, string> = { queued: "Queued", planning: "Preparing direction", generating: "Building editable content", checking: "Checking layouts", reviewing: "Reviewing the rendered design", repairing: "Repairing presentation", awaiting_approval: "Choose your direction", ready: "Ready to review", needs_attention: "Needs your input", needs_rebase: "Your saved work changed", cancelled: "Cancelled", accepted: "Saved to your draft" };
@@ -16,7 +18,23 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
   // (see lib/generation/reference-images.ts); never a flattened background
   // image. Capped at 4 to match the server's own real cap exactly.
   const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>([]), [uploadingReferences, setUploadingReferences] = useState(false), [referenceWarnings, setReferenceWarnings] = useState<string[]>([]);
+  const [refiningReference, setRefiningReference] = useState<string>();
   const MAX_REFERENCE_IMAGES = 4;
+  async function uploadReferenceCutout(file: File) {
+    const form = new FormData();
+    form.append("files", file);
+    try {
+      const response = await fetch("/api/create/draft-photos", { method: "POST", credentials: "include", body: form });
+      const result = await response.json().catch(() => ({}));
+      const url = result.photoUrls?.[0];
+      if (!response.ok || typeof url !== "string" || !url) {
+        return { ok: false as const, error: typeof result.error === "string" ? result.error : "Could not upload the refined reference." };
+      }
+      return { ok: true as const, url };
+    } catch {
+      return { ok: false as const, error: "Could not upload the refined reference. Try again." };
+    }
+  }
   const pending = useRef(false), requestKey = useRef<string | null>(null), mounted = useRef(true);
   const active = runs.find(run => run.id === activeId) ?? null;
   const endpoint = `/api/generation/${kind}/${targetId}`;
@@ -105,7 +123,7 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
           <div className="space-y-2 text-sm">
             <label className="block space-y-2"><span className="block">Reference screenshots (optional)</span>
             <span className="block text-xs text-white/55">JPG or PNG · up to {MAX_REFERENCE_IMAGES}. Yande analyzes and reconstructs these as real editable sections — never a flattened image.</span>
-            <input type="file" accept="image/jpeg,image/png" multiple disabled={uploadingReferences || referenceImageUrls.length >= MAX_REFERENCE_IMAGES} className="block w-full text-xs" onChange={event => {
+            <input type="file" accept="image/jpeg,image/png" multiple disabled={Boolean(refiningReference) || uploadingReferences || referenceImageUrls.length >= MAX_REFERENCE_IMAGES} className="block w-full text-xs" onChange={event => {
               const list = event.target.files; if (!list?.length) return;
               void (async () => {
                 setUploadingReferences(true); setError("");
@@ -122,11 +140,19 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
               })();
             }} /></label>
             {uploadingReferences ? <p className="text-xs text-white/55">Uploading…</p> : null}
-            {referenceImageUrls.length ? <ul className="grid grid-cols-4 gap-2">{referenceImageUrls.map(url => <li key={url} className="relative aspect-square overflow-hidden rounded-lg border border-white/20">
+            {referenceImageUrls.length ? <ul className="grid grid-cols-4 gap-2">{referenceImageUrls.map(url => <li key={url} className="relative overflow-hidden rounded-lg border border-white/20">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="h-full w-full object-cover" />
-              <button type="button" className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white" onClick={() => updateBrief(() => setReferenceImageUrls(current => current.filter(item => item !== url)))}>×</button>
+              <img src={url} alt="" className="aspect-square w-full object-cover" />
+              <button type="button" disabled={Boolean(refiningReference) || uploadingReferences || busy}
+                className="w-full px-1 py-2 text-xs" onClick={() => setRefiningReference(url)}>Refine cutout</button>
+              <button type="button" aria-label="Remove reference" disabled={Boolean(refiningReference) || uploadingReferences} className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white" onClick={() => updateBrief(() => setReferenceImageUrls(current => current.filter(item => item !== url)))}>×</button>
             </li>)}</ul> : null}
+            {refiningReference && <ReferenceCutout src={refiningReference} singleOutput upload={uploadReferenceCutout}
+              onClose={() => setRefiningReference(undefined)}
+              onSaved={url => {
+                updateBrief(() => setReferenceImageUrls(current => current.map(item => item === refiningReference ? url : item)));
+                setRefiningReference(undefined);
+              }} />}
           </div>
           {kind === "studio" ? <label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
           <label className="block space-y-2 text-sm"><span>Task</span><select className={control} value={mode} onChange={event => updateBrief(() => setMode(event.target.value as GenerationBrief["mode"]))}><option value="generate">Generate a candidate</option><option value="revise">Revise my content</option><option value="inspect">Inspect saved work only</option></select></label>
@@ -135,7 +161,7 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
           {mode !== "inspect" ? <label className="block space-y-2 text-sm"><span>Automatic presentation repairs</span><select className={control} value={maxRepairs} onChange={event => updateBrief(() => setMaxRepairs(Number(event.target.value)))}><option value={0}>None</option><option value={1}>At most one</option><option value={2}>At most two</option></select></label> : null}
           <p className="text-xs leading-5 text-white/55">Uses your saved media. {kind === "studio" ? "Current Studio documents support up to 20 pages. " : "Save Site direction in Builder before starting. "}At most {mode === "inspect" ? 10 : 2 + Math.ceil(pageLimit / 2) * (1 + maxRepairs) + maxRepairs} AI attempts; each provider attempt uses allowance, including failed attempts. Review generated wording and claims before accepting.</p>
           {basedOn ? <p className="text-xs text-white/65">Using the selected candidate as a revision reference. <button type="button" className="underline" onClick={() => updateBrief(() => setBasedOn(undefined))}>Clear reference</button></p> : null}
-          <button type="button" className={`${button} bg-white text-black`} disabled={!loaded || !configured || busy || prompt.trim().length < 8} onClick={() => void start()}>{busy ? "Confirming…" : "Start request"}</button>
+          <button type="button" className={`${button} bg-white text-black`} disabled={!loaded || !configured || busy || uploadingReferences || Boolean(refiningReference) || prompt.trim().length < 8} onClick={() => void start()}>{busy ? "Confirming…" : "Start request"}</button>
           <section aria-label="Saved requests" className="space-y-2 border-t border-white/10 pt-5"><h2 className="text-sm font-semibold">Saved requests</h2>{runs.map(run => <button key={run.id} type="button" aria-pressed={run.id === activeId} className={`${button} block w-full text-left`} onClick={() => { setActiveId(run.id); setPage(""); }}><span className="block truncate">{run.data.brief.prompt}</span><span className="text-xs text-white/50">{labels[run.state] ?? run.state}</span></button>)}</section>
         </section>
         <section aria-label="Generation review" className="min-w-0 space-y-5">
