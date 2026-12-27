@@ -7,6 +7,7 @@ const { PGlite } = await import(pathToFileURL(resolve(process.env.KEBU_LOCAL_PGL
 const db = new PGlite();
 await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
 await db.exec(readFileSync('supabase/migrations/20261226130000_complimentary_registrations.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261226140000_registration_verification.sql','utf8'));
 await db.exec("set role service_role");
 createServer(async (req,res) => {
   try {
@@ -24,7 +25,10 @@ createServer(async (req,res) => {
       res.writeHead(201).end();
       return;
     }
-    const {rows} = await db.query("select answers from complimentary_registrations where event_key=$1 and receipt_digest=$2",
+    const verify = url.searchParams.has("verification_id");
+    const {rows} = verify ? await db.query("select verification_id from complimentary_registrations where event_key=$1 and verification_id=$2 and revoked_at is null",
+      ["event_key","verification_id"].map(k => url.searchParams.get(k).slice(3))) :
+      await db.query("select answers,verification_id,revoked_at from complimentary_registrations where event_key=$1 and receipt_digest=$2",
       ['event_key','receipt_digest'].map(k => url.searchParams.get(k).slice(3)));
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify(rows));
@@ -32,4 +36,4 @@ createServer(async (req,res) => {
     console.error(e);
     res.writeHead(500).end();
   }
-}).listen(38417,'127.0.0.1');
+}).listen(Number(process.env.REGISTRATION_FIXTURE_PORT ?? 38417),'127.0.0.1',function(){ console.log('Listening on '+this.address().port); });

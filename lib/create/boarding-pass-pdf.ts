@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { registrationConfirmationCode, registrationSeat } from "./space-registration";
 
-export async function downloadBoardingPass(name: string) {
+export async function downloadBoardingPass(name: string, verificationQr?: HTMLCanvasElement | null) {
   const canvas = document.createElement("canvas");
   canvas.width = 1600;
   canvas.height = 660;
@@ -16,7 +16,8 @@ export async function downloadBoardingPass(name: string) {
   ctx.fillText("K DIRECTION     /     BOARDING PASS", 64, 80);
   ctx.fillStyle = "#11296a";
   ctx.font = "bold 86px Georgia";
-  ctx.fillText(name, 64, 265, 1460);
+  ctx.fillText(name, 64, 265, verificationQr ? 1250 : 1460);
+  if (verificationQr) ctx.drawImage(verificationQr, 1360, 126, 220, 220);
   const code = registrationConfirmationCode({ name });
   for (const [label, value, x] of [
     ["FROM", "NYC", 64], ["TO", "DKR", 325], ["FLIGHT", "KD001", 566],

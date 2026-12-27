@@ -300,15 +300,15 @@ export function Cabin() {
                 <strong>{registration.name}</strong>
                 <dl>
                   <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
-                  <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat(registration)}</dd></div>
+                  <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat({name:registration.name})}</dd></div>
                 </dl>
-                <PassDownload name={registration.name} />
+                <PassDownload name={registration.name} verification={registration.verification} />
               </div>
               {/* The stub shows this visitor's own real confirmation code — a real
                   airline-pass convention (a booking reference on the tear-off
                   stub) that also happens to be the clearest place to show the
                   one genuinely per-visitor identifier at a glance. */}
-              <div className="kd-pass-stub" aria-hidden="true"><span>{registrationConfirmationCode(registration)}</span><i /></div>
+              <div className="kd-pass-stub" aria-hidden="true"><span>{registrationConfirmationCode({name:registration.name})}</span><i /></div>
             </aside>
           ) : (
             <aside className="kd-pass" aria-label="Register for your boarding pass">

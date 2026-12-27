@@ -220,6 +220,14 @@ test("a passenger can retrieve a saved registration after reload and download a 
   await expect(pass).toHaveCount(0);
   await page.getByRole("button", { name: "Reopen last pass" }).click();
   await expect(pass).toContainText(code);
+  const link = pass.getByRole("link", { name: "Verify virtual registration" });
+  await expect(link.locator("canvas")).toBeVisible();
+  const url = new URL((await link.getAttribute("href"))!);
+  expect(url.origin).toBe(new URL(BASE_URL).origin);
+  expect(url.searchParams.get("verify")).toMatch(/^[0-9a-f-]{36}$/);
+  const scan = await page.request.get(url.href);
+  expect(scan.status()).toBe(200);
+  expect(await scan.text()).not.toContain("Diop");
   const download = page.waitForEvent("download");
   await pass.getByRole("button", { name: "Download PDF" }).click();
   const file = await download;
