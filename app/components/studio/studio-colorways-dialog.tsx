@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { appendColorwayPages, generateColorwayPages, type ColorwaySwatch } from "@/lib/studio/colorways";
+import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { buildStudioCutoutUpload } from "@/lib/studio/cutout-upload";
+import { useState, useMemo } from "react";
+import { garmentCutout, appendColorwayPages, generateColorwayPages, type ColorwaySwatch } from "@/lib/studio/colorways";
 import type { CanvasDocument, CanvasPage } from "@/lib/studio/canvas-document";
 
 const STARTER_SWATCHES: ColorwaySwatch[] = [
@@ -17,21 +19,41 @@ const STARTER_SWATCHES: ColorwaySwatch[] = [
  * second, parallel save mechanism.
  */
 export function StudioColorwaysDialog({
+  designId, resolveMediaUrl,
   document: doc,
   page,
   selectedLayerIds,
   onApply,
   onClose,
 }: {
+  designId: string;
+  resolveMediaUrl: (url:string) => string;
   document: CanvasDocument;
   page: CanvasPage;
   selectedLayerIds: string[];
-  onApply: (next: CanvasDocument) => void;
+  onApply: (next: CanvasDocument, cutoutPageId?: string) => void;
   onClose: () => void;
 }) {
   const [swatches, setSwatches] = useState<ColorwaySwatch[]>(STARTER_SWATCHES);
   const [notice, setNotice] = useState("");
   const hasSelection = selectedLayerIds.length > 0;
+
+  const upload = useMemo(() => buildStudioCutoutUpload(designId), [designId]);
+  const [target,setTarget] = useState<{page:string; layer:string; src:string}>();
+  const image = selectedLayerIds.length === 1
+    ? page.layers.find(l => l.id === selectedLayerIds[0] && l.type === "image" && !l.locked) : undefined;
+  if (target) return <CutoutStudio singleOutput upload={upload} src={resolveMediaUrl(target.src)}
+    onClose={() => setTarget(undefined)}
+    onSaved={url => {
+      setTarget(undefined);
+      const next = garmentCutout(doc,target.page,target.layer,target.src,url);
+      if (!next) {
+        setNotice("The image changed or the design is full. Your cutout is in Studio uploads.");
+        return;
+      }
+      onApply(next, next.pages.find(p => !doc.pages.some(original => original.id === p.id))?.id);
+      onClose();
+    }} />;
 
   function updateSwatch(i: number, patch: Partial<ColorwaySwatch>) {
     setSwatches((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
@@ -59,7 +81,7 @@ export function StudioColorwaysDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 shadow-xl">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 space-y-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600">Colorways</p>
@@ -74,6 +96,11 @@ export function StudioColorwaysDialog({
           </button>
         </div>
 
+        {image?.imageUrl && <button type="button" disabled={doc.pages.length >= 20}
+          onClick={() => setTarget({page:page.id,layer:image.id,src:image.imageUrl!})}
+          className="rounded-lg bg-stone-900 px-3 py-2 text-sm text-white disabled:opacity-50">
+          {doc.pages.length >= 20 ? "Free a page to make a cutout" : "Isolate garment or product on a new page"}
+        </button>}
         <div className="space-y-2">
           {swatches.map((s, i) => (
             <div key={i} className="flex items-center gap-2">

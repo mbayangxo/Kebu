@@ -15,6 +15,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { StudioColorwaysDialog } from "@/app/components/studio/studio-colorways-dialog";
+import { defaultCanvasDocument } from "@/lib/studio/canvas-document";
 
 afterEach(cleanup);
 
@@ -84,4 +86,24 @@ describe("CutoutStudio dialog (COS21: real focus management and keyboard semanti
     const save = screen.getByRole("button", { name: "Save cutout" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
   });
+});
+
+it("opens the selected garment from Colorways, cancels safely and excludes locked photos", async () => {
+  const user = userEvent.setup();
+  const doc = defaultCanvasDocument("banner");
+  const page = doc.pages[0]!;
+  const image = { ...page.layers[0]!, type:"image" as const, locked:false, imageUrl:"https://example.com/photo.png" };
+  page.layers = [image];
+  const props = { designId:"design", document:doc, page, selectedLayerIds:[image.id],
+    resolveMediaUrl:vi.fn((s:string) => s), onApply:vi.fn(), onClose:vi.fn() };
+  const view = render(<StudioColorwaysDialog {...props} />);
+  const button = {name:"Isolate garment or product on a new page"};
+  await user.click(screen.getByRole("button",button));
+  expect(props.resolveMediaUrl).toHaveBeenCalledWith(image.imageUrl);
+  expect(screen.getByRole("dialog",{name:"Cut out a photo"})).toBeVisible();
+  await user.click(screen.getByRole("button",{name:"Cancel"}));
+  expect(props.onApply).not.toHaveBeenCalled();
+  expect(screen.getByRole("button",button)).toBeEnabled();
+  view.rerender(<StudioColorwaysDialog {...props} page={{...page,layers:[{...image,locked:true}]}} />);
+  expect(screen.queryByRole("button",button)).toBeNull();
 });

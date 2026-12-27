@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canvasDocumentSchema, duplicateLayers, newPageId, type CanvasDocument, type CanvasLayer, type CanvasPage } from "@/lib/studio/canvas-document";
+import { duplicateCanvasPage, mirrorPageToDocument, canvasDocumentSchema, duplicateLayers, newPageId, type CanvasDocument, type CanvasLayer, type CanvasPage } from "@/lib/studio/canvas-document";
 
 /**
  * Product & Fashion Studio (roadmap §7) — colorways: generate one page per color variant of a
@@ -69,4 +69,19 @@ export function appendColorwayPages(doc: CanvasDocument, newPages: CanvasPage[])
   const room = Math.max(0, 20 - doc.pages.length);
   const toAdd = newPages.slice(0, room);
   return { doc: canvasDocumentSchema.parse({ ...doc, pages: [...doc.pages, ...toAdd] }), appended: toAdd.length };
+}
+
+// Keep the approved photograph on its original page. A new page is editable
+// independently and carries the uploaded transparent image into normal exports.
+export function garmentCutout(doc: CanvasDocument, pageId: string, layerId: string, source: string, url: string) {
+  if (doc.pages.length >= 20 || !source || !url.trim()) return null;
+  const page = doc.pages.find(p => p.id === pageId);
+  const index = page?.layers.findIndex(l => l.id === layerId && l.type === "image" &&
+    !l.locked && l.imageUrl === source) ?? -1;
+  if (index < 0 || !page) return null;
+  const copy = duplicateCanvasPage(doc, pageId);
+  if (!copy) return null;
+  const variant = copy.doc.pages.find(p => p.id === copy.pageId)!;
+  const layers = variant.layers.map((l,i) => i === index ? {...l,imageUrl:url} : l);
+  return mirrorPageToDocument(copy.doc, {...variant, name:page.name.slice(0,70) + " — Cutout", layers});
 }

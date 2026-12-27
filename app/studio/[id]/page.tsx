@@ -1138,10 +1138,19 @@ export default function StudioEditorPage() {
 
       {showColorways && canEdit ? (
         <StudioColorwaysDialog
+          designId={designId} resolveMediaUrl={resolveMediaUrl}
           document={doc}
           page={doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0]!}
           selectedLayerIds={selectedLayerIds}
-          onApply={(next) => { onChangeDoc(next); void persist(next); setExportNote(`Added colorway pages (${next.pages.length} total).`); }}
+          onApply={(next, cutoutPageId) => {
+            onChangeDoc(next);
+            if (cutoutPageId) {
+              setActivePageId(cutoutPageId);
+              setSelectedLayerIds([]);
+            }
+            void persist(next);
+            setExportNote(cutoutPageId ? "Cutout added on a new page." : `Added colorway pages (${next.pages.length} total).`);
+          }}
           onClose={() => setShowColorways(false)}
         />
       ) : null}

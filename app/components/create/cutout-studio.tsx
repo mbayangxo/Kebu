@@ -49,7 +49,8 @@ function issueDot(severity: "blocker" | "warning") {
  * "Batch export all subjects" is new, and only appears once there is more
  * than one.
  */
-export function CutoutStudio({ src, upload, onSaved, onClose }: {
+export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = false }: {
+  singleOutput?: boolean;
   src?: string;
   upload: CutoutUpload;
   onSaved: (url: string) => void;
@@ -539,7 +540,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose }: {
                   </button>
                 </div>
                 <p className="text-[10px] text-black/45">A deterministic check for mechanical defects (size, margin, leftover fringe). Never changes anything itself.</p>
-                {subjects.length > 1 ? (
+                {!singleOutput && subjects.length > 1 ? (
                   <button type="button" disabled={busy} className={`${pill(false)} mt-2 w-full`} onClick={() => void batchExportAll()}>
                     {busy ? "Exporting…" : `Batch export all ${subjects.length} subjects`}
                   </button>
