@@ -78,12 +78,14 @@ async function website(){
 }
 async function edit(before,after){
   await p.getByText("Text: "+before,{exact:true}).click();
-  const text=p.locator("textarea").last();
+  const text=p.getByLabel("Text",{exact:true}).and(p.locator("textarea"));
+  await expect(text).toHaveValue(before);
   await submit(site.replace("/create/","/api/projects/")+"/operations",async()=>{
     await text.fill(after);
     await text.blur();
   });
-  await expect(p.getByText("Text: "+after,{exact:true})).toBeVisible();
+  await p.reload();
+  await expect(p.getByText("Text: "+after,{exact:true})).toBeVisible({timeout:15000});
 }
 async function visitor(expected,absent){
   const v=await fresh();
@@ -101,7 +103,7 @@ async function verifyJourney(){
   const path=site.replace("/create/","/api/projects/");
   await btn("Import from Studio");
   await p.getByRole("button",{name:/Review Untitled Social square/i}).click();
-  await btn("Add page as section");
+  await submit(path+"/operations",()=>btn("Add page as section"));
   await edit("Studio original","Edition one");
   await p.goto("/account");
   await p.getByTestId("account-sign-out").click();
