@@ -6,6 +6,11 @@
 
 ### December 27 implementation handoff
 
+**Latest recovery code** — `f285541d27c6fb93b1f9adaaaebef0a3bb892d2b` on `work/codex-reconciliation-dec26`. Keep this as the shared review base until the integration gates below pass. Video Studio now saves key edge softness. The browser and FFmpeg compute the same coverage for soft keys, preserving source alpha. Video colour/render passed 33/33 including raw pixel comparisons and decoded hard/soft MP4 checks. Type checking passed. Focused lint reported seven warnings and zero errors.
+
+**Generation evidence** — 104 discovered and executed, 104 passed, zero skipped or failed using Chromium 158.0.8127.0 and a clean Next development cache. Controlled providers only. Earlier Chromium 140 run had four failures, the first 158 run had one Studio preview timeout and a retry timed out before test discovery. Keep cold-start stability and Chromium 140 compatibility open. Repeat the full integration gates on this code before advancing the canonical candidate. The previous production build predates the softness control.
+
+
 Claude resumes Builder core, immersive rooms, animation and parallax, interactive experiences, Builder mobile and tablet, Screenshot to Website, Build It For Me, and flagship acceptance. Codex owns Professional Studio and the Studio side of Builder interoperability. For shared work, Codex owns Studio tools and Studio permissions in D32, and Claude owns Builder tools. Codex owns the saved Studio design and the translation boundary in D22, and Claude owns editing and publishing in Builder. D33/D44 evidence remains workflow-specific. D46 stays with Claude. The canonical branch advances only after the integration gates pass.
 
 Video Studio already had five clip grade fields, appearance presets and grade-aware MP4 rendering. Editors can now match those five fields from another picture clip through the existing undo and save path. Matching preserves source media, timing, keying, audio and transforms, and checks the destination track lock. The focused test checks serialization and export filter parity. Customer-browser persistence and live-account export, advanced effects, grading scopes and the remaining Video department scope are still open.
