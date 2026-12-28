@@ -1,3 +1,4 @@
+import { waitForDatabaseDisconnect } from "../../creative-core/native-postgres-cleanup";
 /**
  * Teardown for the disposable databases created by the *.db.test.ts suites.
  *
@@ -48,9 +49,13 @@ export async function dropDisposableDatabase(adminPool: QueryablePool, name: str
       throw new Error(`disposable-db: refusing to drop "${name}" — it is the admin connection's current database`);
     }
 
+    // The native harness owns its cluster. Do not interrupt node-postgres
+    // while it drains sockets. Hosted QA retains its pooler-specific cleanup.
+    const native = Boolean(process.env.KEBU_KCD_LOCAL_CLUSTER);
+    if (native) await waitForDatabaseDisconnect(c, name);
     for (let attempt = 1; ; attempt++) {
       try {
-        await c.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+        await c.query(`DROP DATABASE IF EXISTS "${name}"${native ? "" : " WITH (FORCE)"}`);
         break;
       } catch (err) {
         const code = (err as { code?: string }).code;

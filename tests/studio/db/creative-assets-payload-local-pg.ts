@@ -1,3 +1,4 @@
+import { waitForDatabaseDisconnect } from "../../creative-core/native-postgres-cleanup";
 /**
  * Disposable, fully local PostgreSQL database for real tests on
  * supabase/rollouts/creative-assets-marketplace-payload-kinds.sql — the
@@ -102,7 +103,11 @@ export async function applyCreativeAssetsPayloadRollout(db: Db): Promise<void> {
 
 export async function dropCreativeAssetsPayloadTestDb(db: Db | null): Promise<void> {
   if (!db) return;
-  await db.pool.end().catch(() => {});
-  await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}" WITH (FORCE)`).catch(() => {});
-  await db.adminPool.end().catch(() => {});
+  try {
+    await db.pool.end();
+    await waitForDatabaseDisconnect(db.adminPool, db.name);
+    await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}"`);
+  } finally {
+    await db.adminPool.end();
+  }
 }

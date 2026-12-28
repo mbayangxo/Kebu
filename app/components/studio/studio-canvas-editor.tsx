@@ -334,6 +334,9 @@ export function StudioCanvasEditor({
   const primarySelectedId = selectedLayerIds[selectedLayerIds.length - 1] ?? null;
   const selected = layers.find((l) => l.id === primarySelectedId);
   const cutoutLayer = cutoutLayerId ? layers.find((l) => l.id === cutoutLayerId && l.type === "image") : undefined;
+  const savedSelection = cutoutLayer?.editableCutout?.output === cutoutLayer?.imageUrl
+    ? cutoutLayer?.editableCutout : undefined;
+  const cutoutSource = savedSelection?.original ?? cutoutLayer?.imageUrl;
   const rotationGeometry = selectionRotationGeometry(layers, selectedLayerIds);
 
   useEffect(() => {
@@ -2426,9 +2429,11 @@ export function StudioCanvasEditor({
       </div>
       {cutoutLayer ? (
         <CutoutStudio
-          src={cutoutLayer.imageUrl ? resolveMediaUrl(cutoutLayer.imageUrl) : undefined}
+          src={cutoutSource ? resolveMediaUrl(cutoutSource) : undefined}
+          layerSource={cutoutSource && /^https?:\/\//i.test(cutoutSource) ? cutoutSource : undefined}
+          savedSelection={savedSelection}
           upload={cutoutUpload}
-          onSaved={(url) => { updateLayer(cutoutLayer.id, { imageUrl: url }); setCutoutLayerId(null); }}
+          onSaved={(url, editableCutout) => { updateLayer(cutoutLayer.id, { imageUrl: url, editableCutout }); setCutoutLayerId(null); }}
           onClose={() => setCutoutLayerId(null)}
         />
       ) : null}

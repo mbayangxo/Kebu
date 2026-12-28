@@ -176,10 +176,14 @@ describe.skipIf(!root)("S7 supplemental local PostgreSQL transaction checks",()=
   const { prepareBuilderTransaction } = await import("@/lib/create/kcd-write-boundary");
   const design = crypto.randomUUID();
   const imageUrl = "https://example.com/studio-photo.png";
+  const {encodeSelection, decodeSelection} = await import("@/lib/studio/editable-cutout");
+  const mask = new Uint8Array([0, 25, 190, 255]);
+  const editableCutout = { original: "https://example.com/original.png", output: imageUrl,
+    width: 2, height: 2, feather: 4, gzip: await encodeSelection(mask) };
   const canvas = emptyCanvasDocument({ width: 800, height: 800 });
   canvas.pages[0].layers = [canvasLayerSchema.parse({
    id: "photo", type: "image", x: 25, y: 55, width: 240, height: 320,
-   imageUrl, brightness: 1.25, saturation: 0.6, blur: 3,
+   imageUrl, editableCutout, brightness: 1.25, saturation: 0.6, blur: 3,
   })];
   const asOwner = async <T>(run: () => Promise<T>) => {
    await db.exec(`select set_config('request.jwt.claim.sub','${owner}',false);set role authenticated`);
@@ -213,6 +217,11 @@ describe.skipIf(!root)("S7 supplemental local PostgreSQL transaction checks",()=
   const publishedPhoto = Object.values(row.snapshot.document.nodes).find(node => node.props.src === imageUrl);
   expect(publishedPhoto?.props).toMatchObject({ brightness: 1.25, saturation: 0.6, blur: 3 });
   expect(publishedPhoto?.overrides.mobile).toMatchObject({ brightness: 0.8 });
+  const reopenedSelection = (await readDesign()).pages[0].layers[0].editableCutout!;
+  expect(reopenedSelection).toEqual(editableCutout);
+  expect(await decodeSelection(reopenedSelection,2,2)).toEqual(mask);
+  expect(JSON.stringify(row.snapshot)).not.toContain(editableCutout.original);
+  expect(JSON.stringify(row.snapshot)).not.toContain(editableCutout.gzip);
  });
 
 });

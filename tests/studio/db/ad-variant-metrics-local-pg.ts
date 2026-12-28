@@ -1,3 +1,4 @@
+import { waitForDatabaseDisconnect } from "../../creative-core/native-postgres-cleanup";
 /**
  * Disposable, fully local PostgreSQL database for real tests on
  * supabase/rollouts/studio-ad-variant-metrics.sql — Advertising & Campaign Studio's basic A/B
@@ -105,7 +106,11 @@ export async function applyAdVariantMetricsRollout(db: Db): Promise<void> {
 
 export async function dropAdVariantMetricsTestDb(db: Db | null): Promise<void> {
   if (!db) return;
-  await db.pool.end().catch(() => {});
-  await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}" WITH (FORCE)`).catch(() => {});
-  await db.adminPool.end().catch(() => {});
+  try {
+    await db.pool.end();
+    await waitForDatabaseDisconnect(db.adminPool, db.name);
+    await db.adminPool.query(`DROP DATABASE IF EXISTS "${db.name}"`);
+  } finally {
+    await db.adminPool.end();
+  }
 }

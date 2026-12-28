@@ -1,3 +1,4 @@
+import { editableCutoutSchema } from "./editable-cutout";
 import { z } from "zod";
 import { creativeTextGraphemes, wrapCreativeText } from "@/lib/creative-core/text-layout";
 import { mediaFilterCss } from "@/lib/studio/media-adjustments";
@@ -57,6 +58,7 @@ export const canvasLayerSchema = z.object({
   shadowBlur: z.number().min(0).max(200).optional(),
   shadowX: z.number().min(-200).max(200).optional(),
   shadowY: z.number().min(-200).max(200).optional(),
+  editableCutout: editableCutoutSchema.optional(),
   imageUrl: z.union([z.literal(""), z.string().trim().url().max(500)]).optional(),
   /** Short clip URL (mp4/webm) — Studio S8a video layer */
   videoUrl: z.union([z.literal(""), z.string().trim().url().max(500)]).optional(),

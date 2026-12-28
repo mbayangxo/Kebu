@@ -1,5 +1,6 @@
 "use client";
 
+import { decodeSelection, encodeSelection, type EditableCutout } from "@/lib/studio/editable-cutout";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   applyMask, featherMask, fullMask, invertMask, keptShare, paintStroke,
@@ -11,7 +12,7 @@ import { checkProductPhotoSubject, checkSubjectOverlaps, mergeProductPhotoReport
 export type CutoutUpload = (file: File) => Promise<{ ok: true; url: string } | { ok: false; error: string }>;
 type Tool = "point" | "erase" | "keep" | "wand-remove" | "wand-keep";
 type Backdrop = "checker" | "dark" | "pink";
-type Loaded = { width: number; height: number; pixels: Uint8ClampedArray; name: string };
+type Loaded = { width: number; height: number; pixels: Uint8ClampedArray; name: string; fromLayer: boolean };
 
 const HISTORY = 24;
 const TOOLS: { id: Tool; label: string; hint: string }[] = [
@@ -49,11 +50,13 @@ function issueDot(severity: "blocker" | "warning") {
  * "Batch export all subjects" is new, and only appears once there is more
  * than one.
  */
-export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = false }: {
+export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = false, savedSelection, layerSource }: {
+  savedSelection?: EditableCutout;
+  layerSource?: string;
   singleOutput?: boolean;
   src?: string;
   upload: CutoutUpload;
-  onSaved: (url: string) => void;
+  onSaved: (url: string, selection?: EditableCutout) => void;
   onClose: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -101,9 +104,19 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
         setStatus({ tone: "error", text: "This photo is hosted somewhere that blocks editing. Choose the original file from your device instead." });
         return;
       }
-      setImage({ width: size.width, height: size.height, pixels, name });
       const id = nextSubjectId([]);
-      setSubjects([newSubject(id, nextSubjectName([]), size.width, size.height)]);
+      const subject = newSubject(id, nextSubjectName([]), size.width, size.height);
+      if (!revoke && savedSelection) {
+        try {
+          subject.mask = await decodeSelection(savedSelection, size.width, size.height);
+          subject.feather = savedSelection.feather;
+        } catch {
+          setStatus({ tone: "error", text: "The saved mask no longer matches this photo. Close to keep your saved work or choose a replacement file." });
+          return;
+        }
+      }
+      setImage({ width: size.width, height: size.height, pixels, name, fromLayer: !revoke });
+      setSubjects([subject]);
       setActiveId(id);
       setHistory({});
       setCheckReport(null);
@@ -116,7 +129,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     } finally {
       if (revoke) URL.revokeObjectURL(revoke);
     }
-  }, []);
+  }, [savedSelection]);
 
   useEffect(() => {
     if (!src) return;
@@ -308,10 +321,15 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     setStatus({ tone: "neutral", text: "Saving cutout to your library…" });
     try {
       const suffix = subjects.length > 1 ? `-${subjectSlug(active.name)}-cutout` : "-cutout";
+      const selection = image.fromLayer && layerSource
+        ? { original: layerSource, width: image.width, height: image.height,
+            feather: active.feather, gzip: await encodeSelection(active.mask) }
+        : undefined;
       const result = await uploadOneSubject(exported, suffix);
       if (!result.ok) { setStatus({ tone: "error", text: result.error }); return; }
       setStatus({ tone: "success", text: "Cutout saved to your library." });
-      onSaved(result.url);
+      if (selection) onSaved(result.url, { ...selection, output: result.url });
+      else onSaved(result.url);
     } catch {
       setStatus({ tone: "error", text: "The cutout couldn't be saved. Your edits are still here, so try again." });
     } finally {
