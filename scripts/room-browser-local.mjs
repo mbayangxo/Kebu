@@ -1,3 +1,4 @@
+import {connect as netConnect} from "node:net";
 import { createServer, request } from "node:http";
 import assert from "node:assert/strict";
 import { chromium, expect } from "playwright/test";
@@ -7,18 +8,7 @@ import { createServerClient } from "@supabase/ssr";
 export async function checkRoomBrowser(project, account, section) {
   assert.equal(process.env.KEBU_ROOM_DISPOSABLE, "1");
   const base = "http://127.0.0.1:39004";
-  const proxy = createServer((req, res) => {
-    const part = req.url.startsWith("/auth/v1/") ? "/auth/v1" : req.url.startsWith("/rest/v1/") ? "/rest/v1" : null;
-    if (!part) return res.writeHead(404).end();
-    const upstream = request({ hostname: "127.0.0.1", port: part === "/auth/v1" ? 39001 : 39002,
-      method: req.method, path: req.url.slice(part.length), headers: req.headers }, response => {
-      res.writeHead(response.statusCode, response.headers);
-      response.pipe(res);
-    });
-    upstream.on("error", () => res.writeHead(502).end());
-    req.pipe(upstream);
-  });
-  await new Promise((done, fail) => proxy.once("error", fail).listen(39003, "127.0.0.1", done));
+  const proxy = await localSupabaseGateway();
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.KEBU_CHROMIUM_EXECUTABLE_PATH,
@@ -103,4 +93,28 @@ async function checkRegistration(context, base, edit, previous) {
   assert.match(text, /registration confirmed/);
   assert.ok(!text.includes(passenger.name));
   return previous;
+}
+
+export async function localSupabaseGateway(serveApp=false) {
+  const proxy = createServer((req, res) => {
+    const part = req.url.startsWith("/auth/v1/") ? "/auth/v1" : req.url.startsWith("/rest/v1/") ? "/rest/v1" : null;
+    if (!part && (!serveApp || !req.url.startsWith("/") || req.url.startsWith("//"))) return res.writeHead(404).end();
+    const upstream = request({ hostname: "127.0.0.1", port: part === "/auth/v1" ? 39001 : part ? 39002 : 39004,
+      method: req.method, path: part ? req.url.slice(part.length) : req.url, headers: part ? req.headers : { ...req.headers, host: "localhost:39003" } }, response => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    upstream.on("error", () => res.writeHead(502).end());
+    req.pipe(upstream);
+  });
+  await new Promise((done, fail) => proxy.once("error", fail).listen(39003, "127.0.0.1", done));
+  if (serveApp) proxy.on("upgrade", (req, clientSocket, head) => {
+  const upstream = netConnect(39004, "127.0.0.1", () => {
+    upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n") + "\r\n\r\n");
+    upstream.write(head); upstream.pipe(clientSocket); clientSocket.pipe(upstream);
+  });
+  upstream.on("error", () => clientSocket.destroy());
+  clientSocket.on("error", () => upstream.destroy());
+});
+  return proxy;
 }

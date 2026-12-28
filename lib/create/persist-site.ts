@@ -1,3 +1,4 @@
+import { builderOperationsEnabled } from "./kcd-render-flag";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sectionPropsForSave } from "./section-props-boundary";
 import type { WebsiteDefinition } from "./website-schema";
@@ -122,6 +123,29 @@ export async function persistWebsiteDefinition(opts: {
     if (secError) {
       await supabase.from("projects").delete().eq("id", project.id);
       return { ok: false, status: 500, error: "Could not create sections.", detail: secError.message };
+    }
+  }
+
+  // Only initialize new blank drafts when both existing server gates are on.
+  // The storage migration assigns ordering keys after all roots exist.
+  if (meta.source === "blank" && builderOperationsEnabled(project.id)) {
+    try {
+      const {data: native, error} = await supabase.from("projects")
+        .update({document_schema_version:"kcd-1"}).eq("id",project.id)
+        .eq("owner_id",user.id).select("id,title,theme,document_schema_version").single();
+      if (error || !native) throw Error("Native document activation failed");
+      const {loadKcdDocument} = await import("./kcd-project-document");
+      const {createKcdPublishedSnapshot} = await import("./kcd-published-snapshot");
+      const {snapshot} = createKcdPublishedSnapshot(await loadKcdDocument(supabase,native));
+      const saved = await supabase.from("website_versions").insert({
+        project_id:project.id, version_number:1, label:"Initial", snapshot, created_by:user.id,
+      });
+      if (saved.error) throw Error("Initial native version could not be saved");
+      return {ok:true,project};
+    } catch (error) {
+      const cleanup = await supabase.from("projects").delete().eq("id",project.id).eq("owner_id",user.id);
+      return {ok:false,status:500,error:cleanup.error ? "Draft setup failed. Check your sites before retrying." : "Could not initialize the editable website.",
+        detail:error instanceof Error ? error.message : undefined};
     }
   }
 

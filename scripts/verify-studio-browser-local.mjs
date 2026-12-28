@@ -1,0 +1,142 @@
+import {localSupabaseGateway} from "./room-browser-local.mjs";
+import {chromium,expect} from "playwright/test";
+import {randomUUID} from "node:crypto";
+import assert from "node:assert/strict";
+assert.equal(process.env.KEBU_ROOM_DISPOSABLE,"1");
+const origin="http://127.0.0.1:39003";
+const proxy=await localSupabaseGateway(true);
+const b=await chromium.launch({executablePath:process.env.KEBU_CHROMIUM_EXECUTABLE_PATH});
+const suffix=randomUUID().slice(0,8),email="studio-"+suffix+"@example.org",pw=randomUUID()+"Z1!";
+const business="Local Studio "+suffix,slug="studio"+suffix;
+async function fresh(){
+  const page=await b.newPage({baseURL:origin,viewport:{width:1440,height:950},serviceWorkers:"block"});
+  page.setDefaultTimeout(15000);
+  await page.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  page.on("response",res=>{if(res.status()>=400)console.log(res.status(),new URL(res.url()).pathname)});
+  return page;
+}
+let p=await fresh();
+const btn=name=>p.getByRole("button",{name,exact:true}).first().click();
+const fill=(selector,value)=>p.locator(selector).first().fill(value);
+async function submit(path,action,method="POST"){
+  const [response]=await Promise.all([p.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()===method),action()]);
+  assert.ok(response.ok(),path+" failed with "+response.status());
+  return response.json();
+}
+let design,site;
+async function register(){
+  await p.goto("/signup");
+  await p.getByRole("button",{name:/from the continent/}).click();
+  await btn("Continue →");
+  await fill('input[placeholder="Your name"]',"Local Studio QA");
+  await fill("input[type=email]",email);
+  for(const input of await p.locator("input[type=password]").all())await input.fill(pw);
+  await submit("/auth/v1/signup",()=>btn("Create account"));
+  await expect(p.getByText("Thanks for creating your account")).toBeVisible();
+  await p.goto("/business/register");
+  await fill("form input[required]",business);
+  await p.locator("form select").nth(1).selectOption({index:1});
+  await fill("form textarea","Professional design and photography studio");
+  await fill("form input[type=email]",email);
+  await fill('input[placeholder^="+221"]',"+221770000001");
+  await btn("Continue");
+  await btn("Choose");
+  await btn("Continue");
+  await fill("form input","Local Founder");
+  await fill("form input[type=email]",email);
+  await btn("Continue");
+  const created=await submit("/api/businesses",()=>btn("Create draft business"));
+  await p.waitForURL("**/business/"+created.business.id);
+  console.log("PASS account and draft business");
+  await p.goto("/account");
+  await submit("/api/me/workspace",()=>p.getByRole("button",{name:new RegExp(business)}).first().click(),"PATCH");
+}
+async function asset(){
+  await p.goto("/studio/new");
+  const saved=await submit("/api/create/designs",()=>p.locator("main button").filter({hasText:"Social square"}).first().click());
+  design="/studio/"+saved.design.id;
+  await p.waitForURL("**"+design);
+  await p.locator("button").filter({hasText:/^TText$/}).first().click();
+  await fill("textarea","Studio original");
+  await fill("input[type=color]","#de7843");
+  await submit("/api/create/designs/"+saved.design.id,()=>btn("Save draft"),"PATCH");
+  await p.reload();
+  await expect(p.getByText("Studio original",{exact:true}).first()).toBeVisible();
+  console.log("PASS Studio editing, save and reopen");
+}
+async function website(){
+  await p.goto("/create/new");
+  await p.locator("button").filter({hasText:"Blank canvas"}).first().click();
+  await p.locator("select").first().selectOption({label:business});
+  await fill("input[required]","Local Studio Website");
+  await fill("input[placeholder=maylecor]",slug);
+  await fill("textarea","Studio photography and design portfolio");
+  await submit("/api/projects/create-website",()=>btn("Create & open editor →"));
+  await p.waitForURL(/\/create\/[a-f0-9-]{36}/);
+  site=new URL(p.url()).pathname;
+  console.log("PASS website creation");
+}
+async function edit(before,after){
+  await p.getByText("Text: "+before,{exact:true}).click();
+  const text=p.locator("textarea").last();
+  await submit(site.replace("/create/","/api/projects/")+"/operations",async()=>{
+    await text.fill(after);
+    await text.blur();
+  });
+  await expect(p.getByText("Text: "+after,{exact:true})).toBeVisible();
+}
+async function visitor(expected,absent){
+  const v=await fresh();
+  try {
+    const response=await v.goto("/sites/"+slug);
+    assert.equal(response.status(),200);
+    await expect(v.getByText(expected,{exact:true}).first()).toBeVisible();
+    await expect(v.getByText(absent,{exact:true})).toHaveCount(0);
+  } finally { await v.context().close() }
+}
+async function verifyJourney(){
+  await register();
+  await asset();
+  await website();
+  const path=site.replace("/create/","/api/projects/");
+  await btn("Import from Studio");
+  await p.getByRole("button",{name:/Review Untitled Social square/i}).click();
+  await btn("Add page as section");
+  await edit("Studio original","Edition one");
+  await p.goto("/account");
+  await p.getByTestId("account-sign-out").click();
+  await p.waitForURL(origin+"/");
+  await p.context().close();
+  p=await fresh();
+  await p.goto("/login");
+  await fill("input[type=email]",email);
+  await fill("input[type=password]",pw);
+  await p.locator("form button[type=submit]").click();
+  await p.waitForURL(url=>url.pathname!=="/login");
+  await p.goto(site);
+  await expect(p.getByText("Text: Edition one",{exact:true})).toBeVisible({timeout:15000});
+  console.log("PASS native editable import and fresh sign-in");
+  await submit(path+"/publish",()=>btn("Publish"));
+  await visitor("Edition one","Edition two");
+  await edit("Edition one","Edition two");
+  await visitor("Edition one","Edition two");
+  await submit(path+"/publish",()=>btn("Publish changes"));
+  await visitor("Edition two","Edition one");
+  console.log("PASS local publish, draft isolation and republish");
+  await btn("History");
+  p.once("dialog",d=>d.message().startsWith("Restore version 2 ")?d.accept():d.dismiss());
+  await submit(path+"/versions/restore",()=>p.getByRole("button",{name:"Restore",exact:true}).nth(1).click());
+  await p.reload();
+  await expect(p.getByText("Text: Edition one",{exact:true})).toBeVisible({timeout:15000});
+  await visitor("Edition two","Edition one");
+  await p.goto(design);
+  await expect(p.getByText("Studio original",{exact:true}).first()).toBeVisible();
+  console.log("PASS restored draft, retained public version and original Studio document");
+}
+try {
+  await verifyJourney();
+} finally {
+  await b.close();
+  proxy.closeAllConnections();
+  proxy.close();
+}

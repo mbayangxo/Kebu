@@ -20,7 +20,7 @@ async function session(account, signup = false) {
     id: user.id,
     sessionId: JSON.parse(Buffer.from(token.split(".")[1], "base64url")).session_id,
     async logout() {
-      const result = await fetch(auth + "/logout", { method: "POST", redirect: "error", headers: { Authorization: "Bearer " + token } });
+      const result = await fetch(auth + "/logout?scope=local", { method: "POST", redirect: "error", headers: { Authorization: "Bearer " + token } });
       assert.ok(result.ok);
     },
     async request(path, method = "GET", data) {
@@ -69,6 +69,40 @@ try {
   const reopened = await session(account);
   assert.equal(reopened.id, owner.id);
   assert.ok(reopened.sessionId && reopened.sessionId !== owner.sessionId);
+  if (process.env.KEBU_LOCAL_FULL_REPLAY === "1") {
+    const {freeHostingEntitlementInsert} = await vite.ssrLoadModule("/lib/billing/subscriptions.ts");
+    const grant = freeHostingEntitlementInsert(project.id, reopened.id);
+    const denied = /403 .*row-level security/;
+    await assert.rejects(other.request("site_subscriptions","POST",{...grant,owner_id:other.id}),denied);
+    for (const invalid of [{tier:"shop"},{autopay_enabled:true},{amount_usd_cents:100}])
+      await assert.rejects(reopened.request("site_subscriptions","POST",{...grant,...invalid}),denied);
+    const [free] = await reopened.request("site_subscriptions","POST",grant);
+    assert.equal(free.tier,"free");
+    assert.deepEqual(await other.request("site_subscriptions?id=eq."+free.id),[]);
+    console.log("PASS free publish policy, cross-owner and paid escalation denial");
+    const {encodeSelection,decodeSelection} = await vite.ssrLoadModule("/lib/studio/editable-cutout.ts");
+    const {canvasDocumentSchema} = await vite.ssrLoadModule("/lib/studio/canvas-document.ts");
+    const pixels = new Uint8Array([0,0,30,127,255,0]);
+    const mask = {original:"https://example.org/source.png",output:"https://example.org/result.png",
+      width:3,height:2,feather:7,gzip:await encodeSelection(pixels)};
+    const size = {width:400,height:300};
+    const layer = {type:"image",id:"asset",x:0,y:0,...size,imageUrl:mask.output,editableCutout:mask};
+    const canvas = canvasDocumentSchema.parse({version:2,...size,pages:[{id:"first",...size,layers:[layer]}]});
+    const [design] = await reopened.request("create_designs","POST",{
+      owner_id:reopened.id,title:"Editable cutout",design_type:"moodboard",canvas});
+    const sourcePath = "create_designs?id=eq."+design.id;
+    assert.deepEqual(await other.request(sourcePath),[]);
+    assert.deepEqual(await other.request(sourcePath,"PATCH",{title:"Forbidden"}),[]);
+    const reader = await session(account);
+    assert.notEqual(reader.sessionId,reopened.sessionId);
+    const [copy] = await reader.request(sourcePath);
+    assert.equal(copy.title,"Editable cutout");
+    const restored = canvasDocumentSchema.parse(copy.canvas).pages[0].layers[0].editableCutout;
+    assert.deepEqual(restored,mask);
+    assert.deepEqual(await decodeSelection(restored,3,2),pixels);
+    await reader.logout();
+    console.log("PASS database mask bytes, original URL, fresh session and account isolation");
+  }
   const [saved] = await reopened.request(path);
   assert.equal(saved.props.layout, "space");
   assert.deepEqual(saved.props.space, room);

@@ -1,5 +1,6 @@
 "use client";
 
+import { KebuAccountContextSwitcher } from "@/app/components/kebu-account-context-switcher";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/app/components/app-shell";
@@ -241,6 +242,7 @@ export default function AccountPage() {
           </button>
         </div>
 
+        <section aria-label="Workspace" className="mb-6 rounded-xl bg-zinc-900 p-4"><KebuAccountContextSwitcher /></section>
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="border-y divide-y" style={{ borderColor: KEBU.border }}>
           <ListRow

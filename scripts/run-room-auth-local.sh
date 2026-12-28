@@ -35,6 +35,14 @@ password=$(openssl rand -hex 32)
 secret=$(openssl rand -hex 32)
 echo "$password" > "$tmp/pw"
 "$pgbin/initdb" -D "$tmp/db" -U postgres -A scram-sha-256 --pwfile="$tmp/pw" >/dev/null
+if [[ "${KEBU_LOCAL_FULL_REPLAY:-}" == 1 ]]; then
+  cat >> "$tmp/db/postgresql.conf" <<'PG'
+shared_preload_libraries = 'pg_cron,pg_net'
+cron.database_name = 'postgres'
+cron.launch_active_jobs = off
+jit = off
+PG
+fi
 "$pgbin/pg_ctl" -D "$tmp/db" -o "-h 127.0.0.1 -p 55492 -c unix_socket_directories=''" -l "$tmp/pg.log" -w start
 url="postgresql://postgres:$password@127.0.0.1:55492/postgres"
 ROOM_DB="$url" node --input-type=module <<'JS'
@@ -65,8 +73,28 @@ import {readFileSync} from "node:fs";
 const db = new pg.Client({connectionString:process.env.ROOM_DB});
 await db.connect();
 await db.query(`alter default privileges in schema public grant select,insert,update,delete on tables to authenticated;
+  alter default privileges in schema public grant all on tables to service_role;
   grant usage on schema auth to authenticated; grant execute on all functions in schema auth to authenticated`);
-for (const file of [
+if (process.env.KEBU_LOCAL_FULL_REPLAY === "1") {
+  const { readdirSync } = await import("node:fs");
+  const storage = process.env.KEBU_STORAGE_TENANT_MIGRATIONS;
+  const realtime = process.env.KEBU_REALTIME_SCHEMA;
+  if (!storage || !realtime) throw Error("Supply Storage tenant migrations and Realtime schema");
+  await db.query("create schema extensions; create schema storage; create publication supabase_realtime; set search_path=storage,public,extensions");
+  await db.query("create role supabase_admin; create role supabase_realtime_admin");
+  for (const file of ["schema.sql","tables/messages.sql","functions/topic.sql"])
+    await db.query(readFileSync(realtime+"/"+file,"utf8"));
+  for (const dir of [storage,"supabase/migrations"]) {
+    const files = readdirSync(dir).filter(f=>f.endsWith(".sql")).sort((a,b)=>parseInt(a)-parseInt(b));
+    if (!files.length) throw Error("Missing migrations in "+dir);
+    if (dir !== storage) await db.query("set search_path=public,extensions");
+    for(const file of files) {
+      try { await db.query(readFileSync(dir+"/"+file,"utf8")); }
+      catch (error) {throw Error(file+" "+error.code+" "+error.message);}
+    }
+    console.log("Applied",files.length,dir);
+  }
+} else for (const file of [
   "20260919101806_kebu_id_draft_business.sql",
   "20260919101807_create_projects.sql",
   "20260919101808_site_products_and_create_designs.sql",
@@ -94,13 +122,13 @@ env -i PATH="$PATH" PGRST_DB_URI="postgresql://authenticator:$password@127.0.0.1
   PGRST_SERVER_PORT=39002 PGRST_SERVER_HOST=127.0.0.1 "$rest" >"$tmp/rest.log" 2>&1 &
 restpid=$!
 ready "$restpid" http://127.0.0.1:39002/
-if [[ "${KEBU_ROOM_BROWSER:-}" == 1 ]]; then
+if [[ "${KEBU_ROOM_BROWSER:-}" == 1 || "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
   test -x "${KEBU_CHROMIUM_EXECUTABLE_PATH:?}"
   # The server alone receives a short-lived key for this disposable database.
   key=$(LOCAL_SECRET="$secret" node --input-type=module <<'JS'
 import { SignJWT } from "jose";
 console.log(await new SignJWT({role:"service_role"}).setProtectedHeader({alg:"HS256"})
-  .setIssuedAt().setExpirationTime("15m").sign(Buffer.from(process.env.LOCAL_SECRET)));
+  .setIssuedAt().setExpirationTime("1h").sign(Buffer.from(process.env.LOCAL_SECRET)));
 JS
 )
   # Do not let Next silently select another port or reuse an existing server.
@@ -112,9 +140,22 @@ for (const port of [39003,39004]) {
   server.close();
 }
 JS
-  env -i PATH="$PATH" HOME="$tmp" NEXT_TELEMETRY_DISABLED=1 \
-    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY=local-anon \
-    SUPABASE_SERVICE_ROLE_KEY="$key" node node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 39004 >"$tmp/next.log" 2>&1 &
+  anon=$(LOCAL_SECRET="$secret" node --input-type=module <<'JS'
+import { SignJWT } from "jose";
+console.log(await new SignJWT({role:"anon"}).setProtectedHeader({alg:"HS256"})
+  .setIssuedAt().setExpirationTime("1h").sign(Buffer.from(process.env.LOCAL_SECRET)));
+JS
+)
+  mode=(dev --webpack)
+  if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
+    NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 \
+      NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
+      NODE_OPTIONS=--max-old-space-size=6100 node node_modules/next/dist/bin/next build
+    mode=(start)
+  fi
+  env -i PATH="$PATH" HOME="$tmp" NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 KEBU_KCD_OPERATIONS=all KEBU_KCD_RENDER=all NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
+    SUPABASE_SERVICE_ROLE_KEY="$key" node node_modules/next/dist/bin/next "${mode[@]}" -H 127.0.0.1 -p 39004 >"$tmp/next.log" 2>&1 &
   nextpid=$!
   for _ in {1..90}; do
     kill -0 "$nextpid"
@@ -124,3 +165,10 @@ JS
   grep -q 'Ready in' "$tmp/next.log"
 fi
 KEBU_ROOM_DISPOSABLE=1 node scripts/verify-room-auth-local.mjs
+
+if [[ "${KEBU_LOCAL_BUILDER_AUTH:-}" == 1 ]]; then
+  LOCAL_SECRET="$secret" LOCAL_DB="$url" node scripts/verify-builder-auth-local.mjs
+fi
+if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
+  KEBU_ROOM_DISPOSABLE=1 node scripts/verify-studio-browser-local.mjs
+fi
