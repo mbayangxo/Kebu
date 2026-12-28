@@ -2202,6 +2202,13 @@ function ClipInspector({
         />
       </label>
 
+      <label className="block opacity-80">
+        Key edge softness ({Math.round((clip.chromaBlend ?? 0) * 100)}%)
+        <input type="range" min={0} max={1} step={0.01} className="w-full"
+          value={clip.chromaBlend ?? 0}
+          onChange={e => onChange({ chromaBlend: Number(e.target.value) })} />
+      </label>
+
       <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300 pt-1">V2 keyframes</p>
       <button
         type="button"

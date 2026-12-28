@@ -32,10 +32,10 @@ test("keying keeps the source alpha on non-key pixels", () => {
   expect(Array.from(data)).toEqual([0,255,0,0,255,0,0,120]);
 });
 
-test("decoded MP4 contains the saved grade and key removal", async () => {
+test.each([0, 0.3])("decoded MP4 contains the saved grade and key removal with blend %s", async (chromaBlend) => {
   const c = scene();
   Object.assign(c.clips[0],videoLooks.Noir);
-  Object.assign(c.clips[1],videoLooks.Amber,{chromaEnabled:true,chromaColor:"#1428e6",chromaSimilarity:0.1});
+  Object.assign(c.clips[1],videoLooks.Amber,{chromaBlend,chromaEnabled:true,chromaColor:"#1428e6",chromaSimilarity:0.1});
   const dir = await mkdtemp(join(tmpdir(),"studio-grade-"));
   try {
     const rendered = await renderCompositionToVideoFile(studioCompositionSchema.parse(JSON.parse(JSON.stringify(c))), {
@@ -71,4 +71,19 @@ test("matches only the picture grade, reopens it, and respects locked tracks", (
   expect(matchClipGrade(composition, "blue", "blue")).toHaveProperty("error");
   const locked = {...composition, tracks:composition.tracks.map(track => ({...track, locked:true}))};
   expect(matchClipGrade(locked, "blue", "red")).toHaveProperty("error");
+});
+
+test("soft key edges survive reopening and agree with the FFmpeg filter on opaque and transparent footage", () => {
+  const c = scene();
+  Object.assign(c.clips[0], {chromaEnabled:true, chromaColor:"#000000", chromaSimilarity:0.1, chromaBlend:0.4});
+  const clip = studioCompositionSchema.parse(JSON.parse(JSON.stringify(c))).clips[0];
+  expect(compositionClipSchema.safeParse({...clip, chromaBlend:1.1}).success).toBe(false);
+  const frame = Buffer.from([0,0,0,255, 76,76,76,255, 255,255,255,255, 76,76,76,128]);
+  const pixels = new Uint8ClampedArray(frame);
+  keyFramePixels(pixels, clip);
+  expect([pixels[3],pixels[7],pixels[11],pixels[15]]).toEqual([0,126,255,63]);
+  const result = spawnSync(FFMPEG_PATH, ["-v","error","-f","rawvideo","-pix_fmt","rgba","-s","4x1","-i","-",
+    "-vf",mp4ClipFilters(clip).join(","),"-frames:v","1","-f","rawvideo","-pix_fmt","rgba","-"], {input:frame});
+  expect(result.status, result.stderr.toString()).toBe(0);
+  expect([...result.stdout]).toEqual([...pixels]);
 });

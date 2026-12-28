@@ -102,6 +102,7 @@ export const compositionClipSchema = z.object({
     .regex(/^#[0-9A-Fa-f]{6}$/)
     .optional()
     .default("#00FF00"),
+  chromaBlend: z.number().min(0).max(1).optional(),
   chromaSimilarity: z.number().min(0.05).max(1).optional().default(0.4),
   /** Basic color grade */
   hueDegrees: z.number().min(-180).max(180).optional(),

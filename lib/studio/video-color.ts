@@ -41,10 +41,15 @@ export function clipFilters(clip: CompositionClip) {
 export function keyFramePixels(data: Uint8ClampedArray, clip: CompositionClip) {
   const key = parseHexColor(clip.chromaColor);
   if (!clip.chromaEnabled || !key) return;
+  const blend = clip.chromaBlend ?? 0;
   const threshold = 3 * (255 * clip.chromaSimilarity) ** 2;
   for (let i = 0; i < data.length; i += 4) {
     const distance = (data[i] - key.r) ** 2 + (data[i+1] - key.g) ** 2 + (data[i+2] - key.b) ** 2;
     if (distance <= threshold) data[i+3] = 0;
+    else if (blend > 0) {
+      const coverage = (Math.sqrt(distance / 3) / 255 - clip.chromaSimilarity) / blend;
+      data[i+3] = Math.floor(data[i+3] * Math.min(1, coverage));
+    }
   }
 }
 
@@ -62,7 +67,19 @@ function saturation(amount: number) {
 export function mp4ClipFilters(clip: CompositionClip) {
   const filters: string[] = [];
   if (clip.chromaEnabled && /^#[0-9a-f]{6}$/i.test(clip.chromaColor)) {
-    filters.push(`colorkey=0x${clip.chromaColor.slice(1)}:${clip.chromaSimilarity}:0`);
+    const blend = clip.chromaBlend ?? 0;
+    if (blend > 0) {
+      // Older FFmpeg colorkey uses a different distance scale. Evaluate the
+      // preview equation directly and retain any existing source transparency.
+      const rgb = parseHexColor(clip.chromaColor)!;
+      const squares = (["r","g","b"] as const).map(channel => `(${channel}(X,Y)-${rgb[channel]})^2`).join("+");
+      const coverage = `clip((sqrt((${squares})/3)/255-${clip.chromaSimilarity})/${blend},0,1)`;
+      // geq bilinear sampling clamps the final row and column to their neighbour.
+      filters.push("format=gbrap", "pad=iw+1:ih+1:0:0",
+        `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${coverage}'`, "crop=iw-1:ih-1");
+    } else {
+      filters.push(`colorkey=0x${clip.chromaColor.slice(1)}:${clip.chromaSimilarity}:0`);
+    }
   }
   function grade(b: number, c: number, s: number) {
     const lut = (expr: string) => "lutrgb=" + ["r","g","b"].map(ch => ch + "='" + expr + "'").join(":");
