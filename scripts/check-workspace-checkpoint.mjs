@@ -1,29 +1,30 @@
 import { execFileSync } from "node:child_process";
 
-// Read/fetch only: never reset, clean, stash, checkout, rebase or overwrite a user's work.
-const expected = "work/kebu-creative-integration-candidate";
+// Read/fetch only. Recovery is the development floor, not release authority.
+const canonical = "work/kebu-creative-integration-candidate";
+const recovery = "work/codex-reconciliation-dec26";
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 try {
   const branch = git("branch", "--show-current");
-  if (!branch) throw Error("Detached HEAD: create an isolated working branch before editing. No files were changed.");
-  git("fetch", "--no-tags", "origin", `refs/heads/${expected}:refs/remotes/origin/${expected}`);
-  const [ahead, behind] = git("rev-list", "--left-right", "--count", `HEAD...origin/${expected}`).split(/\s+/).map(Number);
+  if (!branch) throw Error("Detached HEAD: create an isolated working branch before editing.");
+  git("fetch", "--no-tags", "origin", ...[canonical, recovery].map(ref => `refs/heads/${ref}:refs/remotes/origin/${ref}`));
   const sha = git("rev-parse", "HEAD");
-  if (behind) throw Error(`Checkout is ${behind} commit(s) behind GitHub and ${ahead} ahead. Stop: reconcile without discarding local work. Never reset or force-push to bypass this check.`);
-  // During a no-push hold, the consolidated local branch can be newer than
-  // origin. A feature checkout must contain it too, or it can silently lose
-  // fixes while still passing the GitHub-only continuity check above.
-  let localCheckpoint = null;
-  try { localCheckpoint = git("rev-parse", "--verify", `refs/heads/${expected}`); } catch { /* Fresh clones may only have the remote ref. */ }
-  if (localCheckpoint && localCheckpoint !== sha) {
-    const localBehind = Number(git("rev-list", "--count", `HEAD..refs/heads/${expected}`));
-    if (localBehind) throw Error(`Checkout is missing ${localBehind} commit(s) from the consolidated local ${expected} branch. Stop: reconcile that branch before editing; preserve existing work. No files were changed.`);
-  }
+  const checkpoints = [canonical, recovery].map(ref => {
+    const remote = `origin/${ref}`;
+    const [ahead, behind] = git("rev-list", "--left-right", "--count", `HEAD...${remote}`).split(/\s+/).map(Number);
+    let localCheckpoint = null;
+    try { localCheckpoint = git("rev-parse", "--verify", `refs/heads/${ref}`); } catch { /* Fresh clone. */ }
+    const localBehind = localCheckpoint ? Number(git("rev-list", "--count", `HEAD..${localCheckpoint}`)) : 0;
+    return { ref, remoteCheckpoint: git("rev-parse", remote), ahead, behind, localCheckpoint, localBehind };
+  });
   const dirty = Boolean(git("status", "--porcelain"));
-  console.log(JSON.stringify({ branch, authoritativeBranch: expected, localCheckpoint, commit: sha, ahead, behind, dirty, durable: ahead === 0 && !dirty }));
-  if (ahead || dirty) console.warn("Local work is not fully backed up. Preserve a recovery checkpoint; push only when authorized and keep any deployment hold in force.");
+  const missing = checkpoints.filter(c => c.behind || c.localBehind);
+  const recoveryState = checkpoints[1];
+  const durable = !missing.length && !dirty && recoveryState.ahead === 0;
+  console.log(JSON.stringify({ branch, authoritativeBranch: canonical, developmentBranch: recovery, commit: sha, checkpoints, dirty, durable }));
+  if (missing.length) throw Error("Checkout lacks canonical or recovery commits. Reconcile both histories before editing; never reset or force-push to bypass this check.");
+  if (!durable) console.warn("Local work is not fully backed up on the recovery branch. Preserve a checkpoint; keep the deployment hold in force.");
 } catch (error) {
-  // Do not print raw Git transport errors: remote URLs may contain credentials.
-  console.error(error instanceof Error && !('status' in error) ? error.message : "Could not verify the GitHub checkpoint. Check repository access before continuing; no local files were changed.");
+  console.error(error instanceof Error && !("status" in error) ? error.message : "Could not verify both GitHub checkpoints. Check repository access; no working files were changed.");
   process.exitCode = 1;
 }
