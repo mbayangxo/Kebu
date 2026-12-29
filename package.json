@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "workspace:check": "node scripts/check-workspace-checkpoint.mjs",
+    "setup:local-dev": "node scripts/setup-local-dev.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

@@ -1,5 +1,43 @@
 # Durable Kebu development checkpoints
 
+## December 29 — local dev infra made reproducible; a second, different `workspace:check` branch-authority bug found and fixed
+
+The real local Supabase/GoTrue/PostgREST/Postgres/auth/RLS/browser-testing infrastructure this
+and prior sessions built by hand is now a **one-command, repository-committed** path from a
+clean checkout: `npm run setup:local-dev` (`scripts/setup-local-dev.mjs`). Full narrative, every
+gotcha (including a live, reproduced instance of ledger D41's shell-export trap — this sandbox's
+own shell has `NEXT_PUBLIC_SUPABASE_URL` exported, pointed at the hosted Kebu-qa project — the
+`localhost`-vs-`127.0.0.1` Next.js HMR trap, the CSP block on browser calls to local Supabase,
+`testIgnore` blocking any CLI run of a `*.local.spec.ts` file even with an exact path, and a
+stray-Supabase-stack port conflict from an unrelated sandbox project), and how it was verified by
+actually tearing the stack down and rebuilding it: `docs/KEBU_LOCAL_DEV_SETUP.md`. Verified
+end-to-end against a freshly rebuilt stack: all three real
+`tests/platform/d33-acceptance-{explore,persistence,isolation}.local.spec.ts` suites (ledger D33)
+passed, and `scripts/run-local-postgres-tests.mjs` against real disposable native PostgreSQL 16
+passed (4/4).
+
+**A second, different branch-authority bug in `scripts/check-workspace-checkpoint.mjs` was found
+and fixed here — the December 26 entry below fixed the script's *constant* (which branch name is
+authoritative); this one fixes a bug in the script's *logic* that survives that fix.** The
+script's "the local branch can be newer than origin, not yet pushed" escape hatch trusts ANY
+local branch literally named `work/kebu-creative-integration-candidate` as automatically ahead
+of origin, with no check that it actually is. A stale local branch of that exact name — left over
+from an earlier sandbox session, never advanced while origin kept moving, and still checked out
+in another live worktree (`.claude/worktrees/agent-a037448de6d98584c`) at the time this was
+found, so it was correctly left untouched rather than force-moved — produced a false "missing
+1140 commits" failure for a checkout that was, in fact, fully reconciled with the real GitHub
+tip. The fix: the local ref is only trusted when it itself still contains the fetched origin tip
+(`git merge-base --is-ancestor origin/<branch> <local-branch>`); otherwise the script now warns
+and continues instead of blocking. This resolves the "workspace verification script's
+branch-authority inconsistency" named in the resumption directive below without changing which
+branch the script treats as authoritative, and specifically **without** promoting
+`work/codex-reconciliation-dec26` (confirmed ~1478 commits ahead of
+`work/kebu-creative-integration-candidate`, still under separate independent verification — not
+read as authoritative by this change or by this session).
+
+This session branched from `origin/work/kebu-creative-integration-candidate`, verified cleanly
+rooted via `git merge-base` before any edit, per the resumption directive's own instruction.
+
 ## December 26 — authoritative branch moved; `workspace:check` was silently stale
 
 **Supersedes every earlier mention of `work/kebu-completion-audit-oct13` below as the authoritative branch.** A fresh agent, correctly following `workspace:check`, was handed that stale branch — genuinely disjoint git history from the real current integration line (`git merge-base` between them returns no common ancestor at all). `scripts/check-workspace-checkpoint.mjs` hardcoded `expected = "work/kebu-completion-audit-oct13"` and reported it as authoritative unconditionally; this doc's own October/November entries independently repeated the same stale name. The check wasn't broken or bypassed — it was correctly answering against a reference point nobody had updated once the real integration work moved to `work/kebu-creative-integration-candidate`.
