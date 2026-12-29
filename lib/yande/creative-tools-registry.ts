@@ -9,6 +9,7 @@ import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creat
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
 import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
 import { richTextEditPatchSchema, buildRichTextEditSystemPrompt, applyRichTextEditPatch, type RichTextEditState } from "./rich-text-edit";
+import { presetSelectPatchSchema, buildPresetSelectSystemPrompt, applyPresetSelectPatch, type PresetSelectState } from "./creative-preset-select";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
 import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
 import {
@@ -159,4 +160,14 @@ registerYandeCreativeTool<RichTextEditState, typeof richTextEditPatchSchema>({
     const result = applyRichTextEditPatch(state, patch);
     return result.ok ? { ok: true, state: { text: state.text, runs: result.runs } } : result;
   },
+});
+
+// A third capability SHAPE: selection from a real list, not a value patch or an appended
+// creation. Yandé never authors a preset's own effect values — only which real, already-saved
+// one to apply.
+registerYandeCreativeTool<PresetSelectState, typeof presetSelectPatchSchema>({
+  capability: "preset_apply",
+  patchSchema: presetSelectPatchSchema,
+  buildPrompt: buildPresetSelectSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<PresetSelectState> => applyPresetSelectPatch(state, patch),
 });
