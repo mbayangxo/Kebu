@@ -31,6 +31,9 @@ export default function CreativeDirector() {
   const [askInstruction, setAskInstruction] = useState("");
   const [askBusy, setAskBusy] = useState(false);
   const [askStatus, setAskStatus] = useState<string | null>(null);
+  const [annotateInstruction, setAnnotateInstruction] = useState("");
+  const [annotateBusy, setAnnotateBusy] = useState(false);
+  const [annotateStatus, setAnnotateStatus] = useState<string | null>(null);
   const board = boards.find(b => b.id === id);
   const references = board?.items.filter(i => i.kind === "reference" || i.kind === "asset") ?? [];
 
@@ -67,6 +70,41 @@ export default function CreativeDirector() {
       setAskInstruction("");
     } finally {
       setAskBusy(false);
+    }
+  }
+
+  // D32/D45 second board-item kind, same pattern as askYandeForConcept above: Yandé may propose
+  // exactly one new `annotation` item — pointing at one of the board's own REAL existing items,
+  // never an invented one (lib/yande/creative-director-board-edit.ts's hallucinated-
+  // targetItemId guard). Which item to annotate is Yandé's own call from the instruction text,
+  // not a selection the person makes in this UI — the same division of work the capability
+  // itself was built around.
+  async function askYandeForAnnotation() {
+    const instruction = annotateInstruction.trim();
+    if (!instruction || annotateBusy || !board) return;
+    setAnnotateBusy(true);
+    setAnnotateStatus(null);
+    try {
+      const res = await fetch(`/api/studio/creative-director/boards/${board.id}/suggest-annotation`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.board) {
+        setAnnotateStatus(typeof body.error === "string" ? body.error : "Yandé couldn't suggest an annotation right now.");
+        return;
+      }
+      if (canonicalStringify(body.board) === canonicalStringify(board)) {
+        setAnnotateStatus("Yandé wasn't sure what to annotate — try being more specific.");
+        return;
+      }
+      setBoards(old => old.map(b => (b.id === body.board.id ? body.board : b)));
+      setAnnotateStatus("Added Yandé's annotation to the board.");
+      setAnnotateInstruction("");
+    } finally {
+      setAnnotateBusy(false);
     }
   }
 
@@ -138,6 +176,26 @@ export default function CreativeDirector() {
             </button>
           </div>
           {askStatus && <p role="status" className="text-sm text-stone-600">{askStatus}</p>}
+          {board.items.length > 0 && <div className="flex gap-2">
+            <input
+              className={field + " flex-1"}
+              aria-label="Ask Yandé to annotate an existing item on this board"
+              placeholder="Ask Yandé, e.g. “point out anything that clashes with the palette”"
+              maxLength={300}
+              value={annotateInstruction}
+              onChange={e => setAnnotateInstruction(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void askYandeForAnnotation(); } }}
+            />
+            <button
+              type="button"
+              className={button}
+              disabled={annotateBusy || !annotateInstruction.trim()}
+              onClick={() => void askYandeForAnnotation()}
+            >
+              {annotateBusy ? "Annotating…" : "Annotate with Yandé"}
+            </button>
+          </div>}
+          {annotateStatus && <p role="status" className="text-sm text-stone-600">{annotateStatus}</p>}
           <form className="grid gap-2" onSubmit={e => {
             e.preventDefault();
             const value = text.trim();
