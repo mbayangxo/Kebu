@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BoardItem, CreativeDirectorBoard } from "@/lib/studio/creative-director";
 import type { InspirationAnalysis } from "@/lib/studio/taar-import";
+import { canonicalStringify } from "@/lib/creative-core";
 
 const field = "min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm";
 const button = "rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -27,8 +28,47 @@ export default function CreativeDirector() {
   const [analysis, setAnalysis] = useState<InspirationAnalysis>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [askInstruction, setAskInstruction] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [askStatus, setAskStatus] = useState<string | null>(null);
   const board = boards.find(b => b.id === id);
   const references = board?.items.filter(i => i.kind === "reference" || i.kind === "asset") ?? [];
+
+  // D32/D45: Yandé may propose exactly one new `concept` item (title + description) for the
+  // CURRENT board — lib/yande/creative-director-board-edit.ts. Unlike the per-layer edits
+  // elsewhere in Studio, this route authorizes and PERSISTS server-side (it's the board's own
+  // real row, not client-held state), so a successful response replaces the board in `boards`
+  // the same way a real PATCH response already does — never merged optimistically.
+  async function askYandeForConcept() {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy || !board) return;
+    setAskBusy(true);
+    setAskStatus(null);
+    try {
+      const res = await fetch(`/api/studio/creative-director/boards/${board.id}/suggest-concept`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.board) {
+        setAskStatus(typeof body.error === "string" ? body.error : "Yandé couldn't suggest a concept right now.");
+        return;
+      }
+      // The server already appended and re-validated the WHOLE board — this is a no-op
+      // sanity check, not a second validation.
+      if (canonicalStringify(body.board) === canonicalStringify(board)) {
+        setAskStatus("Yandé wasn't sure what to propose — try being more specific.");
+        return;
+      }
+      setBoards(old => old.map(b => (b.id === body.board.id ? body.board : b)));
+      setAskStatus("Added Yandé's concept to the board.");
+      setAskInstruction("");
+    } finally {
+      setAskBusy(false);
+    }
+  }
 
   async function send(method: "GET" | "POST" | "PATCH", data?: object, analyze = false, signal?: AbortSignal) {
     setBusy(true);
@@ -78,6 +118,26 @@ export default function CreativeDirector() {
         </aside>
         {board && <section className="min-w-0 space-y-4">
           <h2 className="break-words text-2xl font-semibold">{board.title}</h2>
+          <div className="flex gap-2">
+            <input
+              className={field + " flex-1"}
+              aria-label="Ask Yandé to propose a concept for this board"
+              placeholder="Ask Yandé, e.g. “a concept that ties the kinetic references together”"
+              maxLength={300}
+              value={askInstruction}
+              onChange={e => setAskInstruction(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void askYandeForConcept(); } }}
+            />
+            <button
+              type="button"
+              className={button}
+              disabled={askBusy || !askInstruction.trim()}
+              onClick={() => void askYandeForConcept()}
+            >
+              {askBusy ? "Asking…" : "Ask Yandé"}
+            </button>
+          </div>
+          {askStatus && <p role="status" className="text-sm text-stone-600">{askStatus}</p>}
           <form className="grid gap-2" onSubmit={e => {
             e.preventDefault();
             const value = text.trim();

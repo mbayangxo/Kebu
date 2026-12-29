@@ -32,3 +32,60 @@ it("creates, appends and reopens the same board and preserves input after a reje
   render(<CreativeDirector />);
   expect(await screen.findByText("First light")).toBeVisible();
 });
+
+// D32/D45: the "Ask Yandé" entry point (lib/yande/creative-director-board-edit.ts's UI wiring).
+// Complements the real browser round trip in
+// tests/platform/d32-creative-director-ui-entry-point.local.spec.ts, which proves the real
+// route is actually reached; these mock fetch to pin down exact component behavior: scoping,
+// the disabled-when-empty guard, applying a successful response, and surfacing a server error
+// verbatim rather than a generic client-side message.
+
+it("the Ask Yandé entry point does not render before any board is selected", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url, opts) => {
+    if (opts.method === "GET") return Response.json({ boards: [] });
+    throw new Error("unexpected fetch in this test");
+  }));
+  render(<CreativeDirector />);
+  await screen.findByLabelText("Board name");
+  expect(screen.queryByRole("button", { name: "Ask Yandé" })).toBeNull();
+});
+
+it("Ask Yandé is disabled until typed, calls the real per-board suggest-concept route, and applies a successful response", async () => {
+  const board = { title: "Existing board", id: "board-ui", items: [] as unknown[] };
+  const updatedBoard = { ...board, items: [{ kind: "concept", title: "New idea", description: "A bold direction." }] };
+  vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
+    if (opts.method === "GET") return Response.json({ boards: [board] });
+    if (typeof url === "string" && url === `/api/studio/creative-director/boards/${board.id}/suggest-concept`) {
+      expect(JSON.parse(opts.body)).toEqual({ instruction: "propose something bold" });
+      return Response.json({ board: updatedBoard });
+    }
+    throw new Error("unexpected fetch: " + url);
+  }));
+  const user = userEvent.setup();
+  render(<CreativeDirector />);
+  await screen.findByRole("heading", { name: "Existing board" });
+  const askButton = screen.getByRole("button", { name: "Ask Yandé" });
+  expect(askButton).toBeDisabled();
+  await user.type(screen.getByLabelText("Ask Yandé to propose a concept for this board"), "propose something bold");
+  expect(askButton).toBeEnabled();
+  await user.click(askButton);
+  expect(await screen.findByText("Added Yandé's concept to the board.")).toBeVisible();
+  expect(await screen.findByText(/New idea/)).toBeVisible();
+});
+
+it("surfaces the real server error verbatim when Yandé can't propose a concept, rather than claiming success", async () => {
+  const board = { title: "Existing board", id: "board-ui", items: [] as unknown[] };
+  vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
+    if (opts.method === "GET") return Response.json({ boards: [board] });
+    if (typeof url === "string" && url.endsWith("/suggest-concept")) {
+      return Response.json({ error: "Yande is not connected to an AI provider in this environment." }, { status: 503 });
+    }
+    throw new Error("unexpected fetch: " + url);
+  }));
+  const user = userEvent.setup();
+  render(<CreativeDirector />);
+  await screen.findByRole("heading", { name: "Existing board" });
+  await user.type(screen.getByLabelText("Ask Yandé to propose a concept for this board"), "anything");
+  await user.click(screen.getByRole("button", { name: "Ask Yandé" }));
+  expect(await screen.findByText("Yande is not connected to an AI provider in this environment.")).toBeVisible();
+});
