@@ -10,6 +10,8 @@ import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEd
 import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
 import { richTextEditPatchSchema, buildRichTextEditSystemPrompt, applyRichTextEditPatch, type RichTextEditState } from "./rich-text-edit";
 import { presetSelectPatchSchema, buildPresetSelectSystemPrompt, applyPresetSelectPatch, type PresetSelectState } from "./creative-preset-select";
+import type { ExperienceDna } from "@/lib/create/experience-dna";
+import { experienceDnaEditPatchSchema, buildExperienceDnaEditSystemPrompt, applyExperienceDnaEditPatch } from "./experience-dna-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
 import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
 import {
@@ -170,4 +172,19 @@ registerYandeCreativeTool<PresetSelectState, typeof presetSelectPatchSchema>({
   patchSchema: presetSelectPatchSchema,
   buildPrompt: buildPresetSelectSystemPrompt,
   applyPatch: (state, patch): YandeCreativeEditResult<PresetSelectState> => applyPresetSelectPatch(state, patch),
+});
+
+// Experience DNA's real architecture is draft-then-explicit-save (see lib/yande/
+// experience-dna-edit.ts's own doc comment) — this capability only ever proposes a patch to the
+// in-memory draft, through the exact same change() path a manual edit already uses. No new
+// authorize hook or persisting route: the existing "Save site direction" button, completely
+// unchanged, is the one real write path, with its own real authorization and concurrency intact.
+registerYandeCreativeTool<ExperienceDna, typeof experienceDnaEditPatchSchema>({
+  capability: "experience_dna",
+  patchSchema: experienceDnaEditPatchSchema,
+  buildPrompt: buildExperienceDnaEditSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<ExperienceDna> => {
+    const result = applyExperienceDnaEditPatch(state, patch);
+    return result.ok ? { ok: true, state: result.dna } : result;
+  },
 });

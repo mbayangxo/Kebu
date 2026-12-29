@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 import { experienceSaveSchema, experienceRecordSchema, newExperienceDna, type ExperienceDna, type ExperienceRecord } from "@/lib/create/experience-dna";
+import { canonicalStringify } from "@/lib/creative-core";
 
 const style = { color: BUILDER.ink, background: BUILDER.surface, borderColor: BUILDER.border, colorScheme: BUILDER.colorScheme };
 const input = "mt-1 w-full min-w-0 rounded-lg border p-2 text-[12px]";
@@ -17,6 +18,7 @@ export function ExperienceDnaControls({ projectId, disabled }: { projectId: stri
   const mounted = useRef(true), running = useRef(false);
   const loadedRequest = useRef(-1);
   const dirty = JSON.stringify(draft) !== JSON.stringify(record?.dna ?? newExperienceDna());
+  const [askInstruction, setAskInstruction] = useState(""), [askBusy, setAskBusy] = useState(false), [askStatus, setAskStatus] = useState<string | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     if (!open || loadedRequest.current === retry) return;
@@ -50,6 +52,27 @@ export function ExperienceDnaControls({ projectId, disabled }: { projectId: stri
     return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", navigate, true); };
   }, [dirty, saving]);
   function change(next: ExperienceDna) { setDraft(next); setStatus(null); setError(null); }
+  // D32: Yandé may propose a bounded patch to this in-memory draft (lib/yande/
+  // experience-dna-edit.ts) — applied through the exact same change() path a manual edit
+  // already uses. Nothing is persisted until the person's own, separate "Save site direction"
+  // click, completely unchanged.
+  async function ask() {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy || !record) return;
+    setAskBusy(true); setAskStatus(null);
+    try {
+      const response = await fetch("/api/create/experience-dna-edit-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, dna: draft }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.dna) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
+      if (canonicalStringify(body.dna) === canonicalStringify(draft)) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
+      change(body.dna);
+      setAskStatus("Applied Yande's suggestion. Save site direction when you're ready.");
+      setAskInstruction("");
+    } finally { setAskBusy(false); }
+  }
   async function save() {
     if (!record || running.current || uncertain || disabled || loading) return;
     const parsed = experienceSaveSchema.safeParse({ expectedRevision: record.revision, dna: draft });
@@ -76,6 +99,11 @@ export function ExperienceDnaControls({ projectId, disabled }: { projectId: stri
       {status ? <p role="status" aria-live="polite">{status}</p> : null}
       <div className="flex flex-wrap gap-2"><button type="button" className={button} style={style} disabled={!record || !dirty || saving || loading || uncertain || disabled} onClick={() => void save()}>Save site direction</button>
         <button type="button" className={button} style={style} disabled={saving || loading} onClick={() => { if (dirty && !window.confirm("Discard unsaved site direction and reload the saved version?")) return; setStatus(null); setRetry(value => value + 1); }}>Reload site direction</button></div>
+      {record ? <div className="flex gap-2">
+        <input aria-label="Ask Yandé to edit this site direction" className={input} style={style} placeholder="Ask Yandé, e.g. “make the goal clearer”" maxLength={300} value={askInstruction} onChange={e => setAskInstruction(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} disabled={saving || loading || disabled} />
+        <button type="button" className={button} style={style} disabled={askBusy || !askInstruction.trim() || saving || loading || disabled} onClick={() => void ask()}>{askBusy ? "Asking…" : "Ask"}</button>
+      </div> : null}
+      {askStatus ? <p role="status" aria-live="polite">{askStatus}</p> : null}
       {record ? <fieldset disabled={saving || loading || disabled} className="min-w-0 space-y-3">
         <legend className="sr-only">Experience DNA brief</legend>
         {([ ["goal", "Site goal", 1500], ["audience", "Audience", 1500], ["visitorAction", "Main visitor action", 500], ["experience", "Desired experience", 1500] ] as const).map(([key, label, max]) => <div key={key}><label htmlFor={`${prefix}-${key}`} className="block">{label}</label><textarea id={`${prefix}-${key}`} className={input} style={style} rows={key === "visitorAction" ? 2 : 3} maxLength={max} value={draft[key]} onChange={event => change({ ...draft, [key]: event.target.value })} /></div>)}
