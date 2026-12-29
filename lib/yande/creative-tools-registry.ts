@@ -18,6 +18,9 @@ import {
   creativeDirectorConceptPatchSchema,
   buildCreativeDirectorConceptSystemPrompt,
   applyCreativeDirectorConceptPatch,
+  creativeDirectorAnnotationPatchSchema,
+  buildCreativeDirectorAnnotationSystemPrompt,
+  applyCreativeDirectorAnnotationPatch,
   authorizeCreativeDirectorBoardEdit,
 } from "./creative-director-board-edit";
 
@@ -109,6 +112,19 @@ registerYandeCreativeTool<CreativeDirectorBoard, typeof creativeDirectorConceptP
   buildPrompt: buildCreativeDirectorConceptSystemPrompt,
   applyPatch: (state, patch): YandeCreativeEditResult<CreativeDirectorBoard> => {
     const result = applyCreativeDirectorConceptPatch(state, patch);
+    return result.ok ? { ok: true, state: result.board } : result;
+  },
+  authorize: authorizeCreativeDirectorBoardEdit,
+});
+
+// Second item kind on the same board, same authorize — the hallucinated-`targetItemId`
+// rejection guard flagged above as the prerequisite for exposing `annotation` at all.
+registerYandeCreativeTool<CreativeDirectorBoard, typeof creativeDirectorAnnotationPatchSchema>({
+  capability: "creative_director_annotation",
+  patchSchema: creativeDirectorAnnotationPatchSchema,
+  buildPrompt: buildCreativeDirectorAnnotationSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<CreativeDirectorBoard> => {
+    const result = applyCreativeDirectorAnnotationPatch(state, patch);
     return result.ok ? { ok: true, state: result.board } : result;
   },
   authorize: authorizeCreativeDirectorBoardEdit,

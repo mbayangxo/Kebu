@@ -34,7 +34,10 @@ import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
  * read and deliberately excluded this round:
  * - `annotation` (requires a real `targetItemId` reference into the board's own items — the
  *   same hallucinated-reference risk class 3D's object re-skinning and interaction-action's
- *   target already guard against; a natural next slice, not attempted yet here).
+ *   target already guard against). Built as a second slice below
+ *   (`creativeDirectorAnnotationPatchSchema` / `applyCreativeDirectorAnnotationPatch`) — see
+ *   that section's own doc comment for the real identity scheme used, since board items have no
+ *   id of their own the way a builder element or a 3D object does.
  * - `storyboard` (ordering + an image URL — structural and asset-risk, not pure text).
  * - `shot`/`palette`/`note` — plausible, bounded, likely-safe future slices; simply not yet
  *   scoped, the same honest "not evaluated as unsafe, just not yet done" reasoning 3D's own
@@ -109,6 +112,76 @@ export function applyCreativeDirectorConceptPatch(
   const nextItems = [...board.items, newItem];
   const parsed = boardDraftSchema.safeParse({ title: board.title, items: nextItems });
   if (!parsed.success) return { ok: false, error: "That concept would make this board invalid." };
+  return { ok: true, board: { ...board, title: parsed.data.title, items: parsed.data.items } };
+}
+
+/**
+ * Second slice, same board, a different item kind: `annotation` — a short comment that points
+ * at one of the board's own EXISTING items (`targetItemId` + `text`). This is exactly the item
+ * kind §16's own doc comment flagged as needing "the same hallucinated-reference risk class 3D's
+ * object re-skinning and interaction-action's target already guard against" before it could be
+ * exposed to Yandé at all — this slice is that guard, built the same way both of those were.
+ *
+ * The real native `annotationItemSchema` (lib/studio/creative-director.ts) bounds `targetItemId`
+ * to a 1-100 character string but — unlike 3D's `spaceObjectSchema` or a builder element, which
+ * each carry their own real, assigned `id` — NO board item anywhere in the real schema has an
+ * id of its own. There is, today, no existing "real identity" to check a proposed `targetItemId`
+ * against. Rather than invent one, this uses the one real, already-stable identity the native
+ * product itself relies on: a board's own `items` array is append-only in the real shipped API
+ * (`PATCH /boards` — lib/studio/creative-director.ts's `appendBoardItem`, and this module's own
+ * concept-append above — both only ever append; no route deletes or reorders a board's items).
+ * So an item's current index IS a real, stable address today — not a convenience assumption.
+ * `targetItemId` is that index, as a string (e.g. "0", "1", …), exactly the shape the native
+ * schema's own bounds (a short string) already allow.
+ *
+ * Honest limitation, not glossed over: if a future delete/reorder capability is ever added to
+ * Creative Director's boards, index-based targeting breaks silently for any OLDER annotation
+ * already pointing at a shifted index — that capability would need to either reassign targets on
+ * delete/reorder or move to a real assigned item id first. Not a concern today because no such
+ * route exists; flagged here so it isn't rediscovered the hard way later.
+ */
+// `targetItemId` is required — unlike concept's optional `title`, there is no sensible "empty"
+// annotation: an annotation that doesn't point at anything or say anything isn't a partial
+// proposal, it's not an annotation. The honest "I can't do this" escape hatch is the function
+// returning ok:false below, not an empty/partial patch.
+export const creativeDirectorAnnotationPatchSchema = z.object({
+  targetItemId: z.string().trim().min(1).max(100).optional(),
+  text: z.string().trim().max(2000).optional(),
+});
+export type CreativeDirectorAnnotationPatch = z.infer<typeof creativeDirectorAnnotationPatchSchema>;
+
+export function buildCreativeDirectorAnnotationSystemPrompt(board: CreativeDirectorBoard, instruction: string): string {
+  return [
+    "You translate one plain-language instruction into a single new ANNOTATION item (a short comment pointing at one EXISTING item already on this Kebu Creative Director board) for Yandé to add.",
+    "You may set only: targetItemId (REQUIRED — the exact index string of one of the real existing items listed below; never invent one, never target an item that isn't listed) and text (your comment, 1-2000 characters).",
+    "If you genuinely cannot find a confident, relevant existing item to annotate, or cannot write a genuinely useful comment, return an empty object (omit targetItemId) rather than guessing or inventing an item.",
+    "",
+    `Board title: "${board.title}"`,
+    `This board's ${board.items.length} existing item(s), by their real index — target one of these exact index strings: ${JSON.stringify(board.items.map((item, index) => ({ targetItemId: String(index), summary: summarizeItem(item) })))}`,
+    "",
+    `Instruction: "${instruction}"`,
+  ].join("\n");
+}
+
+/** Appends the proposed annotation to the board's real item list, after the one check the native
+ * schema's own bounds cannot do on its own — that the chosen `targetItemId` actually names an
+ * EXISTING item, the same hallucinated-reference rejection interaction-action-edit already does
+ * for a hallucinated `targetNodeId` and 3D's immersive-space-edit already does for a hallucinated
+ * object id — then re-validates the WHOLE board, reject-never-clamp, same as every capability. */
+export function applyCreativeDirectorAnnotationPatch(
+  board: CreativeDirectorBoard,
+  patch: z.input<typeof creativeDirectorAnnotationPatchSchema>,
+): { ok: true; board: CreativeDirectorBoard } | { ok: false; error: string } {
+  const text = patch.text?.trim();
+  if (!patch.targetItemId || !text) return { ok: false, error: "Yandé could not find a real item on this board worth annotating." };
+  const index = Number(patch.targetItemId);
+  if (!Number.isInteger(index) || index < 0 || index >= board.items.length) {
+    return { ok: false, error: "That item no longer exists on this board." };
+  }
+  const newItem: BoardItem = { kind: "annotation", targetItemId: patch.targetItemId, text };
+  const nextItems = [...board.items, newItem];
+  const parsed = boardDraftSchema.safeParse({ title: board.title, items: nextItems });
+  if (!parsed.success) return { ok: false, error: "That annotation would make this board invalid." };
   return { ok: true, board: { ...board, title: parsed.data.title, items: parsed.data.items } };
 }
 

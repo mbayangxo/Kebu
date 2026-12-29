@@ -15,6 +15,6 @@ import "@/lib/yande/creative-tools-registry";
  */
 describe("the real Yandé creative-tool registry (lib/yande/creative-tools-registry.ts)", () => {
   it("lists exactly the capabilities actually wired through the shared interface so far", () => {
-    expect(listYandeCreativeTools()).toEqual(["canvas", "creative_director_concept", "immersive_space", "interaction_action", "parallax", "timeline"]);
+    expect(listYandeCreativeTools()).toEqual(["canvas", "creative_director_annotation", "creative_director_concept", "immersive_space", "interaction_action", "parallax", "timeline"]);
   });
 });
