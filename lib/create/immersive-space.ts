@@ -643,88 +643,224 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
 /**
  * A real solid obstacle a walking/flying camera can collide with — the
  * "separate, named next piece" `clampToShell` above explicitly deferred.
- * Derived from a real `SpaceObject` by `collidableObstaclesOf`, never
- * invented: only objects with an explicit, authored `size` on a
- * `"box"`/`"cylinder"`/`"sphere"` primitive have a well-defined footprint
- * outside the three.js renderer — the exact same scope `physics` above
- * already documents for object-object collision, reused here rather than
- * re-derived. Every other object (a built-in furniture fixture with no
- * `size`, a `"model"` import whose real footprint only three.js computes,
- * a `"plane"`/`"arch"`) is honestly left out of this pure-math collision,
- * not silently assumed solid.
+ * Derived from a real `SpaceObject` by `collidableObstaclesOf`, from two
+ * real, documented sources — never invented:
+ *
+ *   1. An explicit, authored `size` on a `"box"`/`"cylinder"`/`"sphere"`
+ *      primitive — the exact same scope `physics` above already documents
+ *      for object-object collision, reused here rather than re-derived.
+ *   2. A built-in furniture fixture (`"seat"`/`"console"`/`"table"`/
+ *      `"chair"`/`"counter"`/`"television"`/`"sofa"`/`"floor-lamp"`) whose
+ *      `size` field the renderer (`immersive-space-three.ts`) ignores
+ *      entirely in favour of its own fixed, hand-authored geometry — so
+ *      `DEFAULT_FIXTURE_FOOTPRINT` below is read directly off that real
+ *      geometry's own dimensions, not guessed, and an author-set `size` is
+ *      correctly never consulted for these types either (using it would
+ *      silently diverge from what the visitor actually sees). `"shelf"` is
+ *      a third, narrower case: unlike those eight, the renderer DOES use
+ *      its own `size ?? [2, 0.5, 0.4]` fallback for both the visible mesh
+ *      and here, so the two always agree.
+ *
+ * Deliberately still out of scope, named rather than silently assumed
+ * solid: `"model"` imports (real footprint only three.js computes),
+ * `"plane"`/`"arch"` (no well-defined solid shape), and the remaining
+ * built-in fixtures that are either not real floor obstacles at a
+ * visitor's height (`"window"`, `"door"`, `"pendant"` hangs near the
+ * ceiling, `"phone"`/`"laptop"` sit on a table rather than the floor) or
+ * are wall-mounted display surfaces this module's XZ-only, height-agnostic
+ * collision test would wrongly treat as full-height floor obstacles
+ * (`"frame"`, `"billboard"`, `"cinema-screen"`) — a real limitation of this
+ * simple model, not evaluated as safe to add blind.
+ *
+ * Giving built-in fixtures a real footprint here is only safe in
+ * combination with the spawn-exemption mechanism below
+ * (`initialSpawnExemptions`/`updateSpawnExemptions`) — see that doc comment
+ * for the real regression this combination fixes, found and root-caused
+ * before either piece shipped.
  */
-export type SolidObstacle = { kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
+export type SolidObstacle = { id: string; kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
 
-/** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope. */
+/**
+ * Real default footprints for built-in furniture fixtures with no author
+ * `size` field of their own, read directly off `immersive-space-three.ts`'s
+ * own hard-coded geometry for each case (the real widest span on each axis
+ * across every part that case builds), not estimated:
+ *   - seat: side-arm boxes span x=[-0.42,0.42] (0.84 wide), 0.64 deep.
+ *   - console: a single 0.3 × 0.7 cabinet box.
+ *   - table: a real cylinder, 0.5m radius top → 1m diameter.
+ *   - chair: a 0.44 × 0.44 seat (the four corner legs sit within that span).
+ *   - counter: a 2.4 × 0.6 cabinet box.
+ *   - television: a 1.02 × 0.56 cabinet box (legs splay within that span).
+ *   - sofa: side-arm boxes span x=[-1.1,1.1] (2.2 wide), 0.9 deep.
+ *   - floor-lamp: a real cylinder, 0.18m base radius → 0.36m diameter.
+ * Height (`size[1]`) is each case's own real approximate overall height —
+ * unused by the XZ-only collision math, kept only so this map is a
+ * complete, honest footprint rather than a 2D-only shorthand.
+ */
+const DEFAULT_FIXTURE_FOOTPRINT: Partial<Record<SpaceObject["type"], { kind: "box" | "cylinder"; size: Vec3 }>> = {
+  seat: { kind: "box", size: [0.84, 1.3, 0.64] },
+  console: { kind: "box", size: [0.3, 0.6, 0.7] },
+  table: { kind: "cylinder", size: [1, 0.74, 1] },
+  chair: { kind: "box", size: [0.44, 0.8, 0.44] },
+  counter: { kind: "box", size: [2.4, 1.1, 0.6] },
+  television: { kind: "box", size: [1.02, 0.9, 0.56] },
+  sofa: { kind: "box", size: [2.2, 0.75, 0.9] },
+  "floor-lamp": { kind: "cylinder", size: [0.36, 1.7, 0.36] },
+};
+
+/** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope (see `SolidObstacle`'s own doc comment for the two real sources and what's deliberately still excluded). */
 export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
   const out: SolidObstacle[] = [];
   for (const o of expandSpace(space)) {
-    if (!o.size) continue;
-    if (o.type !== "box" && o.type !== "cylinder" && o.type !== "sphere") continue;
-    out.push({ kind: o.type, position: o.position, rotationY: o.rotationY, size: o.size });
+    if ((o.type === "box" || o.type === "cylinder" || o.type === "sphere") && o.size) {
+      out.push({ id: o.id, kind: o.type, position: o.position, rotationY: o.rotationY, size: o.size });
+      continue;
+    }
+    if (o.type === "shelf") {
+      out.push({ id: o.id, kind: "box", position: o.position, rotationY: o.rotationY, size: o.size ?? [2, 0.5, 0.4] });
+      continue;
+    }
+    const builtin = DEFAULT_FIXTURE_FOOTPRINT[o.type];
+    if (builtin) out.push({ id: o.id, kind: builtin.kind, position: o.position, rotationY: o.rotationY, size: builtin.size });
   }
   return out;
 }
 
 /**
- * Pushes `position` out of the first obstacle it would now be inside,
- * treating the visitor as a vertical cylinder of `radius` (a real shoulder
- * width — the same convention `clampToShell`'s wall margin already uses). A
- * box obstacle is tested in its own rotated LOCAL frame (the three.js
+ * The real world-space push vector to clear `position` (a visitor, treated
+ * as a vertical cylinder of `radius`) out of `obstacle` — `null` when there
+ * is no overlap at all. Shared by `resolveObjectCollision` (which applies
+ * the push) and the spawn-exemption pair below (which only ever need to
+ * know WHETHER a specific obstacle is still overlapped, never push against
+ * it) — one real overlap test, not two that could silently drift apart.
+ *
+ * A box obstacle is tested in its own rotated LOCAL frame (the three.js
  * `rotation.y` convention this engine already uses everywhere else:
  * `(rotationY * Math.PI) / 180` fed straight into `mesh.rotation.y`), so a
  * turned table or shelf collides along its real edges, not its
  * world-axis-aligned footprint; `cylinder`/`sphere` are rotationally
- * symmetric around Y and need no such transform. Resolves at most ONE
- * obstacle per call, deliberately — a visitor wedged between two obstacles
- * at once (a gap narrower than `radius * 2`) is a real authoring concern for
- * whoever placed the furniture that close together, not something to paper
- * over by resolving several pushes in one frame, which can make a tight gap
+ * symmetric around Y and need no such transform.
+ */
+function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): [number, number] | null {
+  const dx = position[0] - obstacle.position[0];
+  const dz = position[2] - obstacle.position[2];
+  if (obstacle.kind === "cylinder" || obstacle.kind === "sphere") {
+    const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
+    const minDist = obstacleRadius + radius;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0 && dist < minDist) {
+      const push = minDist - dist;
+      return [(dx / dist) * push, (dz / dist) * push];
+    }
+    return null;
+  }
+  const rad = (obstacle.rotationY * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  // World-to-local: the inverse of this engine's own local-to-world Y-rotation convention.
+  const localX = dx * cos - dz * sin;
+  const localZ = dx * sin + dz * cos;
+  const halfX = obstacle.size[0] / 2, halfZ = obstacle.size[2] / 2;
+  const clampedX = Math.max(-halfX, Math.min(halfX, localX));
+  const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
+  const insideX = localX - clampedX, insideZ = localZ - clampedZ;
+  const insideDist = Math.hypot(insideX, insideZ);
+  if (insideDist >= radius) return null;
+  let normX: number, normZ: number, push: number;
+  if (insideDist > 1e-6) {
+    normX = insideX / insideDist;
+    normZ = insideZ / insideDist;
+    push = radius - insideDist;
+  } else {
+    // The visitor's own centre sits exactly inside the box footprint (a real, if rare,
+    // case — e.g. clipping in from outside the room). Push out toward the nearer edge.
+    const distToEdgeX = halfX - Math.abs(localX), distToEdgeZ = halfZ - Math.abs(localZ);
+    if (distToEdgeX < distToEdgeZ) { normX = localX >= 0 ? 1 : -1; normZ = 0; push = distToEdgeX + radius; }
+    else { normX = 0; normZ = localZ >= 0 ? 1 : -1; push = distToEdgeZ + radius; }
+  }
+  // Local-to-world, same rotation matrix as every other use in this engine.
+  const worldNormX = normX * cos + normZ * sin;
+  const worldNormZ = -normX * sin + normZ * cos;
+  return [worldNormX * push, worldNormZ * push];
+}
+
+const NO_EXEMPTIONS: ReadonlySet<string> = new Set();
+
+/**
+ * Pushes `position` out of the first non-exempt obstacle it would now be
+ * inside (see `obstaclePush` for the real per-kind math). `exempt` — real
+ * obstacle ids this call must never push against, however deep the overlap
+ * — is how the spawn-exemption mechanism below stays a real, universal fix
+ * rather than a one-time audit of today's authored camera stops: a stop (or
+ * any other non-collision-aware teleport) that happens to spawn the visitor
+ * already inside a real obstacle is handled correctly by construction for
+ * ANY future preset or user-authored room, not by hand-checking this
+ * preset's own coordinates. Resolves at most ONE non-exempt obstacle per
+ * call, deliberately — a visitor wedged between two obstacles at once (a
+ * gap narrower than `radius * 2`) is a real authoring concern for whoever
+ * placed the furniture that close together, not something to paper over by
+ * resolving several pushes in one frame, which can make a tight gap
  * oscillate rather than simply (and correctly) block entry.
  */
-export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35): Vec3 {
+export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35, exempt: ReadonlySet<string> = NO_EXEMPTIONS): Vec3 {
   for (const obstacle of obstacles) {
-    const dx = position[0] - obstacle.position[0];
-    const dz = position[2] - obstacle.position[2];
-    if (obstacle.kind === "cylinder" || obstacle.kind === "sphere") {
-      const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
-      const minDist = obstacleRadius + radius;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 0 && dist < minDist) {
-        const push = minDist - dist;
-        return [position[0] + (dx / dist) * push, position[1], position[2] + (dz / dist) * push];
-      }
-      continue;
-    }
-    const rad = (obstacle.rotationY * Math.PI) / 180;
-    const cos = Math.cos(rad), sin = Math.sin(rad);
-    // World-to-local: the inverse of this engine's own local-to-world Y-rotation convention.
-    const localX = dx * cos - dz * sin;
-    const localZ = dx * sin + dz * cos;
-    const halfX = obstacle.size[0] / 2, halfZ = obstacle.size[2] / 2;
-    const clampedX = Math.max(-halfX, Math.min(halfX, localX));
-    const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
-    const insideX = localX - clampedX, insideZ = localZ - clampedZ;
-    const insideDist = Math.hypot(insideX, insideZ);
-    if (insideDist >= radius) continue;
-    let normX: number, normZ: number, push: number;
-    if (insideDist > 1e-6) {
-      normX = insideX / insideDist;
-      normZ = insideZ / insideDist;
-      push = radius - insideDist;
-    } else {
-      // The visitor's own centre sits exactly inside the box footprint (a real, if rare,
-      // case — e.g. clipping in from outside the room). Push out toward the nearer edge.
-      const distToEdgeX = halfX - Math.abs(localX), distToEdgeZ = halfZ - Math.abs(localZ);
-      if (distToEdgeX < distToEdgeZ) { normX = localX >= 0 ? 1 : -1; normZ = 0; push = distToEdgeX + radius; }
-      else { normX = 0; normZ = localZ >= 0 ? 1 : -1; push = distToEdgeZ + radius; }
-    }
-    // Local-to-world, same rotation matrix as every other use in this engine.
-    const worldNormX = normX * cos + normZ * sin;
-    const worldNormZ = -normX * sin + normZ * cos;
-    return [position[0] + worldNormX * push, position[1], position[2] + worldNormZ * push];
+    if (exempt.has(obstacle.id)) continue;
+    const push = obstaclePush(position, obstacle, radius);
+    if (!push) continue;
+    return [position[0] + push[0], position[1], position[2] + push[1]];
   }
   return position;
+}
+
+/**
+ * The real fix for "a camera position spawned inside/overlapping an
+ * obstacle has no defined resolution" (found the hard way: giving built-in
+ * furniture a real default footprint made `restaurantRoom()`'s own
+ * authored stop-0 camera — chosen for cinematic framing long before
+ * collision existed — spawn already overlapping a real chair, blocking all
+ * forward movement). Auditing every preset's own stop coordinates is a
+ * one-time patch that breaks again the moment anyone adds a preset or
+ * places furniture near their own camera stop in a user-authored room; this
+ * is the universal, reusable mechanism instead, safe by construction for
+ * any future furniture/stop combination:
+ *
+ *   1. `initialSpawnExemptions` — call ONCE at the exact moment collision
+ *      starts being enforced for a pose that was NOT reached by this
+ *      module's own collision-aware movement (entering walk/fly mode, or
+ *      any other teleport while already in it): every obstacle the camera
+ *      already overlaps right then is exempted.
+ *   2. `resolveObjectCollision`'s own `exempt` parameter never pushes
+ *      against an exempted obstacle, so a cinematic stop's visual position
+ *      is NEVER altered by this mechanism — zero change to any existing
+ *      preset.
+ *   3. `updateSpawnExemptions` — call after every real movement update:
+ *      once the visitor has moved far enough, through their own real
+ *      movement (never a push this mechanism itself applied, since an
+ *      exempt obstacle is never pushed against), to no longer overlap a
+ *      given exempted obstacle, ITS OWN exemption is dropped — never
+ *      globally, never on a timer. A future return to that exact same
+ *      obstacle is blocked normally, exactly like any other obstacle the
+ *      visitor never spawned inside; every OTHER obstacle was never exempt
+ *      in the first place and blocks normally from the very first frame.
+ */
+export function initialSpawnExemptions(position: Vec3, obstacles: SolidObstacle[], radius = 0.35): Set<string> {
+  const exempt = new Set<string>();
+  for (const obstacle of obstacles) if (obstaclePush(position, obstacle, radius)) exempt.add(obstacle.id);
+  return exempt;
+}
+
+/** See `initialSpawnExemptions`'s own doc comment — step 3. Returns the SAME `exempt` reference when nothing changed, so a caller can cheaply skip updating its own stored reference on every frame. */
+export function updateSpawnExemptions(position: Vec3, obstacles: SolidObstacle[], exempt: ReadonlySet<string>, radius = 0.35): Set<string> {
+  if (exempt.size === 0) return exempt as Set<string>;
+  let changed = false;
+  const next = new Set<string>();
+  for (const id of exempt) {
+    const obstacle = obstacles.find((o) => o.id === id);
+    // An obstacle the space edit removed entirely can no longer be overlapped either —
+    // correctly drop its exemption rather than holding a reference to nothing.
+    if (obstacle && obstaclePush(position, obstacle, radius)) next.add(id);
+    else changed = true;
+  }
+  return changed ? next : (exempt as Set<string>);
 }
 
 /**
@@ -734,9 +870,11 @@ export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[
  * exactly like walking in a real room. Clamped to the room's own shell, then
  * (when `obstacles` is given — additive and optional, so every existing
  * caller/test is byte-for-byte unchanged) pushed back out of any real
- * furniture it would otherwise have walked through.
+ * furniture it would otherwise have walked through. `exempt` — see
+ * `initialSpawnExemptions`'s own doc comment — carries real obstacle ids
+ * this call must never push against, however deep the overlap.
  */
-export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = []): CameraPose {
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dz = pose.target[2] - pz;
   const flat = Math.hypot(dx, dz) || 1;
@@ -749,7 +887,7 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
   const moveX = rawLen > 0 ? (rawX / rawLen) * magnitude : 0, moveZ = rawLen > 0 ? (rawZ / rawLen) * magnitude : 0;
   const distance = speed * Math.max(0, dtSeconds);
   const shellClamped = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
   const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
 }
@@ -759,9 +897,9 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
  * (including pitch, so looking up and moving forward actually climbs),
  * plus an independent `rise` for pure up/down, like a drone. Clamped to the
  * room's own shell, then (when `obstacles` is given) pushed back out of any
- * real furniture — see `advanceWalkCamera`'s own doc comment.
+ * real furniture — see `advanceWalkCamera`'s own doc comment, `exempt` included.
  */
-export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = []): CameraPose {
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
   const dist3 = Math.hypot(dx, dy, dz) || 1;
@@ -775,7 +913,7 @@ export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, d
     (forwardZ * input.forward + rightZ * input.strafe) * distance,
   ];
   const shellClamped = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
   const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
 }
