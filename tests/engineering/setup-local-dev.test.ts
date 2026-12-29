@@ -27,6 +27,7 @@ function localSetup(apiUrl: string, injected: Record<string, string> = {}) {
       PATH: bin + delimiter + process.env.PATH,
       KEBU_FIXTURE_STATUS: JSON.stringify({ API_URL: apiUrl, ANON_KEY: anon, SERVICE_ROLE_KEY: secret }),
       ...injected,
+      NODE_ENV: "test",
     },
   });
   return { result, output: result.stdout + result.stderr, envPath: join(root, ".env.local") };

@@ -1,6 +1,7 @@
 import {localSupabaseGateway} from "./room-browser-local.mjs";
 import {chromium,expect} from "playwright/test";
 import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 assert.equal(process.env.KEBU_ROOM_DISPOSABLE,"1");
 const origin="http://127.0.0.1:39003";
@@ -122,6 +123,21 @@ async function verifyArchive(){
   assert.equal(saved.status(),201);
   const {id}=await saved.json();
   const download=archive+"&id="+id;
+  const frame=await readFile(new URL("../tests/fixtures/segmentation/skyline-architecture.png",import.meta.url));
+  const frameRecord=await p.request.post(archive,{headers,multipart:{
+    kind:"frame",notes:"Extracted skyline reference frame",
+    file:{name:"skyline-frame.png",mimeType:"image/png",buffer:frame},
+  }});
+  assert.equal(frameRecord.status(),201);
+  const {id:frameId}=await frameRecord.json();
+  const decision="Approved warm lighting for campaign production";
+  const rejected="Rejected the flat front-lighting direction";
+  for (const [kind,notes] of [["decision",decision],["rejected",rejected]]) {
+    const entry=await p.request.post(archive,{headers,multipart:{kind,notes}});
+    assert.equal(entry.status(),201);
+  }
+  const newBoard=await p.request.post(boards,{headers,data:{title:"A later reference board"}});
+  assert.equal(newBoard.status(),201);
   const reopened=await fresh();
   const stranger=await fresh();
   try {
@@ -145,17 +161,31 @@ async function verifyArchive(){
     const linkedFile=await reopened.request.get(download);
     assert.equal(linkedFile.status(),200);
     assert.deepEqual(await linkedFile.body(),original);
+    const archivePanel=reopened.locator("details").filter({hasText:"Reference archive"});
+    await archivePanel.locator("summary").click();
+    await expect(archivePanel.getByText(decision,{exact:true})).toBeVisible();
+    await expect(archivePanel.getByText(rejected,{exact:true})).toBeVisible();
+    const frameLink=archivePanel.getByRole("link",{name:"skyline-frame.png",exact:true});
+    await expect(frameLink).toHaveAttribute("href",archive+"&id="+frameId);
+    const frameDownload=await reopened.request.get(archive+"&id="+frameId);
+    assert.equal(frameDownload.status(),200);
+    assert.deepEqual(await frameDownload.body(),frame);
+    await archivePanel.getByLabel("Show records").selectOption("rejected");
+    await expect(archivePanel.getByText(rejected,{exact:true})).toBeVisible();
+    await expect(archivePanel.getByText(decision,{exact:true})).toHaveCount(0);
 
     const outsider="stranger-"+suffix+"@example.org";
     const signup=await stranger.request.post("/auth/v1/signup",{data:{email:outsider,password:pw}});
     assert.ok(signup.ok());
     await signIn(stranger,outsider,pw);
     assert.equal((await stranger.request.get(download)).status(),404);
+    assert.equal((await stranger.request.get(archive+"&id="+frameId)).status(),404);
+    assert.equal((await stranger.request.get(archive)).status(),404);
     assert.equal((await stranger.request.get(boards+"?id="+board.id)).status(),404);
     const denied=await stranger.request.post("/api/studio/campaigns",{headers,data:{sourceBoardId:board.id}});
     assert.equal(denied.status(),404);
     console.log("PASS Creative Director to Campaign draft, source link, reopen and cross-account denial");
-    console.log("PASS original archive bytes, fresh sign-in and cross-account denial through real Supabase Storage");
+    console.log("PASS original and frame bytes, preserved decisions, fresh sign-in and account isolation through real Supabase Storage");
   } finally {
     await reopened.context().close();
     await stranger.context().close();
