@@ -58,6 +58,9 @@ export function SpaceSection({
   items,
   heading,
   editor,
+  onPortal,
+  onPanel,
+  panel,
 }: {
   value: unknown;
   preset?: string;
@@ -66,6 +69,32 @@ export function SpaceSection({
   heading?: string;
   /** Builder preview: lets the author save the current camera to a stop. */
   editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
+  /**
+   * A visitor reached a real portal to another saved space (ledger D34's
+   * `enter-portal` action). This component never resolves `spaceId` to an
+   * actual environment itself — that is the embedding site's own
+   * identity/content decision, the same way it never performs an
+   * `open-link` navigation itself. Omit it and a portal rule is
+   * schema-valid but does nothing visible here.
+   */
+  onPortal?: (spaceId: string, stopId?: string) => void;
+  /**
+   * A visitor reached a real 2D panel (a form, a generated per-visitor
+   * document, a checkout — ledger D26/D27's structural blocker, ledger
+   * D34's business-workflow integration). `panelId` names whatever the
+   * embedding site wants to show; it decides what that means and responds
+   * by setting its own `panel` prop — this component never resolves it.
+   */
+  onPanel?: (panelId: string) => void;
+  /**
+   * The actual 2D overlay to show over the 3D scene right now (or `null`
+   * for none) — a real form, a real generated document, anything. This
+   * component owns only the overlay's chrome (backdrop, Escape-to-close,
+   * the close button); the content, and what closing it means, belong to
+   * whoever embeds this block. Generic on purpose: this is not
+   * K-Direction's ticket counter, it is the primitive underneath it.
+   */
+  panel?: { label: string; content: React.ReactNode; onDismiss: () => void } | null;
 }) {
   const resolved = useMemo(() => resolveSectionSpace(value, preset, items), [value, preset, items]);
   const [stop, setStop] = useState(0);
@@ -97,19 +126,22 @@ export function SpaceSection({
       </section>
     );
   }
-  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} mode={mode} setMode={setMode} reduced={reduced}
+  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} onPortal={onPortal} onPanel={onPanel} panel={panel} mode={mode} setMode={setMode} reduced={reduced}
     stop={stop} setStop={setStop} look={look} setLook={setLook} time={time} setTime={setTime} saved={saved} setSaved={setSaved} host={host} />;
 }
 
 type BodyProps = {
   base: ImmersiveSpace; heading?: string; editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
+  onPortal?: (spaceId: string, stopId?: string) => void;
+  onPanel?: (panelId: string) => void;
+  panel?: { label: string; content: React.ReactNode; onDismiss: () => void } | null;
   mode: "3d" | "list" | "pending"; setMode: (m: "3d" | "list") => void; reduced: boolean;
   stop: number; setStop: (n: number) => void; look: { x: number; y: number }; setLook: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   time: TimeOfDay | null; setTime: (t: TimeOfDay) => void; saved: string | null; setSaved: (s: string) => void;
   host: React.RefObject<HTMLElement | null>;
 };
 
-function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
+function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
   const api = useRef<SpaceStageHandle>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const [scroll, setScroll] = useState(0);
@@ -137,7 +169,7 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
     setStop(Math.max(0, Math.min(space.stops.length - 1, n)));
     setLook({ x: 0, y: 0 });
   };
-  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go });
+  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go, onPortal, onPanel });
   const activeTime = time ?? base.time;
 
   if (mode === "list") {
@@ -154,6 +186,7 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
             </li>
           ))}
         </ol>
+        {panel ? <SpaceOverlayPanel label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
       </section>
     );
   }
@@ -271,7 +304,36 @@ function SpaceSectionBody({ base, heading, editor, mode, setMode, reduced, stop,
           </div>
         ) : null}
       </div>
+      {panel ? <SpaceOverlayPanel label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
     </section>
+  );
+}
+
+/**
+ * The real, generic overlay chrome for a 2D panel hosted over a 3D scene
+ * (ledger D34 business-workflow integration; D26/D27's structural
+ * blocker). Owns only the backdrop, Escape-to-close, focus-on-open and the
+ * close button — never the content itself, which the embedding site
+ * supplies (a form, a generated document, a checkout, anything).
+ */
+function SpaceOverlayPanel({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus(); }, []);
+  return (
+    <div className="kebu-space-panel" onPointerDown={(e) => { if (e.target === e.currentTarget) onDismiss(); }}>
+      <div
+        ref={box}
+        className="kebu-space-panel-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onDismiss(); } }}
+      >
+        <button type="button" className="kebu-space-panel-close" aria-label={`Close ${label}`} onClick={onDismiss}>×</button>
+        {children}
+      </div>
+    </div>
   );
 }
 

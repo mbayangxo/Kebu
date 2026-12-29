@@ -4,9 +4,17 @@
  * Skips where the fixture isn't served; this is not a hosted pass.
  */
 import { test, expect, type Page } from "playwright/test";
+import { registrationConfirmationCode, registrationSeat } from "@/lib/create/space-registration";
 
 const BASE_URL = process.env.KEBU_E2E_BASE_URL ?? "http://localhost:3000";
 const FIXTURE = `${BASE_URL}/create/demo/kd-fixture`;
+
+/** Registers for the real boarding pass (ledger D26/D27/D34) and returns the exact seat/code it must show, computed the same way the app does — never hand-guessed. */
+async function registerForBoardingPass(page: Page, name: string) {
+  await page.getByTestId("registration-name").fill(name);
+  await page.getByTestId("registration-submit").click();
+  return { seat: registrationSeat({ name }), code: registrationConfirmationCode({ name }) };
+}
 
 async function served() {
   try {
@@ -50,9 +58,18 @@ test.describe("K-Direction cabin", () => {
       await page.waitForTimeout(1900); // 1.4 s flight
       const second = await canvasShot(page);
       expect(Buffer.compare(first, second)).not.toBe(0);
-      await expect(page.getByRole("complementary", { name: /Boarding pass: May Lècor/ })).toContainText("1A");
-      const seat = page.locator(".kebu-space-spot[title='Seat 1A: May Lècor']");
-      await expect(seat).toHaveAttribute("data-visible", "true");
+      // The boarding pass is a real, per-visitor generated document now
+      // (ledger D26/D27/D34), not a static "May Lècor, 1A" copy: a real
+      // registration step appears first, and the generated pass echoes
+      // back exactly what was typed in.
+      await expect(page.getByRole("complementary", { name: "Register for your boarding pass" })).toBeVisible();
+      const { seat: seatCode } = await registerForBoardingPass(page, "Fatou Sow");
+      await expect(page.getByRole("complementary", { name: "Boarding pass: Fatou Sow, KD001" })).toContainText(seatCode);
+      // The 3D hotspot itself labels a fixed physical seat in the scene
+      // (May Lècor's own seat in the cabin's narrative) — unrelated to,
+      // and correctly unaffected by, the visitor's own generated pass.
+      const hotspot = page.locator(".kebu-space-spot[title='Seat 1A: May Lècor']");
+      await expect(hotspot).toHaveAttribute("data-visible", "true");
       // Clicking a 3D hotspot flies to its stop (from the cabin view, where every marker is in frame).
       await nav.getByRole("button", { name: "Cabin" }).click();
       const door = page.locator(".kebu-space-spot[title='Cabin door: the label']");
@@ -82,7 +99,12 @@ test.describe("K-Direction cabin", () => {
       await expect(still).toHaveAttribute("src", `/templates/kdirection/cabin-stills/${orientation}-2.webp`);
       await expect(still).toHaveAttribute("alt", /original render of the label's 3D aircraft/);
       expect(await still.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-      const pass = page.getByRole("complementary", { name: /Boarding pass: May Lècor/ });
+      // A real registration step now gates the pass (ledger D26/D27/D34)
+      // instead of a static "May Lècor" copy — register, then the
+      // generated pass carries the real submitted name and flight number.
+      await expect(page.getByRole("complementary", { name: "Register for your boarding pass" })).toBeVisible();
+      await registerForBoardingPass(page, "Khadija Ba");
+      const pass = page.getByRole("complementary", { name: "Boarding pass: Khadija Ba, KD001" });
       await expect(pass).toContainText("KD001");
       await expect(page.getByRole("link", { name: /Enter May’s world/ })).toHaveAttribute("href", "https://www.maylecor.com/");
       await page.waitForTimeout(1000); // print animation
@@ -152,5 +174,36 @@ test.describe("K-Direction cabin", () => {
     expect(await page.getByTestId("kd-world").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
     await page.getByRole("navigation", { name: "Cabin destinations" }).getByRole("button", { name: "Contact" }).click();
     await expect(page.getByRole("link", { name: /Contact the team/ })).toBeVisible();
+  });
+
+  test("the boarding pass is a real, per-visitor generated document (ledger D26/D27/D34) — not static copy shared by everyone", async ({ page }) => {
+    await board(page);
+    const nav = page.getByRole("navigation", { name: "Cabin destinations" });
+    await nav.getByRole("button", { name: "Artists" }).click();
+
+    // First visitor: registers, gets a real pass that echoes their own name.
+    await expect(page.getByRole("complementary", { name: "Register for your boarding pass" })).toBeVisible();
+    const first = await registerForBoardingPass(page, "Amina Diallo");
+    await expect(page.getByRole("complementary", { name: "Boarding pass: Amina Diallo, KD001" })).toContainText(first.seat);
+
+    // Leaving and returning to "Artists" in the SAME visit shows the
+    // already-generated pass again — it does not re-ask for registration.
+    await nav.getByRole("button", { name: "Cabin" }).click();
+    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await nav.getByRole("button", { name: "Artists" }).click();
+    await expect(page.getByRole("complementary", { name: "Boarding pass: Amina Diallo, KD001" })).toContainText(first.seat);
+
+    // Closing the dialog and re-entering starts a genuinely new visitor —
+    // the old registration is gone and the form appears again.
+    await page.getByRole("button", { name: "Exit ✕" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.getByRole("button", { name: /Enter the cabin/ }).click();
+    await nav.getByRole("button", { name: "Artists" }).click();
+    await expect(page.getByRole("complementary", { name: "Register for your boarding pass" })).toBeVisible();
+
+    // The second visitor gets their own, genuinely different pass.
+    const second = await registerForBoardingPass(page, "Omar Ndiaye");
+    await expect(page.getByRole("complementary", { name: "Boarding pass: Omar Ndiaye, KD001" })).toContainText(second.seat);
+    expect(second.code).not.toBe(first.code);
   });
 });

@@ -17,6 +17,10 @@ import { MaylecorBiographyFixture } from "./maylecor-biography-fixture";
 import { MaylecorHeroCopyPanelFixture } from "./maylecor-hero-copy-panel-fixture";
 import { LegallyBlondeDecompositionFixture } from "./legally-blonde-decomposition-fixture";
 import { KdirectionFlightFixture } from "./kdirection-flight-fixture";
+import { FreeNavigationFixture } from "./free-navigation-fixture";
+import { SpaceCollisionFixture } from "./space-collision-fixture";
+import { SpacePortalFixture } from "./space-portal-fixture";
+import { SpacePanelFixture } from "./space-panel-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -70,6 +74,18 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <KdirectionFlightFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <FreeNavigationFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <SpaceCollisionFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <SpacePortalFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <SpacePanelFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (

@@ -587,6 +587,214 @@ export function lookAround(pose: CameraPose, look: { x: number; y: number }, ran
   return { ...pose, target: [px + Math.sin(yaw) * flat, py + Math.sin(pitch) * dist, pz + Math.cos(yaw) * flat] };
 }
 
+/* ---------------- free navigation (ledger D34 — queue #14 §5.1) ----------------
+ *
+ * Every chapter so far is a fixed, authored CameraPose; `cameraBetween` only
+ * flies between two of them, and `lookAround` only rotates the view at a
+ * fixed position. Confirmed by reading this file and the render loop in
+ * `app/components/create/immersive-space-stage.tsx` in full: neither K-Direction's
+ * cabin nor NDAOAN House's screening room — nor the shared engine underneath
+ * either — has any camera TRANSLATION capability at all. The three pure
+ * functions below are that real, reusable addition: walking (flat movement,
+ * ignoring pitch, so looking up or down never sinks the visitor into the
+ * floor or lifts them through the ceiling), flying (full 3D movement along
+ * the actual view direction, plus independent rise/fall), and orbiting
+ * (rotating around a fixed pivot, reusing the exact same yaw/pitch
+ * spherical-coordinate math `lookAround` already established, for
+ * consistency rather than inventing a second convention).
+ *
+ * Deliberately a first, honestly-scoped slice: bounded against the room's
+ * own real `shell` dimensions (a simple box/footprint clamp), not against
+ * individual furniture or imported-model geometry — real per-object
+ * collision is a separate, larger, not-yet-built piece (see
+ * docs/KEBU_UNIVERSAL_IMMERSIVE_ENVIRONMENT_AUDIT.md). Not yet wired into
+ * `ImmersiveSpaceStage`'s render loop or either flagship site in this
+ * batch — that loop also drives chapter transitions, hotspot projection,
+ * and still/video recording, and safely extending it needs real browser
+ * verification this sandbox cannot perform; the exact integration point
+ * (where the render loop finalises `s.pose` before calling `lookAround`) is
+ * named as the next real sub-slice rather than guessed at here.
+ *
+ * Reduced motion is deliberately NOT handled inside these functions: the
+ * same convention `cameraBetween`'s own caller already uses (jumping
+ * straight to `to` instead of easing) — whoever drives continuous movement
+ * decides whether to call these at all under `prefers-reduced-motion`, not
+ * these pure functions themselves.
+ */
+
+/** Continuous per-frame input, each axis normalised -1..1 (0 = not held) — the same convention `look` already uses. */
+export type FreeNavigationInput = { forward: number; strafe: number; rise: number };
+
+/** Clamps a position to the room's own real footprint and height — a real, simple bound (not per-object collision, a separate, named next piece). `margin` keeps the camera from clipping through a wall at its very edge. */
+export function clampToShell(position: Vec3, shell: { length: number; width: number; height: number }, margin = 0.3): Vec3 {
+  const halfWidth = Math.max(0, shell.width / 2 - margin), halfLength = Math.max(0, shell.length / 2 - margin);
+  return [
+    Math.max(-halfWidth, Math.min(halfWidth, position[0])),
+    Math.max(margin, Math.min(Math.max(margin, shell.height - margin), position[1])),
+    Math.max(-halfLength, Math.min(halfLength, position[2])),
+  ];
+}
+
+/**
+ * A real solid obstacle a walking/flying camera can collide with — the
+ * "separate, named next piece" `clampToShell` above explicitly deferred.
+ * Derived from a real `SpaceObject` by `collidableObstaclesOf`, never
+ * invented: only objects with an explicit, authored `size` on a
+ * `"box"`/`"cylinder"`/`"sphere"` primitive have a well-defined footprint
+ * outside the three.js renderer — the exact same scope `physics` above
+ * already documents for object-object collision, reused here rather than
+ * re-derived. Every other object (a built-in furniture fixture with no
+ * `size`, a `"model"` import whose real footprint only three.js computes,
+ * a `"plane"`/`"arch"`) is honestly left out of this pure-math collision,
+ * not silently assumed solid.
+ */
+export type SolidObstacle = { kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
+
+/** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope. */
+export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
+  const out: SolidObstacle[] = [];
+  for (const o of expandSpace(space)) {
+    if (!o.size) continue;
+    if (o.type !== "box" && o.type !== "cylinder" && o.type !== "sphere") continue;
+    out.push({ kind: o.type, position: o.position, rotationY: o.rotationY, size: o.size });
+  }
+  return out;
+}
+
+/**
+ * Pushes `position` out of the first obstacle it would now be inside,
+ * treating the visitor as a vertical cylinder of `radius` (a real shoulder
+ * width — the same convention `clampToShell`'s wall margin already uses). A
+ * box obstacle is tested in its own rotated LOCAL frame (the three.js
+ * `rotation.y` convention this engine already uses everywhere else:
+ * `(rotationY * Math.PI) / 180` fed straight into `mesh.rotation.y`), so a
+ * turned table or shelf collides along its real edges, not its
+ * world-axis-aligned footprint; `cylinder`/`sphere` are rotationally
+ * symmetric around Y and need no such transform. Resolves at most ONE
+ * obstacle per call, deliberately — a visitor wedged between two obstacles
+ * at once (a gap narrower than `radius * 2`) is a real authoring concern for
+ * whoever placed the furniture that close together, not something to paper
+ * over by resolving several pushes in one frame, which can make a tight gap
+ * oscillate rather than simply (and correctly) block entry.
+ */
+export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35): Vec3 {
+  for (const obstacle of obstacles) {
+    const dx = position[0] - obstacle.position[0];
+    const dz = position[2] - obstacle.position[2];
+    if (obstacle.kind === "cylinder" || obstacle.kind === "sphere") {
+      const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
+      const minDist = obstacleRadius + radius;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0 && dist < minDist) {
+        const push = minDist - dist;
+        return [position[0] + (dx / dist) * push, position[1], position[2] + (dz / dist) * push];
+      }
+      continue;
+    }
+    const rad = (obstacle.rotationY * Math.PI) / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    // World-to-local: the inverse of this engine's own local-to-world Y-rotation convention.
+    const localX = dx * cos - dz * sin;
+    const localZ = dx * sin + dz * cos;
+    const halfX = obstacle.size[0] / 2, halfZ = obstacle.size[2] / 2;
+    const clampedX = Math.max(-halfX, Math.min(halfX, localX));
+    const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
+    const insideX = localX - clampedX, insideZ = localZ - clampedZ;
+    const insideDist = Math.hypot(insideX, insideZ);
+    if (insideDist >= radius) continue;
+    let normX: number, normZ: number, push: number;
+    if (insideDist > 1e-6) {
+      normX = insideX / insideDist;
+      normZ = insideZ / insideDist;
+      push = radius - insideDist;
+    } else {
+      // The visitor's own centre sits exactly inside the box footprint (a real, if rare,
+      // case — e.g. clipping in from outside the room). Push out toward the nearer edge.
+      const distToEdgeX = halfX - Math.abs(localX), distToEdgeZ = halfZ - Math.abs(localZ);
+      if (distToEdgeX < distToEdgeZ) { normX = localX >= 0 ? 1 : -1; normZ = 0; push = distToEdgeX + radius; }
+      else { normX = 0; normZ = localZ >= 0 ? 1 : -1; push = distToEdgeZ + radius; }
+    }
+    // Local-to-world, same rotation matrix as every other use in this engine.
+    const worldNormX = normX * cos + normZ * sin;
+    const worldNormZ = -normX * sin + normZ * cos;
+    return [position[0] + worldNormX * push, position[1], position[2] + worldNormZ * push];
+  }
+  return position;
+}
+
+/**
+ * Advances a walking camera: moves along the FLAT (yaw-only) forward/strafe
+ * directions implied by the current view, ignoring pitch and `rise` — a
+ * visitor looking up or down while walking stays at the same eye height,
+ * exactly like walking in a real room. Clamped to the room's own shell, then
+ * (when `obstacles` is given — additive and optional, so every existing
+ * caller/test is byte-for-byte unchanged) pushed back out of any real
+ * furniture it would otherwise have walked through.
+ */
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = []): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = pose.target[0] - px, dz = pose.target[2] - pz;
+  const flat = Math.hypot(dx, dz) || 1;
+  const forwardX = dx / flat, forwardZ = dz / flat;
+  const rightX = forwardZ, rightZ = -forwardX; // perpendicular to forward, in the ground plane
+  const rawX = forwardX * input.forward + rightX * input.strafe, rawZ = forwardZ * input.forward + rightZ * input.strafe;
+  const rawLen = Math.hypot(rawX, rawZ);
+  // Cap combined forward+strafe at the same top speed as either alone, so a diagonal hold doesn't move faster.
+  const magnitude = Math.min(1, Math.hypot(input.forward, input.strafe));
+  const moveX = rawLen > 0 ? (rawX / rawLen) * magnitude : 0, moveZ = rawLen > 0 ? (rawZ / rawLen) * magnitude : 0;
+  const distance = speed * Math.max(0, dtSeconds);
+  const shellClamped = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
+  const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
+  return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
+}
+
+/**
+ * Advances a flying camera: moves along the FULL 3D view direction
+ * (including pitch, so looking up and moving forward actually climbs),
+ * plus an independent `rise` for pure up/down, like a drone. Clamped to the
+ * room's own shell, then (when `obstacles` is given) pushed back out of any
+ * real furniture — see `advanceWalkCamera`'s own doc comment.
+ */
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = []): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
+  const dist3 = Math.hypot(dx, dy, dz) || 1;
+  const forwardX = dx / dist3, forwardY = dy / dist3, forwardZ = dz / dist3;
+  const flatLen = Math.hypot(forwardX, forwardZ) || 1;
+  const rightX = forwardZ / flatLen, rightZ = -forwardX / flatLen; // flat right vector — no roll
+  const distance = speed * Math.max(0, dtSeconds);
+  const delta: Vec3 = [
+    (forwardX * input.forward + rightX * input.strafe) * distance,
+    (forwardY * input.forward + input.rise) * distance,
+    (forwardZ * input.forward + rightZ * input.strafe) * distance,
+  ];
+  const shellClamped = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
+  const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
+  return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
+}
+
+/**
+ * Orbits the camera around a fixed pivot (a chapter's own target, or a
+ * single showcased object) — the same yaw/pitch spherical-coordinate math
+ * `lookAround` already uses, rotated around `pivot` instead of the camera's
+ * own position, plus a zoom input for distance. `pitchDelta` is clamped so
+ * the camera can approach, but never cross, straight up/down.
+ */
+export function advanceOrbitCamera(pose: CameraPose, pivot: Vec3, input: { yawDelta: number; pitchDelta: number; zoom: number }, dtSeconds: number, bounds = { min: 1, max: 12 }, speed = 1.2): CameraPose {
+  const [px, py, pz] = pose.position;
+  const dx = px - pivot[0], dy = py - pivot[1], dz = pz - pivot[2];
+  const dist = Math.hypot(dx, dy, dz) || 1;
+  const dt = Math.max(0, dtSeconds);
+  const yaw = Math.atan2(dx, dz) + input.yawDelta * speed * dt;
+  const pitch = Math.max(-1.3, Math.min(1.3, Math.asin(Math.max(-1, Math.min(1, dy / dist))) + input.pitchDelta * speed * dt));
+  const nextDistance = Math.max(bounds.min, Math.min(bounds.max, dist - input.zoom * speed * dt));
+  const flat = Math.cos(pitch) * nextDistance;
+  const position: Vec3 = [pivot[0] + Math.sin(yaw) * flat, pivot[1] + Math.sin(pitch) * nextDistance, pivot[2] + Math.cos(yaw) * flat];
+  return { ...pose, position, target: pivot };
+}
+
 const wood: SpaceMaterial = { color: "#6b3a1f", roughness: 0.38, metalness: 0, pattern: "grain" };
 
 /** K-Direction's own aircraft: original geometry and palette (navy leather, walnut, brass). */
