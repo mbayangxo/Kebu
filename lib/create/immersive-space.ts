@@ -636,12 +636,102 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
 }
 
 /**
+ * A real solid obstacle a walking/flying camera can collide with — the
+ * "separate, named next piece" `clampToShell` above explicitly deferred.
+ * Derived from a real `SpaceObject` by `collidableObstaclesOf`, never
+ * invented: only objects with an explicit, authored `size` on a
+ * `"box"`/`"cylinder"`/`"sphere"` primitive have a well-defined footprint
+ * outside the three.js renderer — the exact same scope `physics` above
+ * already documents for object-object collision, reused here rather than
+ * re-derived. Every other object (a built-in furniture fixture with no
+ * `size`, a `"model"` import whose real footprint only three.js computes,
+ * a `"plane"`/`"arch"`) is honestly left out of this pure-math collision,
+ * not silently assumed solid.
+ */
+export type SolidObstacle = { kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
+
+/** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope. */
+export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
+  const out: SolidObstacle[] = [];
+  for (const o of expandSpace(space)) {
+    if (!o.size) continue;
+    if (o.type !== "box" && o.type !== "cylinder" && o.type !== "sphere") continue;
+    out.push({ kind: o.type, position: o.position, rotationY: o.rotationY, size: o.size });
+  }
+  return out;
+}
+
+/**
+ * Pushes `position` out of the first obstacle it would now be inside,
+ * treating the visitor as a vertical cylinder of `radius` (a real shoulder
+ * width — the same convention `clampToShell`'s wall margin already uses). A
+ * box obstacle is tested in its own rotated LOCAL frame (the three.js
+ * `rotation.y` convention this engine already uses everywhere else:
+ * `(rotationY * Math.PI) / 180` fed straight into `mesh.rotation.y`), so a
+ * turned table or shelf collides along its real edges, not its
+ * world-axis-aligned footprint; `cylinder`/`sphere` are rotationally
+ * symmetric around Y and need no such transform. Resolves at most ONE
+ * obstacle per call, deliberately — a visitor wedged between two obstacles
+ * at once (a gap narrower than `radius * 2`) is a real authoring concern for
+ * whoever placed the furniture that close together, not something to paper
+ * over by resolving several pushes in one frame, which can make a tight gap
+ * oscillate rather than simply (and correctly) block entry.
+ */
+export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35): Vec3 {
+  for (const obstacle of obstacles) {
+    const dx = position[0] - obstacle.position[0];
+    const dz = position[2] - obstacle.position[2];
+    if (obstacle.kind === "cylinder" || obstacle.kind === "sphere") {
+      const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
+      const minDist = obstacleRadius + radius;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0 && dist < minDist) {
+        const push = minDist - dist;
+        return [position[0] + (dx / dist) * push, position[1], position[2] + (dz / dist) * push];
+      }
+      continue;
+    }
+    const rad = (obstacle.rotationY * Math.PI) / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    // World-to-local: the inverse of this engine's own local-to-world Y-rotation convention.
+    const localX = dx * cos - dz * sin;
+    const localZ = dx * sin + dz * cos;
+    const halfX = obstacle.size[0] / 2, halfZ = obstacle.size[2] / 2;
+    const clampedX = Math.max(-halfX, Math.min(halfX, localX));
+    const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
+    const insideX = localX - clampedX, insideZ = localZ - clampedZ;
+    const insideDist = Math.hypot(insideX, insideZ);
+    if (insideDist >= radius) continue;
+    let normX: number, normZ: number, push: number;
+    if (insideDist > 1e-6) {
+      normX = insideX / insideDist;
+      normZ = insideZ / insideDist;
+      push = radius - insideDist;
+    } else {
+      // The visitor's own centre sits exactly inside the box footprint (a real, if rare,
+      // case — e.g. clipping in from outside the room). Push out toward the nearer edge.
+      const distToEdgeX = halfX - Math.abs(localX), distToEdgeZ = halfZ - Math.abs(localZ);
+      if (distToEdgeX < distToEdgeZ) { normX = localX >= 0 ? 1 : -1; normZ = 0; push = distToEdgeX + radius; }
+      else { normX = 0; normZ = localZ >= 0 ? 1 : -1; push = distToEdgeZ + radius; }
+    }
+    // Local-to-world, same rotation matrix as every other use in this engine.
+    const worldNormX = normX * cos + normZ * sin;
+    const worldNormZ = -normX * sin + normZ * cos;
+    return [position[0] + worldNormX * push, position[1], position[2] + worldNormZ * push];
+  }
+  return position;
+}
+
+/**
  * Advances a walking camera: moves along the FLAT (yaw-only) forward/strafe
  * directions implied by the current view, ignoring pitch and `rise` — a
  * visitor looking up or down while walking stays at the same eye height,
- * exactly like walking in a real room. Clamped to the room's own shell.
+ * exactly like walking in a real room. Clamped to the room's own shell, then
+ * (when `obstacles` is given — additive and optional, so every existing
+ * caller/test is byte-for-byte unchanged) pushed back out of any real
+ * furniture it would otherwise have walked through.
  */
-export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6): CameraPose {
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dz = pose.target[2] - pz;
   const flat = Math.hypot(dx, dz) || 1;
@@ -653,7 +743,8 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
   const magnitude = Math.min(1, Math.hypot(input.forward, input.strafe));
   const moveX = rawLen > 0 ? (rawX / rawLen) * magnitude : 0, moveZ = rawLen > 0 ? (rawZ / rawLen) * magnitude : 0;
   const distance = speed * Math.max(0, dtSeconds);
-  const nextPosition = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
+  const shellClamped = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
   const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
 }
@@ -662,9 +753,10 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
  * Advances a flying camera: moves along the FULL 3D view direction
  * (including pitch, so looking up and moving forward actually climbs),
  * plus an independent `rise` for pure up/down, like a drone. Clamped to the
- * room's own shell.
+ * room's own shell, then (when `obstacles` is given) pushed back out of any
+ * real furniture — see `advanceWalkCamera`'s own doc comment.
  */
-export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2): CameraPose {
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
   const dist3 = Math.hypot(dx, dy, dz) || 1;
@@ -677,7 +769,8 @@ export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, d
     (forwardY * input.forward + input.rise) * distance,
     (forwardZ * input.forward + rightZ * input.strafe) * distance,
   ];
-  const nextPosition = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
+  const shellClamped = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
+  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles) : shellClamped;
   const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
 }
