@@ -64,7 +64,12 @@ export type GenerationRun = {
   lease_token: string | null; lease_until: string | null; call_started: boolean;
   data: PipelineData; created_at: string; updated_at: string;
 };
-export const startSchema = z.strictObject({ requestId: z.string().uuid(), brief: briefSchema, basedOnRunId: z.string().uuid().optional(), referenceImageUrls: z.array(z.string().url().max(2000)).max(4).optional() });
+export const startSchema = z.strictObject({ requestId: z.string().uuid(), brief: briefSchema, basedOnRunId: z.string().uuid().optional(), referenceImageUrls: z.array(z.string().url().max(2000)).max(4).optional(),
+  // Website-URL-as-reference (spec §3/§7): a real, live third-party page,
+  // rendered server-side into screenshots by lib/generation/website-url-reference.ts
+  // — materially different from referenceImageUrls (the customer's own
+  // already-uploaded file), per the spec's own audit note.
+  referenceWebsiteUrl: z.string().trim().url().max(2000).optional() });
 export const controlSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("approve"), revision: z.number().int().nonnegative(), direction: directionSchema }),
   z.strictObject({ action: z.literal("cancel") }),

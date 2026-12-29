@@ -102,3 +102,32 @@ describe("GenerationWorkbench — Visual Reference Intelligence upload control",
     expect(fileInput.disabled).toBe(true);
   });
 });
+
+describe("GenerationWorkbench — website-URL-as-reference control (materially different from the upload control above, per the spec's own audit note)", () => {
+  it("sends a typed reference website URL as referenceWebsiteUrl in the real start-request body", async () => {
+    const { calls } = mockFetch();
+    const user = userEvent.setup();
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference website URL (optional)");
+    await user.type(screen.getByPlaceholderText("https://example.com"), "https://a-real-design-reference.example/");
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await waitFor(() => expect(calls.some(call => call.url === endpoint && call.init?.method === "POST")).toBe(true));
+    const started = calls.find(call => call.url === endpoint && call.init?.method === "POST")!;
+    const body = JSON.parse(started.init!.body as string);
+    expect(body.referenceWebsiteUrl).toBe("https://a-real-design-reference.example/");
+    expect(body.referenceImageUrls).toBeUndefined();
+  });
+
+  it("never sends referenceWebsiteUrl when the field is left empty — zero behavior change for every existing request", async () => {
+    const { calls } = mockFetch();
+    const user = userEvent.setup();
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference website URL (optional)");
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await waitFor(() => expect(calls.some(call => call.url === endpoint && call.init?.method === "POST")).toBe(true));
+    const started = calls.find(call => call.url === endpoint && call.init?.method === "POST")!;
+    expect(JSON.parse(started.init!.body as string)).not.toHaveProperty("referenceWebsiteUrl");
+  });
+});

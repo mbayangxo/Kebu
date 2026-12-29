@@ -8,6 +8,7 @@ import { targetSchema, startSchema, type GenerationRun, type PipelineData } from
 import { loadGenerationTarget } from "@/lib/generation/targets";
 import { generationHash } from "@/lib/generation/hash";
 import { fetchReferenceImages } from "@/lib/generation/reference-images";
+import { renderWebsiteUrlReference } from "@/lib/generation/website-url-reference";
 import { generationView, generationReadiness, scheduleGeneration, privateHeaders, boundedGenerationJson, unavailableGeneration } from "@/lib/generation/api";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -43,11 +44,26 @@ export async function POST(req: NextRequest, { params }: Params) {
     // fetched server-side, through the one trusted-media-host allowlist,
     // and attached as real provider vision input — never a thrown error for
     // an unusable reference, so a usable subset can still proceed.
-    let referenceImages: PipelineData["referenceImages"], referenceWarnings: string[] = [];
-    if (input.referenceImageUrls?.length) {
-      const fetched = await fetchReferenceImages(input.referenceImageUrls);
-      if (fetched.images.length) referenceImages = fetched.images;
-      referenceWarnings = fetched.warnings;
+    let referenceImages: PipelineData["referenceImages"];
+    const referenceWarnings: string[] = [];
+    if (input.referenceImageUrls?.length || input.referenceWebsiteUrl) {
+      const combinedImages: NonNullable<PipelineData["referenceImages"]> = [];
+      if (input.referenceImageUrls?.length) {
+        const fetched = await fetchReferenceImages(input.referenceImageUrls);
+        combinedImages.push(...fetched.images);
+        referenceWarnings.push(...fetched.warnings);
+      }
+      // Website-URL-as-reference: a real, live third-party page, rendered
+      // into screenshots — a materially different operation from the
+      // customer's-own-upload fetch above (spec §3/§7's own audit note).
+      // Shares the same combined 4-image total cap, never a second,
+      // uncapped reference source.
+      if (input.referenceWebsiteUrl && combinedImages.length < 4) {
+        const rendered = await renderWebsiteUrlReference(input.referenceWebsiteUrl);
+        combinedImages.push(...rendered.images.slice(0, 4 - combinedImages.length));
+        referenceWarnings.push(...rendered.warnings);
+      }
+      if (combinedImages.length) referenceImages = combinedImages;
     }
     const data: PipelineData = { base: target.base, source: target.source, profile: target.profile, savedDirection: target.savedDirection, ...(reference ? { reference } : {}), ...(referenceImages ? { referenceImages } : {}), brief: input.brief, repairs: 0, calls: 0,
       maxCalls: input.brief.mode === "inspect" ? Math.ceil((target.base.pages.length)/2) : 2 + Math.ceil(Math.min(input.brief.pageLimit, kind.data === "builder" ? 12 : 20)/2) * (1 + input.brief.maxRepairs) + input.brief.maxRepairs, history: [], usage: [],

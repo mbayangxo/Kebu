@@ -16,6 +16,11 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
   // (see lib/generation/reference-images.ts); never a flattened background
   // image. Capped at 4 to match the server's own real cap exactly.
   const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>([]), [uploadingReferences, setUploadingReferences] = useState(false), [referenceWarnings, setReferenceWarnings] = useState<string[]>([]);
+  // Website-URL-as-reference — a real, live third-party page, fetched and
+  // rendered server-side (lib/generation/website-url-reference.ts); a
+  // materially different operation from the upload above, per the spec's
+  // own audit note.
+  const [referenceWebsiteUrl, setReferenceWebsiteUrl] = useState("");
   const MAX_REFERENCE_IMAGES = 4;
   const pending = useRef(false), requestKey = useRef<string | null>(null), mounted = useRef(true);
   const active = runs.find(run => run.id === activeId) ?? null;
@@ -68,7 +73,7 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
     pending.current = true; setBusy(true); setError("");
     requestKey.current ??= crypto.randomUUID();
     try {
-      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}) }) });
+      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}), ...(referenceWebsiteUrl.trim() ? { referenceWebsiteUrl: referenceWebsiteUrl.trim() } : {}) }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "The request was not confirmed. Retry with this same brief.");
       remember(body.run); setActiveId(body.run.id); setPage(""); requestKey.current = null;
       setReferenceWarnings(Array.isArray(body.referenceWarnings) ? body.referenceWarnings : []);
@@ -128,7 +133,11 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
               <button type="button" className="absolute right-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white" onClick={() => updateBrief(() => setReferenceImageUrls(current => current.filter(item => item !== url)))}>×</button>
             </li>)}</ul> : null}
           </div>
-          {kind === "studio" ? <label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
+          <label className="block space-y-2 text-sm"><span>Reference website URL (optional)</span>
+            <span className="block text-xs text-white/55">A live site whose look you want to draw on. Yande analyzes and reconstructs it as real editable sections — never a flattened image, and never your site's own saved content.</span>
+            <input type="url" inputMode="url" className={control} maxLength={2000} value={referenceWebsiteUrl} placeholder="https://example.com" onChange={event => updateBrief(() => setReferenceWebsiteUrl(event.target.value))} />
+          </label>
+          {kind === "studio" ?<label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
           <label className="block space-y-2 text-sm"><span>Task</span><select className={control} value={mode} onChange={event => updateBrief(() => setMode(event.target.value as GenerationBrief["mode"]))}><option value="generate">Generate a candidate</option><option value="revise">Revise my content</option><option value="inspect">Inspect saved work only</option></select></label>
           {mode !== "inspect" ? <label className="block space-y-2 text-sm"><span>Maximum pages</span><input className={control} type="number" min={1} max={kind === "builder" ? 12 : 20} value={pageLimit} onChange={event => updateBrief(() => setPageLimit(Math.max(1, Math.min(kind === "builder" ? 12 : 20, Number(event.target.value) || 1))))} /></label> : null}
           <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={preserveText} onChange={event => updateBrief(() => setPreserveText(event.target.checked))} />Keep my existing wording</label>
