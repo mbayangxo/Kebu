@@ -1,5 +1,7 @@
 # Kebu completion registry
 
+**December 28 verification update.** The recovery checkout, migration replay, authenticated Studio-to-Builder lifecycle, and Creative Director archive evidence are recorded in [implementation status](IMPLEMENTATION_STATUS.md#december-28--recovery-checkout-and-local-acceptance).
+
 Created 2026-12-22 (America/New_York), on `work/kebu-completion-audit-oct13` at commit `0fd62943f435c8442b98994a0f4a7f09aa84e680`. This is a founder-requested reconciliation pass, run alongside — not instead of — the feature work landing on PR #33 and the JAAY/Analytics correction happening concurrently on this same branch. Nothing in `lib/shop/*`, `app/api/webhooks/*`, the Brand Kit/creative-infra work on PR #33, or the JOKO/JAAY correction was touched by this pass; it is a read-only docs-and-verification exercise.
 
 **Same-day follow-up (still Dec 22):** §1.3 below first found the 90-test split had moved to 60/90 on this branch. The founder then asked for the concrete next task this surfaced — merging the fix forward and root-causing the two version-counting failures — to be executed before this task was considered done. §1.5 records that follow-up: the 4-test gap is now **closed**, for real reasons, not rounded up. Current figure: **64/90**, matching the figure originally measured on the other branch, now true here too. §1.3's original table is left intact immediately below as the historical record of what was found before the fix; it is superseded by §1.5, not deleted.

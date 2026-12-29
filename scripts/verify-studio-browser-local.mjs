@@ -4,7 +4,8 @@ import {randomUUID} from "node:crypto";
 import assert from "node:assert/strict";
 assert.equal(process.env.KEBU_ROOM_DISPOSABLE,"1");
 const origin="http://127.0.0.1:39003";
-const proxy=await localSupabaseGateway(true);
+const checkArchive=process.env.KEBU_STUDIO_ARCHIVE_CHECK==="1";
+const proxy=await localSupabaseGateway(true,checkArchive);
 const b=await chromium.launch({executablePath:process.env.KEBU_CHROMIUM_EXECUTABLE_PATH});
 const suffix=randomUUID().slice(0,8),email="studio-"+suffix+"@example.org",pw=randomUUID()+"Z1!";
 const business="Local Studio "+suffix,slug="studio"+suffix;
@@ -96,6 +97,52 @@ async function visitor(expected,absent){
     await expect(v.getByText(absent,{exact:true})).toHaveCount(0);
   } finally { await v.context().close() }
 }
+async function signIn(page, email, password){
+  await page.goto("/login");
+  await page.locator("input[type=email]").fill(email);
+  await page.locator("input[type=password]").fill(password);
+  await page.locator("form button[type=submit]").click();
+  await page.waitForURL(url=>url.pathname!=="/login");
+}
+
+async function verifyArchive(){
+  const headers={Origin:origin};
+  const boards="/api/studio/creative-director/boards";
+  const created=await p.request.post(boards,{headers,data:{title:"Local reference archive",items:[]}});
+  assert.equal(created.status(),201);
+  const {board}=await created.json();
+  const archive="/api/studio/creative-director/references?board="+board.id;
+  const original=Buffer.from([0,255,128,13,10,20,0,88,204]);
+  const saved=await p.request.post(archive,{headers,multipart:{
+    kind:"original",notes:"Original source retained",
+    file:{name:"source.bin",mimeType:"application/octet-stream",buffer:original},
+  }});
+  assert.equal(saved.status(),201);
+  const {id}=await saved.json();
+  const download=archive+"&id="+id;
+  const reopened=await fresh();
+  const stranger=await fresh();
+  try {
+    await signIn(reopened,email,pw);
+    const listing=await reopened.request.get(archive);
+    assert.equal(listing.status(),200);
+    assert.ok((await listing.json()).items.some(item=>item.id===id));
+    const file=await reopened.request.get(download);
+    assert.equal(file.status(),200);
+    assert.deepEqual(await file.body(),original);
+
+    const outsider="stranger-"+suffix+"@example.org";
+    const signup=await stranger.request.post("/auth/v1/signup",{data:{email:outsider,password:pw}});
+    assert.ok(signup.ok());
+    await signIn(stranger,outsider,pw);
+    assert.equal((await stranger.request.get(download)).status(),404);
+    console.log("PASS original archive bytes, fresh sign-in and cross-account denial through real Supabase Storage");
+  } finally {
+    await reopened.context().close();
+    await stranger.context().close();
+  }
+}
+
 async function verifyJourney(){
   await register();
   await asset();
@@ -110,11 +157,7 @@ async function verifyJourney(){
   await p.waitForURL(origin+"/");
   await p.context().close();
   p=await fresh();
-  await p.goto("/login");
-  await fill("input[type=email]",email);
-  await fill("input[type=password]",pw);
-  await p.locator("form button[type=submit]").click();
-  await p.waitForURL(url=>url.pathname!=="/login");
+  await signIn(p,email,pw);
   await p.goto(site);
   await expect(p.getByText("Text: Edition one",{exact:true})).toBeVisible({timeout:15000});
   console.log("PASS native editable import and fresh sign-in");
@@ -137,6 +180,7 @@ async function verifyJourney(){
 }
 try {
   await verifyJourney();
+  if(checkArchive) await verifyArchive();
 } finally {
   await b.close();
   proxy.closeAllConnections();

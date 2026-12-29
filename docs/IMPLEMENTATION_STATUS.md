@@ -1,5 +1,15 @@
 # Kebu — Implementation Status
 
+## December 28 — recovery checkout and local acceptance
+
+Fresh checkout of the recovery branch at `c7f9041`. Git used the runtime-provided CA via repository-local `http.sslCAInfo`. `npm run workspace:check` fetched both GitHub refs and reported a clean, durable checkout 107 commits ahead of canonical `cc535d7`.
+
+- `scripts/run-room-auth-local.sh` replayed all 281 Kebu migrations on clean PostgreSQL 17.11 with the Supabase extensions. The local stack used GoTrue 2.200.0, PostgREST 16.5, Storage v1.112.51, and Realtime v2.196.3 schema SQL. With `KEBU_LOCAL_BUILDER_AUTH=1`, the smaller PostgreSQL 19 fixture passed 32 Builder authorization and RLS tests. `scripts/run-template-rest-local.sh` passed 10 Marketplace Data API tests.
+- With `KEBU_LOCAL_FULL_REPLAY=1` and `KEBU_STUDIO_BROWSER=1`, Chrome for Testing 149 passed the signed-in Studio-to-Builder journey. It saved and reopened the Studio document, imported it as editable Builder content, reopened it after fresh sign-in, published two versions, and restored the earlier draft while the newer version remained public. The local database also verified mask bytes, original image URL, and account isolation. `scripts/verify-cutout-reopen-local.mjs` passed at 390, 820 and 1440 pixels.
+- The file-backed Storage acceptance uploads the original bytes, reads them after a fresh sign-in, and denies access to another signed-in account. Supply an executable that starts the official local Storage service as `KEBU_LOCAL_STORAGE_EXECUTABLE` to include it in the existing Chromium journey.
+
+The gown BiRefNet fixture remains open after the isolated worker received `SIGKILL`. The broader regression gate, cross-department Studio acceptance and live-provider tests remain open. Continue on the recovery branch while canonical promotion is gated.
+
 ## December 27 — Builder restore and local generation acceptance
 
 The recovery branch includes the Creative Director, immersive timeline, advanced parallax, document translation and Yandé room editing commits already reconciled from the development branches. Continue from the recovery branch while the canonical candidate awaits its integration gate.

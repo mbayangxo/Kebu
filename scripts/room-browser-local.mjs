@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chromium, expect } from "playwright/test";
 import { createServerClient } from "@supabase/ssr";
 
-// Only route Supabase's two client prefixes to actual disposable services.
+// Route Supabase client prefixes to actual disposable services.
 export async function checkRoomBrowser(project, account, section) {
   assert.equal(process.env.KEBU_ROOM_DISPOSABLE, "1");
   const base = "http://127.0.0.1:39004";
@@ -95,11 +95,13 @@ async function checkRegistration(context, base, edit, previous) {
   return previous;
 }
 
-export async function localSupabaseGateway(serveApp=false) {
+export async function localSupabaseGateway(serveApp=false, serveStorage=false) {
+  const routes = [["/auth/v1", 39001], ["/rest/v1", 39002]];
+  if (serveStorage) routes.push(["/storage/v1", 39005]);
   const proxy = createServer((req, res) => {
-    const part = req.url.startsWith("/auth/v1/") ? "/auth/v1" : req.url.startsWith("/rest/v1/") ? "/rest/v1" : null;
+    const [part, port] = routes.find(([prefix]) => req.url.startsWith(prefix + "/")) ?? [null, 39004];
     if (!part && (!serveApp || !req.url.startsWith("/") || req.url.startsWith("//"))) return res.writeHead(404).end();
-    const upstream = request({ hostname: "127.0.0.1", port: part === "/auth/v1" ? 39001 : part ? 39002 : 39004,
+    const upstream = request({ hostname: "127.0.0.1", port,
       method: req.method, path: part ? req.url.slice(part.length) : req.url, headers: part ? req.headers : { ...req.headers, host: "localhost:39003" } }, response => {
       res.writeHead(response.statusCode, response.headers);
       response.pipe(res);

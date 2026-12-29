@@ -4,6 +4,10 @@
 
 **Rule this ledger enforces, retroactively applied:** `docs/KEBU_IMPLEMENTATION_QUEUE.md` marks a batch "DONE" only when every item in its own spec is closed (built, tested, or explicitly and permanently out of scope by the owner's own decision — never just "deferred for now"). A batch with any row below still open stays "IN PROGRESS" in the queue, however many real slices have already landed. Three queue rows were corrected from "completed" back to "in progress" when this ledger was created, because they had only a first/foundation slice accepted: Film Creative Direction (queue #6), Professional Content and Creative Production (queue #6), and Product & Fashion Studio (queue #6).
 
+### December 28 verification update
+
+A fresh checkout and full 281-migration replay passed. Local GoTrue, PostgREST and RLS verification, the Chromium Studio-to-Builder lifecycle, and the original-byte archive round trip advanced as detailed in [implementation status](IMPLEMENTATION_STATUS.md#december-28--recovery-checkout-and-local-acceptance). Five of the six model checks passed. The BiRefNet gown fixture, cross-department customer acceptance, and live-provider gates remain open.
+
 ### December 27 implementation handoff
 
 **Current shared code** — `work/codex-reconciliation-dec26` at `613db6944b5a51b360e0fa79ae344e289ae844c2`. Verified by Git ancestry against canonical `cc535d7cd54202c31c415bca238c4262fe8abd43` and prior work at 213f3e27, 5e7ef041, b6ee5e98 and 79c87afe. Start both development tracks here. Compare any newer remote changes before writing. Canonical promotion remains blocked. Original branches preserved.

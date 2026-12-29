@@ -4,15 +4,24 @@
 # Tested with PostgreSQL 19, Auth 2.200.0, PostgREST 16.5. No hosted URLs.
 # To include real browser editing and registration checks, set KEBU_ROOM_BROWSER=1
 # and KEBU_CHROMIUM_EXECUTABLE_PATH to a local Chromium binary.
+# For the Studio archive check, also supply KEBU_LOCAL_STORAGE_EXECUTABLE.
+# Launch from the Storage distribution directory (with migrations). Use the
+# executable or a launcher that forwards the provided environment to Storage.
 set -euo pipefail
 umask 077
 pgbin="${KEBU_POSTGRES_NATIVE_ROOT:?}/bin"
 authdir="${KEBU_LOCAL_AUTH_ROOT:?}"
 rest="${KEBU_LOCAL_POSTGREST_BIN:?}"
+storageExecutable="${KEBU_LOCAL_STORAGE_EXECUTABLE:-}"
+if [[ -n "$storageExecutable" ]]; then
+  test -x "$storageExecutable"
+  test "${KEBU_LOCAL_FULL_REPLAY:-}" == 1
+  test "${KEBU_STUDIO_BROWSER:-}" == 1
+fi
 test -x "$authdir/auth" && test -d "$authdir/migrations" && test -x "$rest" || exit 1
 tmp=$(mktemp -d)
 cleanup() {
-  for pid in "${nextpid:-}" "${restpid:-}" "${authpid:-}"; do
+  for pid in "${nextpid:-}" "${restpid:-}" "${authpid:-}" "${storagepid:-}"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
   if [[ -f "$tmp/db/postmaster.pid" ]]; then "$pgbin/pg_ctl" -D "$tmp/db" -m fast -w stop >/dev/null 2>&1 || true; fi
@@ -67,6 +76,18 @@ JS
 ) >"$tmp/auth.log" 2>&1 &
 authpid=$!
 ready "$authpid" http://127.0.0.1:39001/health
+if [[ -n "$storageExecutable" ]]; then
+  mkdir "$tmp/objects"
+  env -i PATH="$PATH" NODE_ENV=production SERVER_HOST=127.0.0.1 SERVER_PORT=39005 \
+    DATABASE_URL="$url" AUTH_JWT_SECRET="$secret" DB_INSTALL_ROLES=true \
+    STORAGE_BACKEND=file FILE_STORAGE_BACKEND_PATH="$tmp/objects" \
+    GLOBAL_S3_BUCKET=kebu-disposable "$storageExecutable" >"$tmp/storage.log" 2>&1 &
+  storagepid=$!
+  if ! ready "$storagepid" http://127.0.0.1:39005/status; then
+    echo "The disposable Storage service did not start." >&2
+    exit 1
+  fi
+fi
 ROOM_DB="$url" node --input-type=module <<'JS'
 import pg from "pg";
 import {readFileSync} from "node:fs";
@@ -79,12 +100,15 @@ if (process.env.KEBU_LOCAL_FULL_REPLAY === "1") {
   const { readdirSync } = await import("node:fs");
   const storage = process.env.KEBU_STORAGE_TENANT_MIGRATIONS;
   const realtime = process.env.KEBU_REALTIME_SCHEMA;
-  if (!storage || !realtime) throw Error("Supply Storage tenant migrations and Realtime schema");
-  await db.query("create schema extensions; create schema storage; create publication supabase_realtime; set search_path=storage,public,extensions");
+  if ((!storage && !process.env.KEBU_LOCAL_STORAGE_EXECUTABLE) || !realtime)
+    throw Error("Supply Storage tenant migrations or the local Storage executable, and the Realtime schema");
+  await db.query("create schema extensions; create schema if not exists storage; create publication supabase_realtime; set search_path=storage,public,extensions");
   await db.query("create role supabase_admin; create role supabase_realtime_admin");
   for (const file of ["schema.sql","tables/messages.sql","functions/topic.sql"])
     await db.query(readFileSync(realtime+"/"+file,"utf8"));
-  for (const dir of [storage,"supabase/migrations"]) {
+  const migrationDirectories = process.env.KEBU_LOCAL_STORAGE_EXECUTABLE
+    ? ["supabase/migrations"] : [storage, "supabase/migrations"];
+  for (const dir of migrationDirectories) {
     const files = readdirSync(dir).filter(f=>f.endsWith(".sql")).sort((a,b)=>parseInt(a)-parseInt(b));
     if (!files.length) throw Error("Missing migrations in "+dir);
     if (dir !== storage) await db.query("set search_path=public,extensions");
@@ -170,5 +194,5 @@ if [[ "${KEBU_LOCAL_BUILDER_AUTH:-}" == 1 ]]; then
   LOCAL_SECRET="$secret" LOCAL_DB="$url" node scripts/verify-builder-auth-local.mjs
 fi
 if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
-  KEBU_ROOM_DISPOSABLE=1 node scripts/verify-studio-browser-local.mjs
+  KEBU_ROOM_DISPOSABLE=1 KEBU_STUDIO_ARCHIVE_CHECK="${storageExecutable:+1}" node scripts/verify-studio-browser-local.mjs
 fi
