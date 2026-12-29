@@ -186,11 +186,10 @@ test("explore: real signup, template create, open editor", async ({ page }) => {
   await page.waitForTimeout(1000);
 
   console.log("PROJECT_ID=" + projectId);
-  console.log("OWNER_EMAIL=" + owner.email);
-  console.log("OWNER_PASSWORD=" + owner.password);
 
   writeFileSync(
     handoffPath,
     JSON.stringify({ projectId, ownerEmail: owner.email, ownerPassword: owner.password, subdomain }, null, 2),
+    { mode: 0o600 },
   );
 });

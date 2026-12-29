@@ -108,7 +108,9 @@ async function signIn(page, email, password){
 async function verifyArchive(){
   const headers={Origin:origin};
   const boards="/api/studio/creative-director/boards";
-  const created=await p.request.post(boards,{headers,data:{title:"Local reference archive",items:[]}});
+  const title="Local reference archive";
+  const direction="Use warm side lighting and a dark background";
+  const created=await p.request.post(boards,{headers,data:{title,items:[{kind:"note",text:direction}]}});
   assert.equal(created.status(),201);
   const {board}=await created.json();
   const archive="/api/studio/creative-director/references?board="+board.id;
@@ -131,11 +133,28 @@ async function verifyArchive(){
     assert.equal(file.status(),200);
     assert.deepEqual(await file.body(),original);
 
+    await reopened.goto("/studio/director?board="+board.id);
+    await reopened.getByRole("button",{name:"Create campaign draft",exact:true}).click();
+    await reopened.waitForURL(/\/studio\/campaigns\/[a-f0-9-]{36}$/);
+    await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
+    await reopened.reload();
+    await expect(reopened.getByRole("heading",{name:title,exact:true})).toBeVisible();
+    await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
+    await reopened.getByRole("link",{name:"Open source board and reference archive",exact:true}).click();
+    await expect(reopened.getByRole("heading",{name:title,exact:true})).toBeVisible();
+    const linkedFile=await reopened.request.get(download);
+    assert.equal(linkedFile.status(),200);
+    assert.deepEqual(await linkedFile.body(),original);
+
     const outsider="stranger-"+suffix+"@example.org";
     const signup=await stranger.request.post("/auth/v1/signup",{data:{email:outsider,password:pw}});
     assert.ok(signup.ok());
     await signIn(stranger,outsider,pw);
     assert.equal((await stranger.request.get(download)).status(),404);
+    assert.equal((await stranger.request.get(boards+"?id="+board.id)).status(),404);
+    const denied=await stranger.request.post("/api/studio/campaigns",{headers,data:{sourceBoardId:board.id}});
+    assert.equal(denied.status(),404);
+    console.log("PASS Creative Director to Campaign draft, source link, reopen and cross-account denial");
     console.log("PASS original archive bytes, fresh sign-in and cross-account denial through real Supabase Storage");
   } finally {
     await reopened.context().close();

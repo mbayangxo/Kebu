@@ -391,6 +391,12 @@ export default function CampaignDetailPage() {
           </p>
         ) : null}
         <p className="text-sm mb-6 whitespace-pre-wrap">{campaign.brief}</p>
+        {typeof campaign.meta.creativeDirectorBoardId === "string" ? (
+          <Link className="mb-4 inline-block text-sm underline"
+            href={`/studio/director?board=${encodeURIComponent(campaign.meta.creativeDirectorBoardId)}`}>
+            Open source board and reference archive
+          </Link>
+        ) : null}
 
         {error ? (
           <p className="mb-3 text-sm" role="alert" style={{ color: KEBU.red }}>

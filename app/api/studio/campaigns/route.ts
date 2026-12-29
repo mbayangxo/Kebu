@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
@@ -6,8 +7,10 @@ import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import {
   CAMPAIGN_SELECT,
   campaignProjectSchema,
+  campaignDraftFromBoard,
   rowToCampaign,
 } from "@/lib/studio/campaign-project";
+import { boardFromRow, selectWorkspaceBoards } from "@/lib/studio/creative-director";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
 export const dynamic = "force-dynamic";
@@ -63,13 +66,24 @@ export async function POST(req: Request) {
     body = {};
   }
 
+  const workspace = await loadActiveWorkspaceScope(supabase, user.id);
+  let sourceBoardId: string | undefined;
+  if (body && typeof body === "object" && "sourceBoardId" in body) {
+    const source = z.strictObject({ sourceBoardId: z.uuid() }).safeParse(body);
+    if (!source.success) return NextResponse.json({ error: "Invalid source board." }, { status: 400 });
+    const { data: board, error } = await selectWorkspaceBoards(supabase, user.id, workspace.activeBusinessId)
+      .eq("id", source.data.sourceBoardId).maybeSingle();
+    if (error) return NextResponse.json({ error: "Could not load the source board." }, { status: 503 });
+    if (!board) return NextResponse.json({ error: "Board unavailable." }, { status: 404 });
+    sourceBoardId = board.id;
+    body = campaignDraftFromBoard(boardFromRow(board));
+  }
+
   const parsed = campaignProjectSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid campaign.", issues: parsed.error.flatten() }, { status: 400 });
   }
-
   const d = parsed.data;
-  const workspace = await loadActiveWorkspaceScope(supabase, user.id);
   if (d.businessId !== undefined && (d.businessId ?? null) !== workspace.activeBusinessId) {
     return NextResponse.json(
       { error: "Campaigns can only be created inside the current Kebu space." },
@@ -107,7 +121,7 @@ export async function POST(req: Request) {
       mood: d.mood,
       design_ids: [],
       video_project_ids: [],
-      meta: {},
+      meta: sourceBoardId ? { creativeDirectorBoardId: sourceBoardId } : {},
     })
     .select(CAMPAIGN_SELECT)
     .single();

@@ -69,7 +69,7 @@ describe("Creative Director boards route", () => {
   it("GET lists a real board with its real items", async () => {
     const row = { id: boardId, owner_id: userId, business_id: null, title: "Harbour board", items: [{ kind: "note", text: "x" }] };
     requireUser.mockResolvedValue({ supabase: { from: () => fakeTable({ rows: [row] }) }, user: { id: userId } });
-    const res = await getBoards();
+    const res = await getBoards(new Request("http://local.test/api/studio/creative-director/boards"));
     expect(res.status).toBe(200);
     expect((await res.json()).boards[0]).toMatchObject({ id: boardId, title: "Harbour board" });
   });

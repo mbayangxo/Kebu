@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { taarReferenceSchema } from "@/lib/studio/taar-import";
 
 /**
@@ -45,6 +46,12 @@ export const boardDraftSchema = z.object({
 export type BoardDraft = z.infer<typeof boardDraftSchema>;
 
 export type CreativeDirectorBoard = BoardDraft & { id: string; ownerId: string; businessId: string | null };
+
+export function selectWorkspaceBoards(supabase: SupabaseClient, userId: string, businessId: string | null) {
+  const query = supabase.from("studio_creative_director_boards")
+    .select("id,owner_id,business_id,title,items,updated_at");
+  return businessId ? query.eq("business_id", businessId) : query.is("business_id", null).eq("owner_id", userId);
+}
 
 export function boardFromRow(row: Record<string, unknown>): CreativeDirectorBoard {
   return {

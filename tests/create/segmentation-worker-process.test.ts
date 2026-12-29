@@ -1,5 +1,5 @@
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultFallbackAdvice, runSalientSegmentationAsWorkerProcess } from "../../lib/create/segmentation-worker-process";
 
 // Deterministic coverage of the three-way failure classification in
@@ -18,6 +18,17 @@ const HEIGHT = 4;
 const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(128);
 
 describe("runSalientSegmentationAsWorkerProcess", () => {
+  it("refuses to launch the full model when the host lacks its memory budget", async () => {
+    const available = vi.spyOn(process, "availableMemory").mockReturnValue(4 * 1024 ** 3);
+    try {
+      const outcome = await runSalientSegmentationAsWorkerProcess(pixels, WIDTH, HEIGHT, "/tmp/does-not-matter");
+      expect(outcome).toMatchObject({ ok: false, reason: "capacity" });
+      expect(defaultFallbackAdvice(outcome)).toContain("Try again");
+    } finally {
+      available.mockRestore();
+    }
+  });
+
   it("reports ok:true with a real mask and elapsed time on success", async () => {
     const result = await runSalientSegmentationAsWorkerProcess(
       pixels,

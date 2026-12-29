@@ -4,6 +4,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CreativeDirector from "@/app/studio/director/page";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("creates, appends and reopens the same board and preserves input after a rejected save", async () => {
   const board = { title: "", id: "board-one", items: [] as unknown[] };

@@ -39,6 +39,7 @@ try {
   }
   if (!ready) throw Error("Native PostgreSQL did not become ready");
   const args = process.argv.slice(2), ci = args[0] === "--ci";
+  const integrity = args[0] === "--integrity";
   const command = ci ? "npm" : process.execPath;
   // Resolve vitest's CLI entry through Node's own module resolution (createRequire), not a
   // literal "node_modules/..." path relative to cwd: a git worktree checkout has no node_modules
@@ -46,7 +47,10 @@ try {
   // hardcoded relative path can't do. `vitest/vitest.mjs` itself isn't in the package's `exports`
   // map, so resolve `vitest/package.json` (which is) and derive the sibling entry file from it.
   const vitestEntry = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
-  const testArgs = ci ? ["run", "ci"] : [vitestEntry, "run", ...(args.length ? args : ["tests/creative-core/experience-concurrency.local.test.ts", "tests/creative-core/kcd-publish-concurrency.local.test.ts"])];
+  const selected = args.length ? args : ["tests/creative-core/experience-concurrency.local.test.ts", "tests/creative-core/kcd-publish-concurrency.local.test.ts"];
+  let testArgs = [vitestEntry, "run", ...selected];
+  if (ci) testArgs = ["run", "ci"];
+  if (integrity) testArgs = ["scripts/test-gate/run.mjs", ...args.slice(1)];
   tests = spawn(command, testArgs, { cwd: process.cwd(), stdio: "inherit", env: { ...process.env, KEBU_KCD_LOCAL_CLUSTER: url, LOCAL_PG_TEST_URL: url, KEBU_CART_POSTGRES_BIN: join(nativeRoot, "bin"), DATABASE_URL: url, KEBU_PUBLISH_CONCURRENCY_DATABASE_URL: url } });
   const interrupt = () => { tests.kill("SIGTERM"); server.kill("SIGTERM"); };
   process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
