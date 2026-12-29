@@ -1,5 +1,15 @@
 # Kebu — Implementation Status
 
+## December 28 — repository-managed runtime and Builder offline saves
+
+The recovery branch incorporated the canonical roadmap and D45 documentation updates through `5e9b0ff`. The workspace gate uses fully qualified remote refs and an atomic fetch. It rejected a stale checkout with a shadowing local tag and caught both concurrent canonical updates.
+
+`npm run local:setup` installs the pinned disposable runtime. `npm run local:verify -- foundation` replayed 281 migrations and passed 32 Builder authorization tests, 10 PostgREST Marketplace tests, the signed-in Studio-to-Builder publishing and restoration journey, and the real Storage archive round trip. The cutout editor passed reopen and restore at 390, 820 and 1440 pixels.
+
+Builder now shows a recovered offline draft as queued on reopen and after a failed or offline retry. A successful sync updates that project's status independently of other projects' queued writes. The new regression reproduced the incorrect saved indication before the fix. All 45 focused autosave, draft-readiness and offline queue tests passed.
+
+The pinned MODNet and SlimSAM tests passed. Both BiRefNet fixture workers exited without results in this executor. A separate run with the same model in full precision received `SIGKILL`; the application retains its established model and precision.
+
 ## December 28 — recovery checkout and local acceptance
 
 Fresh checkout of the recovery branch at `c7f9041`. Git used the runtime-provided CA via repository-local `http.sslCAInfo`. `npm run workspace:check` fetched both GitHub refs and reported a clean, durable checkout 107 commits ahead of canonical `cc535d7`.

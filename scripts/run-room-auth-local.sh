@@ -182,11 +182,23 @@ JS
     SUPABASE_SERVICE_ROLE_KEY="$key" node node_modules/next/dist/bin/next "${mode[@]}" -H 127.0.0.1 -p 39004 >"$tmp/next.log" 2>&1 &
   nextpid=$!
   for _ in {1..90}; do
-    kill -0 "$nextpid"
+    if ! kill -0 "$nextpid" 2>/dev/null; then
+      startupStatus=0
+      wait "$nextpid" || startupStatus=$?
+      nextpid=
+      echo "The disposable Next server exited during startup (status $startupStatus)." >&2
+      if grep -q 'EADDRINUSE' "$tmp/next.log"; then
+        echo "The local Next port is already in use." >&2
+      fi
+      exit 1
+    fi
     if grep -q 'Ready in' "$tmp/next.log"; then break; fi
     sleep 0.5
   done
-  grep -q 'Ready in' "$tmp/next.log"
+  if ! grep -q 'Ready in' "$tmp/next.log"; then
+    echo "The disposable Next server did not become ready." >&2
+    exit 1
+  fi
 fi
 KEBU_ROOM_DISPOSABLE=1 node scripts/verify-room-auth-local.mjs
 

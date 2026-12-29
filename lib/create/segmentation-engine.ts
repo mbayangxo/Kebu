@@ -70,7 +70,7 @@ export function segmentationModelCacheDir(): string {
 async function transformers() {
   const mod = await import("@huggingface/transformers");
   mod.env.cacheDir = segmentationModelCacheDir();
-  mod.env.allowRemoteModels = true;
+  mod.env.allowRemoteModels = process.env.KEBU_SEGMENTATION_OFFLINE !== "1";
   return mod;
 }
 

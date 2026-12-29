@@ -1,5 +1,13 @@
 # Durable Kebu development checkpoints
 
+## Reproduce the disposable development gates
+
+Start from `work/codex-reconciliation-dec26` in `mbayangxo/Kebu` and run `npm run workspace:check` before editing. Use the executor's trusted CA bundle in the repository Git configuration when its HTTPS proxy requires it.
+
+Run `npm run local:setup` on non-root Linux x86-64 with Node 24, Python 3.11+, Bubblewrap user namespaces, GNU tar, unzip, curl, OpenSSL, and Chromium system libraries. The command installs lockfile dependencies and the pinned PostgreSQL, GoTrue, Storage, PostgREST, Realtime schema, Chromium, and ONNX models. It caches the runtime outside the checkout. Export `KEBU_LOCAL_RUNTIME_DIR` to use another writable cache with several GiB available. Use the same setting for setup and verification.
+
+Run `npm run local:verify` for the full sequence or pass `-- foundation`, `-- segmentation`, or `-- studio` for a focused rerun. Foundation uses a fresh loopback-only database, real signing and RLS, real file-backed Storage, and the authenticated Studio-to-Builder journey in Chromium. Run it serially in a checkout without application dotenv files. Segmentation loads the pinned weights from the local cache. Studio runs the native PostgreSQL and PGlite regression suite. Canonical promotion requires the outstanding integration gates to pass.
+
 ## December 28 — recovery execution and permanent collaboration protocol
 
 The canonical integration candidate remains `work/kebu-creative-integration-candidate`; the active recovery execution line is `work/codex-reconciliation-dec26`. Verified remote implementation checkpoint before this continuity amendment: `5f4c419c9549369610351b51f22e32fffec23281`, superseding `613db69`. Fetch both refs and verify ancestry before editing; preserve newer work. Do not promote recovery until acceptance gates pass. The workspace check now fetches and requires ancestry from both the canonical candidate and active recovery branch, including newer local checkpoints. Canonical authority is unchanged. Recovery is the development floor until verified consolidation. GitHub comparison before the gate change showed recovery 105 commits ahead and zero behind canonical cc535d7. The gate change is committed as f4c8407; local execution verification remains pending.

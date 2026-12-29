@@ -21,7 +21,7 @@ async function pipelineFor(cacheDir: string) {
   if (!cached) {
     cached = import("@huggingface/transformers").then(async (t) => {
       t.env.cacheDir = cacheDir;
-      t.env.allowRemoteModels = true;
+      t.env.allowRemoteModels = process.env.KEBU_SEGMENTATION_OFFLINE !== "1";
       return t.pipeline("image-segmentation", "onnx-community/BiRefNet_lite-ONNX", { dtype: "fp16", session_options: { intraOpNumThreads: 2, interOpNumThreads: 1, enableCpuMemArena: false } }) as unknown as Promise<(input: unknown) => Promise<{ mask: BiRefNetMaskOutput }[]>>;
     }).then((p) => p);
   }

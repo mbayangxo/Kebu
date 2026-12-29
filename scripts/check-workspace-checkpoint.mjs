@@ -7,10 +7,10 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["
 try {
   const branch = git("branch", "--show-current");
   if (!branch) throw Error("Detached HEAD: create an isolated working branch before editing.");
-  git("fetch", "--no-tags", "origin", ...[canonical, recovery].map(ref => `refs/heads/${ref}:refs/remotes/origin/${ref}`));
+  git("fetch", "--atomic", "--no-tags", "origin", ...[canonical, recovery].map(ref => `refs/heads/${ref}:refs/remotes/origin/${ref}`));
   const sha = git("rev-parse", "HEAD");
   const checkpoints = [canonical, recovery].map(ref => {
-    const remote = `origin/${ref}`;
+    const remote = `refs/remotes/origin/${ref}`;
     const [ahead, behind] = git("rev-list", "--left-right", "--count", `HEAD...${remote}`).split(/\s+/).map(Number);
     let localCheckpoint = null;
     try { localCheckpoint = git("rev-parse", "--verify", `refs/heads/${ref}`); } catch { /* Fresh clone. */ }
