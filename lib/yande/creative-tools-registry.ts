@@ -8,6 +8,7 @@ import type { NativeMotion } from "@/lib/creative-core";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
 import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
+import { richTextEditPatchSchema, buildRichTextEditSystemPrompt, applyRichTextEditPatch, type RichTextEditState } from "./rich-text-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
 import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
 import {
@@ -143,5 +144,19 @@ registerYandeCreativeTool<NativeMotion | undefined, typeof motionEditPatchSchema
   applyPatch: (state, patch): YandeCreativeEditResult<NativeMotion | undefined> => {
     const result = applyMotionEditPatch(state, patch);
     return result.ok ? { ok: true, state: result.motion } : result;
+  },
+});
+
+// Kebu Code's native rich-text FORMATTING — a third, zero-authorize, client-held-state Builder
+// capability, same risk class as parallax/motion, but a genuinely new patch SHAPE (substring-
+// found range operations, not a single-object field merge) because text content, unlike every
+// prior capability's settings object, can never be allowed to drift from what's really there.
+registerYandeCreativeTool<RichTextEditState, typeof richTextEditPatchSchema>({
+  capability: "rich_text",
+  patchSchema: richTextEditPatchSchema,
+  buildPrompt: buildRichTextEditSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<RichTextEditState> => {
+    const result = applyRichTextEditPatch(state, patch);
+    return result.ok ? { ok: true, state: { text: state.text, runs: result.runs } } : result;
   },
 });
