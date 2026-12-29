@@ -121,7 +121,7 @@ export async function POST(req: Request, { params }: Params) {
       userId: user.id,
       state: currentSpace.space,
       instruction: parsedBody.data.instruction,
-      projectId,
+      resourceId: projectId,
       supabase,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 422 });

@@ -40,19 +40,26 @@ export interface YandeCreativeTool<TState, TPatch extends z.ZodType> {
   /** Default token budget for this capability's suggestions; a small bounded patch never needs much. */
   maxTokens?: number;
   /**
-   * Project-scoped authorization — the extension point this interface's own original audit
+   * Resource-scoped authorization — the extension point this interface's own original audit
    * (docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md) named and left undesigned, since neither of
    * the first two capabilities wired through it (parallax, canvas) touches a specific
-   * project/design row: both are stateless, client-sends-current-state routes, so there was
-   * nothing real to check access against. Declare this when a capability's real state instead
-   * lives in a specific project's own row (read server-side, written back server-side) —
-   * `suggestYandeCreativeEdit` calls it, when present, BEFORE building any prompt or touching
-   * the capability's state at all, and refuses outright on `{ok:false}` — never proceeds, never
-   * silently skips the check because a caller forgot to pass the context it needs (see the
-   * `projectId`/`supabase` requirement below). Omit entirely for a genuinely stateless
-   * capability; omitting it is a real, honest choice, not a smaller version of this one.
+   * project/board/design row: both are stateless, client-sends-current-state routes, so there
+   * was nothing real to check access against. Declare this when a capability's real state
+   * instead lives in a specific row owned/scoped by the caller (read server-side, written back
+   * server-side) — `suggestYandeCreativeEdit` calls it, when present, BEFORE building any
+   * prompt or touching the capability's state at all, and refuses outright on `{ok:false}` —
+   * never proceeds, never silently skips the check because a caller forgot to pass the context
+   * it needs (see the `resourceId`/`supabase` requirement below). Omit entirely for a
+   * genuinely stateless capability; omitting it is a real, honest choice, not a smaller version
+   * of this one.
+   *
+   * `resourceId` is deliberately generic, not `projectId`: the first capability to need this
+   * (3D's `immersive_space`) is project-scoped, but a later one (Creative Director's board)
+   * is scoped by board id instead — same mechanism, a different kind of row. Each
+   * `authorize` implementation interprets `resourceId` as whatever its own capability's real
+   * state is actually keyed by, and documents which.
    */
-  authorize?(ctx: { supabase: SupabaseClient; userId: string; projectId: string }): Promise<{ ok: true } | { ok: false; error: string }>;
+  authorize?(ctx: { supabase: SupabaseClient; userId: string; resourceId: string }): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 // A heterogeneous registry necessarily erases each entry's own TState/TPatch
@@ -104,21 +111,21 @@ export async function suggestYandeCreativeEdit<TState, TPatch extends z.ZodType>
   state: TState;
   instruction: string;
   /** Required when the registered tool declares `authorize` — see that field's doc on YandeCreativeTool. */
-  projectId?: string;
+  resourceId?: string;
   supabase?: SupabaseClient;
 }): Promise<YandeCreativeEditResult<TState>> {
   const tool = getYandeCreativeTool<TState, TPatch>(opts.capability);
   if (!tool) throw new Error(`No Yandé creative tool is registered for "${opts.capability}".`);
   if (tool.authorize) {
     // A tool that declared authorize() but was called without what it needs to run is a real
-    // configuration bug in the CALLER (a route that forgot to pass projectId/supabase for a
-    // project-scoped capability) — fail loudly, never silently skip the check it exists for.
-    if (!opts.projectId || !opts.supabase || !opts.userId) {
+    // configuration bug in the CALLER (a route that forgot to pass resourceId/supabase for a
+    // resource-scoped capability) — fail loudly, never silently skip the check it exists for.
+    if (!opts.resourceId || !opts.supabase || !opts.userId) {
       throw new Error(
-        `Yandé creative tool "${opts.capability}" requires authorize() but was called without projectId/supabase/userId.`,
+        `Yandé creative tool "${opts.capability}" requires authorize() but was called without resourceId/supabase/userId.`,
       );
     }
-    const authResult = await tool.authorize({ supabase: opts.supabase, userId: opts.userId, projectId: opts.projectId });
+    const authResult = await tool.authorize({ supabase: opts.supabase, userId: opts.userId, resourceId: opts.resourceId });
     if (!authResult.ok) return { ok: false, error: authResult.error };
   }
   const systemPrompt = tool.buildPrompt(opts.state, opts.instruction);

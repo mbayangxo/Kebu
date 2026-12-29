@@ -3,6 +3,7 @@ import { timelinePatch, suggestFrames, type TimelineState } from "./timeline-edi
 import type { NativeParallax } from "@/lib/creative-core";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
 import type { ImmersiveSpace } from "@/lib/create/immersive-space";
+import type { CreativeDirectorBoard } from "@/lib/studio/creative-director";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
@@ -13,6 +14,12 @@ import {
   applyImmersiveSpaceEditPatch,
   authorizeImmersiveSpaceEdit,
 } from "./immersive-space-edit";
+import {
+  creativeDirectorConceptPatchSchema,
+  buildCreativeDirectorConceptSystemPrompt,
+  applyCreativeDirectorConceptPatch,
+  authorizeCreativeDirectorBoardEdit,
+} from "./creative-director-board-edit";
 
 /**
  * Registers this slice's two real, already-shipped Yandé creative tools
@@ -89,4 +96,20 @@ registerYandeCreativeTool<TimelineState, typeof timelinePatch>({
   maxTokens: 1400,
   buildPrompt: () => "Suggest 1-16 keyframes for the selected Studio clip. Use clip-local milliseconds from 0 to base.durationMs. Include a starting frame for movement. Existing frames (first 64 shown) remain unless replaced at the same property and time. Never duplicate a property and time. Use x/y in pixels ±4000, rotation in degrees ±360, scale 0.05–8, volume 0–2, opacity 0–1. Easing applies to the incoming segment.",
   applyPatch: suggestFrames,
+});
+
+// The first CREATION-shaped capability on this interface (every prior one patches an existing
+// bounded value; this one appends a new item to a real list) — closing the gap D45 itself named
+// still open: "no AI-driven board creation yet, only human CRUD + a read-only analyze call".
+// The second capability to genuinely need `authorize`, after 3D — a board is a real,
+// workspace-scoped row, not client-held.
+registerYandeCreativeTool<CreativeDirectorBoard, typeof creativeDirectorConceptPatchSchema>({
+  capability: "creative_director_concept",
+  patchSchema: creativeDirectorConceptPatchSchema,
+  buildPrompt: buildCreativeDirectorConceptSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<CreativeDirectorBoard> => {
+    const result = applyCreativeDirectorConceptPatch(state, patch);
+    return result.ok ? { ok: true, state: result.board } : result;
+  },
+  authorize: authorizeCreativeDirectorBoardEdit,
 });
