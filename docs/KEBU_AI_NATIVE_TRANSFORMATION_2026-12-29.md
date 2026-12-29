@@ -1,0 +1,41 @@
+# KEBU — AI-Native Creative Intelligence & Technology Transformation
+
+**Status: recorded in full 2026-12-29. Expands, does not replace, every active assignment. Phase A (discovery) dispatched; real blockers identified below before any Phase C/D work is attempted.**
+
+## What this is
+
+A 24-section master engineering directive from the owner, covering: a provider-independent multi-model gateway (Anthropic/OpenAI/Gemini/image/video/audio/local models), bidirectional MCP (Kebu as client and server), a unified native AI tool registry, three creation modes (manual/collaborative/autonomous), a full Build It For Me overhaul, 26 AI creative department roles, 30 AI capability modules, deep animation/3D/motion technology investigation, structured design representation, a creative skills library, visual intelligence/automated creative review, 19 emerging-technology areas, controlled AI tool invention, brand-level creative intelligence, a permanent technology-intelligence function, flagship benchmarking against external models, commercial/infrastructure requirements, and an explicit Claude/Codex ownership split. Full text preserved in the owner's own message (session transcript), not reproduced here in full — this document tracks status, verification, and sequencing.
+
+**The directive's own words are explicit and are being honored as written:** "This directive expands existing assignments. It does not replace them... Do not restart completed work unnecessarily... Preserve existing development momentum." None of the four currently active engineering tracks (D32 Yandé Creative Tool Access, D34 Professional 3D, the registration/second-business work, the Codex-reconciliation-branch regression fix) are being interrupted — each already substantively serves this directive's own Phase B/E goals (shared tool registry, native AI access to creative capabilities, professional 3D expansion) and continues under its existing ownership.
+
+## Phase A — discovery, verified first (not assumed)
+
+**GPT-6.3 Astra and GPT-6.2 Sol are real, confirmed models — this is an important correction to make plainly, not a hallucinated premise.** My own training predates both by most of a year; verified directly against primary sources before treating anything in section 3 as actionable:
+- **GPT-6.3 Astra**: OpenAI's own announcement (`openai.com/index/introducing-gpt-6-3-astra`) confirms a real flagship model launched 2026-12-11, available in ChatGPT/Codex on paid tiers and via API as `gpt-6.3-astra`. Independently corroborated by VentureBeat, 9to5Mac, SD Times, Thurrott. Reported pricing ~$8/$40 per million tokens below 272K input tokens (secondary-sourced, not yet confirmed against OpenAI's own pricing page — treat as indicative, verify again before any cost estimate is presented to the owner as final). **OpenAI itself rates this model "Critical" for cybersecurity risk under its own Preparedness Framework**, with stricter default limits on higher-risk cyber assistance — directly relevant to section 4's MCP-exposure plans; any tool-execution access granted to this specific model needs tighter scoping than a lower-risk model would.
+- **GPT-6.2 Sol**: confirmed via OpenAI's own developer docs (`developers.openai.com/api/docs/models/gpt-6.2-sol`), supports Responses API tools including MCP, computer use, code interpreter. Secondary-sourced pricing (~$2/$10 per million tokens, 1.05M context) not yet confirmed against OpenAI's own pricing page.
+
+**The real, current blocker for any of this: no OpenAI API credential of any kind exists in this sandbox** (confirmed directly — `env | grep -i OPENAI` returns nothing). Per the directive's own section 24 ("Request approval when credentials, material spending... require it") and this project's standing no-unauthorized-spending rule, **Phase C (the Astra proof-of-concept) and any GPT-provider wiring in the model gateway cannot proceed without the owner explicitly authorizing a real OpenAI credential and accepting real per-token costs.** Not attempted speculatively. Raised directly to the owner, not silently blocked or silently faked.
+
+## What's already real and directly serves this directive (not starting from zero)
+
+- The shared Yandé gateway (`lib/yande/gateway.ts`, `providers/types.ts`, `providers/anthropic.ts`, `router.ts` — queue #13) is already a real, tested provider-abstraction layer, not a single-provider hardcode. It needs new provider adapters (OpenAI, Gemini, image/video/audio-gen), not an architectural rebuild — directly serves section 2's "provider-independent model gateway... without requiring architectural reconstruction" requirement.
+- `lib/yande/creative-tools.ts`/`creative-tools-registry.ts` (D32) is already a real, versioned, permission-aware tool registry with 11 real capabilities across Builder/3D/Creative Director/Kebu Code, each with documented inputs/validation/`authorize`/tests — directly serves section 5's "unified, versioned tool registry" requirement. This is the real foundation section 5 asks for, already built, not a parallel system to invent.
+- D36's segmentation/matting engine (MODNet/BiRefNet/SlimSAM, real local models, zero paid API) already demonstrates exactly the "open-source models, locally hosted models where practical" principle section 2 asks for.
+- D33's real local-Supabase acceptance pattern and the just-merged `scripts/setup-local-dev.mjs` (D49) are the real infrastructure section 20's "secure permanent asset storage" and reproducibility requirements build on.
+- D31's render→inspect→repair generation engine, multi-reference combination, website-URL-as-reference, and real SSRF-hardened browser rendering are the real foundation section 14's "visual intelligence and automated creative review" and section 7's "render the actual result... inspect desktop/tablet/mobile... identify and correct weaknesses" requirements build on — not a new pipeline.
+
+## Ownership (per the directive's own section 21, matching this session's existing division of labor)
+
+**Claude (this session) retains:** Builder, professional 3D, animation, interactive experiences, mobile/tablet Builder, Screenshot to Website, Build It For Me, flagship acceptance — plus newly: advanced AI website generation, native Builder tool exposure (already D32's own charter), Astra/Claude creative benchmarking (blocked on the credential above), AI-generated animation, interactive component invention, browser-based visual evaluation, responsive correction, native editable delivery.
+
+**Codex retains:** Professional Studio in its entirety — plus newly: AI-native creative departments, AI brand identity generation, editable design generation, Creative Skills infrastructure, cross-department orchestration, professional animation production, image/video/audio integrations, brand intelligence, professional asset generation/editing.
+
+**Shared infrastructure, explicit ownership assigned before either side builds competing versions (per the directive's own instruction):** the model gateway, tool registry, and project representation are **Claude's existing real infrastructure** (`lib/yande/*`, already built this session) — Codex's creative-department work should consume and extend these, not build parallel ones. MCP client/server, durable job execution, and brand memory are not yet started by either side — need an explicit claim before either side begins, to avoid exactly the "duplicate engineering infrastructure" section 23 forbids.
+
+## Dispatched this round
+
+A dedicated agent is producing the Phase A consolidated implementation/dependency matrix the directive's own section 24 asks for as the first deliverable — explicitly instructed not to touch any of the four active agents' branches or work.
+
+## Explicitly not started, correctly not force-started
+
+MCP bidirectional infrastructure (section 4), the 26 AI creative department roles and 30 capability modules (sections 8-9) beyond what D32 already covers, the Creative Skills Library (section 13), AI tool invention (section 16), the permanent Technology Intelligence function (section 18), and Astra/external-model benchmarking (section 19) — all real, substantial, and correctly sequenced behind Phase A's own matrix and the credential decision above, not attempted speculatively in one pass.
