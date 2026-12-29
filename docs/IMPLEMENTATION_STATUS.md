@@ -8,6 +8,8 @@ Fresh checkout of the recovery branch at `c7f9041`. Git used the runtime-provide
 - With `KEBU_LOCAL_FULL_REPLAY=1` and `KEBU_STUDIO_BROWSER=1`, Chrome for Testing 149 passed the signed-in Studio-to-Builder journey. It saved and reopened the Studio document, imported it as editable Builder content, reopened it after fresh sign-in, published two versions, and restored the earlier draft while the newer version remained public. The local database also verified mask bytes, original image URL, and account isolation. `scripts/verify-cutout-reopen-local.mjs` passed at 390, 820 and 1440 pixels.
 - The file-backed Storage acceptance uploads the original bytes, reads them after a fresh sign-in, and denies access to another signed-in account. Supply an executable that starts the official local Storage service as `KEBU_LOCAL_STORAGE_EXECUTABLE` to include it in the existing Chromium journey.
 
+The Studio regression command `node scripts/run-local-postgres-tests.mjs tests/studio --maxWorkers=1` passed 1,203 tests across 194 files with native PostgreSQL 19, PGlite, and Chromium configured.
+
 The gown BiRefNet fixture remains open after the isolated worker received `SIGKILL`. The broader regression gate, cross-department Studio acceptance and live-provider tests remain open. Continue on the recovery branch while canonical promotion is gated.
 
 ## December 27 — Builder restore and local generation acceptance
