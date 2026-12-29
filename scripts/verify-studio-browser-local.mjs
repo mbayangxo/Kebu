@@ -154,7 +154,7 @@ async function verifyArchive(){
     await reopened.waitForURL(/\/studio\/campaigns\/[a-f0-9-]{36}$/);
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
     await reopened.reload();
-    await expect(reopened.getByRole("heading",{name:title,exact:true})).toBeVisible();
+    await expect(reopened.getByRole("main").getByRole("heading",{name:title,exact:true})).toBeVisible();
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
     await reopened.getByRole("link",{name:"Open source board and reference archive",exact:true}).click();
     await expect(reopened.getByRole("heading",{name:title,exact:true})).toBeVisible();
