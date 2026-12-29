@@ -22,7 +22,7 @@ export function RegistrationPassQR({ event, receipt, size = 96 }: { event: strin
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const url = `${origin}/verify/${encodeURIComponent(event)}/${encodeURIComponent(receipt)}`;
   return (
-    <div className="kd-pass-qr">
+    <div className="kebu-pass-qr">
       <QRCodeSVG value={url} size={size} level="M" />
       <small>Scan to verify</small>
     </div>
