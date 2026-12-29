@@ -4,8 +4,10 @@ import type { NativeParallax } from "@/lib/creative-core";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
 import type { ImmersiveSpace } from "@/lib/create/immersive-space";
 import type { CreativeDirectorBoard } from "@/lib/studio/creative-director";
+import type { NativeMotion } from "@/lib/creative-core";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
+import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
 import { interactionActionEditPatchSchema, buildInteractionActionEditSystemPrompt, applyInteractionActionEditPatch, type InteractionActionEditState } from "./interaction-action-edit";
 import {
@@ -128,4 +130,18 @@ registerYandeCreativeTool<CreativeDirectorBoard, typeof creativeDirectorAnnotati
     return result.ok ? { ok: true, state: result.board } : result;
   },
   authorize: authorizeCreativeDirectorBoardEdit,
+});
+
+// Broadening to a different D32 system at zero Yandé access (Creative Director's own
+// board-creation workflow reached an honestly-scoped stopping point first). Kebu Code's native
+// entrance/ambient animation — client-held document state, same risk class as parallax, no
+// authorize needed.
+registerYandeCreativeTool<NativeMotion | undefined, typeof motionEditPatchSchema>({
+  capability: "motion",
+  patchSchema: motionEditPatchSchema,
+  buildPrompt: buildMotionEditSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<NativeMotion | undefined> => {
+    const result = applyMotionEditPatch(state, patch);
+    return result.ok ? { ok: true, state: result.motion } : result;
+  },
 });
