@@ -65,3 +65,5 @@
 .kd-flight .kd-cabin-3d .kd-pass .kd-receipt{display:block;position:static;margin-top:8px;padding:6px 0;background:transparent;border:0;color:#11296a;text-decoration:underline;font:bold 13px Arial;cursor:pointer}
 .kd-flight .kd-cabin-3d .kd-pass strong{overflow-wrap:anywhere}
 .kd-flight .kd-cabin-3d .kd-pass{max-height:65dvh;overflow:auto}
+.kd-flight .kd-cabin-3d .kd-pass-main .kd-pass-qr{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:10px}
+.kd-flight .kd-cabin-3d .kd-pass-main .kd-pass-qr small{font:11px Arial;letter-spacing:.04em;color:#5b6d9b}

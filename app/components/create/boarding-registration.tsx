@@ -5,8 +5,10 @@ import type { RegistrationField, RegistrationValues } from "@/lib/create/space-r
 
 const storageKey = "kebu.kd001.receipt";
 const fields: RegistrationField[] = [{ id: "name", label: "Passenger name", type: "text", required: true }];
+/** Exported so PassQR's verify link and this component always agree on which event scope they mean. */
+export const EVENT = "kd001";
 
-export function BoardingRegistration({ onPass }: { onPass: (values: RegistrationValues) => void }) {
+export function BoardingRegistration({ onPass }: { onPass: (values: RegistrationValues, receipt: string) => void }) {
   const [previous, setPrevious] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +32,7 @@ export function BoardingRegistration({ onPass }: { onPass: (values: Registration
       const receipt = values ? pending.current!.receipt : previous;
       const res = await fetch("/api/create/registrations", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: "kd001", receipt, answers: values }),
+        body: JSON.stringify({ event: EVENT, receipt, answers: values }),
         signal: controller.signal,
       });
       const body = await res.json();
@@ -40,7 +42,7 @@ export function BoardingRegistration({ onPass }: { onPass: (values: Registration
         return;
       }
       try { sessionStorage.setItem(storageKey, receipt); } catch { /* Download remains available */ }
-      onPass({ name: body.name });
+      onPass({ name: body.name }, receipt);
     } catch {
       if (!controller.signal.aborted) setError("Could not confirm your pass. Please try again.");
     } finally {
