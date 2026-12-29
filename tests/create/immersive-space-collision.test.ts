@@ -3,7 +3,9 @@ import {
   advanceFlyCamera,
   advanceWalkCamera,
   collidableObstaclesOf,
+  initialSpawnExemptions,
   resolveObjectCollision,
+  updateSpawnExemptions,
   type CameraPose,
   type ImmersiveSpace,
   type SolidObstacle,
@@ -61,32 +63,170 @@ describe("collidableObstaclesOf — the real, documented collision scope (box/cy
     expect(obstacles.find((o) => o.kind === "box")?.size).toEqual([1, 1, 1]);
   });
 
-  it("excludes types with no well-defined footprint outside the renderer (model, plane, arch, built-in fixtures) even with a size present", () => {
+  it("excludes types with no well-defined floor footprint even with a size present (model, plane, arch — and wall-mounted/ceiling fixtures this module's height-agnostic math would get wrong)", () => {
     const space: ImmersiveSpace = {
       ...baseSpace,
       objects: [
         { id: "screen", type: "plane", position: [0, 1, -4], rotationY: 0, size: [2, 1, 0.05] },
         { id: "doorway", type: "arch", position: [0, 0, 4], rotationY: 0, size: [1, 2, 0.3] },
-        { id: "sofa", type: "sofa", position: [0, 0, 0], rotationY: 0, size: [2, 0.8, 1] },
+        { id: "art", type: "frame", position: [0, 0, 0], rotationY: 0, size: [0.8, 1, 0.04] },
+        { id: "sign", type: "billboard", position: [1, 0, 1], rotationY: 0, size: [3, 1.7, 0.2] },
+        { id: "light", type: "pendant", position: [2, 0, 2], rotationY: 0 },
+        { id: "vehicle", type: "model", position: [3, 0, 3], rotationY: 0, modelUrl: "https://example.com/x.glb" },
       ],
     };
     expect(collidableObstaclesOf(space)).toEqual([]);
   });
 
-  it("includes the room's own real procedural furniture (expandSpace), not just custom objects, whenever it happens to carry a size", () => {
+  it("includes the room's own real procedural furniture (expandSpace), not just custom objects — the real built-in table/chair fixtures get their own real default footprint even though they carry no author `size`", () => {
     const space: ImmersiveSpace = {
       ...baseSpace,
-      layout: { kind: "room", tableRows: 1, tableCols: 1, chairsPerTable: 0, windowsOnBackWall: 0, pendants: false, counter: false },
+      layout: { kind: "room", tableRows: 1, tableCols: 1, chairsPerTable: 1, windowsOnBackWall: 0, pendants: false, counter: false },
     };
-    // The real built-in "table" fixture carries no `size` (confirmed by direct reading of
-    // expandSpace), so it is correctly absent — proving this reads the real expanded list,
-    // not a hand-maintained duplicate, and correctly applies the same scope to it too.
-    expect(collidableObstaclesOf(space).length).toBe(0);
+    // The real built-in "table"/"chair" fixtures carry no author `size` (confirmed by direct
+    // reading of expandSpace) but DO have a real, renderer-derived default footprint —
+    // proving this reads the real expanded list, not a hand-maintained duplicate.
+    const obstacles = collidableObstaclesOf(space);
+    expect(obstacles.map((o) => o.kind).sort()).toEqual(["box", "cylinder"]); // table (cylinder) + one chair (box)
+  });
+});
+
+describe("collidableObstaclesOf — built-in furniture fixtures get a real default footprint (D34 follow-up: non-size furniture was not collidable at all)", () => {
+  const baseSpace: ImmersiveSpace = {
+    version: 1,
+    name: "Test room",
+    shell: { kind: "box", length: 10, width: 10, height: 3 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, windowsOnBackWall: 0, pendants: false, counter: false },
+    materials: {
+      shell: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      trim: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      floor: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      upholstery: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      accent: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      wood: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      metal: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+      light: { color: "#888888", roughness: 0.5, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 1, daylight: 1, exposure: 1 },
+    objects: [],
+    stops: [{ id: "a", title: "A", heading: "H", body: "B", camera: { position: [0, 1, 4], target: [0, 1, 0], fov: 55 } }],
+  };
+
+  it("gives sofa/counter/television a real box footprint even with no author size, and never consults an author-set size for these (the renderer itself ignores it)", () => {
+    const space: ImmersiveSpace = {
+      ...baseSpace,
+      objects: [
+        { id: "couch", type: "sofa", position: [0, 0, 0], rotationY: 0 },
+        { id: "bar", type: "counter", position: [2, 0, 2], rotationY: 90 },
+        // An author-set size on a type the renderer ignores it for must not leak into collision
+        // either — using it here would silently diverge from what the visitor actually sees.
+        { id: "tv", type: "television", position: [4, 0, 4], rotationY: 0, size: [99, 99, 99] },
+      ],
+    };
+    const obstacles = collidableObstaclesOf(space);
+    expect(obstacles).toHaveLength(3);
+    expect(obstacles.find((o) => o.position[0] === 0)).toEqual({ id: "couch", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2.2, 0.75, 0.9] });
+    expect(obstacles.find((o) => o.position[0] === 2)).toEqual({ id: "bar", kind: "box", position: [2, 0, 2], rotationY: 90, size: [2.4, 1.1, 0.6] });
+    expect(obstacles.find((o) => o.position[0] === 4)).toEqual({ id: "tv", kind: "box", position: [4, 0, 4], rotationY: 0, size: [1.02, 0.9, 0.56] }); // the fixed default, NOT [99,99,99]
+  });
+
+  it("gives table/floor-lamp a real cylinder footprint (both are genuinely circular in the renderer)", () => {
+    const space: ImmersiveSpace = {
+      ...baseSpace,
+      objects: [
+        { id: "dining", type: "table", position: [0, 0, 0], rotationY: 0 },
+        { id: "lamp", type: "floor-lamp", position: [3, 0, 3], rotationY: 0 },
+      ],
+    };
+    const obstacles = collidableObstaclesOf(space);
+    expect(obstacles).toEqual([
+      { id: "dining", kind: "cylinder", position: [0, 0, 0], rotationY: 0, size: [1, 0.74, 1] },
+      { id: "lamp", kind: "cylinder", position: [3, 0, 3], rotationY: 0, size: [0.36, 1.7, 0.36] },
+    ]);
+  });
+
+  it("shelf uses its own real author size when set, falling back to the renderer's own default otherwise — the one built-in fixture where the two sources must agree", () => {
+    const space: ImmersiveSpace = {
+      ...baseSpace,
+      objects: [
+        { id: "custom-shelf", type: "shelf", position: [0, 0, 0], rotationY: 0, size: [1.5, 0.4, 0.3] },
+        { id: "default-shelf", type: "shelf", position: [5, 0, 5], rotationY: 0 },
+      ],
+    };
+    const obstacles = collidableObstaclesOf(space);
+    expect(obstacles.find((o) => o.position[0] === 0)?.size).toEqual([1.5, 0.4, 0.3]);
+    expect(obstacles.find((o) => o.position[0] === 5)?.size).toEqual([2, 0.5, 0.4]); // the renderer's own fallback
+  });
+});
+
+describe("initialSpawnExemptions / updateSpawnExemptions — the real, universal fix for a camera that spawns already overlapping an obstacle", () => {
+  it("exempts exactly the obstacle(s) actually overlapped at spawn, nothing else", () => {
+    const overlapping: SolidObstacle = { id: "overlapping", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] };
+    const clear: SolidObstacle = { id: "clear", kind: "box", position: [20, 0, 20], rotationY: 0, size: [2, 2, 2] };
+    const exempt = initialSpawnExemptions([0.2, 1, 0], [overlapping, clear], 0.35);
+    expect(exempt).toEqual(new Set(["overlapping"]));
+  });
+
+  it("is empty when nothing is overlapped at spawn — the common case, which must stay fully collision-enforced from frame one", () => {
+    const box: SolidObstacle = { id: "box", kind: "box", position: [20, 0, 20], rotationY: 0, size: [2, 2, 2] };
+    expect(initialSpawnExemptions([0, 1, 0], [box], 0.35)).toEqual(new Set());
+  });
+
+  it("resolveObjectCollision never pushes against an exempt obstacle, however deep the overlap — the exact mechanism that keeps an authored cinematic stop visually unchanged", () => {
+    const box: SolidObstacle = { id: "chair", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] };
+    const spawnPos: [number, number, number] = [0.2, 1, 0]; // deep inside the box's own footprint
+    const exempt = initialSpawnExemptions(spawnPos, [box], 0.35);
+    // Without exemption this would push the visitor straight out; with it, position is untouched.
+    expect(resolveObjectCollision(spawnPos, [box], 0.35, exempt)).toEqual(spawnPos);
+    expect(resolveObjectCollision(spawnPos, [box], 0.35)).not.toEqual(spawnPos); // the same call with no exempt set DOES push — proving the exemption, not the math, is what changed
+  });
+
+  it("updateSpawnExemptions drops an obstacle's exemption once the visitor has genuinely moved clear of it, and only that one", () => {
+    const a: SolidObstacle = { id: "a", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] };
+    const b: SolidObstacle = { id: "b", kind: "box", position: [20, 0, 20], rotationY: 0, size: [2, 2, 2] };
+    const exempt = initialSpawnExemptions([0.2, 1, 0], [a, b], 0.35); // overlapping only `a`
+    expect(exempt).toEqual(new Set(["a"]));
+    // Still inside `a`'s footprint — the exemption must hold.
+    expect(updateSpawnExemptions([0.5, 1, 0], [a, b], exempt, 0.35)).toEqual(new Set(["a"]));
+    // Genuinely clear of `a` now (real clearance is half-extent 1 + radius 0.35 = 1.35).
+    expect(updateSpawnExemptions([1.4, 1, 0], [a, b], exempt, 0.35)).toEqual(new Set());
+  });
+
+  it("a cleared obstacle collides normally again on return — the exemption never comes back for the same obstacle", () => {
+    const box: SolidObstacle = { id: "chair", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] };
+    let exempt = initialSpawnExemptions([0.2, 1, 0], [box], 0.35); // spawned inside it
+    expect(resolveObjectCollision([0.2, 1, 0], [box], 0.35, exempt)).toEqual([0.2, 1, 0]); // exempt: untouched
+    exempt = updateSpawnExemptions([1.5, 1, 0], [box], exempt, 0.35); // walked clear
+    expect(exempt).toEqual(new Set());
+    // Walking back into the very same chair is now blocked like any ordinary obstacle.
+    const result = resolveObjectCollision([0.2, 1, 0], [box], 0.35, exempt);
+    expect(result).not.toEqual([0.2, 1, 0]);
+    expect(result[0]).toBeCloseTo(1.35, 4);
+  });
+
+  it("updateSpawnExemptions returns the exact same reference when nothing changed — a real optimisation, not just a correctness nicety, for a caller that stores this per-frame", () => {
+    const box: SolidObstacle = { id: "box", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] };
+    const exempt = initialSpawnExemptions([0.2, 1, 0], [box], 0.35);
+    const updated = updateSpawnExemptions([0.3, 1, 0], [box], exempt, 0.35); // still inside, nothing changes
+    expect(updated).toBe(exempt);
+  });
+});
+
+describe("advanceWalkCamera / advanceFlyCamera — the exempt parameter is additive and optional, same contract as obstacles", () => {
+  it("a spawn-exempt obstacle does not block the first walk step, but blocks normally once re-approached after clearing it", () => {
+    const chair: SolidObstacle = { id: "chair", kind: "box", position: [0.5, 0, 0], rotationY: 0, size: [1, 1, 1] }; // half-extent 0.5
+    const pose = facingPose([0.55, 1, 0], [1.55, 1, 0]); // looking along +x, spawned just inside the chair's own footprint
+    const exempt = initialSpawnExemptions(pose.position, [chair], 0.35);
+    expect(exempt.size).toBe(1);
+    // Walking "backward" (away from the chair) must make real progress, not be blocked on frame one.
+    const next = advanceWalkCamera(pose, { forward: -1, strafe: 0, rise: 0 }, 1, openShell, 1.6, [chair], exempt);
+    expect(next.position[0]).toBeLessThan(pose.position[0]);
   });
 });
 
 describe("resolveObjectCollision — box obstacles (axis-aligned)", () => {
-  const box: SolidObstacle = { kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] }; // half-extent 1 on x/z
+  const box: SolidObstacle = { id: "box", kind: "box", position: [0, 0, 0], rotationY: 0, size: [2, 2, 2] }; // half-extent 1 on x/z
 
   it("is a no-op well outside the obstacle", () => {
     const pos: [number, number, number] = [5, 1, 5];
@@ -123,7 +263,7 @@ describe("resolveObjectCollision — a real rotated box collides along its own t
   // A long, thin box (4 wide on its LOCAL x, 0.4 deep on its LOCAL z), turned 90°, so its real
   // footprint in WORLD space runs along z, not x — the exact case axis-aligned-only collision
   // would get wrong.
-  const turnedTable: SolidObstacle = { kind: "box", position: [0, 0, 0], rotationY: 90, size: [4, 1, 0.4] };
+  const turnedTable: SolidObstacle = { id: "turned-table", kind: "box", position: [0, 0, 0], rotationY: 90, size: [4, 1, 0.4] };
 
   it("collides at the real turned long edge (now running along world z), not the un-rotated footprint", () => {
     // World point just past the turned table's real long edge (half-extent 2 along world z once rotated).
@@ -146,7 +286,7 @@ describe("resolveObjectCollision — a real rotated box collides along its own t
 });
 
 describe("resolveObjectCollision — cylinder/sphere obstacles", () => {
-  const pillar: SolidObstacle = { kind: "cylinder", position: [0, 0, 0], rotationY: 0, size: [1, 2, 1] }; // radius 0.5
+  const pillar: SolidObstacle = { id: "pillar", kind: "cylinder", position: [0, 0, 0], rotationY: 0, size: [1, 2, 1] }; // radius 0.5
 
   it("pushes straight out along the real line from the pillar's centre", () => {
     const result = resolveObjectCollision([0.6, 1, 0], [pillar], 0.35);
@@ -164,15 +304,15 @@ describe("resolveObjectCollision — cylinder/sphere obstacles", () => {
 
 describe("resolveObjectCollision — multiple obstacles and the one-resolution-per-call contract", () => {
   it("resolves against whichever obstacle the visitor is actually inside, leaving a non-colliding position alone", () => {
-    const near: SolidObstacle = { kind: "box", position: [0, 0, 0], rotationY: 0, size: [1, 2, 1] };
-    const far: SolidObstacle = { kind: "box", position: [20, 0, 20], rotationY: 0, size: [1, 2, 1] };
+    const near: SolidObstacle = { id: "near", kind: "box", position: [0, 0, 0], rotationY: 0, size: [1, 2, 1] };
+    const far: SolidObstacle = { id: "far", kind: "box", position: [20, 0, 20], rotationY: 0, size: [1, 2, 1] };
     const result = resolveObjectCollision([0.6, 1, 0], [far, near], 0.35);
     expect(result[0]).toBeCloseTo(0.85, 4); // resolved against `near`, the one actually overlapped
   });
 
   it("is a true no-op (identity) when no obstacle is overlapped at all", () => {
-    const a: SolidObstacle = { kind: "box", position: [10, 0, 10], rotationY: 0, size: [1, 1, 1] };
-    const b: SolidObstacle = { kind: "cylinder", position: [-10, 0, -10], rotationY: 0, size: [1, 1, 1] };
+    const a: SolidObstacle = { id: "a", kind: "box", position: [10, 0, 10], rotationY: 0, size: [1, 1, 1] };
+    const b: SolidObstacle = { id: "b", kind: "cylinder", position: [-10, 0, -10], rotationY: 0, size: [1, 1, 1] };
     const pos: [number, number, number] = [0, 1, 0];
     expect(resolveObjectCollision(pos, [a, b], 0.35)).toEqual(pos);
   });
@@ -187,7 +327,7 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
   });
 
   it("walking stops at a real obstacle instead of passing through it", () => {
-    const box: SolidObstacle = { kind: "box", position: [0, 0, 3], rotationY: 0, size: [2, 2, 2] }; // front face at z=2
+    const box: SolidObstacle = { id: "crate", kind: "box", position: [0, 0, 3], rotationY: 0, size: [2, 2, 2] }; // front face at z=2
     const pose = facingPose([0, 1, 0], [0, 1, 1]); // walking toward +z
     let current = pose;
     for (let i = 0; i < 50; i++) current = advanceWalkCamera(current, { ...zero, forward: 1 }, 0.1, openShell, 1.6, [box]);
@@ -199,7 +339,7 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
   });
 
   it("flying also stops at a real obstacle instead of passing through it", () => {
-    const box: SolidObstacle = { kind: "box", position: [0, 1, 3], rotationY: 0, size: [2, 2, 2] };
+    const box: SolidObstacle = { id: "crate", kind: "box", position: [0, 1, 3], rotationY: 0, size: [2, 2, 2] };
     const pose = facingPose([0, 1, 0], [0, 1, 1]);
     let current = pose;
     for (let i = 0; i < 50; i++) current = advanceFlyCamera(current, { ...zero, forward: 1 }, 0.1, openShell, 2.2, [box]);
@@ -207,7 +347,7 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
   });
 
   it("walking around an obstacle (strafing past it) is never blocked once genuinely clear of it", () => {
-    const box: SolidObstacle = { kind: "box", position: [0, 0, 3], rotationY: 0, size: [2, 2, 2] };
+    const box: SolidObstacle = { id: "crate", kind: "box", position: [0, 0, 3], rotationY: 0, size: [2, 2, 2] };
     const pose = facingPose([3, 1, 0], [3, 1, 1]); // 3m off to the side — well clear of the 1m-half-extent box
     const next = advanceWalkCamera(pose, { ...zero, forward: 1 }, 1, openShell, 1.6, [box]);
     expect(next.position[2]).toBeCloseTo(1.6, 4); // unobstructed — identical to no obstacles at all
