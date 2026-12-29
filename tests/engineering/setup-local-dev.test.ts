@@ -9,7 +9,7 @@ const secret = "fixture-private-role-key";
 const anon = "fixture-public-local-key";
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })));
 
-function localSetup(apiUrl: string, injected: NodeJS.ProcessEnv = {}) {
+function localSetup(apiUrl: string, injected: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), "kebu-local-setup-"));
   roots.push(root);
   const scripts = join(root, "scripts");
