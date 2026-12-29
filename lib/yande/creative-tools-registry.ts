@@ -10,6 +10,7 @@ import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEd
 import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
 import { richTextEditPatchSchema, buildRichTextEditSystemPrompt, applyRichTextEditPatch, type RichTextEditState } from "./rich-text-edit";
 import { presetSelectPatchSchema, buildPresetSelectSystemPrompt, applyPresetSelectPatch, type PresetSelectState } from "./creative-preset-select";
+import { brandBrainSelectPatchSchema, buildBrandBrainSelectSystemPrompt, applyBrandBrainSelectPatch, type BrandBrainSelectState } from "./brand-brain-select";
 import type { ExperienceDna } from "@/lib/create/experience-dna";
 import { experienceDnaEditPatchSchema, buildExperienceDnaEditSystemPrompt, applyExperienceDnaEditPatch } from "./experience-dna-edit";
 import { canvasEditPatchSchema, buildCanvasEditSystemPrompt, applyCanvasEditPatch } from "./canvas-edit";
@@ -172,6 +173,15 @@ registerYandeCreativeTool<PresetSelectState, typeof presetSelectPatchSchema>({
   patchSchema: presetSelectPatchSchema,
   buildPrompt: buildPresetSelectSystemPrompt,
   applyPatch: (state, patch): YandeCreativeEditResult<PresetSelectState> => applyPresetSelectPatch(state, patch),
+});
+
+// A second instance of the same selection shape as preset_apply, reinforcing it as a stable
+// pattern. Excludes brand-brain's own project-level "attach to site" binding — human-only.
+registerYandeCreativeTool<BrandBrainSelectState, typeof brandBrainSelectPatchSchema>({
+  capability: "brand_brain_apply",
+  patchSchema: brandBrainSelectPatchSchema,
+  buildPrompt: buildBrandBrainSelectSystemPrompt,
+  applyPatch: (state, patch): YandeCreativeEditResult<BrandBrainSelectState> => applyBrandBrainSelectPatch(state, patch),
 });
 
 // Experience DNA's real architecture is draft-then-explicit-save (see lib/yande/
