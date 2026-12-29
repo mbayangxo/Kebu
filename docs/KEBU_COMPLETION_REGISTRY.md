@@ -1143,3 +1143,39 @@ Wired into `lib/generation/contracts.ts` (`startSchema.referenceWebsiteUrl`), `a
 **Not live-AI-provider-verified** (no `ANTHROPIC_API_KEY` in this sandbox): whether a real model actually reconstructs a correct, native website structure from a real rendered third-party page is exactly as unconfirmed as every other generation path in this registry. This closes the mechanism that gets a real screenshot of a real live page into the existing, already-proven provider call — nothing about the provider's own output quality.
 
 **Explicitly not attempted, named rather than silently skipped:** the Vercel/`@sparticuz/chromium` serverless rendering branch for this specific capability (no sandbox here can exercise it, no production deployment is authorized); multi-reference/interactive-portal/immersive-3D/video-reference acceptance tests (spec §2.5), which remain D31's own largest genuinely open piece.
+
+## 37. D31's §2.5 acceptance-test audit — video-based animation references built, multi-reference combination integration-tested, and a real structural finding on interactive portals/immersive 3D (branch `feature/builder-ai-bifm-completion`, ledger D31/D46)
+
+Per the coordinator's explicit instruction: audit what's actually testable given everything built this week (the multimodal gateway, style references, website-URL-as-reference, and the D34 3D/portal primitives built by a different track) before writing anything, with the same rigor — real tests over claims, honest disclosure of what's genuinely blocked.
+
+### 37.1 Audit findings
+
+- **Video-based animation references:** confirmed buildable — `lib/studio/video-render.ts` already exports production-portable `FFMPEG_PATH`/`FFPROBE_PATH` (via `@ffmpeg-installer`/`@ffprobe-installer`, which bundle their own binaries, unlike the Chromium/Vercel gap §36 named), and `/api/projects/[id]/assets/upload` already has a real, generic `kind: "video"` upload path. Nothing extracted frames from a video for reference purposes anywhere in the codebase.
+- **Multiple screenshots combined as one reference:** the instruction-text mechanism was already closed (registry §28.6); what was missing was an integration-level test proving two different reference *sources* (not just two images from the same source) actually compose under the server's real combined cap.
+- **Interactive portals / immersive 3D environments:** read the actual schema code, not assumed from naming or docs. `lib/generation/engine.ts`'s Builder candidate schema is `sitePlanSchema` (`lib/create/experience-engine.ts`), whose `plannedNodeSchema` has exactly 5 primitive types (`section`/`group`/`text`/`image`/`video`) — none carrying any 3D/space/portal concept, and the generic `sectionPropsSchema` has no `layout`/`spacePreset` field at all. The real, tested 3D engine and its real `enter-portal` action (`lib/create/immersive-space.ts`, `lib/create/space-interactions.ts`) exist only on `WebsiteDefinition`, a structurally different Builder document model produced by the separate, reference-image-blind `lib/create/ai-generate.ts` text pipeline. A customer can screenshot-recreate a flat page, or manually/text-build a 3D space — never screenshot-recreate *into* a 3D space, because the one engine literally cannot produce the primitive the other needs. Separately, real access control exists only at the whole-site level (`lib/create/site-visibility-access.ts`); no per-section "member area" primitive exists in either document model. Filed as ledger row D46 — a real, evidenced finding, not a fix, since the real remedy (extending `sitePlanSchema` with a 3D/portal primitive, or making the screenshot engine target `WebsiteDefinition`, plus a real per-section access gate) is a genuine product-architecture decision, not something to guess at inside a reference-input task.
+
+### 37.2 What was built
+
+`lib/generation/video-reference.ts` — `extractVideoReferenceFrames(url)`: downloads a trusted video (same `trustedMediaUrl` boundary the image-upload path uses — this is the customer's own file, not a third-party URL, so `website-url-reference.ts`'s SSRF machinery is correctly not reused here) and extracts 4 real JPEG frames evenly spread across its real, ffprobe-measured duration. Returns the identical `ReviewImage[]` shape every other reference source produces. **Honest, load-bearing scope boundary, stated in the module's own doc comment:** this supplies real frames for a live model to interpret; it does not perform spec §3's "motion reconstruction" (inferring and rebuilding implied animation as native parallax/interaction) — that step needs a live model and remains as unverified here as every other generation path in this registry.
+
+Wired into `lib/generation/contracts.ts` (`referenceVideoUrl`), `app/api/generation/[kind]/[targetId]/route.ts` (sharing the same 4-image cap as the image and website-URL sources, extraction skipped once already full), and a real upload control on `generation-workbench.tsx` that reuses the existing project asset-upload endpoint's `video` kind — no new upload surface.
+
+A new, real integration test proves multi-source combination (a website-URL reference plus uploaded images together, capped at 4) rather than re-testing the single-source instruction text again.
+
+A new, precise, re-checkable test (`tests/generation/visual-reference-3d-portal-boundary.test.ts`) pins the 3D/portal structural finding as executable evidence rather than prose alone — it will start failing, visibly, the moment a 3D/space/portal primitive is added to the screenshot engine's candidate schema, which is exactly the signal that D46's decision has been acted on.
+
+### 37.3 Real evidence
+
+- `tests/generation/video-reference.test.ts` — 6 tests, including a genuine small MP4 generated with the exact same ffmpeg binary the module uses (`-f lavfi testsrc`, no external asset) and confirmed to yield 4 genuinely distinct real JPEG frames (not the same frame four times) with correct magic bytes; every failure mode (untrusted host, wrong content type, oversized, download failure, undecodable file) becomes a warning, never a throw.
+- `tests/generation/api.test.ts` — +1 (video-reference threading/cap-skip) +1 (multi-source combination, from §36's work, re-confirmed here).
+- `tests/generation/generation-workbench-reference-images.test.tsx` — +2 real rendered-DOM tests, including the real upload going through the real project asset-upload endpoint with `kind=video`.
+- `tests/generation/visual-reference-3d-portal-boundary.test.ts` — 2 tests, objective evidence for the structural finding.
+- Full regression (`tests/generation/`, `tests/browser/`, `tests/create/`, `tests/yande/`): 2427+ passed, 0 regressions. One `tests/studio/video-render.test.ts` timeout surfaced under full-suite concurrency (heavy real-ffmpeg CPU contention) and was re-confirmed passing 27/27 in isolation — the same class of concurrency-sensitive timing issue D23 already diagnosed project-wide, not a defect introduced this round. `tsc`/`eslint` clean on every changed file.
+
+### 37.4 Honest scope
+
+**Locally tested, real:** the real frame extraction, the multi-source combination, and the structural finding's own pinned evidence.
+
+**Not live-AI-provider-verified:** same disclosure as every piece of this track — no `ANTHROPIC_API_KEY` in this sandbox.
+
+**Explicitly not attempted, named rather than guessed past:** the real motion-reconstruction inference step for video references (needs a live model); D46's own structural decision (extending the candidate schema with a 3D/portal primitive, or retargeting the screenshot engine, plus a real per-section access-control primitive) — correctly raised as a product-architecture question, not something this session should decide unilaterally inside a reference-input task.

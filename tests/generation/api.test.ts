@@ -1,22 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { beforeEach,describe,it,expect,vi } from "vitest";
 vi.mock("server-only",()=>({}));
-const h=vi.hoisted(()=>({auth:vi.fn(),service:vi.fn(),target:vi.fn(),schedule:vi.fn(),from:vi.fn(),rpc:vi.fn(),existing:null as unknown,configured:true,fetchRefImages:vi.fn(),renderWebsiteRef:vi.fn()}));
+const h=vi.hoisted(()=>({auth:vi.fn(),service:vi.fn(),target:vi.fn(),schedule:vi.fn(),from:vi.fn(),rpc:vi.fn(),existing:null as unknown,configured:true,fetchRefImages:vi.fn(),renderWebsiteRef:vi.fn(),extractVideoRef:vi.fn()}));
 vi.mock("@/lib/create/auth",()=>({requireUser:h.auth}));vi.mock("@/lib/api-guard",()=>({aiRateLimit:()=>null,builderRateLimit:()=>null}));
 vi.mock("@/lib/opportunity/admin",()=>({createServiceClient:h.service}));
 vi.mock("@/lib/generation/targets",async original=>({...await original<typeof import("@/lib/generation/targets")>(),loadGenerationTarget:h.target}));
 vi.mock("@/lib/generation/api",async original=>({...await original<typeof import("@/lib/generation/api")>(),scheduleGeneration:h.schedule,generationReadiness:()=>({configured:h.configured})}));
-// Both reference sources are their own, separately-tested mechanisms
-// (reference-images.test.ts, website-url-reference.test.ts); this suite
-// proves only that the route threads their combined result/warnings
-// through to the durable job and the response — not the fetch/trust/
-// render logic itself.
+// Each reference source is its own, separately-tested mechanism
+// (reference-images.test.ts, website-url-reference.test.ts,
+// video-reference.test.ts); this suite proves only that the route threads
+// their combined result/warnings through to the durable job and the
+// response — not the fetch/trust/render/extraction logic itself.
 vi.mock("@/lib/generation/reference-images",()=>({fetchReferenceImages:h.fetchRefImages}));
 vi.mock("@/lib/generation/website-url-reference",()=>({renderWebsiteUrlReference:h.renderWebsiteRef}));
+vi.mock("@/lib/generation/video-reference",()=>({extractVideoReferenceFrames:h.extractVideoRef}));
 import { POST as start } from "@/app/api/generation/[kind]/[targetId]/route";
 import { POST as control } from "@/app/api/generation/runs/[id]/route";
 import { fixtureRun,target,studioDocument,owner } from "./fixtures";
-beforeEach(()=>{vi.clearAllMocks();h.existing=null;h.configured=true;const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:h.existing,error:null})};h.from.mockReturnValue(query);h.auth.mockResolvedValue({supabase:{from:h.from,rpc:h.rpc},user:{id:owner}});h.service.mockReturnValue({rpc:h.rpc});h.target.mockResolvedValue({base:studioDocument(),source:{canvas:studioDocument(),updatedAt:"2026-10-26"},profile:null,savedDirection:null});h.rpc.mockImplementation(async(_name,args)=>({data:{...fixtureRun(),actor_id:args.p_actor??owner,data:args.p_data??fixtureRun().data},error:null}));h.fetchRefImages.mockResolvedValue({images:[],warnings:[]});h.renderWebsiteRef.mockResolvedValue({images:[],warnings:[]});});
+beforeEach(()=>{vi.clearAllMocks();h.existing=null;h.configured=true;const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:h.existing,error:null})};h.from.mockReturnValue(query);h.auth.mockResolvedValue({supabase:{from:h.from,rpc:h.rpc},user:{id:owner}});h.service.mockReturnValue({rpc:h.rpc});h.target.mockResolvedValue({base:studioDocument(),source:{canvas:studioDocument(),updatedAt:"2026-10-26"},profile:null,savedDirection:null});h.rpc.mockImplementation(async(_name,args)=>({data:{...fixtureRun(),actor_id:args.p_actor??owner,data:args.p_data??fixtureRun().data},error:null}));h.fetchRefImages.mockResolvedValue({images:[],warnings:[]});h.renderWebsiteRef.mockResolvedValue({images:[],warnings:[]});h.extractVideoRef.mockResolvedValue({images:[],warnings:[]});});
 const request=(body:unknown,origin="http://localhost")=>new NextRequest(`http://localhost/api/generation/studio/${target}`,{method:"POST",headers:{"content-type":"application/json",origin,host:"localhost"},body:JSON.stringify(body)});
 const params=()=>({params:Promise.resolve({kind:"studio",targetId:target})});
 describe("generation API authority and durable request receipts",()=>{
@@ -51,5 +52,18 @@ describe("generation API authority and durable request receipts",()=>{
   expect(result.status).toBe(202);
   expect(h.renderWebsiteRef).not.toHaveBeenCalled();
   expect(h.rpc.mock.calls[0][1].p_data.referenceImages).toHaveLength(4);
+ });
+ it("threads a video reference's extracted frames into the same combined cap and warnings, and skips extraction once the cap is already full",async()=>{
+  h.extractVideoRef.mockResolvedValue({images:[{data:"f0",mediaType:"image/jpeg"},{data:"f1",mediaType:"image/jpeg"}],warnings:["https://project.supabase.co/clip.mp4: a frame near 1.5s could not be extracted."]});
+  let result=await start(request({requestId:crypto.randomUUID(),brief:fixtureRun().data.brief,referenceVideoUrl:"https://project.supabase.co/clip.mp4"}),params());
+  expect(result.status).toBe(202);
+  expect(h.extractVideoRef).toHaveBeenCalledWith("https://project.supabase.co/clip.mp4");
+  expect(h.rpc.mock.calls[0][1].p_data.referenceImages).toEqual([{data:"f0",mediaType:"image/jpeg"},{data:"f1",mediaType:"image/jpeg"}]);
+  expect((await result.json()).referenceWarnings).toEqual(["https://project.supabase.co/clip.mp4: a frame near 1.5s could not be extracted."]);
+  h.extractVideoRef.mockClear();
+  h.fetchRefImages.mockResolvedValue({images:[{data:"a",mediaType:"image/png"},{data:"b",mediaType:"image/png"},{data:"c",mediaType:"image/png"},{data:"d",mediaType:"image/png"}],warnings:[]});
+  result=await start(request({requestId:crypto.randomUUID(),brief:fixtureRun().data.brief,referenceImageUrls:["https://project.supabase.co/a.png"],referenceVideoUrl:"https://project.supabase.co/clip.mp4"}),params());
+  expect(result.status).toBe(202);
+  expect(h.extractVideoRef).not.toHaveBeenCalled();
  });
 });

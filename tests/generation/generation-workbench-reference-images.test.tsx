@@ -131,3 +131,58 @@ describe("GenerationWorkbench — website-URL-as-reference control (materially d
     expect(JSON.parse(started.init!.body as string)).not.toHaveProperty("referenceWebsiteUrl");
   });
 });
+
+describe("GenerationWorkbench — video reference upload control (real extracted frames, never a performed motion reconstruction)", () => {
+  const uploadEndpoint = `/api/projects/${targetId}/assets/upload`;
+
+  function mockFetchWithVideoUpload(overrides: { uploadedUrl?: string } = {}) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const transport = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push({ url, init });
+      if (url === endpoint && (!init || init.method === undefined)) return new Response(JSON.stringify({ runs: [], configured: true }), { status: 200 });
+      if (url === uploadEndpoint) return new Response(JSON.stringify({ url: overrides.uploadedUrl ?? "https://project-ref.supabase.co/storage/v1/object/public/site-assets/owner/project/video-1.mp4", kind: "video" }), { status: 200 });
+      if (url === endpoint && init?.method === "POST") {
+        return new Response(JSON.stringify({ run: { id: "run-1", target_kind: "builder", target_id: targetId, state: "awaiting_approval", phase: "generating", revision: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), data: { brief: JSON.parse(init.body as string).brief, direction: null, report: null, error: undefined, repairs: 0, calls: 1, maxCalls: 5, hasCandidate: false, pages: [], previousReports: [] } } }), { status: 202 });
+      }
+      throw new Error(`Unexpected fetch in test: ${url}`);
+    });
+    vi.stubGlobal("fetch", transport);
+    return { transport, calls };
+  }
+
+  it("uploads a reference video through the real project asset-upload endpoint and sends its URL as referenceVideoUrl", async () => {
+    const { calls } = mockFetchWithVideoUpload();
+    const user = userEvent.setup();
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference video (optional)");
+    const fileInput = screen.getByLabelText(/screen recording or clip/i, { selector: "input[type=file]" }) as HTMLInputElement;
+    const file = new File(["fixture-video-bytes"], "clip.mp4", { type: "video/mp4" });
+    await user.upload(fileInput, file);
+    await screen.findByText("Attached.");
+
+    const uploadCall = calls.find(call => call.url === uploadEndpoint)!;
+    expect(uploadCall).toBeTruthy();
+    const form = uploadCall.init!.body as FormData;
+    expect(form.get("kind")).toBe("video");
+
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await waitFor(() => expect(calls.some(call => call.url === endpoint && call.init?.method === "POST")).toBe(true));
+    const started = calls.find(call => call.url === endpoint && call.init?.method === "POST")!;
+    const body = JSON.parse(started.init!.body as string);
+    expect(body.referenceVideoUrl).toBe("https://project-ref.supabase.co/storage/v1/object/public/site-assets/owner/project/video-1.mp4");
+  });
+
+  it("never sends referenceVideoUrl when no video was attached — zero behavior change for every existing request", async () => {
+    const { calls } = mockFetchWithVideoUpload();
+    const user = userEvent.setup();
+    render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    await screen.findByText("Reference video (optional)");
+    await user.type(screen.getByLabelText("What are we making?"), "Build a launch page for a new product");
+    await user.click(screen.getByRole("button", { name: "Start request" }));
+    await waitFor(() => expect(calls.some(call => call.url === endpoint && call.init?.method === "POST")).toBe(true));
+    const started = calls.find(call => call.url === endpoint && call.init?.method === "POST")!;
+    expect(JSON.parse(started.init!.body as string)).not.toHaveProperty("referenceVideoUrl");
+  });
+});

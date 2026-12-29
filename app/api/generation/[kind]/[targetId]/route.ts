@@ -9,6 +9,7 @@ import { loadGenerationTarget } from "@/lib/generation/targets";
 import { generationHash } from "@/lib/generation/hash";
 import { fetchReferenceImages } from "@/lib/generation/reference-images";
 import { renderWebsiteUrlReference } from "@/lib/generation/website-url-reference";
+import { extractVideoReferenceFrames } from "@/lib/generation/video-reference";
 import { generationView, generationReadiness, scheduleGeneration, privateHeaders, boundedGenerationJson, unavailableGeneration } from "@/lib/generation/api";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     // an unusable reference, so a usable subset can still proceed.
     let referenceImages: PipelineData["referenceImages"];
     const referenceWarnings: string[] = [];
-    if (input.referenceImageUrls?.length || input.referenceWebsiteUrl) {
+    if (input.referenceImageUrls?.length || input.referenceWebsiteUrl || input.referenceVideoUrl) {
       const combinedImages: NonNullable<PipelineData["referenceImages"]> = [];
       if (input.referenceImageUrls?.length) {
         const fetched = await fetchReferenceImages(input.referenceImageUrls);
@@ -62,6 +63,14 @@ export async function POST(req: NextRequest, { params }: Params) {
         const rendered = await renderWebsiteUrlReference(input.referenceWebsiteUrl);
         combinedImages.push(...rendered.images.slice(0, 4 - combinedImages.length));
         referenceWarnings.push(...rendered.warnings);
+      }
+      // Video-based animation reference: real extracted frames, not a
+      // reconstructed animation — see lib/generation/video-reference.ts's
+      // own honest scope note. Shares the same combined 4-image cap.
+      if (input.referenceVideoUrl && combinedImages.length < 4) {
+        const extracted = await extractVideoReferenceFrames(input.referenceVideoUrl);
+        combinedImages.push(...extracted.images.slice(0, 4 - combinedImages.length));
+        referenceWarnings.push(...extracted.warnings);
       }
       if (combinedImages.length) referenceImages = combinedImages;
     }

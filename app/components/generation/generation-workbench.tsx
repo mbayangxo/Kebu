@@ -21,6 +21,12 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
   // materially different operation from the upload above, per the spec's
   // own audit note.
   const [referenceWebsiteUrl, setReferenceWebsiteUrl] = useState("");
+  // Video-based animation reference — a customer's own uploaded video;
+  // lib/generation/video-reference.ts extracts real representative frames
+  // (not a performed motion reconstruction — see that module's own doc
+  // comment). Reuses the existing project asset-upload endpoint's real
+  // "video" kind rather than a new upload surface.
+  const [referenceVideoUrl, setReferenceVideoUrl] = useState(""), [uploadingVideoReference, setUploadingVideoReference] = useState(false);
   const MAX_REFERENCE_IMAGES = 4;
   const pending = useRef(false), requestKey = useRef<string | null>(null), mounted = useRef(true);
   const active = runs.find(run => run.id === activeId) ?? null;
@@ -73,7 +79,7 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
     pending.current = true; setBusy(true); setError("");
     requestKey.current ??= crypto.randomUUID();
     try {
-      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}), ...(referenceWebsiteUrl.trim() ? { referenceWebsiteUrl: referenceWebsiteUrl.trim() } : {}) }) });
+      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}), ...(referenceWebsiteUrl.trim() ? { referenceWebsiteUrl: referenceWebsiteUrl.trim() } : {}), ...(referenceVideoUrl ? { referenceVideoUrl } : {}) }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "The request was not confirmed. Retry with this same brief.");
       remember(body.run); setActiveId(body.run.id); setPage(""); requestKey.current = null;
       setReferenceWarnings(Array.isArray(body.referenceWarnings) ? body.referenceWarnings : []);
@@ -136,6 +142,26 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
           <label className="block space-y-2 text-sm"><span>Reference website URL (optional)</span>
             <span className="block text-xs text-white/55">A live site whose look you want to draw on. Yande analyzes and reconstructs it as real editable sections — never a flattened image, and never your site's own saved content.</span>
             <input type="url" inputMode="url" className={control} maxLength={2000} value={referenceWebsiteUrl} placeholder="https://example.com" onChange={event => updateBrief(() => setReferenceWebsiteUrl(event.target.value))} />
+          </label>
+          <label className="block space-y-2 text-sm"><span>Reference video (optional)</span>
+            <span className="block text-xs text-white/55">A screen recording or clip whose implied motion you want captured. Yande sees real frames from it, spread across its length — never a baked video loop in the result.</span>
+            {referenceVideoUrl ? <p className="text-xs text-white/70">Attached. <button type="button" className="underline" onClick={() => updateBrief(() => setReferenceVideoUrl(""))}>Remove</button></p> : (
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={uploadingVideoReference} className="block w-full text-xs" onChange={event => {
+                const file = event.target.files?.[0]; if (!file) return;
+                void (async () => {
+                  setUploadingVideoReference(true); setError("");
+                  try {
+                    const form = new FormData(); form.set("kind", "video"); form.set("file", file);
+                    const response = await fetch(`/api/projects/${targetId}/assets/upload`, { method: "POST", credentials: "include", body: form });
+                    const body = await response.json().catch(() => ({}));
+                    if (!response.ok) { setError(typeof body.error === "string" ? body.error : "Reference video upload failed."); return; }
+                    if (typeof body.url === "string") updateBrief(() => setReferenceVideoUrl(body.url));
+                  } catch { setError("Network error uploading the reference video."); }
+                  finally { setUploadingVideoReference(false); event.target.value = ""; }
+                })();
+              }} />
+            )}
+            {uploadingVideoReference ? <p className="text-xs text-white/55">Uploading…</p> : null}
           </label>
           {kind === "studio" ?<label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
           <label className="block space-y-2 text-sm"><span>Task</span><select className={control} value={mode} onChange={event => updateBrief(() => setMode(event.target.value as GenerationBrief["mode"]))}><option value="generate">Generate a candidate</option><option value="revise">Revise my content</option><option value="inspect">Inspect saved work only</option></select></label>

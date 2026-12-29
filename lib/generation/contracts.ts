@@ -69,7 +69,13 @@ export const startSchema = z.strictObject({ requestId: z.string().uuid(), brief:
   // rendered server-side into screenshots by lib/generation/website-url-reference.ts
   // — materially different from referenceImageUrls (the customer's own
   // already-uploaded file), per the spec's own audit note.
-  referenceWebsiteUrl: z.string().trim().url().max(2000).optional() });
+  referenceWebsiteUrl: z.string().trim().url().max(2000).optional(),
+  // Video-based animation reference (spec §2.1/§3/§7.1): a customer's own
+  // uploaded video, from which lib/generation/video-reference.ts extracts
+  // real representative frames — see that module's own doc comment for
+  // the honest scope boundary (frames supplied for a live model to
+  // interpret, not motion inference performed here).
+  referenceVideoUrl: z.string().trim().url().max(2000).optional() });
 export const controlSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("approve"), revision: z.number().int().nonnegative(), direction: directionSchema }),
   z.strictObject({ action: z.literal("cancel") }),
