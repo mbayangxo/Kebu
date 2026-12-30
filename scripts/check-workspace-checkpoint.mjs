@@ -18,19 +18,25 @@ function checkpoint(ref) {
 try {
   const branch = git("branch", "--show-current");
   if (!branch) throw Error("Detached HEAD: create an isolated working branch before editing.");
-  // A successful advertisement without a recovery ref lets a retired branch disappear.
-  // Transport failure, or failure to fetch a ref that was advertised, still blocks the check.
-  const activeRecovery = Boolean(git("ls-remote", "--refs", "origin", `refs/heads/${recovery}`));
-  const refs = activeRecovery ? [canonical, recovery] : [canonical];
+  const requested = [...new Set([canonical, recovery, branch])];
+  const advertised = new Set(git("ls-remote", "--refs", "origin", ...requested.map(ref => `refs/heads/${ref}`))
+    .split("\n").filter(Boolean).map(line => line.split(/\s+/)[1]));
+  const activeRecovery = advertised.has(`refs/heads/${recovery}`);
+  const refs = [canonical];
+  if (activeRecovery) refs.push(recovery);
+  if (!refs.includes(branch) && advertised.has(`refs/heads/${branch}`)) refs.push(branch);
+  // A successful advertisement allows a retired recovery branch to disappear.
+  // Transport errors and failure to fetch a required ref still block the check.
   git("fetch", "--atomic", "--no-tags", "origin", ...refs.map(ref => `refs/heads/${ref}:refs/remotes/origin/${ref}`));
   const checkpoints = refs.map(checkpoint);
-  const [authority, development] = checkpoints;
+  const authority = checkpoints[0];
+  const development = checkpoints.find(item => item.ref === recovery);
   for (const item of checkpoints) {
     if (item.behind) throw Error(`Checkout is ${item.behind} commit(s) behind GitHub on ${item.ref} and ${item.ahead} ahead. Reconcile without discarding local work.`);
     if (item.localBehind) throw Error(`Checkout is missing ${item.localBehind} commit(s) from the consolidated local ${item.ref} branch. Preserve and reconcile that work before editing.`);
   }
   const dirty = Boolean(git("status", "--porcelain"));
-  const durable = !dirty && (development ?? authority).ahead === 0;
+  const durable = !dirty && checkpoints.some(item => item.ahead === 0);
   const { ahead, behind, localCheckpoint } = authority;
   console.log(JSON.stringify({
     branch, authoritativeBranch: canonical, developmentBranch: development?.ref ?? null,

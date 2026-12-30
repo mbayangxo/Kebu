@@ -2,7 +2,15 @@
 
 ## December 29 — Studio and canonical reconciliation
 
-Codex owns the integration branch. It joins verified Studio `55c3934b` with canonical `89bbde19`. The registration merge keeps signed-in KD001 passes and generic screening registrations. New verification QR codes use public verification references, separate from private reopening receipts. The original Studio verification migration remains in the archive under its original filename. An idempotent forward migration avoids the duplicate executable timestamp. Local replay is required before promotion. Existing deployments with either branch's history require their own migration review.
+Codex owns `work/studio-integration-dec29`, the repository handoff for Claude and Codex. The branch joins verified Studio `55c3934b` with canonical `89bbde19`. The fetched canonical tip had 36 commits absent from Studio and the integration resolved 15 conflicting files. Canonical promotion stays gated.
+
+The registration merge keeps signed-in KD001 passes and generic screening registrations. New QR codes use public verification references. Raw receipts still reopen private registrations but cannot verify a pass publicly. The original Studio verification migration remains archived under its original filename. An idempotent forward migration avoids the duplicate executable timestamp. Disposable local replay applied 286 migrations. Existing hosted histories require their own migration review before rollout.
+
+Campaign Studio issues seven-day, single-use invitations tied to a verified email and one campaign. Upload requires explicit consent and stores original bytes in a private bucket. The campaign owner can review the submission, and the contributor and owner can read its private bytes. Ad reuse requires an approved image from the same campaign.
+
+The combined Chromium run passed Studio-to-Builder editing, fresh sign-in, local publish and version restore, Creative Director-to-Campaign handoff, private original and frame storage, variant comparisons, review, and scoped UGC submission and reuse. Kebu ran without AI credentials under a loopback-only application guard. Nine registration cases passed against the disposable HTTP application and all 32 Builder authorization assertions passed on the local GoTrue and PostgREST stack. Hosted QA remains a separate gate.
+
+The first full combined regression passed 10,237 assertions and reported five failures. Follow-up runs passed the four MCP authorization cases after fixing their local service fixtures and passed the creative-storage case after updating it to replay the reconciled registration migrations. That case now also verifies private legacy receipt backfill. The rerun must be assessed separately from the first full run.
 
 ### External regression inventory from the verified Studio baseline
 
