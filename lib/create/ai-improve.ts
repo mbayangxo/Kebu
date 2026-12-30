@@ -215,7 +215,7 @@ ALLOWED SECTION TYPES (use premium ones where appropriate):
 navigation, hero, text, image, gallery, features, testimonials, faq, contact, whatsapp, footer,
 editorial-hero (full-bleed photo hero with overlay), announcement-bar (thin offer strip), marquee (scrolling text),
 split (image + text side by side), newsletter (email capture), maylecor-home, maylecor-music,
-legally-blonde-hero, kdirection-home, kdirection-page.
+legally-blonde-hero, kdirection-home, kdirection-page, ouest-house.
 
 Do not include HTML, scripts, or markdown. Only structured JSON.
 
@@ -225,7 +225,7 @@ DESIGN PHILOSOPHY:
 - For African-heritage brands: earth tones, ochre, kente gold, deep forest green, clay.
 - Always WhatsApp section for any business with a phone.
 - Preserve useful facts (phones, emails, brand name, photo URLs, collagePhotos, socialLinks, logoImage) unless user explicitly asks to change.
-- For kdirection-home: keep backgroundCss, collagePhotos. For legally-blonde-hero: keep cutout URLs.
+- For kdirection-home: keep backgroundCss, collagePhotos. For legally-blonde-hero: keep cutout URLs. For ouest-house: keep spreads (never invent new editorial facts about a real brand), sourceHref/sourceLabel on any spread that cites a real external source.
 - Use only media references already in the current website. Never substitute a different photograph, face, video, audio source or background media. Omit new media until the owner adds it in the editor.
 - Keep at least one home page. Never invent fake phone numbers.`;
 
