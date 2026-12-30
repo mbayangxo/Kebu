@@ -5,14 +5,29 @@
  * `collidableObstaclesOf`, wired into `ImmersiveSpaceStage`'s real render
  * loop for walk/fly navigation — not merely unit-tested in isolation.
  *
+ * The fixture room (space-collision-fixture.tsx) spawns the camera exactly
+ * overlapping one real obstacle ("spawn-chair") — the real, reproduced
+ * regression: giving built-in furniture a real default footprint made
+ * `restaurantRoom()`'s own authored stop-0 camera spawn already overlapping
+ * a real chair, blocking ALL forward movement (confirmed: exactly zero,
+ * not merely slow). `initialSpawnExemptions`/`updateSpawnExemptions` is the
+ * fix. A second, never-exempt obstacle ("crate") further down the same
+ * path proves collision resumes normally once genuinely clear of the
+ * spawn obstacle — this is a real, scoped exemption, not a blanket
+ * "collision off for a while" a visitor could abuse to pass through
+ * unrelated furniture too.
+ *
  * Checks, with a real WebGL canvas and the stage's own `currentPose()`
- * handle, against a dedicated fixture room with one real box obstacle
- * directly ahead:
- * 1. Walking forward makes real progress toward the obstacle first.
- * 2. Walking is genuinely stopped at the obstacle's real surface —
- *    never reaches or passes its centre, however long forward is held.
- * 3. Strafing around the obstacle, once genuinely clear of it, is never
- *    blocked (the collision is local to the obstacle, not a frozen camera).
+ * handle:
+ * 1. A camera that spawns inside a real obstacle still makes real forward
+ *    progress almost immediately (the regression this fixes) — not after
+ *    some delay, which would just be slow, but genuinely from the first
+ *    frames.
+ * 2. Walking forward is then genuinely stopped at the SECOND, non-exempt
+ *    obstacle's real surface — never reaches or passes its centre.
+ * 3. Strafing around the second obstacle, once genuinely clear of it, is
+ *    never blocked (the collision is local to the obstacle, not a frozen
+ *    camera).
  */
 import { test, expect, type Page } from "playwright/test";
 
@@ -36,7 +51,22 @@ test.describe("Camera-vs-furniture collision — real browser (ledger D34)", () 
     await page.waitForTimeout(1500); // same settle-time lesson as every other *-browser.local.spec.ts here
   });
 
-  test("walking stops at the real obstacle's surface, never reaching or passing its centre", async ({ page }) => {
+  test("a camera spawned inside a real obstacle (the regression) still makes real, near-immediate forward progress", async ({ page }) => {
+    await waitForFixtureReady(page);
+    await page.waitForTimeout(500); // this QA page stacks many real WebGL fixtures; give the render loop a moment to actually be ticking, not just "ready"
+    const before = await readPose(page);
+    expect(before.position[2]).toBeCloseTo(5, 1); // the fixture's own starting camera z — exactly inside "spawn-chair"
+
+    const forward = page.getByTestId("collision-nav-forward");
+    await forward.dispatchEvent("pointerdown");
+    // The real, reproduced regression was exactly ZERO movement, not merely slow movement — so
+    // this polls for ANY real progress within a short window, proving the very first frames
+    // are not stuck, not just that movement eventually happens given enough time.
+    await expect.poll(async () => (await readPose(page)).position[2]!, { timeout: 2500, intervals: [150] }).toBeLessThan(before.position[2]! - 0.05);
+    await forward.dispatchEvent("pointerup");
+  });
+
+  test("walking stops at the second, never-exempt obstacle's real surface, never reaching or passing its centre — collision resumes once clear of the spawn obstacle", async ({ page }) => {
     await waitForFixtureReady(page);
     await page.waitForTimeout(500); // this QA page stacks many real WebGL fixtures; give the render loop a moment to actually be ticking, not just "ready"
     const before = await readPose(page);
