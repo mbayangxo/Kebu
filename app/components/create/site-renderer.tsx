@@ -72,6 +72,7 @@ import { canonicalJson } from "@/lib/create/device-overrides";
 import { THEME_FONT_VARIABLE_CLASSES } from "@/app/components/create/theme-font-faces";
 import { cssFontStack } from "@/lib/create/site-theme-fonts";
 import { layerMotionClass, type LayerMotion } from "@/app/components/create/circular-brand-ring";
+import { OuestHouseLayout, type OuestHouseProps } from "@/app/components/create/ouest-layout";
 import {
   KdirectionHomeLayout,
   KdirectionPageLayout,
@@ -101,6 +102,7 @@ const STRUCTURAL_SECTION_TYPES = new Set([
   "legally-blonde-hero",
   "kdirection-home",
   "maylecor-home",
+  "ouest-house",
 ]);
 
 function liveSubdomainFromBase(siteBase?: string): string | null {
@@ -1123,6 +1125,10 @@ const LegacySectionView = memo(function LegacySectionView({
                 editor={editor}
                 projectId={projectId}
               />,
+            );
+          case "ouest-house":
+            return wrap(
+              <OuestHouseLayout key={key} props={section.props as OuestHouseProps} sectionId={sectionId} editor={editor} />,
             );
           case "legally-blonde-hero": {
             const raw = section.props as Record<string, unknown>;
@@ -3180,6 +3186,7 @@ export function SiteRenderer({
   const hasKdirection = page.sections.some(
     (s) => s.type === "kdirection-home" || s.type === "kdirection-page",
   );
+  const hasOuestHouse = page.sections.some((s) => s.type === "ouest-house");
   const motionHeroSectionId = page.sections.find(s => s.type === "legally-blonde-hero")?.id;
   const motionHero = findMotionHeroProps(definition);
   const emailPopup = findEmailPopup(definition);
@@ -3208,6 +3215,8 @@ export function SiteRenderer({
             : {}),
         }
       : hasKdirection
+        ? { background: "transparent", color: "#111", minHeight: mode === "preview" ? "100%" : "100vh" }
+      : hasOuestHouse
         ? { background: "transparent", color: "#111", minHeight: mode === "preview" ? "100%" : "100vh" }
       : motionSite && activeSlug !== "home"
         ? {

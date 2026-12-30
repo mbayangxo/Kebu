@@ -14,6 +14,12 @@ vi.mock("@/lib/api-guard",()=>({aiRateLimit:()=>null}));
 // Build It For Me, not a re-test of the fetch/trust logic itself.
 vi.mock("@/lib/generation/reference-images",()=>({fetchReferenceImages:mocks.refImages}));
 vi.mock("@/lib/yande/ai-independence",()=>({isAiEnabledForCaller:async()=>({enabled:true})}));
+// Style-reference fetch is its own, separately-tested mechanism
+// (lib/generation/reference-images.test.ts); this suite proves only that
+// Kebu Code's propose action threads fetched images/warnings through to
+// yandeStructured and the response — the same reuse Build It For Me
+// established, not a re-test of the fetch/trust logic itself.
+vi.mock("@/lib/generation/reference-images",()=>({fetchReferenceImages:mocks.refImages}));
 import {GET,POST} from "@/app/api/code/route";
 
 const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
