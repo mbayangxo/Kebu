@@ -26,6 +26,9 @@ describe("KcdMotionControls — Ask Yandé", () => {
     const transport = vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(init.body as string);
       expect(body.instruction).toBe("zoom in slower");
+      // Ledger D58's narrow fix: the real node type is sent so the server can ground
+      // kinetic/stagger against it (lib/yande/motion-edit.ts's MotionEditState).
+      expect(body.nodeType).toBe("text");
       return new Response(JSON.stringify({ motion: suggested }), { status: 200 });
     });
     vi.stubGlobal("fetch", transport);
@@ -61,6 +64,23 @@ describe("KcdMotionControls — Ask Yandé", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
     await screen.findByText("That change would be an invalid animation setting.");
     expect(submit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the real node type for a non-text element too, so the server can refuse kinetic/stagger for it", async () => {
+    const selected = node({ id: uuidFor(1, 0xcc) as NodeId, type: "shape", pageId: PAGE_A, parentId: null, orderKey: "a0" });
+    const transport = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      expect(body.nodeType).toBe("shape");
+      return new Response(JSON.stringify({ error: "Kinetic typography and stagger only apply to text elements." }), { status: 422 });
+    });
+    vi.stubGlobal("fetch", transport);
+    const user = userEvent.setup();
+    renderControls(selected);
+    await user.type(screen.getByLabelText("Ask Yandé to adjust this element's animation"), "stagger it letter by letter");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await screen.findByText("Kinetic typography and stagger only apply to text elements.");
+    expect(transport).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
 });

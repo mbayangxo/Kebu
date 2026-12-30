@@ -88,4 +88,38 @@ describe("Yande motion-edit-suggestion route", () => {
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain("private provider detail");
   });
+
+  describe("kinetic/stagger nodeType grounding (ledger D58's narrow, bounded reading)", () => {
+    it("applies a kinetic/stagger suggestion when the real element is a text node", async () => {
+      yandeStructured.mockResolvedValue({ output: { kinetic: "letters", stagger: 60 }, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+      const res = await call({ instruction: "stagger it letter by letter", motion: baseMotion, nodeType: "text" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ motion: { ...baseMotion, kinetic: "letters", stagger: 60 } });
+    });
+
+    it("422s a kinetic/stagger suggestion when the real element is not a text node — never silently inert", async () => {
+      yandeStructured.mockResolvedValue({ output: { kinetic: "words" }, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+      const res = await call({ instruction: "stagger it word by word", motion: baseMotion, nodeType: "shape" });
+      expect(res.status).toBe(422);
+      expect((await res.json()).error).toMatch(/text element/i);
+    });
+
+    it("defaults nodeType to the empty string (matches no real type) when an old client omits it, still refusing kinetic/stagger", async () => {
+      yandeStructured.mockResolvedValue({ output: { kinetic: "letters" }, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+      const res = await call({ instruction: "stagger it", motion: baseMotion });
+      expect(res.status).toBe(422);
+    });
+
+    it("tells the model whether this real element is a text element, in the system prompt", async () => {
+      await call({ instruction: "slow it down", motion: baseMotion, nodeType: "text" });
+      const textPrompt = (yandeStructured.mock.calls[0][0] as { systemPrompt: string }).systemPrompt;
+      expect(textPrompt).toMatch(/This element is a text element/i);
+
+      vi.clearAllMocks();
+      yandeStructured.mockResolvedValue({ output: {}, model: "claude-sonnet-5-5", inputTokens: 1, outputTokens: 1 });
+      await call({ instruction: "slow it down", motion: baseMotion, nodeType: "shape" });
+      const shapePrompt = (yandeStructured.mock.calls[0][0] as { systemPrompt: string }).systemPrompt;
+      expect(shapePrompt).toMatch(/This element is NOT a text element/i);
+    });
+  });
 });
