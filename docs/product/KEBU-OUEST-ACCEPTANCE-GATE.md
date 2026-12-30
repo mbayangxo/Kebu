@@ -2,6 +2,8 @@
 
 Recorded 2026-12-25, verbatim owner directive. This is a requirements document, not a completion claim — cross-reference `docs/KEBU_COMPLETION_REGISTRY.md` for what is actually built, and `docs/KEBU_IMPLEMENTATION_QUEUE.md` (item #11) for current status.
 
+**Business-identity correction, recorded 2026-12-30, verbatim owner directive (supersedes §2's "magazine" framing below wherever it reads as OUEST designing/making its own fashion line):** OUEST is **not** a fashion brand or a fictional luxury fashion label. OUEST is a **luxury multi-brand fashion retailer and department store**, comparable in business model to NET-A-PORTER and Saks Fifth Avenue, while maintaining its own distinctive African-rooted identity and creative direction. Its purpose is to discover, curate, showcase, promote and retail products from multiple designers, fashion houses, independent brands and artisans — not to design or manufacture its own collection. OUEST's editorial content (the "living interactive luxury fashion magazine" experience described below) may legitimately explore fashion, craftsmanship, textiles, cultural heritage, designers and the origins of products it curates; it must never misrepresent traditional or third-party craftsmanship as OUEST's own creation, and must never fabricate artisan relationships, endorsements, provenance or commercial arrangements that do not exist. Original OUEST editorial/graphic work (e.g. the Studio spread's original composition) must remain clearly distinguishable from the traditional or third-party cultural/designer work it sits alongside. The six-portal architecture below (The House, Client Portal, Buying Room, Designer Studio, Atelier Workroom, Maker Origins) is unchanged by this correction and remains authoritative.
+
 ## 0. Recovery findings (checked before any of this was written)
 
 OUEST has a separate site brief (`AGENTS.md`), but as of this directive **no code, branch, or commit exists for it anywhere in this repository** (`git branch -r`, `git log --all --grep=ouest`, both empty — re-confirmed from `docs/product/KEBU-UNIVERSAL-BUILDER-AND-SCREENSHOT-TO-WEBSITE.md` §1). There are no "original OUEST specifications and existing project assets" to recover inside this codebase. If such specifications or assets exist outside this repository (design files, briefs, reference material the owner holds elsewhere), they must be supplied before implementation begins — this queue does not fabricate them. This is the same "recover before building" discipline used for every flagship site, applied honestly to a project that recovers to nothing yet.
@@ -12,7 +14,7 @@ OUEST is added as an additional flagship acceptance project for Kebu Builder, St
 
 ## 2. What OUEST must be
 
-A living, interactive **luxury fashion magazine and commerce experience** — explicitly **not** a conventional storefront, and explicitly **not** a flattened digital magazine (a PDF-like page-image viewer with no real interaction underneath).
+A living, interactive **luxury multi-brand fashion retailer and department store, expressed as an editorial magazine-style commerce experience** (per the 2026-12-30 business-identity correction above: OUEST curates and retails real designers'/houses'/artisans' products under its own African-rooted editorial identity — it does not design or manufacture its own fashion line) — explicitly **not** a conventional flat storefront, and explicitly **not** a flattened digital magazine (a PDF-like page-image viewer with no real interaction underneath).
 
 ### 2.1 Six independently customizable portals
 
@@ -39,7 +41,7 @@ An editable canvas supporting spreads, panels, photography, typography, and prod
 
 ### 2.4 Commerce, responsiveness, reuse
 
-- **Shoppable photography, editorials, and fashion films connected to authoritative product records** — real product data, not photos with floating price tags; reuse the existing product-catalog/commerce plumbing (subject to the same `project_products` Builder-dependency constraint already tracked as ledger item D11 — if OUEST's product needs hit that wall, it is the same gap, not a second one)
+- **Shoppable photography, editorials, and fashion films connected to authoritative product records for the real third-party designers, houses, independent brands and artisans OUEST curates** — real product data, not photos with floating price tags, and never represented as OUEST's own manufacture; reuse the existing product-catalog/commerce plumbing (subject to the same `project_products` Builder-dependency constraint already tracked as ledger item D11 — if OUEST's product needs hit that wall, it is the same gap, not a second one)
 - Responsive art direction, accessibility, and low-data alternatives (same discipline as every other Builder output — never a desktop-only or always-heavy experience)
 - Reusable interaction presets and custom components — built as real, general Builder/Studio presets and components, never OUEST-exclusive ones
 - Secure business workflows inside the private portals (Client Portal, Buying Room, etc.) — reuse Kebu's real auth/commerce/identity systems, never a parallel one
