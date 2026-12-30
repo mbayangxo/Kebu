@@ -49,11 +49,12 @@ const base: NodeTypeDefinition = {
 };
 
 describe("registry integrity", () => {
-  it("registers the pilot primitives and all 46 legacy sections", () => {
-    expect(registry.types()).toEqual(expect.arrayContaining(["section", "group", "text", "image", "legacy-section:hero", "legacy-section:kdirection-page"]));
-    // Scheduled drops joins the three previously recovered creative sections.
-    expect(registry.types()).toContain("legacy-section:scheduled-drops");
-    expect(LEGACY_DEFINITIONS).toHaveLength(46);
+  it("registers the pilot primitives and all 47 legacy sections", () => {
+    expect(registry.types()).toEqual(expect.arrayContaining([
+      "section", "group", "text", "image", "legacy-section:hero",
+      "legacy-section:kdirection-page", "legacy-section:scheduled-drops", "legacy-section:ouest-house",
+    ]));
+    expect(LEGACY_DEFINITIONS).toHaveLength(47);
   });
 
   it("every pilot inspector property has an accessible label and a declared capability", () => {
