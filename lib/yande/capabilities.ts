@@ -13,6 +13,16 @@
  * only reasoning, coding and visual_understanding are functional, and only through Anthropic.
  * Every other capability is missing entirely — no mocked/simulated version of them exists
  * either; "missing" here means no integration at all, not an untested one.
+ *
+ * UPDATE (OpenAI provider integration prep, December 2026): lib/yande/providers/openai.ts now
+ * exists — a documented, mocked-contract-tested (never live-executed) adapter implementing
+ * YandeProvider against OpenAI's Responses API. It is deliberately NOT added to
+ * lib/yande/router.ts's REGISTERED_PROVIDERS, and no status below has been changed to
+ * "functional" on its account: "functional" here has always meant live, working code a real
+ * caller actually gets real results from, and that remains untrue for OpenAI until a real
+ * OPENAI_API_KEY exists (see docs/KEBU_OPENAI_CREDENTIAL_SETUP.md) and at least one genuine,
+ * non-mocked call has succeeded. A future grep for "openai" in this codebase will now find real
+ * matches — that is expected, and does not by itself mean any capability below is real.
  */
 
 export const YANDE_CAPABILITIES = [
@@ -41,7 +51,7 @@ export const YANDE_CAPABILITY_STATUS: Record<YandeCapability, YandeCapabilitySta
   reasoning: {
     status: "functional",
     providers: ["anthropic"],
-    note: "Real text reasoning via yandeChat/yandeStructured, routed through the Anthropic provider.",
+    note: "Real text reasoning via yandeChat/yandeStructured, routed through the Anthropic provider. lib/yande/providers/openai.ts is a prepared, mocked-contract-tested second provider for this capability, not registered/live-verified — see the module doc comment above.",
   },
   coding: {
     status: "functional",
@@ -61,7 +71,7 @@ export const YANDE_CAPABILITY_STATUS: Record<YandeCapability, YandeCapabilitySta
   image_generation: {
     status: "missing",
     providers: [],
-    note: "No diffusion/image-generation endpoint is integrated. Nothing in Studio or Builder generates a real raster image from a prompt today.",
+    note: "No diffusion/image-generation endpoint is integrated. Nothing in Studio or Builder generates a real raster image from a prompt today. lib/yande/providers/openai.ts declares this capability (OpenAI's `image_generation` Responses API tool) and is mocked-contract-tested for the request/response shape, but it is not registered in router.ts and has never been called live — still honestly \"missing\" until a credential exists and a real call succeeds.",
   },
   video_generation: {
     status: "missing",
