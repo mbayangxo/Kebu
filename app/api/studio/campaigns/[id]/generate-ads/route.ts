@@ -105,6 +105,21 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
   }
   const campaign = rowToCampaign(row as Record<string, unknown>);
+  if (input.productImageUrl) {
+    const url = new URL(input.productImageUrl);
+    const privateMedia = /^\/api\/studio\/campaigns\/([a-f0-9-]{36})\/ugc-submissions\/([a-f0-9-]{36})\/media$/i.exec(url.pathname);
+    if (privateMedia) {
+      const callerOrigin = new URL(req.headers.get("origin") ?? req.url).origin;
+      if (url.origin !== callerOrigin || privateMedia[1] !== id) {
+        return NextResponse.json({ error: "Choose a photo approved for this campaign." }, { status: 403 });
+      }
+      const { data: approved } = await supabase.from("studio_ugc_submissions").select("id")
+        .match({ id: privateMedia[2], campaign_id: id, status: "approved", media_kind: "image" })
+        .maybeSingle();
+      if (!approved) return NextResponse.json({ error: "Choose a photo approved for this campaign." }, { status: 403 });
+    }
+  }
+
 
   let dna = null;
   if (campaign.brand_kit_id) {

@@ -176,7 +176,7 @@ JS
   if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
     NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 \
       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
-      NODE_OPTIONS=--max-old-space-size=6100 node node_modules/next/dist/bin/next build
+      KEBU_LOCAL_TYPECHECK_CLI=1 NODE_OPTIONS=--max-old-space-size=4600 node node_modules/next/dist/bin/next build
     mode=(start)
     network_guard=(--import "$PWD/scripts/require-loopback.mjs")
     : > "$tmp/outbound-denials"

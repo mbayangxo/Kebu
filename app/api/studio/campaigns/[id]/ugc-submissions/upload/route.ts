@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { requireUser, logCreate } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
-import { createServiceClient } from "@/lib/opportunity/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { z } from "zod";
 import { sniffStudioMedia } from "@/lib/studio/media-signature";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 
@@ -13,18 +14,7 @@ const VIDEO_MAX = 25 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
-/**
- * A real upload endpoint for a UGC submission's own media — deliberately separate from
- * app/api/studio/upload (which requires edit access to a specific *design* the business owns,
- * a real estate a random submitter never has). Gated only by "the caller has their own Kebu
- * account" + the existing rate limit — no design/campaign ownership required, since the whole
- * point is that the submitter isn't the owner. Still NOT a public/anonymous endpoint — see
- * lib/studio/ugc-submissions.ts's module doc for why that's a deliberately separate, bigger,
- * not-yet-attempted piece. Reuses the exact same content-sniffing validation
- * (lib/studio/media-signature.ts) and storage bucket as the existing upload route — the real
- * file-safety check is not duplicated with different rules.
- */
-export async function POST(req: Request) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const originBlocked = assertSameOriginMutation(req);
   if (originBlocked) return originBlocked;
   const limited = builderRateLimit(req);
@@ -32,7 +22,12 @@ export async function POST(req: Request) {
 
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const { supabase, user } = auth;
+  const { user } = auth;
+  const campaign = z.uuid().safeParse((await params).id);
+  if (!campaign.success) return NextResponse.json({ error: "Invalid campaign." }, { status: 400 });
+  if (!user.email || !user.email_confirmed_at) {
+    return NextResponse.json({ error: "Verify your invited email before submitting." }, { status: 403 });
+  }
 
   let form: FormData;
   try {
@@ -40,6 +35,23 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "Expected multipart form data." }, { status: 400 });
   }
+
+  const input = z.object({
+    invite: z.uuid(),
+    name: z.string().trim().max(120),
+    contact: z.string().trim().max(200),
+    consent: z.literal("yes"),
+  }).safeParse({
+    invite: form.get("invite"), name: form.get("name"), contact: form.get("contact"), consent: form.get("consent"),
+  });
+  if (!input.success) return NextResponse.json({ error: "An invitation and explicit consent are required." }, { status: 400 });
+  const admin = createAdminClient();
+  const { data: invitation, error: lookupError } = await admin.from("studio_ugc_invitations").select("id")
+    .eq("id", input.data.invite).eq("campaign_id", campaign.data)
+    .eq("invited_email", user.email.toLowerCase()).gt("expires_at", new Date().toISOString())
+    .is("used_at", null).is("revoked_at", null).maybeSingle();
+  if (lookupError) return NextResponse.json({ error: "Invitation lookup is unavailable." }, { status: 503 });
+  if (!invitation) return NextResponse.json({ error: "Invitation unavailable for this account." }, { status: 404 });
 
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) {
@@ -66,39 +78,30 @@ export async function POST(req: Request) {
   if (!detected || (isImage && !detected.startsWith("image/")) || (isVideo && !detected.startsWith("video/"))) {
     return NextResponse.json({ error: "File contents do not match a supported media format." }, { status: 400 });
   }
-  const mediaExtensions: Record<string, string> = {
-    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-    "video/mp4": mime === "video/quicktime" ? "mov" : "mp4", "video/webm": "webm",
-  };
-  const ext = mediaExtensions[detected];
-  if (!ext) return NextResponse.json({ error: "Unsupported media format." }, { status: 400 });
-
-  const path = `${user.id}/ugc-submissions/${crypto.randomUUID()}.${ext}`;
-  let uploadClient = supabase;
-  try {
-    const service = createServiceClient();
-    if (service) uploadClient = service;
-  } catch {
-    /* fall back to user client */
+  const id = crypto.randomUUID();
+  const path = `${campaign.data}/${id}`;
+  const bucket = admin.storage.from("studio-ugc-private");
+  const { error: uploadError } = await bucket.upload(path, bytes, { contentType: detected, upsert: false });
+  if (uploadError) {
+    logCreate("studio.ugc_upload_failed", { userId: user.id, message: uploadError.message });
+    return NextResponse.json({ error: sanitizeApiError(uploadError.message, "Upload failed.") }, { status: 503 });
   }
 
-  const { error: upErr } = await uploadClient.storage.from("site-assets").upload(path, bytes, {
-    contentType: detected,
-    upsert: false,
+  const accepted = await admin.rpc("accept_studio_ugc_invitation", {
+    p_invitation: input.data.invite, p_campaign: campaign.data, p_submitter: user.id,
+    p_email: user.email, p_submission: id, p_name: input.data.name,
+    p_contact: input.data.contact, p_object: path, p_kind: isVideo ? "video" : "image",
   });
-  if (upErr) {
-    logCreate("studio.ugc_upload_failed", { userId: user.id, message: upErr.message });
-    const m = upErr.message.toLowerCase();
-    return NextResponse.json(
-      { error: m.includes("bucket") ? "Media storage is not set up. Apply migration 023 (site-assets)." : sanitizeApiError(upErr.message, "Upload failed.") },
-      { status: 500 },
-    );
+  if (accepted.error || accepted.data !== id) {
+    // An ambiguous network failure may have committed the submission. Keep
+    // its bytes unless a successful read confirms the row is absent.
+    const saved = await admin.from("studio_ugc_submissions").select("id").eq("id", id).maybeSingle();
+    if (saved.data?.id === id) return NextResponse.json({ id }, { status: 201 });
+    if (!saved.error) {
+      const cleanup = await bucket.remove([path]);
+      if (cleanup.error) logCreate("studio.ugc_cleanup_failed", { userId: user.id, message: cleanup.error.message });
+    }
+    return NextResponse.json({ error: "The invitation could not be redeemed." }, { status: accepted.error ? 503 : 409 });
   }
-
-  const { data: pub } = uploadClient.storage.from("site-assets").getPublicUrl(path);
-  if (!pub.publicUrl) {
-    return NextResponse.json({ error: "Upload saved but no public URL was returned." }, { status: 500 });
-  }
-
-  return NextResponse.json({ mediaUrl: pub.publicUrl, mediaKind: isVideo ? "video" : "image" });
+  return NextResponse.json({ id }, { status: 201 });
 }

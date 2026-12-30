@@ -6,13 +6,6 @@ import { AppShell } from "@/app/components/app-shell";
 import { KEBU } from "@/lib/kebu-brand";
 import { UGC_CONSENT_STATEMENT } from "@/lib/studio/ugc-submissions";
 
-/**
- * A real customer's own submission form — deliberately a SEPARATE page from the main campaign
- * detail page, which only the campaign's own owner can load (its GET route is owner-scoped).
- * Still requires the submitter's own Kebu account (see lib/studio/ugc-submissions.ts's module
- * doc for the honest "no anonymous upload" scope boundary) but does not require them to own or
- * have any access to the campaign itself — only its id, shared as a link.
- */
 export default function UgcSubmitPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -36,44 +29,37 @@ export default function UgcSubmitPage() {
       setError("Please confirm you agree to the statement above before submitting.");
       return;
     }
+    const invite = new URLSearchParams(window.location.search).get("invite");
+    if (!invite) {
+      setError("Open the invitation link shared by the campaign owner.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const form = new FormData();
       form.set("file", file);
-      const uploadRes = await fetch(`/api/studio/campaigns/${id}/ugc-submissions/upload`, {
+      form.set("invite", invite);
+      form.set("name", name.trim());
+      form.set("contact", contact.trim());
+      form.set("consent", "yes");
+      const submitRes = await fetch(`/api/studio/campaigns/${id}/ugc-submissions/upload`, {
         method: "POST",
         credentials: "include",
         body: form,
       });
-      const uploadData = await uploadRes.json().catch(() => ({}));
-      if (uploadRes.status === 401) {
-        router.replace(`/login?next=/studio/campaigns/${id}/ugc-submit`);
+      if (submitRes.status === 401) {
+        router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
-      if (!uploadRes.ok) {
-        setError(typeof uploadData.error === "string" ? uploadData.error : "Could not upload your file.");
-        return;
-      }
-
-      const submitRes = await fetch(`/api/studio/campaigns/${id}/ugc-submissions`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          submitterName: name.trim(),
-          submitterContact: contact.trim(),
-          mediaUrl: uploadData.mediaUrl,
-          mediaKind: uploadData.mediaKind,
-          consentText: UGC_CONSENT_STATEMENT,
-        }),
-      });
       const submitData = await submitRes.json().catch(() => ({}));
       if (!submitRes.ok) {
         setError(typeof submitData.error === "string" ? submitData.error : "Could not save your submission.");
         return;
       }
       setDone(true);
+    } catch {
+      setError("Could not reach the submission service. Try again.");
     } finally {
       setBusy(false);
     }

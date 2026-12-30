@@ -48,7 +48,11 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "/api/studio/video/*/export": ["./docs/**/*", "./public/**/*"],
   },
-  experimental: { turbopackFileSystemCacheForBuild: false, cpus: 1 },
+  experimental: {
+    turbopackFileSystemCacheForBuild: false,
+    cpus: 1,
+    ...(process.env.KEBU_LOCAL_TYPECHECK_CLI === "1" && { useTypeScriptCli: true }),
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [

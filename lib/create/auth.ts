@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthUser = {
   id: string;
   email?: string;
+  email_confirmed_at?: string;
 };
 
 export async function requireUser(): Promise<
@@ -32,7 +33,7 @@ export async function requireUser(): Promise<
     };
   }
 
-  return { user: { id: user.id, email: user.email }, supabase };
+  return { user: { id: user.id, email: user.email, email_confirmed_at: user.email_confirmed_at }, supabase };
 }
 
 export function logCreate(event: string, meta: Record<string, unknown> = {}) {

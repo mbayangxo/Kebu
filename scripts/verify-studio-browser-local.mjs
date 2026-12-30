@@ -229,6 +229,63 @@ async function verifyArchive(){
     const hiddenReviews=await stranger.request.get(reviewApi);
     assert.equal(hiddenReviews.status(),200);
     assert.deepEqual((await hiddenReviews.json()).items,[]);
+    const contributionEmail="contributor-"+suffix+"@example.org";
+    const contributor=await fresh();
+    try {
+      assert.ok((await contributor.request.post("/auth/v1/signup",{data:{email:contributionEmail,password:pw}})).ok());
+      await signIn(contributor,contributionEmail,pw);
+      await reopened.goto(campaignApi.slice(4));
+      await reopened.getByRole("textbox",{name:"Contributor email"}).fill(contributionEmail);
+      await reopened.getByRole("button",{name:"Create invitation",exact:true}).click();
+      const inviteLink=reopened.getByRole("textbox",{name:"Invitation link"});
+      await expect(inviteLink).toBeVisible();
+      const inviteUrl=new URL(await inviteLink.inputValue());
+      const upload=campaignApi+"/ugc-submissions/upload";
+      const multipart={
+        invite:inviteUrl.searchParams.get("invite"),
+        name:"Local contributor",contact:"",
+        file:{name:"reference.png",mimeType:"image/png",buffer:frame},
+      };
+      assert.equal((await stranger.request.post(upload,{headers,multipart:{...multipart,consent:"yes"}})).status(),404);
+      assert.equal((await contributor.request.post(upload,{headers,multipart})).status(),400);
+
+      await contributor.goto(inviteUrl.href);
+      await contributor.getByLabel("Your name").fill(multipart.name);
+      await contributor.locator("input[type=file]").setInputFiles({
+        name:"reference.png", mimeType:"image/png", buffer:frame,
+      });
+      await contributor.getByRole("checkbox").check();
+      const [submission]=await Promise.all([
+        contributor.waitForResponse(res=>new URL(res.url()).pathname===upload && res.request().method()==="POST"),
+        contributor.getByRole("button",{name:"Submit",exact:true}).click(),
+      ]);
+      assert.equal(submission.status(),201);
+      const {id:submissionId}=await submission.json();
+      await expect(contributor.getByRole("heading",{name:"Thank you!"})).toBeVisible();
+      assert.equal((await contributor.request.post(upload,{headers,multipart:{...multipart,consent:"yes"}})).status(),404);
+
+      const media=campaignApi+"/ugc-submissions/"+submissionId+"/media";
+      for (const page of [reopened,contributor]) {
+        const saved=await page.request.get(media);
+        assert.equal(saved.status(),200);
+        assert.deepEqual(await saved.body(),frame);
+      }
+      assert.equal((await stranger.request.get(media)).status(),404);
+      await reopened.reload();
+      const entry=reopened.getByRole("listitem").filter({has:reopened.getByText(multipart.name,{exact:true})});
+      await expect(entry).toBeVisible();
+      const adImages={format:"ugc",platform:"instagram_feed",conceptCount:1,productImageUrl:new URL(media,origin).href};
+      assert.equal((await reopened.request.post(campaignApi+"/generate-ads",{headers,data:adImages})).status(),403);
+      await entry.getByRole("button",{name:"Approve",exact:true}).click();
+      await expect(entry.getByText("approved",{exact:true})).toBeVisible();
+      await entry.getByRole("button",{name:"Use as product photo",exact:true}).click();
+      const reused=await reopened.request.post(campaignApi+"/generate-ads",{headers,data:adImages});
+      assert.equal(reused.status(),200);
+      assert.equal((await reused.json()).usedAi,false);
+      console.log("PASS scoped UGC invitation, explicit consent, private readback and manual approved-image reuse");
+    } finally {
+      await contributor.context().close();
+    }
     console.log("PASS campaign creative review, approval note persisted and cross-account isolation");
     console.log("PASS campaign variant comparison, persisted edits and account isolation without AI");
     console.log("PASS Creative Director to Campaign draft, source link, reopen and cross-account denial");

@@ -154,6 +154,37 @@ export default function CampaignDetailPage() {
 
   // UGC submission intake (roadmap §4's honestly-disclosed item 4) — a real review queue for
   // content real customers submitted (with real consent), not automatic/anonymous collection.
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteLink, setInviteLink] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [inviteBusy, setInviteBusy] = useState(false);
+
+  async function createUgcInvite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inviteBusy) return;
+    setInviteBusy(true);
+    setInviteLink("");
+    setInviteError("");
+    try {
+      const response = await fetch(`/api/studio/campaigns/${id}/ugc-invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inviteEmail }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.path !== "string") {
+        setInviteError(result.error ?? "Could not create an invitation.");
+        return;
+      }
+      setInviteLink(new URL(result.path, window.location.origin).href);
+      setInviteEmail("");
+    } catch {
+      setInviteError("Could not create an invitation.");
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
   const [ugcSubmissions, setUgcSubmissions] = useState<UgcSubmission[] | null>(null);
   const [ugcReviewingId, setUgcReviewingId] = useState<string | null>(null);
 
@@ -189,7 +220,7 @@ export default function CampaignDetailPage() {
 
   function applySubmissionAsProductPhoto(submission: UgcSubmission) {
     onAdFormatChange("ugc");
-    setAdProductImageUrl(submission.media_url);
+    setAdProductImageUrl(new URL(submission.media_url, window.location.origin).href);
     setNote(`Using ${submission.submitter_name || "this submitter"}'s approved photo as the product image for a UGC concept.`);
   }
 
@@ -790,9 +821,19 @@ export default function CampaignDetailPage() {
             Real content a customer submitted with their own real consent — review it here, then use an approved
             photo as the input for a UGC-style concept above.
           </p>
-          <Link href={`/studio/campaigns/${id}/ugc-submit`} className="text-xs font-bold underline" style={{ color: KEBU.orange }}>
-            Share the submission link with customers →
-          </Link>
+          <form className="flex flex-wrap gap-2" onSubmit={createUgcInvite}>
+            <input type="email" required aria-label="Contributor email" placeholder="Contributor email"
+              value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
+            <button type="submit" disabled={inviteBusy} className="rounded-lg border px-3 py-2 text-sm">
+              {inviteBusy ? "Creating…" : "Create invitation"}
+            </button>
+          </form>
+          {inviteError && <p role="alert" className="text-sm">{inviteError}</p>}
+          {inviteLink && <label className="block text-xs">
+            Share this one-use link with the invited email. It expires in seven days.
+            <input type="url" readOnly value={inviteLink} aria-label="Invitation link"
+              onFocus={event => event.target.select()} className="block w-full rounded-lg border px-3 py-2 text-sm" />
+          </label>}
           {!ugcSubmissions || ugcSubmissions.length === 0 ? (
             <p className="text-sm" style={{ color: KEBU.muted }}>No submissions yet.</p>
           ) : (

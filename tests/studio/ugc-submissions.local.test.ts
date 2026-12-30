@@ -16,7 +16,7 @@ const owner = "11111111-1111-4111-8111-111111111111";
 const submitterA = "22222222-2222-4222-8222-222222222222";
 const submitterB = "33333333-3333-4333-8333-333333333333";
 
-async function openDb(): Promise<Db> {
+async function openDb(scoped = false): Promise<Db> {
   const { PGlite } = await import(pathToFileURL(resolve(root!, "dist/index.js")).href);
   const { pgcrypto } = await import(pathToFileURL(resolve(root!, "dist/contrib/pgcrypto.js")).href);
   const db: Db = new PGlite({ extensions: { pgcrypto } });
@@ -38,7 +38,20 @@ async function openDb(): Promise<Db> {
     create table public.studio_campaign_projects(id uuid primary key default gen_random_uuid(), owner_id uuid not null references auth.users(id), business_id uuid, title text not null default 'Campaign', design_ids uuid[] not null default '{}', created_at timestamptz default now(), updated_at timestamptz default now());
     insert into auth.users(id) values ('${owner}'), ('${submitterA}'), ('${submitterB}');
   `);
-  await db.exec(readFileSync(resolve("supabase/rollouts/studio-ugc-submissions.sql"), "utf8"));
+  if (scoped) {
+    await db.exec(`
+      create schema storage;
+      create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint);
+      create table storage.objects(bucket_id text);
+      alter table storage.objects enable row level security;
+      grant usage on schema storage to authenticated;
+      grant select on storage.objects to authenticated;
+      create policy broad_test_read on storage.objects for select to authenticated using (true);
+    `);
+  }
+  await db.exec(readFileSync(resolve(scoped
+    ? "supabase/migrations/20261229010003_scoped_ugc_intake.sql"
+    : "supabase/rollouts/studio-ugc-submissions.sql"), "utf8"));
   return db;
 }
 
@@ -102,5 +115,39 @@ describe.skipIf(!root)("studio_ugc_submissions rollout, through real RLS", () =>
     } finally {
       await db.close();
     }
+  });
+});
+
+describe.skipIf(!root)("scoped UGC invitation migration", () => {
+  it("consumes one invitation and isolates consent, review and private media", async () => {
+    const db = await openDb(true);
+    try {
+      const campaign = await db.query<{ id: string }>(
+        "insert into studio_campaign_projects(owner_id) values ($1) returning id", [owner],
+      );
+      const campaignId = campaign.rows[0]!.id;
+      const invitation = await db.query<{ id: string }>(
+        "insert into studio_ugc_invitations(campaign_id, invited_email) values ($1,'invited@example.test') returning id",
+        [campaignId],
+      );
+      const code = invitation.rows[0]!.id;
+      const submissionId = "44444444-4444-4444-8444-444444444444";
+      const object = campaignId + "/" + submissionId;
+      const accept = "select accept_studio_ugc_invitation($1,$2,$3,$4,$5,'Name','',$6,'image') as id";
+      const args = [code, campaignId, submitterA, "invited@example.test", submissionId, object];
+      await expect(asUser(db, submitterA, accept, args)).rejects.toMatchObject({ code: "42501" });
+      await db.exec("reset role; set role service_role");
+      expect((await db.query(accept, [code, campaignId, submitterB, "other@example.test", submissionId, object])).rows[0]?.id).toBeNull();
+      expect((await db.query(accept, args)).rows[0]?.id).toBe(submissionId);
+      expect((await db.query(accept, args)).rows[0]?.id).toBeNull();
+      await db.exec("reset role; insert into storage.objects values ('studio-ugc-private'), ('public-test')");
+      expect((await asUser(db, submitterB, "select id from studio_ugc_submissions")).rows).toEqual([]);
+      expect((await asUser(db, submitterA, "select consent_text, status, media_object_key from studio_ugc_submissions")).rows[0])
+        .toMatchObject({ status: "pending", media_object_key: object, consent_text: expect.stringContaining("permission") });
+      expect((await asUser(db, submitterA, "select bucket_id from storage.objects")).rows).toEqual([{ bucket_id: "public-test" }]);
+      await expect(asUser(db, owner, "update studio_ugc_submissions set consent_text='changed'")).rejects.toMatchObject({ code: "42501" });
+      expect((await asUser(db, owner, "update studio_ugc_submissions set status='approved', reviewed_by=$1 returning status", [owner])).rows)
+        .toEqual([{ status: "approved" }]);
+    } finally { await db.close(); }
   });
 });
