@@ -61,6 +61,7 @@ export const SECTION_TYPES = [
   "legally-blonde-hero",
   "kdirection-home",
   "kdirection-page",
+  "ouest-house",
   "editorial-cover",
   "crt-screen",
   "direction-grid",
@@ -109,7 +110,7 @@ export const themeSchema = z.object({
   currency: z.string().trim().max(8).optional(),
 });
 
-const safeHref = z
+export const safeHref = z
   .string()
   .trim()
   .max(300)
@@ -127,7 +128,7 @@ const safeHref = z
     { message: "Invalid URL" }
   );
 
-const imageUrl = z.union([
+export const imageUrl = z.union([
   z.literal(""),
   z.string().trim().url().max(2000),
   // Same-origin public assets (e.g. /templates/maylecor/portrait.jpg)
@@ -1492,6 +1493,41 @@ export const sectionPropsSchemas = {
     motionEnabled: z.boolean().optional().default(true),
     hidden: z.boolean().optional(),
     deviceOverrides: deviceOverridesSchema,
+  }),
+  /**
+   * OUEST — "The House" portal (brand/editorial home), first real slice of the
+   * sixth flagship acceptance project. See `lib/create/ouest-defaults.ts` for the
+   * full scope note: this is the manual-acceptance-project slice only, on the
+   * section-props model, not yet the KCD Editorial Canvas the full gate calls for.
+   */
+  "ouest-house": z.object({
+    brandName: z.string().trim().max(40).default("OUEST"),
+    kicker: z.string().trim().max(80).default("Indigenous African fashion"),
+    volumeLabel: z.string().trim().max(40).default("Volume 01 / Cloth"),
+    mission: z
+      .string()
+      .trim()
+      .max(400)
+      .default(
+        "OUEST is a living fashion magazine — editorial pages that turn, open onto real craft and real product, not a flattened scroll of photographs.",
+      ),
+    spreads: z
+      .array(
+        z.object({
+          tag: z.string().trim().max(60).default(""),
+          title: z.string().trim().max(120).default(""),
+          copy: z.string().trim().max(600).default(""),
+          sourceLabel: z.string().trim().max(80).optional(),
+          sourceHref: safeHref.optional(),
+          productLabel: z.string().trim().max(80).optional(),
+          productHref: safeHref.optional(),
+          heroImage: imageUrl.optional().default(""),
+          heroAlt: z.string().trim().max(160).optional().default(""),
+        }),
+      )
+      .max(12)
+      .default([]),
+    hidden: z.boolean().optional(),
   }),
   "kdirection-page": z.object({
     title: z.string().trim().min(1).max(120),

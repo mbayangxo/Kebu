@@ -219,7 +219,6 @@ export async function POST(req: NextRequest) {
         ? "Yande built a draft site from your words. Edit anything, then publish."
         : undefined,
       referenceWarnings,
-      ...(referenceWarnings?.length ? { styleReferenceWarnings: referenceWarnings } : {}),
       publicPathPreview: `/sites/${subdomain}`,
     },
     { status: 201 }

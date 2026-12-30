@@ -265,7 +265,7 @@ export function websiteAiConfigured(): boolean {
 }
 
 export async function generateWebsiteWithAi(brief: CreateWebsiteBrief, userId: string | null = null): Promise<
-  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean; styleReferenceWarnings?: string[]; referenceWarnings?: string[] }
+  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean; referenceWarnings?: string[] }
   | { ok: false; error: string; code: "AI_UNAVAILABLE" | "AI_GENERATION_FAILED"; status: 502 | 503 }
 > {
   const expanded = withPages(brief);
@@ -418,7 +418,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     let raw = await call(userPrompt);
     let validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: false, styleReferenceWarnings: referenceWarnings.length ? referenceWarnings : undefined, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: false, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
     }
 
     // One repair attempt
@@ -427,7 +427,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     );
     validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: true, styleReferenceWarnings: referenceWarnings.length ? referenceWarnings : undefined, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: true, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
     }
 
     return failed;

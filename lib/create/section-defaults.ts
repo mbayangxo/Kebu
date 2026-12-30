@@ -1,6 +1,7 @@
 import { defaultMaylecorHomeProps, defaultTrackListProps } from "./maylecor-defaults";
 import { defaultCutoutCollageProps } from "./legally-blonde-defaults";
 import { defaultKdirectionHomeProps, defaultKdirectionPageProps } from "./kdirection-defaults";
+import { defaultOuestHouseProps } from "./ouest-defaults";
 import { DEFAULT_HERO_PROPS } from "./schemas";
 import { NEW_HERO_HEIGHT } from "./hero-section";
 import type { z } from "zod";
@@ -161,6 +162,8 @@ export function defaultSectionProps(type: SectionType): Record<string, unknown> 
       return defaultKdirectionHomeProps();
     case "kdirection-page":
       return defaultKdirectionPageProps();
+    case "ouest-house":
+      return defaultOuestHouseProps();
     case "countdown":
       return {
         heading: "Offre limitée",
