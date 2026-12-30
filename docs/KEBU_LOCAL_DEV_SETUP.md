@@ -129,6 +129,36 @@ suite that hands off state between files via a JSON handoff path (confirmed by r
 passing all three D33 spec files in one command raced two of them against a handoff file the
 first test hadn't written yet).
 
+### A merge that combines two migration timelines can leave a long-running stack behind
+
+Confirmed while reconciling the 2026-12-30 Studio merge (ledger D61): `supabase start`'s "all
+committed migrations are applied" message is checked against whatever migration history the
+**already-running** stack has, not necessarily against every file this checkout now has. In a
+long-lived, multi-session sandbox, a stack started earlier (before a large merge landed 23 new
+migration files with timestamps *between* already-applied ones) stays exactly as migrated as it
+was — `supabase start` against an already-running container does not re-diff the full migration
+set. Symptom: a table/column from a just-merged migration is missing (`PGRST205 Could not find
+the table '...' in the schema cache`), even though `supabase/migrations/` clearly has the file.
+
+Diagnose with `supabase migration list` (compares local files to what is actually applied) or
+`supabase migration up`, which — correctly — refuses rather than silently skipping:
+
+```
+MigrationMissingRemoteError: Found local migration files to be inserted before the last
+migration on remote database. Rerun the command with --include-all flag to apply these
+migrations: <exact file paths>
+```
+
+Fix: `supabase migration up --include-all`, then reload PostgREST's schema cache (it does not
+auto-refresh when a migration lands outside its own startup sequence):
+
+```bash
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema';"
+```
+
+This is a long-running-stack artifact, not a defect in the merged migration set — a fresh
+`supabase start` (no prior container) applies every file in one pass with no manual step needed.
+
 ### A stray Supabase stack from an unrelated project can hold this repo's ports
 
 Confirmed in this sandbox while building this doc: a leftover `supabase_kong_<other-project>`

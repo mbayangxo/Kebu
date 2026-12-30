@@ -270,7 +270,7 @@ describe("Builder and Studio through the shared Yande transport", () => {
     const withRefs = createWebsiteBriefSchema.parse({ ...brief(), styleReferenceUrls: ["https://evil.example.com/x.jpg"] });
     replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(withRefs)) });
     const result = await generateWebsiteWithAi(withRefs, "owner");
-    expect(result).toMatchObject({ ok: true, usedAi: true, styleReferenceWarnings: ["A design reference was skipped — it is not a trusted Kebu upload."] });
+    expect(result).toMatchObject({ ok: true, usedAi: true, referenceWarnings: ["A design reference was skipped — it is not a trusted Kebu upload."] });
     // No images attached: the plain-string message shape every existing caller already sends.
     expect(typeof requests[0]!.messages[0]!.content).toBe("string");
     expect(requests[0]!.system).not.toContain("STYLE REFERENCE IMAGES ARE ATTACHED");
