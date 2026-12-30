@@ -171,15 +171,19 @@ console.log(await new SignJWT({role:"anon"}).setProtectedHeader({alg:"HS256"})
 JS
 )
   mode=(dev --webpack)
+  network_guard=()
   if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
     NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 \
       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
       NODE_OPTIONS=--max-old-space-size=6100 node node_modules/next/dist/bin/next build
     mode=(start)
+    network_guard=(--import "$PWD/scripts/require-loopback.mjs")
+    : > "$tmp/outbound-denials"
   fi
   env -i PATH="$PATH" HOME="$tmp" NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 KEBU_KCD_OPERATIONS=all KEBU_KCD_RENDER=all NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
-    SUPABASE_SERVICE_ROLE_KEY="$key" node node_modules/next/dist/bin/next "${mode[@]}" -H 127.0.0.1 -p 39004 >"$tmp/next.log" 2>&1 &
+    "KEBU_LOCAL_OUTBOUND_DENIAL_FILE=$tmp/outbound-denials" SUPABASE_SERVICE_ROLE_KEY="$key" \
+    node "${network_guard[@]}" node_modules/next/dist/bin/next "${mode[@]}" -H 127.0.0.1 -p 39004 >"$tmp/next.log" 2>&1 &
   nextpid=$!
   for _ in {1..90}; do
     if ! kill -0 "$nextpid" 2>/dev/null; then
@@ -207,4 +211,9 @@ if [[ "${KEBU_LOCAL_BUILDER_AUTH:-}" == 1 ]]; then
 fi
 if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
   KEBU_ROOM_DISPOSABLE=1 KEBU_STUDIO_ARCHIVE_CHECK="${storageExecutable:+1}" node scripts/verify-studio-browser-local.mjs
+  if [[ -s "$tmp/outbound-denials" ]]; then
+    echo "Manual Studio acceptance attempted a non-loopback app connection." >&2
+    exit 1
+  fi
+  echo "PASS manual Studio lifecycle with AI credentials absent and non-loopback app connections blocked"
 fi

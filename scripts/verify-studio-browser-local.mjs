@@ -157,7 +157,8 @@ async function verifyArchive(){
     await expect(reopened.getByRole("main").getByRole("heading",{name:title,exact:true})).toBeVisible();
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
     await reopened.getByRole("link",{name:"Open source board and reference archive",exact:true}).click();
-    await expect(reopened.getByRole("heading",{name:title,exact:true})).toBeVisible();
+    await reopened.waitForURL(url=>url.pathname==="/studio/director" && url.searchParams.get("board")===board.id);
+    await expect(reopened.getByRole("heading",{name:title,level:2,exact:true})).toBeVisible();
     const linkedFile=await reopened.request.get(download);
     assert.equal(linkedFile.status(),200);
     assert.deepEqual(await linkedFile.body(),original);
