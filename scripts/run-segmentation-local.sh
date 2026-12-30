@@ -6,8 +6,12 @@ export KEBU_RUN_SEGMENTATION_MODEL_TESTS=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREAD
 for file in Xenova/modnet/onnx/model.onnx Xenova/slimsam-77-uniform/onnx/{vision_encoder,prompt_encoder_mask_decoder}.onnx onnx-community/BiRefNet_lite-ONNX/onnx/model_fp16.onnx; do
   test -s "$KEBU_SEGMENTATION_MODEL_CACHE_DIR/$file" || { echo "Missing local weight: $file"; exit 1; }
 done
+if [[ -z "${KEBU_JEMALLOC_PATH:-}" ]] && command -v ldconfig >/dev/null; then
+  KEBU_JEMALLOC_PATH=$(ldconfig -p | awk '$1 == "libjemalloc.so.2" && !found { print $NF; found = 1 }')
+fi
 if [[ -n "${KEBU_JEMALLOC_PATH:-}" ]]; then
   test -r "$KEBU_JEMALLOC_PATH" || exit 1
+  echo "Using system jemalloc for the pinned segmentation models."
   export LD_PRELOAD="$KEBU_JEMALLOC_PATH" MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0,narenas:2
 fi
 status=0

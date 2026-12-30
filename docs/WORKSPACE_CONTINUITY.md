@@ -2,11 +2,11 @@
 
 ## Reproduce the disposable development gates
 
-Start from `work/codex-reconciliation-dec26` in `mbayangxo/Kebu` and run `npm run workspace:check` before editing. If standard Git HTTPS works, use a regular clone. If the executor uses a trusted proxy CA, set `KEBU_GIT_CA_FILE` to its readable certificate bundle. In Codex that bundle may be exported as `CODEX_PROXY_CERT`.
+Start integration work on `work/studio-integration-dec29` in `mbayangxo/Kebu` and run `npm run workspace:check` before editing. Codex owns this shared integration branch. If standard Git HTTPS works, use a regular clone. If the executor uses a trusted proxy CA, set `KEBU_GIT_CA_FILE` to its readable certificate bundle. In Codex that bundle may be exported as `CODEX_PROXY_CERT`.
 
 ```sh
 git -c "http.sslCAInfo=$KEBU_GIT_CA_FILE" clone --no-tags \
-  --branch work/codex-reconciliation-dec26 https://github.com/mbayangxo/Kebu.git Kebu
+  --branch work/studio-integration-dec29 https://github.com/mbayangxo/Kebu.git Kebu
 cd Kebu
 git config --local http.sslCAInfo "$KEBU_GIT_CA_FILE"
 npm run workspace:check
@@ -16,7 +16,7 @@ The certificate setting keeps TLS verification enabled. Release authority stays 
 
 Run `npm run local:setup` on non-root Linux x86-64 with Node 24, Python 3.11+, Bubblewrap user namespaces, GNU tar, unzip, curl, OpenSSL, and Chromium system libraries. The command installs lockfile dependencies and the pinned PostgreSQL, GoTrue, Storage, PostgREST, Realtime schema, Chromium, and ONNX models. It caches the runtime outside the checkout. Export `KEBU_LOCAL_RUNTIME_DIR` to use another writable cache with several GiB available. Use the same setting for setup and verification.
 
-Run `npm run local:verify` for the full sequence or pass `-- foundation`, `-- segmentation`, or `-- studio` for a focused rerun. Foundation uses a fresh loopback-only database, real signing and RLS, real file-backed Storage, and the authenticated Studio-to-Builder journey in Chromium. Run it serially in a checkout without application dotenv files. Segmentation loads the pinned weights from the local cache. Studio runs the native PostgreSQL and PGlite regression suite. Canonical promotion requires the outstanding integration gates to pass.
+Run `npm run local:verify` for the full sequence or pass `-- foundation`, `-- segmentation`, or `-- studio` for a focused rerun. Foundation uses a fresh loopback-only database, real signing and RLS, real file-backed Storage, and the authenticated Studio-to-Builder journey in Chromium. Run it serially in a checkout without application dotenv files. Segmentation loads the pinned weights from the local cache and uses the installed system jemalloc when available. Set `KEBU_JEMALLOC_PATH` if the allocator is outside the dynamic linker cache. Run BiRefNet separately from compiler and test workers to leave memory for the original model and quality thresholds. Studio runs the native PostgreSQL and PGlite regression suite. Canonical promotion requires the outstanding integration gates to pass.
 
 ## December 28 — recovery execution and permanent collaboration protocol
 
