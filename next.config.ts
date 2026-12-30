@@ -26,6 +26,16 @@ const nextConfig: NextConfig = {
     ],
     "/api/generation/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
     "/api/cron/creative-generation": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    // The child imports TypeScript through Node and loads the target's native ONNX binding.
+    // Turbopack traces the worker entry point without following those child-process imports.
+    "/api/create/segment/salient": [
+      "./scripts/run-salient-segmentation-worker.mjs",
+      "./lib/create/segmentation-birefnet-core.ts",
+      "./node_modules/onnxruntime-node/package.json",
+      "./node_modules/onnxruntime-node/dist/**/*.js",
+      `./node_modules/onnxruntime-node/bin/napi-v6/${process.platform}/${process.arch}/**/*`,
+      "./node_modules/onnxruntime-common/dist/cjs/**/*",
+    ],
     // Real server-side video render: bundle the statically-linked ffmpeg/ffprobe
     // binaries into this route's deployed function (same class of fix as the
     // @sparticuz/chromium entries above — Next's output file tracing only follows
