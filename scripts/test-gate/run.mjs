@@ -103,6 +103,11 @@ function runRegression(pathFilters) {
   if (isolatedTimingSuites.some(file => !timingFiles.has(file))) {
     throw new Error("A required timing suite was not discovered.");
   }
+  for (const suite of timing.testResults) {
+    if (!suite.assertionResults.length || suite.assertionResults.some(assertion => !["passed", "failed"].includes(assertion.status))) {
+      throw new Error(`A required timing check did not run in ${relative(ROOT, suite.name)}. Check that the bundled FFmpeg and FFprobe run.`);
+    }
+  }
 
   console.log("Running remaining regression suites.");
   const remaining = runVitestJson([...pathFilters, ...isolatedTimingSuites.flatMap(file => ["--exclude", file])]);

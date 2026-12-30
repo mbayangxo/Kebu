@@ -5,6 +5,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { requireUser } from "@/lib/create/auth";
 import { boardFromRow } from "@/lib/studio/creative-director";
 import { yandeConfigured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { suggestYandeCreativeEdit } from "@/lib/yande/creative-tools";
 import "@/lib/yande/creative-tools-registry";
 
@@ -44,6 +45,9 @@ export async function POST(req: Request, { params }: Params) {
   // Checked only AFTER the real access check above succeeds, so an unauthorized caller never
   // learns whether Yandé is configured in this environment.
   if (!yandeConfigured()) return json({ error: "Yande is not connected to an AI provider in this environment." }, 503);
+
+  const ai = await isAiEnabledForCaller({ supabase, userId: user.id, requireConfirmedPreference: true });
+  if (!ai.enabled) return json({ error: "Confirm AI is enabled in Account settings to use Yandé." }, 403);
 
   try {
     const result = await suggestYandeCreativeEdit({

@@ -26,6 +26,8 @@ vi.mock("@/lib/create/brand-brain", async () => {
 import { GET as getBoards, POST as createBoard, PATCH as appendItem } from "@/app/api/studio/creative-director/boards/route";
 import { POST as analyzeBoard } from "@/app/api/studio/creative-director/analyze/route";
 import { POST as proposeBoard } from "@/app/api/studio/creative-director/propose/route";
+import { POST as suggestConcept } from "@/app/api/studio/creative-director/boards/[id]/suggest-concept/route";
+import { POST as suggestAnnotation } from "@/app/api/studio/creative-director/boards/[id]/suggest-annotation/route";
 
 const userId = "owner-1";
 const boardId = "11111111-1111-4111-8111-111111111111";
@@ -123,10 +125,18 @@ describe("Creative Director inspiration analysis route (TAAR receiving side, rea
 
   it("blocks provider requests for a disabled account while allowing manual board creation", async () => {
     isAiEnabledForCaller.mockResolvedValue({ enabled: false, scope: "account" });
-    const row = { id: boardId, owner_id: userId, business_id: null, title: "Manual board", items: [] };
-    requireUser.mockResolvedValue({ supabase: { from: () => fakeTable({ insertResult: { data: row, error: null } }) }, user: { id: userId } });
+    const row = { id: boardId, owner_id: userId, business_id: null, title: "Manual board", items: [{ kind: "note", text: "Manual direction" }] };
+    requireUser.mockResolvedValue({
+      supabase: { from: () => fakeTable({ insertResult: { data: row, error: null }, maybeSingleResult: { data: row, error: null } }) },
+      user: { id: userId },
+    });
     expect((await analyzeBoard(post("/api/studio/creative-director/analyze", { items: realItems }))).status).toBe(403);
     expect((await proposeBoard(post("/api/studio/creative-director/propose", { brief: "Light from a harbour at dusk" }))).status).toBe(403);
+    const boardPath = `/api/studio/creative-director/boards/${boardId}`;
+    const params = { params: Promise.resolve({ id: boardId }) };
+    const suggestion = { instruction: "Explore a cooler palette" };
+    expect((await suggestConcept(post(`${boardPath}/suggest-concept`, suggestion), params)).status).toBe(403);
+    expect((await suggestAnnotation(post(`${boardPath}/suggest-annotation`, suggestion), params)).status).toBe(403);
     expect(yandeStructured).not.toHaveBeenCalled();
     expect(isAiEnabledForCaller).toHaveBeenCalledWith(expect.objectContaining({ userId, requireConfirmedPreference: true }));
     expect((await createBoard(post("/api/studio/creative-director/boards", { title: "Manual board", items: [] }))).status).toBe(201);
