@@ -283,6 +283,7 @@ export const DEVICE_OVERRIDE_KEYS: Partial<Record<string, readonly string[]>> = 
   "maylecor-home": ["artistName"],
   "maylecor-music": ["artistName"],
   "kdirection-page": ["title", "subtitle", "body"],
+  "ouest-house": ["brandName", "kicker", "volumeLabel", "mission", "spreads"],
   /** Utility / overlay sections — basic show/hide per device only. */
   map: ["heading", "address"],
   events: ["heading", "items"],

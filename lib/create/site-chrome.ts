@@ -86,7 +86,7 @@ export function extractSiteChromeFromSections(
 /** Flagship layouts embed their own nav — skip universal chrome. */
 export function projectUsesEmbeddedNav(sectionTypes: string[]): boolean {
   return sectionTypes.some((t) =>
-    ["maylecor-home", "legally-blonde-hero", "kdirection-home", "kdirection-page"].includes(t),
+    ["maylecor-home", "legally-blonde-hero", "kdirection-home", "kdirection-page", "ouest-house"].includes(t),
   );
 }
 
