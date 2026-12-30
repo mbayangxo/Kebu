@@ -1,4 +1,4 @@
-# Kebu Bidirectional MCP Investigation (D50/D51)
+# Kebu Bidirectional MCP Investigation (D53/D54)
 
 **Extends the real, existing MCP server at `app/api/mcp/route.ts` — does not build a second one.** Per the Phase A dependency-matrix audit's own finding (`docs/KEBU_AI_NATIVE_DEPENDENCY_MATRIX_2026-12-29.md` §3): a real, working, hand-rolled JSON-RPC-over-HTTP MCP server already shipped on canonical, quietly, inside a docs-titled commit, with zero ledger row and zero mention in any "what's already real" inventory. This document is that ledger row's full writeup, for both directions the directive asked about.
 
@@ -13,7 +13,7 @@ Searched `modelcontextprotocol.io` directly rather than relying on training data
 
 **Kebu's server speaks 2024-11-05** — two full major revisions behind. This is disclosed honestly in the server's own `GET` discovery response (`specGapNotes`) rather than silently claimed away; see §3.
 
-## 2. The SERVER direction — real, already shipped, extended this round (D50)
+## 2. The SERVER direction — real, already shipped, extended this round (D53)
 
 ### 2.1 What existed before this round
 
@@ -45,7 +45,7 @@ Before this round: **zero audit trail of any kind.** Every call, successful or n
 
 Cross-checked directly: the MCP server's 22 tools (projects/products/orders/customers/businesses/analytics/subscribers/discounts/sections/users) and D32's 12 creative capabilities (parallax/canvas/interaction_action/immersive_space/timeline/creative_director_concept/creative_director_annotation/motion/rich_text/preset_apply/brand_brain_apply/experience_dna) **do not overlap at all** — the MCP server is business-data CRUD; D32 is Yandé's own in-product creative-tool registry, called from Builder/Studio inspector routes, never from MCP. Exposing D32's capabilities *through* MCP (so an external MCP client like Claude Code could conversationally drive Builder's own creative tools) is real, scoped future work, not started this round — flagged in §5, not silently assumed done.
 
-## 3. The CLIENT direction — confirmed completely absent, foundation built this round (D51)
+## 3. The CLIENT direction — confirmed completely absent, foundation built this round (D54)
 
 Confirmed before writing anything: grepped the whole tree for `McpClient`/`mcpClient`/any MCP transport-connection code — the only hit anywhere was the server route itself. No MCP client SDK (official or otherwise) is a dependency.
 
