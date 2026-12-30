@@ -1336,6 +1336,7 @@ export const sectionPropsSchemas = {
             rotate: z.number().min(-45).max(45).optional().default(0),
             zIndex: z.number().int().min(1).max(80).optional().default(12),
             parallaxRole: z.enum(["city", "figure", "none"]).optional().default("none"),
+            /** `outline` (real silhouette-following decorative outline + optional shadow, works for both image cutouts and text) comes from collageTextFields.shape below. */
             ...collageTextFields.shape,
           }),
         )

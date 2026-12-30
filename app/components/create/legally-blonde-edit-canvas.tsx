@@ -3,6 +3,8 @@ import { CollageVideoLayer } from "./collage-video-layer";
 import { collageVideosSchema } from "@/lib/create/collage-video";
 import { CollageTextLayer } from "./collage-text-layer";
 import type { CollageText } from "@/lib/create/collage-text";
+import type { OutlineStyle } from "@/lib/create/outline-style";
+import { useSilhouetteOutlineFilter, outlineFilterStyle } from "./silhouette-outline";
 
 /**
  * Shopify-style May Lecor / Legally Blonde canvas.
@@ -117,6 +119,7 @@ type ExtraCut = Partial<CollageText> & {
   rotate?: number;
   zIndex?: number;
   parallaxRole?: "city" | "figure" | "none";
+  outline?: OutlineStyle;
 };
 
 type UploadTarget =
@@ -727,6 +730,7 @@ export function LegallyBlondeEditCanvas({
                 heightScale={heightScales[cut.id] ?? 1}
                 crop={crops[cut.id] ?? 0}
                 onSnapGuide={setSnapGuide}
+                outline={cut.outline}
               />
             );
           })}
@@ -910,6 +914,7 @@ function CutoutChip({
   onToggleLock,
   onHide,
   onSnapGuide,
+  outline,
 }: {
   editable?: boolean;
   slot: EditableCutoutSlot;
@@ -967,9 +972,11 @@ function CutoutChip({
   onToggleLock?: () => void;
   onHide?: () => void;
   onSnapGuide?: (guide: { x: boolean; y: boolean }) => void;
+  outline?: OutlineStyle;
 }) {
   const moved = useRef(false);
   const sourceRef = useRef<HTMLDivElement>(null);
+  const { filterId: outlineFilterId, defs: outlineDefs } = useSilhouetteOutlineFilter(outline);
   const frameRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<HTMLElement | null>(null);
@@ -1336,12 +1343,13 @@ function CutoutChip({
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {outlineDefs}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slot.src}
               alt={slot.label}
               className="pointer-events-none absolute max-w-none select-none"
-              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center" }}
+              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...outlineFilterStyle(outlineFilterId) }}
               draggable={false}
             />
           </div>
