@@ -5,7 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const roots: string[] = [];
-const baseline = "work/kebu-completion-audit-oct13";
+// Must match the script's own `canonical` constant exactly — a prior authoritative-branch
+// rename (work/kebu-completion-audit-oct13 -> work/kebu-creative-integration-candidate) updated
+// the script but left this fixture's name stale, silently breaking every test in this file (the
+// very first git fetch inside the script, for a ref this fixture never created, throws a real
+// exec error that the script's own outer catch turns into its generic fallback message —
+// confirmed by direct reproduction, not assumed).
+const baseline = "work/kebu-creative-integration-candidate";
 const script = path.resolve("scripts/check-workspace-checkpoint.mjs");
 describe("workspace recovery guard", { timeout: 30000 }, () => {
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })));
