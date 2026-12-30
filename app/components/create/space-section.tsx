@@ -316,7 +316,7 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
  * close button — never the content itself, which the embedding site
  * supplies (a form, a generated document, a checkout, anything).
  */
-function SpaceOverlayPanel({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) {
+export function SpaceOverlayPanel({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus(); }, []);
   return (

@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { screeningRoom, type ImmersiveSpace } from "@/lib/create/immersive-space";
 import { canUseWebGL } from "@/app/components/create/immersive-space-stage";
 import { InteractiveGallery } from "@/app/components/create/interactive-gallery";
-import { resolveSectionSpace } from "@/app/components/create/space-section";
+import { resolveSectionSpace, SpaceOverlayPanel } from "@/app/components/create/space-section";
+import { ScreeningReservation, ScreeningPassDownload, screeningEventKey } from "@/app/components/create/screening-reservation";
+import { RegistrationPassQR } from "@/app/components/create/registration-pass-qr";
+import { registrationConfirmationCode, registrationSeat, type RegistrationValues } from "@/lib/create/space-registration";
 import "./space-section.css";
 import "./television-room.css";
 
@@ -40,6 +43,14 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
   const [on, setOn] = useState(true);
   const [tuning, setTuning] = useState(false);
   const [group, setGroup] = useState("");
+  // A real, per-visitor screening reservation (ledger D26/D27 — proves
+  // the registration/pass primitive generic by actual reuse at a
+  // second real site, not only K-Direction's cabin). Scoped by whichever
+  // film is showing when the panel opens, reset when it closes.
+  const [reserving, setReserving] = useState(false);
+  const [reservedFilm, setReservedFilm] = useState("");
+  const [reservation, setReservation] = useState<RegistrationValues | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
   const digits = useRef<{ value: string; timer: number }>({ value: "", timer: 0 });
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const tuneTimer = useRef(0);
@@ -160,6 +171,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
       <div className="kebu-space-tools">
         <button type="button" aria-pressed={on} onClick={() => { stopFilm(); setOn((v) => !v); }}>{on ? "Power off" : "Power on"}</button>
         <button type="button" onClick={() => { stopFilm(); setMode("flat"); }}>Flat view</button>
+        {on ? <button type="button" onClick={() => { setReservedFilm(current.alt || `Channel ${n + 1}`); setReserving(true); }}>Reserve a seat for this screening</button> : null}
       </div>
       <div className="kebu-space-console">
         <div key={on ? current.src : "off"} aria-live="polite">
@@ -209,6 +221,39 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
         </details>
         <p className="kebu-tv-hint">Tip: type a channel number, or press + and −. Drag to look around.</p>
       </div>
+      {reserving ? (
+        <SpaceOverlayPanel
+          label={reservation ? `Screening ticket: ${reservation.name}, ${reservedFilm}` : "Reserve a seat for this screening"}
+          onDismiss={() => { setReserving(false); setReservation(null); setReceipt(null); }}
+        >
+          {reservation ? (
+            <aside className="tv-pass" aria-label={`Screening ticket: ${reservation.name}, ${reservedFilm}`}>
+              <div className="tv-pass-main">
+                <small>Screening ticket · NDAOAN House</small>
+                <strong>{reservation.name}</strong>
+                <dl>
+                  <div><dt>Film</dt><dd>{reservedFilm}</dd></div>
+                  <div><dt>Seat</dt><dd>{registrationSeat({ name: reservation.name!, film: reservedFilm })}</dd></div>
+                </dl>
+                <ScreeningPassDownload name={reservation.name!} film={reservedFilm} />
+                {receipt && <RegistrationPassQR event={screeningEventKey(reservedFilm)} receipt={receipt} />}
+              </div>
+              <div className="tv-pass-stub" aria-hidden="true">
+                <span>{registrationConfirmationCode({ name: reservation.name!, film: reservedFilm })}</span>
+                <i />
+              </div>
+            </aside>
+          ) : (
+            <aside className="tv-pass" aria-label="Reserve a seat for this screening">
+              <div className="tv-pass-main">
+                <small>Screening ticket · NDAOAN House</small>
+                <strong>Reserve your seat for {reservedFilm}</strong>
+                <ScreeningReservation film={reservedFilm} onPass={(values, r) => { setReservation(values); setReceipt(r); }} />
+              </div>
+            </aside>
+          )}
+        </SpaceOverlayPanel>
+      ) : null}
     </section>
   );
 }
