@@ -174,9 +174,12 @@ JS
   mode=(dev --webpack)
   network_guard=()
   if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
+    # Run the full compiler before bundling to bound peak memory on local executors.
+    NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next typegen
+    NODE_OPTIONS=--max-old-space-size=4600 node node_modules/typescript/bin/tsc --noEmit --incremental false
     NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 \
       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
-      KEBU_LOCAL_TYPECHECK_CLI=1 NODE_OPTIONS=--max-old-space-size=4600 node node_modules/next/dist/bin/next build
+      KEBU_LOCAL_TYPES_VERIFIED=1 node node_modules/next/dist/bin/next build
     mode=(start)
     network_guard=(--import "$PWD/scripts/require-loopback.mjs")
     : > "$tmp/outbound-denials"
