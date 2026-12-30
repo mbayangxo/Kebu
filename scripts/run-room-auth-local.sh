@@ -174,12 +174,9 @@ JS
   mode=(dev --webpack)
   network_guard=()
   if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
-    # Run the full compiler before bundling to bound peak memory on local executors.
-    NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next typegen
-    NODE_OPTIONS=--max-old-space-size=4600 node node_modules/typescript/bin/tsc --noEmit --incremental false
     NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL=http://127.0.0.1:39003 \
       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:39003 NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon" \
-      KEBU_LOCAL_TYPES_VERIFIED=1 node node_modules/next/dist/bin/next build
+      KEBU_LOCAL_SEPARATE_TYPECHECK=1 node node_modules/next/dist/bin/next build
     mode=(start)
     network_guard=(--import "$PWD/scripts/require-loopback.mjs")
     : > "$tmp/outbound-denials"
@@ -215,6 +212,22 @@ if [[ "${KEBU_LOCAL_BUILDER_AUTH:-}" == 1 ]]; then
 fi
 if [[ "${KEBU_STUDIO_BROWSER:-}" == 1 ]]; then
   KEBU_ROOM_DISPOSABLE=1 KEBU_STUDIO_ARCHIVE_CHECK="${storageExecutable:+1}" node scripts/verify-studio-browser-local.mjs
+  KEBU_TEST_BASE_URL=http://127.0.0.1:39003 KEBU_TEST_SUPABASE_URL=http://127.0.0.1:39003 \
+    KEBU_TEST_SUPABASE_SERVICE_ROLE_KEY="$key" KEBU_TEST_SUPABASE_ANON_KEY="$anon" node --input-type=module <<'JS'
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { localSupabaseGateway } from "./scripts/room-browser-local.mjs";
+const proxy = await localSupabaseGateway(true);
+try {
+  const tests = spawn(process.execPath, ["node_modules/vitest/vitest.mjs", "run",
+    "tests/create/registration-persistence.local.test.ts", "--maxWorkers=1"], { stdio: "inherit" });
+  const [code] = await once(tests, "exit");
+  process.exitCode = code ?? 1;
+} finally {
+  proxy.closeAllConnections();
+  proxy.close();
+}
+JS
   if [[ -s "$tmp/outbound-denials" ]]; then
     echo "Manual Studio acceptance attempted a non-loopback app connection." >&2
     exit 1

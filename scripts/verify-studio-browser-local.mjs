@@ -243,10 +243,11 @@ async function verifyArchive(){
       const upload=campaignApi+"/ugc-submissions/upload";
       const multipart={
         invite:inviteUrl.searchParams.get("invite"),
-        name:"Local contributor",contact:"",
+        name:"Local contributor",
         file:{name:"reference.png",mimeType:"image/png",buffer:frame},
       };
-      assert.equal((await stranger.request.post(upload,{headers,multipart:{...multipart,consent:"yes"}})).status(),404);
+      const wrongAccount=await stranger.request.post(upload,{headers,multipart:{...multipart,consent:"yes"}});
+      assert.equal(wrongAccount.status(),404,(await wrongAccount.json()).error);
       assert.equal((await contributor.request.post(upload,{headers,multipart})).status(),400);
 
       await contributor.goto(inviteUrl.href);
@@ -259,8 +260,9 @@ async function verifyArchive(){
         contributor.waitForResponse(res=>new URL(res.url()).pathname===upload && res.request().method()==="POST"),
         contributor.getByRole("button",{name:"Submit",exact:true}).click(),
       ]);
-      assert.equal(submission.status(),201);
-      const {id:submissionId}=await submission.json();
+      const submissionResult=await submission.json();
+      assert.equal(submission.status(),201,submissionResult.error);
+      const {id:submissionId}=submissionResult;
       await expect(contributor.getByRole("heading",{name:"Thank you!"})).toBeVisible();
       assert.equal((await contributor.request.post(upload,{headers,multipart:{...multipart,consent:"yes"}})).status(),404);
 

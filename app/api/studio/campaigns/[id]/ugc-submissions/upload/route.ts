@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     contact: z.string().trim().max(200),
     consent: z.literal("yes"),
   }).safeParse({
-    invite: form.get("invite"), name: form.get("name"), contact: form.get("contact"), consent: form.get("consent"),
+    invite: form.get("invite"), name: form.get("name") ?? "", contact: form.get("contact") ?? "", consent: form.get("consent"),
   });
   if (!input.success) return NextResponse.json({ error: "An invitation and explicit consent are required." }, { status: 400 });
   const admin = createAdminClient();

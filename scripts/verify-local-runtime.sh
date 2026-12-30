@@ -47,6 +47,9 @@ if [[ "$phase" == all || "$phase" == foundation ]]; then
     "KEBU_LOCAL_STORAGE_EXECUTABLE=$runtime/bin/storage" bash scripts/run-room-auth-local.sh || status=1
   "${local_env[@]}" bash scripts/run-template-rest-local.sh || status=1
   "${local_env[@]}" node scripts/verify-cutout-reopen-local.mjs || status=1
+  # Check the complete project and generated route types after the local services stop.
+  "${local_env[@]}" NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next typegen || status=1
+  "${local_env[@]}" NODE_OPTIONS=--max-old-space-size=4600 node node_modules/typescript/bin/tsc --noEmit --incremental false || status=1
 fi
 if [[ "$phase" == all || "$phase" == segmentation ]]; then
   "${local_env[@]}" bash scripts/run-segmentation-local.sh || status=1

@@ -32,7 +32,7 @@ async function post(body: unknown) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await res.json(), verification: res.headers.get("X-Kebu-Verification") };
 }
 
 describe.skipIf(!configured)("registration persistence (real local Supabase + real next dev)", () => {
@@ -130,21 +130,26 @@ describe.skipIf(!configured)("registration persistence (real local Supabase + re
     expect(reg?.identity_digest).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("the verification page resolves a real receipt to the registrant's own submitted fields (QR/physical-event verification path)", async () => {
+  it("a public verification reference confirms an active registration without exposing personal data or the receipt", async () => {
     const receipt = randomUUID();
-    await post({ event, receipt, answers: { name: "Heidi Example" } });
-    const res = await fetch(`${BASE_URL}/verify/${encodeURIComponent(event)}/${encodeURIComponent(receipt)}`);
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("Valid pass");
-    expect(html).toContain("Heidi Example");
+    const { verification } = await post({ event, receipt, answers: { name: "Heidi Example" } });
+    expect(verification).toMatch(/^[0-9a-f-]{36}$/);
+    expect(verification).not.toBe(receipt);
+    const response = await fetch(`${BASE_URL}/verify/${event}/${verification}`);
+    expect(response.status).toBe(200);
+    const message = await response.text();
+    expect(message).toBe("Registration confirmed.");
+    expect(message).not.toContain("Heidi Example");
+    expect(message).not.toContain(receipt);
+
+    const formerReceiptLink = await fetch(`${BASE_URL}/verify/${event}/${receipt}`);
+    expect(formerReceiptLink.status).toBe(404);
+    expect(await formerReceiptLink.text()).toBe("Registration unavailable or revoked.");
   });
 
-  it("the verification page reports an unknown receipt as not found, never as valid", async () => {
-    const res = await fetch(`${BASE_URL}/verify/${encodeURIComponent(event)}/${randomUUID()}`);
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("Pass not found");
-    expect(html).not.toContain("Valid pass");
+  it("the verification page rejects an unknown reference", async () => {
+    const response = await fetch(`${BASE_URL}/verify/${event}/${randomUUID()}`);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("Registration unavailable or revoked.");
   });
 });
