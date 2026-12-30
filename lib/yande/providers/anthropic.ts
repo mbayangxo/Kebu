@@ -98,7 +98,10 @@ export const anthropicProvider: YandeProvider = {
         model: req.model,
         max_tokens: req.maxTokens,
         system: req.system,
-        messages: [{ role: "user", content: `DATA\n${JSON.stringify(req.data)}` }],
+        messages: [{ role: "user", content: req.images?.length ? [
+          ...req.images.map(image => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
+          { type: "text", text: `DATA\n${JSON.stringify(req.data)}` },
+        ] : `DATA\n${JSON.stringify(req.data)}` }],
         tools: [
           {
             name: req.toolName,
