@@ -29,7 +29,14 @@ function deterministicHash(seed: string, multiplier: number): number {
   return h;
 }
 
-function registrationKey(values: RegistrationValues): string {
+/**
+ * The canonical, order-independent key string for a set of registration
+ * values — the single source of truth every derived identifier (the
+ * confirmation code, the seat, and the server-only identity digest in
+ * `registration-identity.ts`) is computed from, so "the same registrant"
+ * always means the same thing everywhere.
+ */
+export function registrationKey(values: RegistrationValues): string {
   return Object.keys(values).sort().map((k) => `${k}=${values[k]}`).join("&");
 }
 
