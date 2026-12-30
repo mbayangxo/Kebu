@@ -1,5 +1,17 @@
 # Kebu — Implementation Status
 
+## December 29 — Studio handoff and provider-free local acceptance
+
+The repository-managed Linux setup restored the pinned PostgreSQL, GoTrue, PostgREST, Storage, Realtime schema, Chromium and offline model files from a fresh checkout. Git used the executor's trusted CA with TLS verification enabled. The verified Studio snapshot is `c36f3499`. The integration rehearsal at canonical `ae7d8892` had eight conflicts in Builder and shared files, so canonical promotion remains gated.
+
+The disposable foundation replayed 281 Kebu migrations. The production build and TypeScript passed. Local testing passed 32 Builder authorization tests, 10 Marketplace PostgREST tests and a 94-test security and engineering gate. Chromium passed signed-in Studio save and reopen, editable Builder import, fresh sign-in, publish, republish and version restoration. Separate cutout checks passed at 390, 820 and 1440 pixels.
+
+Creative Director now creates a Campaign draft with its brief and source-board link. The authenticated browser workflow verified original and frame bytes, retained decisions, reopening the correct board and denial to a second account. The disposable app ran without AI credentials and rejected non-loopback Node connections. The manual journey completed with zero denied app connection attempts. This is the first Studio AI-independence acceptance slice. Account, workspace and project policy controls and department-wide coverage remain open.
+
+BiRefNet investigation reproduced a SIGKILL with a kernel OOM counter increase when its ONNX CPU memory arena was enabled. With the arena disabled, observed peak on the gown was approximately 6.3 GiB RSS. The worker checks available memory and admits one inference at a time per process. All six pinned offline model tests passed after the runtime restoration. Separate cold runs of the production worker returned the same 400 × 277 gown mask in 31.5 and 32.9 seconds on the restored executor. The original 45-second deadline and quality assertions were preserved. The earlier executor's best diagnostic run took 47.47 seconds.
+
+The full native regression uses `node scripts/run-local-postgres-tests.mjs --integrity --maxWorkers=2`. The campaign A/B and UGC routes returned 503 in the initial guarded browser run because their tables were staged outside executable migrations. UGC intake remains subject to a tenant-scoped invitation and review boundary. Keep the existing hosted migration and deployment restrictions in effect.
+
 ## December 28 — repository-managed runtime and Builder offline saves
 
 The recovery branch incorporated the canonical roadmap and D45 documentation updates through `5e9b0ff`. The workspace gate uses fully qualified remote refs and an atomic fetch. It rejected a stale checkout with a shadowing local tag and caught both concurrent canonical updates.
