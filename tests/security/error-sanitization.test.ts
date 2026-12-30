@@ -179,7 +179,7 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
     const reason =
       "re-thrown into this file's single top-level catch, which already runs the message through sanitizeApiError before it reaches the client (see the `const msg = sanitizeApiError(...)` line)";
     return [
-      356, 366, 378, 392, 401, 412, 424, 430, 447, 456, 474, 490, 504, 517, 545, 555, 567, 579, 590, 607, 620, 628,
+      646, 656, 668, 682, 691, 702, 714, 720, 737, 746, 764, 780, 794, 807, 835, 845, 857, 869, 880, 897, 910, 918,
     ].map((line) => ({ line, reason }));
   })(),
 };
