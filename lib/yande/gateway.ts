@@ -93,6 +93,13 @@ async function recordInteraction(entry: {
 
 export type YandeChatResult = { reply: string; model: string; inputTokens: number; outputTokens: number; sources?: { url: string; title: string }[]; webStatus?: "cited" | "unavailable" | "not_used" };
 
+/** A reference image attached to one chat call — same shape as lib/generation/provider.ts's ReviewImage, so both pipelines speak one image format. */
+export type YandeChatImage = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+
+export type YandeImage = YandeChatImage;
+const MAX_CHAT_IMAGES = 3;
+const MAX_CHAT_IMAGE_BASE64_BYTES = 1_500_000;
+
 /** Free-text chat — the shape the site-wide Yande assistant uses. */
 export async function yandeChat(opts: {
   feature: string;
@@ -100,6 +107,16 @@ export async function yandeChat(opts: {
   systemPrompt: string;
   userMessage: string;
   history?: { role: "user" | "assistant"; content: string }[];
+  /**
+   * Multimodal references (e.g. an owner-uploaded screenshot or mood image)
+   * attached to the user turn. Bounded to MAX_CHAT_IMAGES at
+   * MAX_CHAT_IMAGE_BASE64_BYTES each — unmetered base64 input would blow
+   * past assertInputSize's plain-text budget immediately, so images are
+   * checked against their own separate bound instead of the 60KB text one.
+   * Optional and additive: every existing caller that never passes this
+   * keeps the exact plain-string message shape it already sent.
+   */
+  images?: YandeChatImage[];
   webSearch?: boolean;
   maxTokens?: number;
   model?: string;
@@ -119,13 +136,21 @@ export async function yandeChat(opts: {
 }): Promise<YandeChatResult> {
   if (!yandeConfigured()) throw new Error("Yande is not configured on this server yet (missing AI key).");
   const model = opts.model?.trim() || YANDE_MODEL;
+  const images = opts.feature === "builder_website_generate" ? opts.images?.slice(0, 4) : opts.images;
+  const limit = opts.feature === "builder_website_generate" ? 4 : MAX_CHAT_IMAGES;
+  if (images && images.length > limit) {
+    throw new Error(`Yande can review at most ${limit} reference images per request.`);
+  }
+  for (const image of images ?? []) {
+    if (Buffer.byteLength(image.data, "base64") > MAX_CHAT_IMAGE_BASE64_BYTES) {
+      throw new Error("One of the attached reference images is too large for Yande to review.");
+    }
+  }
 
   const system = `${YANDE_IDENTITY}\n\n${opts.systemPrompt}`;
   const history = opts.history ?? [];
-  // This codebase's gateway.ts does not accept image input today (no `images` field on
-  // yandeChat's opts here) — this reconciliation preserves that honestly rather than
-  // reintroducing multimodal input as a side effect of the provider-abstraction merge; any
-  // multimodal work belongs to its own slice/branch, not this one.
+  // Images are checked separately above; the size budget here is plain text only, regardless
+  // of whether images are attached — matches the pre-provider-refactor behavior exactly.
   assertInputSize({ system, messages: [...history, { role: "user", content: opts.userMessage }] });
 
   const { provider } = routeCapability(opts.capability ?? "reasoning");
@@ -138,6 +163,7 @@ export async function yandeChat(opts: {
       system,
       history,
       userMessage: opts.userMessage,
+      images,
       maxTokens: opts.maxTokens ?? 1024,
       thinking: toNeutralThinking(opts.thinking),
       webSearch: opts.webSearch,
@@ -191,6 +217,7 @@ export async function yandeStructured<T extends z.ZodType>(opts: {
   userId: string | null;
   systemPrompt: string;
   schema: T;
+  images?: YandeImage[];
   data: unknown;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -212,9 +239,13 @@ export async function yandeStructured<T extends z.ZodType>(opts: {
   let outputTokens = 0;
 
   try {
+    if ((opts.images?.length ?? 0) > 4 || opts.images?.some(image => Buffer.byteLength(image.data, "base64") > MAX_CHAT_IMAGE_BASE64_BYTES)) {
+      throw new Error("Too many reference images or an image is too large.");
+    }
     const response = await provider.structured({
       model: YANDE_MODEL,
       system,
+      images: opts.images,
       data: opts.data,
       jsonSchema: z.toJSONSchema(opts.schema) as Record<string, unknown>,
       toolName,

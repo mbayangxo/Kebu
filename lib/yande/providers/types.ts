@@ -47,6 +47,7 @@ export type YandeProviderChatResponse = {
 export type YandeProviderStructuredRequest = {
   model: string;
   system: string;
+  images?: YandeProviderImageRef[];
   data: unknown;
   /** Already-converted JSON Schema (e.g. zod's z.toJSONSchema output) — schema conversion is
    * provider-neutral and stays the caller's job, not any one provider's. */
