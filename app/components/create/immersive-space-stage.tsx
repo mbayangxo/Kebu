@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as Three from "three";
 import "./immersive-space.css";
 import {
@@ -8,6 +8,7 @@ import {
   advanceOrbitCamera,
   advanceWalkCamera,
   cameraBetween,
+  collidableObstaclesOf,
   lookAround,
   quadMatrix3d,
   type CameraPose,
@@ -200,6 +201,18 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   const soundRef = useRef(false);
   soundRef.current = soundOn;
   const spaceKey = JSON.stringify(space);
+  // Real furniture collision for walk/fly navigation (ledger D34's own "separate, named next
+  // piece" — see clampToShell's doc comment). Derived once per space edit, not per frame: this
+  // walks every object the same way the renderer's own build effect does, and that cost belongs
+  // there, not in the 60fps loop below. Kept in a ref (same convention as navInputRef/
+  // orbitInputRef above) rather than added to the render loop's own effect dependency array, so
+  // an edit that changes `space.objects` without also changing `space.shell`/`space.stops`
+  // (the loop's real re-subscribe triggers) is still picked up on the very next frame, not
+  // silently stale until something else happens to re-run that effect.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- spaceKey is the real, already-established content-equality key for `space` throughout this component (see the identical pattern above).
+  const collidableObstacles = useMemo(() => collidableObstaclesOf(space), [spaceKey]);
+  const collidableObstaclesRef = useRef(collidableObstacles);
+  collidableObstaclesRef.current = collidableObstacles;
 
   // Build (and rebuild when the spec changes — Studio edits stream in here).
   useEffect(() => {
@@ -347,11 +360,11 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         const shell = space.shell;
         if (mode === "walk") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceWalkCamera(s.pose, input, dt, shell);
+          s.pose = advanceWalkCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current);
           if (input.forward || input.strafe) moving = true;
         } else if (mode === "fly") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceFlyCamera(s.pose, input, dt, shell);
+          s.pose = advanceFlyCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current);
           if (input.forward || input.strafe || input.rise) moving = true;
         } else {
           const input = orbitInputRef.current ?? { yawDelta: 0, pitchDelta: 0, zoom: 0 };

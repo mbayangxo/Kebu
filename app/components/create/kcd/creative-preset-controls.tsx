@@ -23,7 +23,34 @@ export function KcdCreativePresetControls({ node, submit }: { node: KcdNode; sub
   const [name, setName] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [askInstruction, setAskInstruction] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
   const eligible = isPresetEligible(node.type);
+  // D32: Yandé may choose WHICH of this person's own real saved presets to apply — never author
+  // one, never edit its values. The client sends only {id,name,sourceType} (never full payloads)
+  // and, on a real chosen id, applies it through the exact same applyCreativePresetOps() /
+  // submit() path "Apply" already uses (lib/yande/creative-preset-select.ts).
+  const ask = async () => {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy || !presets.length) return;
+    setAskBusy(true); setStatus(null);
+    try {
+      const response = await fetch("/api/create/preset-apply-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, presets: presets.map((p) => ({ id: p.id, name: p.name, sourceType: p.source_type })) }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) { setStatus(typeof body?.error === "string" ? body.error : "Yande couldn't choose a preset."); return; }
+      if (!body?.chosenId) { setStatus("Yande wasn't sure which preset you meant — try being more specific."); return; }
+      const preset = presets.find((p) => p.id === body.chosenId);
+      if (!preset) { setStatus("Yande chose a preset that's no longer in your list. Reload presets and try again."); return; }
+      const applied = applyCreativePresetOps(node, preset.payload);
+      if (!applied.ok) { setStatus(applied.error); return; }
+      submit(`Apply preset "${preset.name}"`, () => applied.ops);
+      setStatus(`Applied "${preset.name}" to this element.`);
+      setAskInstruction("");
+    } finally { setAskBusy(false); }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +115,12 @@ export function KcdCreativePresetControls({ node, submit }: { node: KcdNode; sub
         </div>
       </label>
       <p className="text-[11px]" style={{ color: BUILDER.muted }}>Presets apply on top of this element's own motion/interaction/parallax — only the effects the preset saved change; everything else this element already has stays as it is.</p>
+      {presets.length > 0 && <label className="block space-y-1 text-[12px]">Ask Yandé which saved preset to apply
+        <div className="flex gap-2">
+          <input aria-label="Ask Yandé which saved preset to apply" className={field} style={style} placeholder="Ask Yandé, e.g. “apply Drift and lift”" maxLength={300} value={askInstruction} onChange={(e) => setAskInstruction(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} />
+          <button type="button" className={buttonClass} style={style} disabled={askBusy || !askInstruction.trim()} onClick={() => void ask()}>{askBusy ? "Asking…" : "Ask"}</button>
+        </div>
+      </label>}
       {status ? <p role="status" className="text-[11px]">{status}</p> : null}
     </div>
   </details>;

@@ -137,7 +137,8 @@ if (process.env.KEBU_LOCAL_FULL_REPLAY === "1") {
   "20261223050000_yande_customer_agent.sql",
   "20261226050000_remaining_commerce_and_blog_slices.sql",
   "20261226130000_complimentary_registrations.sql",
-  "20261226140000_registration_verification.sql",
+  "20261226140000_registration_identity_dedup.sql",
+  "20261229010002_registration_public_verification.sql",
 ]) await db.query(readFileSync("supabase/migrations/" + file, "utf8"));
 await db.end();
 JS

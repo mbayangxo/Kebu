@@ -1,0 +1,23 @@
+{
+  "_comment": "Kebu Creative Quality Lab — REAL run, mode: claude_through_kebu, brief: brief-2-kinetic-label. This run's own finding is that it CANNOT be completed through D32 as asked — recorded honestly rather than papered over with a different effect presented as satisfying the brief.",
+
+  "attemptedApproach": "Searched all 12 real registered D32 capabilities (lib/yande/creative-tools-registry.ts) for any field that animates individual characters/words within one text element with independent per-item timing. None exists: 'motion' (lib/yande/motion-edit.ts) applies ONE preset/duration/delay/easing to the WHOLE element it's attached to — the schema has no array-of-items shape at all, only a flat object of scalar fields. 'rich_text' (lib/yande/rich-text-edit.ts) can apply bold/italic/underline marks to a verbatim substring, but has no 'mark' for timing/animation at all — its whole domain is static formatting. 'canvas' (lib/yande/canvas-edit.ts) patches a single Studio layer's static typography/color/opacity, never an animation timeline. 'timeline' (lib/yande/timeline-edit.ts) is the one capability that DOES support multiple independently-timed items (keyframes), but it is scoped to a Studio CLIP's properties (x/y/rotation/scale/opacity/volume on the clip as a whole, per its own registered buildPrompt), not to individual characters inside a text node — there is no 'split this text into N sub-elements' primitive anywhere in the registry for Yandé, or for a human, to address.",
+
+  "bestAvailableFallback": {
+    "capability": "motion",
+    "target": "the whole 'DKLNS' headline, as ONE element",
+    "instruction": "Closest available: give the whole label a bold single entrance, since per-letter stagger has no path at all.",
+    "realPatchSchemaFile": "lib/yande/motion-edit.ts — motionEditPatchSchema",
+    "patch": { "preset": "zoom", "trigger": "load", "duration": 900, "delay": 0, "easing": "ease-out", "enabled": true },
+    "fidelityNote": "This is not a degraded version of the brief's request — it is a DIFFERENT effect entirely. The brief's own first success signal ('individual words/letters have their OWN offset entrance timing... not the whole headline appearing as one block') is directly, structurally unmet by this fallback. Reporting this as 'done, just simpler' would be exactly the kind of silent-simplification AGENTS.md's core instruction forbids."
+  },
+
+  "droppedTechniques": [
+    {
+      "technique": "Per-letter staggered entrance with varied timing/easing per letter",
+      "reason": "Confirmed structurally absent from all 12 real D32 capabilities, not merely narrow — no schema anywhere in the registry has an array-of-sub-items-with-independent-timing shape for text content. lib/yande/motion-edit.ts's own doc comment independently confirms this was a deliberate, acknowledged exclusion ('kinetic/stagger... deliberately excluded... a correct-looking-but-inert result, not a caught error'), not an oversight this lab discovered first."
+    }
+  ],
+
+  "structuralFinding": "Brief 2 is the sharpest finding in this round's comparison: for a sophisticated, genuinely common motion-graphics technique (letter/word stagger), Kebu's entire D32 tool registry offers ZERO viable path, not a constrained or lower-fidelity one. The gap is not 'Kebu's tools are more restrictive' in general — it is specifically that D32's capabilities are built around animating ONE already-placed element's own settings, and none of the 12 registered capabilities (nor any combination of them) can address multiple independently-timed sub-items within a single text node. Closing this gap requires a new capability shape altogether (e.g., a 'kinetic_typography' tool whose patch is an ARRAY of {charIndex, delayMs, easing} items, re-validated against a real per-character state array) — not a bigger version of 'motion', and not reachable by combining existing tools."
+}

@@ -97,14 +97,16 @@ describe("suggestYandeCreativeEdit — the one shared mechanism every capability
 });
 
 /**
- * Real tests for `authorize` — the project-scoped extension point this interface's own
+ * Real tests for `authorize` — the resource-scoped extension point this interface's own
  * original audit named and left undesigned, since neither of the first two capabilities wired
- * through it (parallax, canvas) touches a specific project/design row. The first capability
- * that genuinely needs it (lib/yande/immersive-space-edit.ts — its real state is a specific
- * project's project_sections row) is covered end to end against a real local Postgres in
- * tests/platform/d32-immersive-space-yande-access.local.spec.ts; this file covers the
+ * through it (parallax, canvas) touches a specific project/board/design row. The first
+ * capability that genuinely needs it (lib/yande/immersive-space-edit.ts — its real state is a
+ * specific project's project_sections row) is covered end to end against a real local Postgres
+ * in tests/platform/d32-immersive-space-yande-access.local.spec.ts; this file covers the
  * interface's own enforcement of the contract in isolation, with a disposable fixture
  * capability, exactly as the rest of this file already does for the non-authorize path.
+ * `resourceId` (not `projectId`) is the generic name the second resource-scoped capability
+ * (Creative Director's board) needed — same mechanism, a different kind of row.
  */
 describe("suggestYandeCreativeEdit — authorize()", () => {
   const authorize = vi.fn();
@@ -119,7 +121,7 @@ describe("suggestYandeCreativeEdit — authorize()", () => {
       userId: "wrong-user",
       state: { note: "x" },
       instruction: "change it",
-      projectId: "project-1",
+      resourceId: "resource-1",
       supabase: {} as never,
     });
 
@@ -128,7 +130,7 @@ describe("suggestYandeCreativeEdit — authorize()", () => {
     expect(yandeStructured).not.toHaveBeenCalled();
   });
 
-  it("proceeds normally, with the real userId/projectId/supabase it was given, when authorize() allows it", async () => {
+  it("proceeds normally, with the real userId/resourceId/supabase it was given, when authorize() allows it", async () => {
     authorize.mockResolvedValue({ ok: true });
     registerYandeCreativeTool({ capability: "fixture", patchSchema: fixturePatchSchema, buildPrompt: () => "prompt", applyPatch: fixtureApplyPatch, authorize });
     yandeStructured.mockResolvedValue({ output: { note: "changed" }, model: "fixture-model", inputTokens: 1, outputTokens: 1 });
@@ -139,27 +141,27 @@ describe("suggestYandeCreativeEdit — authorize()", () => {
       userId: "owner-user",
       state: { note: "x" },
       instruction: "change it",
-      projectId: "project-1",
+      resourceId: "resource-1",
       supabase: fakeSupabase,
     });
 
     expect(result).toEqual({ ok: true, state: { note: "changed" } });
-    expect(authorize).toHaveBeenCalledWith({ supabase: fakeSupabase, userId: "owner-user", projectId: "project-1" });
+    expect(authorize).toHaveBeenCalledWith({ supabase: fakeSupabase, userId: "owner-user", resourceId: "resource-1" });
   });
 
-  it("fails loudly — a real configuration error, never a silently-skipped check — when a route calls a capability that declares authorize() without projectId", async () => {
+  it("fails loudly — a real configuration error, never a silently-skipped check — when a route calls a capability that declares authorize() without resourceId", async () => {
     registerYandeCreativeTool({ capability: "fixture", patchSchema: fixturePatchSchema, buildPrompt: () => "prompt", applyPatch: fixtureApplyPatch, authorize });
     await expect(
-      suggestYandeCreativeEdit({ capability: "fixture", userId: "user-1", state: { note: "x" }, instruction: "change it" /* no projectId, no supabase */ }),
+      suggestYandeCreativeEdit({ capability: "fixture", userId: "user-1", state: { note: "x" }, instruction: "change it" /* no resourceId, no supabase */ }),
     ).rejects.toThrow(/requires authorize\(\) but was called without/);
     expect(authorize).not.toHaveBeenCalled();
     expect(yandeStructured).not.toHaveBeenCalled();
   });
 
-  it("fails loudly when projectId is given but supabase is not (half-configured is still a bug, not a partial pass)", async () => {
+  it("fails loudly when resourceId is given but supabase is not (half-configured is still a bug, not a partial pass)", async () => {
     registerYandeCreativeTool({ capability: "fixture", patchSchema: fixturePatchSchema, buildPrompt: () => "prompt", applyPatch: fixtureApplyPatch, authorize });
     await expect(
-      suggestYandeCreativeEdit({ capability: "fixture", userId: "user-1", state: { note: "x" }, instruction: "change it", projectId: "project-1" }),
+      suggestYandeCreativeEdit({ capability: "fixture", userId: "user-1", state: { note: "x" }, instruction: "change it", resourceId: "resource-1" }),
     ).rejects.toThrow(/requires authorize\(\) but was called without/);
   });
 

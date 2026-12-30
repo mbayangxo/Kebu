@@ -1,5 +1,57 @@
 # Kebu — Implementation Status
 
+## December 29 — Studio and canonical reconciliation
+
+Codex owns the integration branch. It joins verified Studio `55c3934b` with canonical `89bbde19`. The registration merge keeps signed-in KD001 passes and generic screening registrations. New verification QR codes use public verification references, separate from private reopening receipts. The original Studio verification migration remains in the archive under its original filename. An idempotent forward migration avoids the duplicate executable timestamp. Local replay is required before promotion. Existing deployments with either branch's history require their own migration review.
+
+### External regression inventory from the verified Studio baseline
+
+The two provider assertions require approved live Anthropic access and budget. The 24 Builder assertions require the designated hosted Supabase QA environment. Local substitutes are tracked separately.
+
+**`tests/creative-core/3j-provider.local.test.ts`**
+
+- uses production prompts and real token usage with the supplied owner reference
+
+**`tests/creative-core/experience-real-provider.local.test.ts`**
+
+- produces grounded evidence and valid original native content using production prompts
+
+**`tests/create/builder-qa-authz.test.ts`**
+
+- owner: reorder_sections succeeds with real JWT
+- owner: batch_update_section_props succeeds with real JWT
+- stranger: reorder_sections is rejected with real JWT (not owner)
+- stranger: batch_update_section_props is rejected with real JWT (not owner)
+- stranger: sections remain untouched after rejected batch_update
+- anon: reorder_sections is rejected (no session)
+- anon: batch_update_section_props is rejected (no session)
+- stranger: reorder against nonexistent project is rejected
+
+**`tests/create/builder-qa-isolation.test.ts`**
+
+- User B cannot read User A's project via SELECT
+- User B cannot read User A's sections via SELECT
+- User A can read their own project
+- User A can read their own sections
+- User B cannot UPDATE User A's project title
+- User B cannot UPDATE User A's section props
+- User B cannot DELETE User A's section
+- User B cannot DELETE User A's project
+- User B cannot INSERT a section into User A's project
+
+**`tests/create/builder-qa-rpc.test.ts`**
+
+- attack: attacker with valid JWT cannot reorder another user's sections (IDOR)
+- attack: attacker cannot batch_update another user's sections (IDOR)
+- owner: reorder_sections succeeds with their own real JWT
+- revoked member: reorder_sections is rejected (treated as stranger)
+- cross-project: service_role with valid sections from a different project returns 0 rows
+
+**`tests/create/builder-sections-rls.db.test.ts`**
+
+- service_role bypasses RLS — real Supabase service key
+- SECURITY DEFINER privilege elevation with real JWT — real Supabase Auth
+
 ## December 29 — Campaign persistence and regression inventory
 
 The disposable suite started on `ed7331e8` executed and passed 10,033 tests, with zero failures. It classified 26 assertions as hosted-QA or paid-provider prerequisites. Of 23 other skips, separate genuine execution covered six offline model fixtures and ten Marketplace PostgREST tests. The seven browser-generation skips passed in a separate 104-test generation run with zero skips or failures. The `KEBU_GENERATION_PRODUCTION=1` mode builds using the isolated fixture URL before serving the real previews. This preserves the configured browser and render budgets while avoiding the development-server warmup failure.
@@ -1192,4 +1244,12 @@ Live-AI acceptance suite (`lib/yande/acceptance/*`) — prepared, **never execut
 A real regression was caught and fixed mid-refactor before it shipped: moving structured-output validation into the provider initially lost the real token-usage numbers on a validation failure (the pre-refactor code captured usage before validating; the naive refactor validated inside the provider and threw before usage was ever read back out) — fixed with a `YandeProviderError` carrying real usage on the two validation-failure paths. Caught by running every existing caller's own test suite (302 tests across every real `yandeChat`/`yandeStructured` call site in the codebase — `tests/yande/*`, `tests/create/ai-improve-*`, `tests/studio/ai-*`, `tests/liguey/applicant-insight*`, `tests/generation/provider.test.ts`, `tests/creative-core/experience-model-gateway.test.ts`, etc. — all passing unmodified except one new test added to `tests/yande/gateway.test.ts`), not written fresh. TypeScript and lint clean. No new browser coverage needed or added — this slice is server-side/library architecture, no visual surface. No deployment, no paid service, no live provider call; `YANDE_ACCEPTANCE_AUTHORIZED`/`YANDE_ACCEPTANCE_KILL_SWITCH` were never set to anything that would enable one.
 
 Deliberately deferred, not hidden: a real second provider (local model or another hosted one) — the registry holds exactly one entry today, which is the honest state, not a design ceiling; reconciling estimated-vs-actual spend from the real `yande_interactions` rows a run's `session_id` tags; wiring the suite's `AcceptanceTask.run` to real feature call sites (still nobody's job until the owner authorizes a live run).
+
+### December 30 — OpenAI provider integration prep (queue item #13 continued): gateway reconciliation onto canonical + a documented, mocked-contract-tested OpenAI adapter, deliberately not made operational
+
+This slice's own branch, `feature/openai-provider-integration-prep`, first had to resolve a real branch-topology problem before anything OpenAI-specific could be built: December 25's provider-abstraction commit above (`014c0c86` on `feature/yande-provider-architecture`) had never reached this canonical branch — confirmed by direct `git merge-base`, not assumed, that the two branches are genuinely divergent (the source branch forks 59 commits behind canonical's tip and runs 28 commits ahead of that fork point). Cherry-picked `014c0c86` onto a clean fork of canonical; one real merge conflict in `lib/yande/gateway.ts` (the source commit's ancestor history carried multimodal-image handling this canonical branch's own `gateway.ts` does not have — resolved honestly by keeping canonical's real no-images shape rather than smuggling multimodal support in as a merge side-effect). `npx tsc --noEmit` and `eslint` clean; full dependent regression (`tests/yande/**` plus every real caller named in December 25's own entry above) — 171 passed, 5 pre-existing `.local.test.ts` skips, zero new failures.
+
+On top of that now-real gateway: `lib/yande/providers/openai.ts` (a `YandeProvider` implementation against OpenAI's Responses API for `gpt-6.3-astra`/`gpt-6.2-sol` — chat, forced-function-call structured output mirroring the Anthropic adapter's own `tool_choice` pattern, multimodal image input, web-search citation extraction with the same https(s)-only/no-embedded-credential validation the Anthropic adapter already does, plus additive `cancelOpenAiResponse`/`openAiChatStream` exports for the background-cancel and SSE-streaming capabilities that don't fit the existing synchronous interface without a real interface change) and `lib/yande/providers/openai-capabilities.ts` (a static, per-model capability-discovery table, every flag cited against a documentation page fetched directly during this work — see the files' own module comments for the full citation list, and for GPT-6.3 Astra/GPT-6.2 Sol's own OpenAI-published "Critical" Preparedness-Framework cybersecurity rating, recorded plainly for whoever does later MCP exposure work). `tests/yande/providers/openai.test.ts` — 20 tests against a mocked `fetch`, never a real call to `api.openai.com`.
+
+**Deliberately not marked operational, by design, not oversight:** `openAiProvider` is not registered in `lib/yande/router.ts`; no `lib/yande/capabilities.ts` status entry was flipped to `"functional"` — both files only gained honest notes naming this prepared-but-unregistered adapter. `docs/KEBU_OPENAI_CREDENTIAL_SETUP.md` gives precise, secret-free setup instructions for `OPENAI_API_KEY`/`OPENAI_BASE_URL` and states plainly what "operational" actually requires: a real key, then one genuine, manually-reviewed call — never "the mocked tests pass." No OpenAI credential exists in this sandbox (`env | grep -i OPENAI` returns nothing); no network call to OpenAI was ever attempted. Full detail, including the two items honestly left open (per-model dollar pricing, and the explicitly-named-not-solved "generated code → editable Kebu project" architecture question a parallel research track raised), is in ledger row D50. Not merged into this branch yet — merge ordering is a separate coordinator decision given everything else in flight.
 

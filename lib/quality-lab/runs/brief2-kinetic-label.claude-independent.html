@@ -1,0 +1,49 @@
+<!-- Kebu Creative Quality Lab — REAL run, mode: claude_independent, brief: brief-2-kinetic-label
+     Free-form code, no Kebu constraints. See paired *.claude-through-kebu.json and
+     docs/KEBU_CREATIVE_QUALITY_LAB.md for the finding this brief exists to surface: letter/word
+     stagger has NO path through D32 at all today (not degraded — categorically absent). -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; background: #0a0a0c; display:grid; place-items:center; height:100vh; }
+  .label {
+    display: flex;
+    gap: 0.02em;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: clamp(3rem, 10vw, 9rem);
+    letter-spacing: -0.02em;
+    color: #f2f1ee;
+  }
+  .label span {
+    display: inline-block;
+    opacity: 0;
+    /* UNREACHABLE VIA D32 AT ALL, confirmed by the registering module's own doc comment
+       (lib/yande/motion-edit.ts): "kinetic/stagger ... deliberately excluded ... Yandé's state
+       here doesn't carry the node's type, so a merge+revalidate would pass schema validation
+       yet silently do nothing visible on a non-text node." There is no per-letter/per-word
+       field on ANY of the 12 registered capabilities — this is not a smaller version of a
+       stagger, it is a total capability gap. Each letter below gets its OWN delay and its own
+       slightly-varied easing (odd letters settle a beat slower) — the "theatrical, produced"
+       feeling the brief asks for comes specifically from that per-letter variation. */
+    animation: letter-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i) * 0.07s);
+  }
+  .label span:nth-child(odd) { animation-duration: 1.05s; }
+  @keyframes letter-in {
+    0%   { opacity: 0; transform: translateY(0.5em) scaleY(1.4); filter: blur(6px); }
+    100% { opacity: 1; transform: translateY(0) scaleY(1); filter: blur(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .label span { animation: none; opacity: 1; filter: none; transform: none; }
+  }
+</style>
+</head>
+<body>
+  <h1 class="label" aria-label="DKLNS">
+    <span style="--i:0">D</span><span style="--i:1">K</span><span style="--i:2">L</span><span style="--i:3">N</span><span style="--i:4">S</span>
+  </h1>
+</body>
+</html>

@@ -193,16 +193,18 @@ export function applyImmersiveSpaceEditPatch(
  * every other project-scoped Builder route already uses — not a new, parallel permission
  * mechanism. Returns the same honest, non-leaking message the Builder's own project-load path
  * already uses for "not found or not yours", rather than a distinct wording that would itself
- * leak which case applies.
+ * leak which case applies. `ctx.resourceId` is this capability's real project id — the shared
+ * interface's `resourceId` is generic (a later capability, e.g. Creative Director's board, is
+ * scoped by a different kind of id).
  */
 export async function authorizeImmersiveSpaceEdit(ctx: {
   supabase: SupabaseClient;
   userId: string;
-  projectId: string;
+  resourceId: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const access = await assertProjectEditorAccess(ctx.supabase, {
     userId: ctx.userId,
-    projectId: ctx.projectId,
+    projectId: ctx.resourceId,
     action: "immersive_space_edit_suggestion",
   });
   if (!access) return { ok: false, error: "Project not found — or you do not have access." };

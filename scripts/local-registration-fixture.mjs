@@ -7,7 +7,9 @@ const { PGlite } = await import(pathToFileURL(resolve(process.env.KEBU_LOCAL_PGL
 const db = new PGlite();
 await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
 await db.exec(readFileSync('supabase/migrations/20261226130000_complimentary_registrations.sql','utf8'));
-await db.exec(readFileSync('supabase/migrations/20261226140000_registration_verification.sql','utf8'));
+for (const file of ['20261226140000_registration_identity_dedup.sql', '20261229010002_registration_public_verification.sql']) {
+  await db.exec(readFileSync('supabase/migrations/' + file,'utf8'));
+}
 await db.exec("set role service_role");
 createServer(async (req,res) => {
   try {
