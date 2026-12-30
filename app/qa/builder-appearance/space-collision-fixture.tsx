@@ -11,11 +11,24 @@ const flatMaterial = { color: "#999999", roughness: 0.6, metalness: 0, pattern: 
 /**
  * Real-browser proof for camera-vs-furniture collision (ledger D34's own
  * "separate, named next piece" — see clampToShell's doc comment in
- * lib/create/immersive-space.ts). A minimal room with one real box
- * obstacle (explicit `size`, so it is in `collidableObstaclesOf`'s
- * documented scope) directly ahead of the starting camera, far enough that
- * walking into it proves real forward progress first, close enough to
- * reach within a short, real held keypress.
+ * lib/create/immersive-space.ts) AND the spawn-exemption mechanism
+ * (`initialSpawnExemptions`/`updateSpawnExemptions`) that makes built-in
+ * furniture collision safe to default on at all.
+ *
+ * Two real obstacles, deliberately placed to prove two different things in
+ * one walk-forward run:
+ *   - "spawn-chair": positioned exactly at the starting camera's own
+ *     spawn point (the real, reproduced regression — a camera position
+ *     spawning inside/overlapping a real obstacle, found when built-in
+ *     furniture got a real default footprint and `restaurantRoom()`'s own
+ *     authored stop-0 camera turned out to already overlap a real chair).
+ *     Walking forward must make REAL progress immediately despite this,
+ *     proving the spawn exemption works, not just that it exists.
+ *   - "crate": a real, NEVER-exempt obstacle further along the same path.
+ *     Reaching it proves collision resumes normally once genuinely clear
+ *     of the spawn obstacle — the exemption is real and scoped, not a
+ *     blanket "collision off for a while" that would let the visitor pass
+ *     through unrelated furniture too.
  *
  * Separate fixture/room from free-navigation-fixture.tsx (own testids, own
  * space) so this suite's forward movement can't be read as interfering
@@ -34,10 +47,12 @@ function collisionTestRoom(): ImmersiveSpace {
     lighting: { interior: 1, daylight: 1, exposure: 1 },
     layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, windowsOnBackWall: 0, pendants: false, counter: false },
     objects: [
-      // A real, explicit-size box obstacle directly in the starting camera's forward (-z) path.
+      // Overlaps the starting camera position exactly (0,_,5) — the real regression case.
+      { id: "spawn-chair", type: "box", position: [0, 0.5, 5], rotationY: 0, size: [1.2, 1, 1.2], material: "upholstery", label: "Spawn chair" },
+      // A real, never-exempt obstacle further down the same forward path.
       { id: "crate", type: "box", position: [0, 0.5, 2], rotationY: 0, size: [2, 1, 2], material: "wood", label: "Crate" },
     ],
-    stops: [{ id: "start", title: "Start", heading: "Collision test", body: "Walk forward into the crate.", camera: { position: [0, 1.6, 5], target: [0, 1.1, -5], fov: 60 } }],
+    stops: [{ id: "start", title: "Start", heading: "Collision test", body: "Spawns inside a chair; walk forward into the crate beyond it.", camera: { position: [0, 1.6, 5], target: [0, 1.1, -5], fov: 60 } }],
   };
 }
 
