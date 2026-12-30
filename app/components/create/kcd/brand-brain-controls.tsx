@@ -79,21 +79,50 @@ export function KcdBrandBrainControls({ document, selectedId, disabled, submit }
     }catch(failure){if(mounted.current){setUncertain(true);setBindingError(failure instanceof Error?failure.message:"Attachment could not be confirmed. Reload before retrying.");}}
     finally{running.current=false;if(mounted.current){setBusy(false);setAction(null);}}
   }
-  async function apply() {
-    if (!record || running.current || disabled) return;
+  // `target` defaults to the human's own dropdown selection (`record`) — the manual "Apply to
+  // selected subtree" button's behavior is completely unchanged. An explicit `target` lets
+  // Yandé's own chosen profile (D32: lib/yande/brand-brain-select.ts) reuse this EXACT same
+  // function — including its real freshness re-check against the live server before committing
+  // — rather than a parallel apply path, without the async-state-timing issue of first calling
+  // setSelected(id) and reading stale `record` in the same handler.
+  async function apply(target = record) {
+    if (!target || running.current || disabled) return;
     running.current = true; setBusy(true); setAction("apply"); setError(null); setStatus(null);
     try {
-      const fresh = (await readProfiles(undefined, record.id)).profiles.find(profile => profile.id === record.id);
+      const fresh = (await readProfiles(undefined, target.id)).profiles.find(profile => profile.id === target.id);
       if (!mounted.current) return;
       if (latest.current !== document) throw new Error("The draft changed while checking this profile. Review your selection and apply again.");
       if (!fresh) throw new Error("This profile is unavailable. Reload profiles.");
-      if (fresh.revision !== record.revision) { setProfiles(previous => previous.map(profile => profile.id === fresh.id ? fresh : profile)); throw new Error("This profile changed. Review the refreshed colors and motion before applying again."); }
+      if (fresh.revision !== target.revision) { setProfiles(previous => previous.map(profile => profile.id === fresh.id ? fresh : profile)); throw new Error("This profile changed. Review the refreshed colors and motion before applying again."); }
       const result = brandBrainApplication(document, selectedId, fresh, { palette, motion });
       if (result.ops.length) await submit(`Apply Brand Brain v${fresh.revision}`, result.ops);
       if (mounted.current) setStatus(result.ops.length ? `Applied to ${result.count} element${result.count === 1 ? "" : "s"} in this draft. Use Builder Undo to reverse; check the draft save status.` : "This selection already matches the chosen settings.");
     } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : "Could not apply Brand Brain."); }
     finally { running.current = false; if (mounted.current) {setBusy(false);setAction(null);} }
   }
+  // D32: Yandé may choose WHICH of this person's own real saved Brand Brain profiles to apply —
+  // never author one, never edit its values, never touch the separate "Attach profile to site"
+  // binding. The client sends only {id,name} (never full profiles) and, on a real chosen id,
+  // applies it through the exact same apply() path above.
+  const [askInstruction, setAskInstruction] = useState(""), [askBusy, setAskBusy] = useState(false), [askStatus, setAskStatus] = useState<string | null>(null);
+  const askApply = async () => {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy || !profiles.length || !palette && !motion) return;
+    setAskBusy(true); setAskStatus(null);
+    try {
+      const response = await fetch("/api/create/brand-brain-apply-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, profiles: profiles.map((p) => ({ id: p.id, name: p.profile.brand.name })) }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't choose a profile."); return; }
+      if (!body?.chosenId) { setAskStatus("Yande wasn't sure which profile you meant — try being more specific."); return; }
+      const chosen = profiles.find((p) => p.id === body.chosenId);
+      if (!chosen) { setAskStatus("Yande chose a profile that's no longer in your list. Reload profiles and try again."); return; }
+      await apply(chosen);
+      setAskInstruction("");
+    } finally { setAskBusy(false); }
+  };
   return <details className="border-t pt-3" style={{ borderColor: BUILDER.border }} open={open} onToggle={event => { const next = event.currentTarget.open; if (next && !open) { setLoading(true); setError(null); } setOpen(next); }}>
     <summary className="cursor-pointer text-[12px] font-semibold">Brand Brain · saved direction</summary>
     <section aria-label="Apply Brand Brain" className="mt-3 space-y-3 text-[12px]">
@@ -114,8 +143,13 @@ export function KcdBrandBrainControls({ document, selectedId, disabled, submit }
         <button type="button" className={button} style={style} disabled={!binding||uncertain||!record||binding.profileId===selected} onClick={()=>void attach(selected)}>{action==="attach"?"Saving attachment…":"Attach profile to site"}</button>
         <label className="flex items-center gap-2"><input type="checkbox" checked={motion} onChange={event => setMotion(event.target.checked)} />Apply motion direction</label>
         <button type="button" className={button} style={style} disabled={!record || (!palette && !motion)} onClick={() => void apply()}>{action==="apply" ? "Applying…" : "Apply to selected subtree"}</button>
+        {profiles.length > 0 && (palette || motion) && <div className="flex gap-2">
+          <input aria-label="Ask Yandé which Brand Brain profile to apply" className="mt-1 w-full min-w-0 rounded-lg border p-2 text-[12px]" style={style} placeholder="Ask Yandé, e.g. “apply our main brand profile”" maxLength={300} value={askInstruction} onChange={(e) => setAskInstruction(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void askApply(); } }} />
+          <button type="button" className={button} style={style} disabled={askBusy || busy || !askInstruction.trim()} onClick={() => void askApply()}>{askBusy ? "Asking…" : "Ask"}</button>
+        </div>}
       </fieldset> : null}
       {binding?.profileId?<button type="button" className={button} style={style} disabled={disabled||busy||loading||uncertain} onClick={()=>void attach(null)}>Detach site profile</button>:null}
+      {askStatus ? <p role="status">{askStatus}</p> : null}
       {status ? <p role="status">{status}</p> : null}
     </section>
   </details>;

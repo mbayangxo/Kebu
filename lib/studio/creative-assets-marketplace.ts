@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getOrCreateDeveloperProfile, type DeveloperProfileRow } from "@/lib/create/aesthetics-marketplace";
 import type { KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
+import { buildLicenseSnapshot, type LicenseSnapshot } from "@/lib/studio/creative-asset-license";
 
 export { KEBU_CHECKOUT_METHODS, kebuCheckoutMethodsAvailable, type KebuCheckoutMethod } from "@/lib/payments/kebu-checkout";
 
@@ -112,6 +113,9 @@ export type CreativeAssetLibraryRow = {
   asset_id: string;
   status: "owned" | "pending" | "failed";
   created_at: string;
+  /** Real license snapshot taken at acquisition — see lib/studio/creative-asset-license.ts.
+   * Null for a row acquired before this column existed. */
+  license_terms?: LicenseSnapshot | null;
 };
 
 const ASSET_COLUMNS =
@@ -315,7 +319,7 @@ export async function acquireCreativeAsset(
   const userId = user.id;
   const { data: asset, error: assetErr } = await supabase
     .from("marketplace_creative_assets")
-    .select("id, name, kind, status, price_cents, acquire_count")
+    .select("id, name, kind, status, price_cents, acquire_count, license_note")
     .eq("id", assetId)
     .maybeSingle();
   if (assetErr && tableMissing(assetErr.message)) {
@@ -341,7 +345,7 @@ export async function acquireCreativeAsset(
   if (asset.price_cents <= 0) {
     const { error: insErr } = await supabase
       .from("creative_asset_library")
-      .insert({ owner_id: userId, asset_id: assetId, status: "owned" });
+      .insert({ owner_id: userId, asset_id: assetId, status: "owned", license_terms: buildLicenseSnapshot(asset.license_note) });
     if (insErr) return { ok: false, status: 500, error: insErr.message };
 
     await supabase
@@ -365,6 +369,7 @@ export async function acquireCreativeAsset(
       amount_cents: asset.price_cents,
       provider: method,
       provider_reference: reference,
+      license_terms: buildLicenseSnapshot(asset.license_note),
     })
     .select("id")
     .single();
@@ -452,7 +457,7 @@ export async function listMyCreativeAssetLibrary(
 > {
   const { data, error } = await supabase
     .from("creative_asset_library")
-    .select(`id, owner_id, asset_id, status, created_at, marketplace_creative_assets(${ASSET_COLUMNS})`)
+    .select(`id, owner_id, asset_id, status, created_at, license_terms, marketplace_creative_assets(${ASSET_COLUMNS})`)
     .eq("owner_id", userId)
     .eq("status", "owned")
     .order("created_at", { ascending: false });
@@ -465,7 +470,7 @@ export async function listMyCreativeAssetLibrary(
   const items = (data ?? []).map((row) => {
     const r = row as CreativeAssetLibraryRow & { marketplace_creative_assets?: CreativeAssetRow | CreativeAssetRow[] | null };
     const asset = Array.isArray(r.marketplace_creative_assets) ? r.marketplace_creative_assets[0] : r.marketplace_creative_assets;
-    return { id: r.id, owner_id: r.owner_id, asset_id: r.asset_id, status: r.status, created_at: r.created_at, asset: asset ?? null };
+    return { id: r.id, owner_id: r.owner_id, asset_id: r.asset_id, status: r.status, created_at: r.created_at, license_terms: r.license_terms ?? null, asset: asset ?? null };
   });
   return { ok: true, items };
 }

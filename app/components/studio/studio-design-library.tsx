@@ -16,6 +16,24 @@ const FORMAT_ACCENTS: Record<string, string> = {
   social_square: "#6366F1",
 };
 
+/** Social Media & Content Studio — curated "resize for" target list: the platform/marketing
+ * formats this action is for, not every design type STUDIO_DESIGN_TYPES supports (a resume or
+ * invoice is never a resize target). */
+const RESIZE_TARGETS: { value: string; label: string }[] = [
+  { value: "instagram_post", label: "Instagram post" },
+  { value: "instagram_story", label: "Instagram story" },
+  { value: "facebook_post", label: "Facebook post" },
+  { value: "tiktok_video_cover", label: "TikTok cover" },
+  { value: "linkedin_post", label: "LinkedIn post" },
+  { value: "linkedin_banner", label: "LinkedIn banner" },
+  { value: "pinterest_pin", label: "Pinterest pin" },
+  { value: "twitter_post", label: "X / Twitter post" },
+  { value: "youtube_thumbnail", label: "YouTube thumbnail" },
+  { value: "youtube_banner", label: "YouTube banner" },
+  { value: "social_square", label: "Square (1:1)" },
+  { value: "whatsapp_status", label: "WhatsApp status" },
+];
+
 const FORMAT_ASPECT: Record<string, number> = {
   instagram_story: 9 / 16,
   whatsapp_status: 9 / 16,
@@ -258,6 +276,30 @@ export function StudioDesignLibrary({
     }
   }
 
+  /** Social Media & Content Studio — "Resize for platform": retargets this design's artwork
+   * onto a different platform format into a brand-new owned design (never overwrites the
+   * original), via the real geometry-aware retarget route. */
+  async function resizeFor(id: string, targetDesignType: string) {
+    setBusyId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/create/designs/${id}/retarget`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetDesignType }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Resize failed.");
+        return;
+      }
+      router.push(`/studio/${data.design.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function remove(id: string) {
     if (!window.confirm("Delete this design? This cannot be undone.")) return;
     setBusyId(id);
@@ -392,6 +434,27 @@ export function StudioDesignLibrary({
           >
             Duplicate
           </button>
+          <label className="text-[11px] font-bold flex items-center gap-1">
+            Resize for
+            <select
+              aria-label="Resize this design for another platform"
+              className="rounded border border-black/10 text-[11px] py-0.5 max-w-[120px]"
+              disabled={busyId === d.id}
+              value=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) void resizeFor(d.id, v);
+                e.target.value = "";
+              }}
+            >
+              <option value="">Choose…</option>
+              {RESIZE_TARGETS.filter((t) => t.value !== d.design_type).map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {canDelete && folders.length > 0 ? (
             <label className="text-[11px] font-bold flex items-center gap-1">
               Move

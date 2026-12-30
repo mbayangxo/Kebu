@@ -8,8 +8,12 @@ import type { GenerationRun } from "./contracts";
 export const privateHeaders = { "Cache-Control": "private, no-store", "Vary": "Cookie" };
 export function generationView(run: GenerationRun) {
   const { brief, direction, report, error, repairs, calls, maxCalls } = run.data;
+  const candidate = run.data.candidate as { document?: { pages?: { id: string; name?: string; title?: string }[] }; warnings?: string[] } | undefined;
   return { id: run.id, target_kind: run.target_kind, target_id: run.target_id, state: run.state, phase: run.phase, revision: run.revision, created_at: run.created_at, updated_at: run.updated_at,
-    data: { brief, direction, report, error, repairs, calls, maxCalls, hasCandidate: Boolean(run.data.candidate), pages: ((run.data.candidate as { document?: { pages?: {id:string;name?:string;title?:string}[] } } | undefined)?.document?.pages ?? []).map(page => ({ id: page.id, name: page.name ?? page.title ?? "Page" })), previousReports: run.data.history.map(item => item.report) } };
+    // candidateWarnings: the model's own disclosed capability gaps for this
+    // candidate (spec §2.2 — a referenced effect it could not represent
+    // natively, named explicitly rather than silently dropped or faked).
+    data: { brief, direction, report, error, repairs, calls, maxCalls, hasCandidate: Boolean(run.data.candidate), pages: (candidate?.document?.pages ?? []).map(page => ({ id: page.id, name: page.name ?? page.title ?? "Page" })), candidateWarnings: candidate?.warnings ?? [], previousReports: run.data.history.map(item => item.report) } };
 }
 export type GenerationView = ReturnType<typeof generationView>;
 export function generationReadiness() {

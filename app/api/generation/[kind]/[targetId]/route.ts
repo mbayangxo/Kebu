@@ -7,6 +7,7 @@ import { createServiceClient } from "@/lib/opportunity/admin";
 import { targetSchema, startSchema, type GenerationRun, type PipelineData } from "@/lib/generation/contracts";
 import { loadGenerationTarget } from "@/lib/generation/targets";
 import { generationHash } from "@/lib/generation/hash";
+import { fetchReferenceImages } from "@/lib/generation/reference-images";
 import { generationView, generationReadiness, scheduleGeneration, privateHeaders, boundedGenerationJson, unavailableGeneration } from "@/lib/generation/api";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -37,7 +38,18 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (previous.error || !previous.data?.data?.candidate) return NextResponse.json({ error: "That candidate is unavailable." }, { status: 404 });
       reference = previous.data.data.candidate;
     }
-    const data: PipelineData = { base: target.base, source: target.source, profile: target.profile, savedDirection: target.savedDirection, ...(reference ? { reference } : {}), brief: input.brief, repairs: 0, calls: 0,
+    // Visual Reference Intelligence: the customer's own already-uploaded
+    // screenshot/photo URLs (e.g. from /api/create/draft-photos) are
+    // fetched server-side, through the one trusted-media-host allowlist,
+    // and attached as real provider vision input — never a thrown error for
+    // an unusable reference, so a usable subset can still proceed.
+    let referenceImages: PipelineData["referenceImages"], referenceWarnings: string[] = [];
+    if (input.referenceImageUrls?.length) {
+      const fetched = await fetchReferenceImages(input.referenceImageUrls);
+      if (fetched.images.length) referenceImages = fetched.images;
+      referenceWarnings = fetched.warnings;
+    }
+    const data: PipelineData = { base: target.base, source: target.source, profile: target.profile, savedDirection: target.savedDirection, ...(reference ? { reference } : {}), ...(referenceImages ? { referenceImages } : {}), brief: input.brief, repairs: 0, calls: 0,
       maxCalls: input.brief.mode === "inspect" ? Math.ceil((target.base.pages.length)/2) : 2 + Math.ceil(Math.min(input.brief.pageLimit, kind.data === "builder" ? 12 : 20)/2) * (1 + input.brief.maxRepairs) + input.brief.maxRepairs, history: [], usage: [],
       ...(input.brief.mode === "inspect" ? { candidate: { document: target.base } } : {}) };
     // A repeated request key returns its existing immutable job, even after the source advances.
@@ -45,12 +57,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (existing.error) return unavailableGeneration();
     if (existing.data) {
       const run = existing.data as GenerationRun;
-      if (generationHash(run.data.brief) !== generationHash(input.brief) || generationHash(run.data.reference ?? null) !== generationHash(reference ?? null)) return NextResponse.json({ error: "This request key belongs to another brief." }, { status: 409 });
+      if (generationHash(run.data.brief) !== generationHash(input.brief) || generationHash(run.data.reference ?? null) !== generationHash(reference ?? null) || generationHash(run.data.referenceImages ?? null) !== generationHash(referenceImages ?? null)) return NextResponse.json({ error: "This request key belongs to another brief." }, { status: 409 });
       return NextResponse.json({ run: generationView(run) }, { headers: privateHeaders });
     }
     const created = await admin.rpc("create_creative_generation", { p_actor: auth.user.id, p_kind: kind.data, p_target: p.targetId, p_key: input.requestId, p_data: data });
     if (created.error || !created.data?.id) return unavailableGeneration();
     scheduleGeneration(created.data.id);
-    return NextResponse.json({ run: generationView(created.data as GenerationRun) }, { status: 202, headers: privateHeaders });
+    return NextResponse.json({ run: generationView(created.data as GenerationRun), ...(referenceWarnings.length ? { referenceWarnings } : {}) }, { status: 202, headers: privateHeaders });
   } catch { return NextResponse.json({ error: "Save your native document and its direction, then retry. Your work is kept." }, { status: 409, headers: privateHeaders }); }
 }

@@ -62,3 +62,6 @@
  .kd-flight .kd-cabin-3d .kd-console [aria-live] p{animation:kd-arrival .48s .08s ease-out both}
  @keyframes kd-arrival{from{opacity:0;translate:0 .6em;clip-path:inset(0 0 80%)}to{opacity:1;translate:0 0;clip-path:inset(0)}}
 }
+.kd-flight .kd-cabin-3d .kd-pass .kd-receipt{display:block;position:static;margin-top:8px;padding:6px 0;background:transparent;border:0;color:#11296a;text-decoration:underline;font:bold 13px Arial;cursor:pointer}
+.kd-flight .kd-cabin-3d .kd-pass strong{overflow-wrap:anywhere}
+.kd-flight .kd-cabin-3d .kd-pass{max-height:65dvh;overflow:auto}

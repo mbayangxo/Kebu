@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { interactionActionSchema, type InteractionAction, type KcdDocument, type KcdNode, type Op } from "@/lib/creative-core";
+import { canonicalStringify, interactionActionSchema, type InteractionAction, type KcdDocument, type KcdNode, type Op } from "@/lib/creative-core";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 
 const style = { borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink, colorScheme: BUILDER.colorScheme };
@@ -21,15 +21,41 @@ export function KcdInteractionActionControls({ node, document, submit }: { node:
   const action = parsed.success ? parsed.data : undefined;
   const unsupported = node.interactionAction !== undefined && !action;
   const [draftUrl, setDraftUrl] = useState(action?.url ?? "");
+  const [askInstruction, setAskInstruction] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [askStatus, setAskStatus] = useState<string | null>(null);
   const save = (next: InteractionAction | null) => submit("Change click action", () => [{ op: "setInteractionAction", id: node.id, value: next }]);
   const change = <K extends keyof InteractionAction>(key: K, value: InteractionAction[K]) => save({ ...(action ?? defaultAction), [key]: value });
   const others = Object.values(document.nodes).filter((n) => n.id !== node.id);
+  const ask = async () => {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy) return;
+    setAskBusy(true); setAskStatus(null);
+    try {
+      const response = await fetch("/api/create/interaction-action-edit-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, interactionAction: action, availableTargets: others.map((n) => ({ id: n.id, type: n.type })) }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.interactionAction) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
+      // The server already merged and re-validated the suggestion (lib/yande/creative-tools.ts) —
+      // this is a no-op check, not a second validation.
+      if (canonicalStringify(body.interactionAction) === canonicalStringify(action ?? defaultAction)) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
+      save(body.interactionAction);
+      setAskStatus("Applied Yande's suggestion."); setAskInstruction("");
+    } finally { setAskBusy(false); }
+  };
 
   return <details className="border-t pt-3" style={{ borderColor: BUILDER.border }}>
     <summary className="cursor-pointer text-[12px] font-semibold">Click action</summary>
     <div className="space-y-3 pt-3">
       {unsupported ? <p role="alert" className="text-[12px]">This saved click action is unsupported. Its content is preserved.</p> : null}
       <label htmlFor={id} className="flex items-center gap-2 text-[12px]"><input id={id} type="checkbox" checked={action !== undefined} disabled={unsupported} onChange={(e) => e.target.checked ? save(defaultAction) : save(null)} />When a visitor clicks this element, do something</label>
+      <div className="flex gap-2">
+        <input aria-label="Ask Yandé to adjust this element's click action" className={field} style={style} placeholder="Ask Yandé, e.g. “scroll to the contact section”" value={askInstruction} onChange={e => setAskInstruction(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} />
+        <button type="button" className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50" style={style} disabled={askBusy || !askInstruction.trim()} onClick={() => void ask()}>{askBusy ? "Asking…" : "Ask"}</button>
+      </div>
+      {askStatus ? <p role="status" className="text-[11px]">{askStatus}</p> : null}
       {action ? <>
         <label className="block space-y-1 text-[12px]">Action<select className={field} style={style} value={action.action} onChange={(e) => change("action", e.target.value as InteractionAction["action"])}>
           <option value="scroll-to">Scroll to another element</option>

@@ -12,7 +12,12 @@ import type { BrandBrainRecord } from "@/lib/create/brand-brain";
 import { generationHash } from "./hash";
 import type { GenerationRun, GenerationTarget, Repair } from "./contracts";
 
-export type Candidate = { document: KcdDocument | CanvasDocument; transaction?: Transaction; proposal?: Record<string, unknown> };
+// `warnings`: the model's own disclosed capability gaps for this candidate —
+// e.g. a reference effect that has no native primitive yet and was degraded
+// to the closest real, editable approximation instead of being silently
+// dropped (spec §2.2's explicit "say so, never silently fake it"
+// requirement). Carried through repair, never fabricated by this code.
+export type Candidate = { document: KcdDocument | CanvasDocument; transaction?: Transaction; proposal?: Record<string, unknown>; warnings?: string[] };
 export async function loadGenerationTarget(db: SupabaseClient, kind: GenerationTarget, id: string, actor: string, enforceWorkspace = false) {
   if (kind === "builder") {
     const context = await loadExperienceContext(db, id, actor);
@@ -29,7 +34,11 @@ export async function loadGenerationTarget(db: SupabaseClient, kind: GenerationT
   }
   return { base: canvasDocumentSchema.parse(data.canvas), source: { canvas: data.canvas, updatedAt: data.updated_at }, profile: null, savedDirection: null };
 }
-export const studioCandidateSchema = z.strictObject({ document: canvasDocumentSchema });
+// Mirrors sitePlanSchema's own pre-existing `warnings` field (capability
+// gaps the model discloses rather than silently fakes), which the builder
+// path already had. Studio's candidate schema had no equivalent at all —
+// `.default([])` keeps every existing caller and saved run compatible.
+export const studioCandidateSchema = z.strictObject({ document: canvasDocumentSchema, warnings: z.array(z.string().trim().min(1).max(500)).max(12).default([]) });
 export function candidateSchema(kind: GenerationTarget) { return kind === "builder" ? sitePlanSchema : studioCandidateSchema; }
 
 export function mediaReferences(value: unknown): string[] {
@@ -89,7 +98,7 @@ export function buildCandidate(run: GenerationRun, result: unknown): Candidate {
     const parsed = studioCandidateSchema.parse(result), doc = parsed.document;
     // The top-level legacy mirror must agree with the actual first page.
     const first = doc.pages[0];
-    const candidate = { document: { ...doc, width: first.width, height: first.height, backgroundColor: first.backgroundColor, layers: first.layers } };
+    const candidate = { document: { ...doc, width: first.width, height: first.height, backgroundColor: first.backgroundColor, layers: first.layers }, warnings: parsed.warnings };
     validateCandidate(run, candidate); return candidate;
   }
   const base = run.data.base as KcdDocument, plan = sitePlanSchema.parse(result);
@@ -99,7 +108,7 @@ export function buildCandidate(run: GenerationRun, result: unknown): Candidate {
   const candidate = { document: checked.prediction.document, transaction, proposal: {
     id: run.id, projectId: run.target_id, createdAt: new Date().toISOString(), kind: "plan", model: "generation-pipeline",
     source: run.data.source as ExperienceSource, scope: { kind: "site", replace: true }, analysisIds: [], plan, transaction,
-  } };
+  }, warnings: plan.warnings };
   validateCandidate(run, candidate); return candidate;
 }
 const studioStyles = new Set(["x", "y", "width", "height", "fontSize", "lineHeight", "letterSpacing", "color", "fill", "opacity", "cornerRadius", "textAlign"]);
@@ -116,7 +125,7 @@ export function repairCandidate(run: GenerationRun, repair: Repair): Candidate {
       Object.assign(layer, { [change.key]: change.value });
     }
     const parsed = canvasDocumentSchema.parse(doc), first = parsed.pages[0];
-    const result = { document: { ...parsed, width: first.width, height: first.height, backgroundColor: first.backgroundColor, layers: first.layers } };
+    const result = { document: { ...parsed, width: first.width, height: first.height, backgroundColor: first.backgroundColor, layers: first.layers }, warnings: current.warnings };
     validateCandidate(run, result); return result;
   }
   const base = run.data.base as KcdDocument, doc = current.document as KcdDocument;
@@ -128,7 +137,7 @@ export function repairCandidate(run: GenerationRun, repair: Repair): Candidate {
   const ops = [...current.transaction!.ops, ...extra], tx: Transaction = { ...current.transaction!, ops, expect: expectFor(base, ops) };
   const checked = prepareBuilderTransaction(base, tx);
   if (!checked.ok) throw new Error(checked.error.message);
-  const result = { document: checked.prediction.document, transaction: tx, proposal: { ...current.proposal!, transaction: tx } };
+  const result = { document: checked.prediction.document, transaction: tx, proposal: { ...current.proposal!, transaction: tx }, warnings: current.warnings };
   validateCandidate(run, result); return result;
 }
 export function candidateFingerprint(candidate: Candidate) { return generationHash(candidate.document); }
