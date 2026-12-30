@@ -150,14 +150,31 @@ async function verifyArchive(){
     assert.deepEqual(await file.body(),original);
 
     await reopened.goto("/studio/director?board="+board.id);
-    await reopened.getByRole("button",{name:"Create campaign draft",exact:true}).click();
-    await reopened.waitForURL(/\/studio\/campaigns\/[a-f0-9-]{36}$/);
+    await expect(reopened.getByRole("heading",{name:title,level:2,exact:true})).toBeVisible();
+    const [createdCampaign, openedCampaign]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname==="/api/studio/campaigns" && res.request().method()==="POST"),
+      reopened.waitForResponse(res=>/^\/api\/studio\/campaigns\/[a-f0-9-]{36}$/.test(new URL(res.url()).pathname) && res.request().method()==="GET"),
+      reopened.getByRole("button",{name:"Create campaign draft",exact:true}).click(),
+    ]);
+    assert.equal(createdCampaign.status(),200);
+    assert.equal(openedCampaign.status(),200);
+    const {campaign:draft}=await createdCampaign.json();
+    const {campaign:loaded}=await openedCampaign.json();
+    assert.equal(loaded.id,draft.id);
+    assert.equal(loaded.brief,direction);
+    assert.equal(loaded.meta.creativeDirectorBoardId,board.id);
+    await reopened.waitForURL("/studio/campaigns/"+draft.id);
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
-    await reopened.reload();
+    const campaignApi="/api/studio/campaigns/"+draft.id;
+    const [restoredCampaign]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi && res.request().method()==="GET"),
+      reopened.reload(),
+    ]);
+    assert.equal(restoredCampaign.status(),200);
+    assert.equal((await restoredCampaign.json()).campaign.brief,direction);
     await expect(reopened.getByRole("main").getByRole("heading",{name:title,exact:true})).toBeVisible();
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
 
-    const campaignApi="/api"+new URL(reopened.url()).pathname;
     const [generation]=await Promise.all([
       reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi+"/generate-ads" && res.request().method()==="POST"),
       reopened.getByRole("button",{name:"Generate static concepts",exact:true}).click(),
