@@ -9,8 +9,10 @@ import {
   advanceWalkCamera,
   cameraBetween,
   collidableObstaclesOf,
+  initialSpawnExemptions,
   lookAround,
   quadMatrix3d,
+  updateSpawnExemptions,
   type CameraPose,
   type FreeNavigationInput,
   type ImmersiveSpace,
@@ -183,6 +185,15 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
     /** Last frame's timestamp while a continuous navigation mode (walk/fly/orbit) is active — 0 right after switching modes, so that frame's dt is 0 instead of a huge jump. */
     lastMoveAt: 0,
     /**
+     * Real obstacle ids the spawn-exemption mechanism (`initialSpawnExemptions`/
+     * `updateSpawnExemptions`, `lib/create/immersive-space.ts`) currently exempts from
+     * push-back — recomputed fresh whenever walk/fly mode is entered (an authored camera
+     * stop is never collision-aware, and may legitimately spawn inside real furniture, e.g.
+     * a chair placed right at a cinematic stop), then narrowed as the visitor genuinely
+     * moves clear of each one. Empty, and never consulted, in "chapters"/"orbit" mode.
+     */
+    spawnExempt: new Set<string>() as ReadonlySet<string>,
+    /**
      * True while `recordFlythrough` owns the camera/renderer for a video
      * export — the live loop below must not also drive the camera or call
      * `render()` during that window (it would otherwise race the
@@ -315,7 +326,18 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   useEffect(() => { state.current.dirty = true; }, [poses]);
   // Switching navigation modes starts continuous movement's own dt clock
   // fresh, so the first frame in the new mode never applies a stale gap.
-  useEffect(() => { state.current.lastMoveAt = 0; state.current.dirty = true; }, [navigationMode]);
+  // Entering walk/fly also establishes a fresh spawn exemption (see state.current.spawnExempt's
+  // own doc comment): the pose was just set by something collision-unaware (an authored
+  // stop's cameraBetween flight, or the visitor switching back from "fly"/"orbit" at whatever
+  // position those left them at), so whatever it already overlaps right now must not be
+  // pushed against — the real, universal fix, not a per-preset coordinate audit.
+  useEffect(() => {
+    state.current.lastMoveAt = 0;
+    state.current.dirty = true;
+    state.current.spawnExempt = navigationMode === "walk" || navigationMode === "fly"
+      ? (state.current.pose ? initialSpawnExemptions(state.current.pose.position, collidableObstaclesRef.current) : new Set())
+      : new Set();
+  }, [navigationMode]);
 
   // Render loop: runs only while the camera moves, the look eases or the sky drifts.
   useEffect(() => {
@@ -356,11 +378,13 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         const shell = space.shell;
         if (mode === "walk") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceWalkCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current);
+          s.pose = advanceWalkCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt);
+          s.spawnExempt = updateSpawnExemptions(s.pose.position, collidableObstaclesRef.current, s.spawnExempt);
           if (input.forward || input.strafe) moving = true;
         } else if (mode === "fly") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceFlyCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current);
+          s.pose = advanceFlyCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt);
+          s.spawnExempt = updateSpawnExemptions(s.pose.position, collidableObstaclesRef.current, s.spawnExempt);
           if (input.forward || input.strafe || input.rise) moving = true;
         } else {
           const input = orbitInputRef.current ?? { yawDelta: 0, pitchDelta: 0, zoom: 0 };
