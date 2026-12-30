@@ -320,10 +320,12 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     const q = new URLSearchParams(window.location.search);
     if (q.get("created") !== "1") return;
     const usedAi = q.get("usedAi") === "1";
+    const refWarn = q.get("refWarn") === "1";
     setCreateNote(
-      usedAi
+      (usedAi
         ? "Yande built this draft from your words. Every page is editable Kebu structure — change anything, then publish."
-        : "This is an editable draft created without Yande AI. Review every page before publishing.",
+        : "This is an editable draft created without Yande AI. Review every page before publishing.")
+      + (refWarn ? " One or more style references could not be used, so this draft was built from your description alone." : ""),
     );
   }, []);
 
