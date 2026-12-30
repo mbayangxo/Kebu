@@ -207,3 +207,38 @@ test.describe("K-Direction cabin", () => {
     expect(second.code).not.toBe(first.code);
   });
 });
+
+test("a passenger can retrieve a saved registration after reload and download a PDF", async ({ page }) => {
+  await board(page);
+  const artists = page.getByRole("navigation", { name: "Cabin destinations" }).getByRole("button", { name: "Artists" });
+  await artists.click();
+  const { code } = await registerForBoardingPass(page, "Aïssatou Diop");
+  const pass = page.getByRole("complementary", { name: "Boarding pass: Aïssatou Diop, KD001" });
+  await expect(pass).toContainText(code);
+  await board(page);
+  await artists.click();
+  await expect(pass).toHaveCount(0);
+  await page.getByRole("button", { name: "Reopen last pass" }).click();
+  await expect(pass).toContainText(code);
+  const download = page.waitForEvent("download");
+  await pass.getByRole("button", { name: "Download PDF" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("KD001-" + code + ".pdf");
+  const { PDFDocument } = await import("pdf-lib");
+  const { readFile } = await import("node:fs/promises");
+  const pdf = await PDFDocument.load(await readFile(await file.path()));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getTitle()).toContain(code);
+});
+
+test("public pass details cannot retrieve a saved registration or overwrite an existing receipt", async ({ request }) => {
+  const receipt = crypto.randomUUID();
+  const submit = (data: object) => request.post(BASE_URL + "/api/create/registrations", { data: { event: "kd001", ...data } });
+  const answers = { name: "Amina Diop" };
+  for (let attempt = 0; attempt < 2; attempt++) expect((await submit({ receipt, answers })).status()).toBe(200);
+  expect((await submit({ answers })).status()).toBe(400);
+  expect((await submit({ receipt: registrationConfirmationCode(answers) })).status()).toBe(400);
+  expect((await submit({ receipt: crypto.randomUUID() })).status()).toBe(404);
+  expect((await submit({ receipt, answers: { name: "Someone else" } })).status()).toBe(409);
+  expect(await (await submit({ receipt })).json()).toEqual(answers);
+});

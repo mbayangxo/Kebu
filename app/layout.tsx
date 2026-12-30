@@ -118,7 +118,7 @@ export default async function RootLayout({
           lib/platform/request-intelligence.ts's honest
           "not_yet_accumulating" status for this exact reason.
         */}
-        <Analytics />
+        {process.env.NODE_ENV === "production" ? <Analytics /> : null}
       </body>
     </html>
   );

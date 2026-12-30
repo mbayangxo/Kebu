@@ -21,6 +21,18 @@ export function newSubject(id: string, name: string, width: number, height: numb
   return { id, name, mask: fullMask(width, height), feather };
 }
 
+/**
+ * Seeds a new subject from the Segmentation and Matting Engine's (ledger D36,
+ * lib/create/segmentation-engine.ts) automatic mask — a point-prompted SlimSAM click for one of
+ * several items in a product shot, or a MODNet/BiRefNet pass for the shot's main subject. Still
+ * produces an ordinary `ProductSubject`: `wandSelect`/`paintStroke`/`featherMask` all work on the
+ * result exactly as if a human had drawn it by hand, same as every other subject's mask — this
+ * only changes where the STARTING mask comes from, never the editing path after it.
+ */
+export function subjectFromAutomaticMask(id: string, name: string, mask: Mask, feather = 1): ProductSubject {
+  return { id, name, mask, feather };
+}
+
 /** First unused "s1", "s2", ... id — stable even after a subject in the middle is deleted. */
 export function nextSubjectId(existing: readonly { id: string }[]): string {
   const used = new Set(existing.map((s) => s.id));

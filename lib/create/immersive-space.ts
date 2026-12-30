@@ -18,7 +18,9 @@ import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREE
  */
 
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+/** Exported so other modules (e.g. lib/yande/immersive-space-edit.ts) validate the same hex
+ * color shape rather than duplicating this regex and risking drift. */
+export const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 /**
  * A stable key for one vertex-position GROUP on an imported model's own
@@ -51,7 +53,10 @@ export type SpaceMaterial = z.infer<typeof materialSchema>;
 export const TIMES_OF_DAY = ["day", "sunset", "night"] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 
-const aircraftLayout = z.object({
+// Exported (alongside `hex` above) so other modules — e.g. lib/yande/immersive-space-edit.ts —
+// build a patch schema from these exact bounds via .partial(), rather than duplicating them and
+// risking drift.
+export const aircraftLayout = z.object({
   kind: z.literal("aircraft"),
   rows: z.number().int().min(1).max(8),
   /** Distance between seat rows. */
@@ -63,7 +68,7 @@ const aircraftLayout = z.object({
   door: z.boolean(),
 });
 
-const roomLayout = z.object({
+export const roomLayout = z.object({
   kind: z.literal("room"),
   tableRows: z.number().int().min(0).max(6),
   tableCols: z.number().int().min(0).max(6),
