@@ -91,7 +91,8 @@ export function NavLinksEditor({
       <div>
         <p className="text-[10px] font-semibold text-black/55">Menu structure</p>
         <p className="mt-1 text-[10px] leading-relaxed text-black/45">
-          Drag top-level items to reorder. Nest pages for dropdowns and deeper navigation.
+          Drag top-level items to reorder on desktop, or use the ↑ / ↓ buttons on any device.
+          Nest pages for dropdowns and deeper navigation.
         </p>
       </div>
 
@@ -113,7 +114,39 @@ export function NavLinksEditor({
               style={{ opacity: draggedIndex === index ? 0.5 : 1 }}
             >
               <div className="flex items-center gap-2">
-                <span className="cursor-grab select-none text-black/25" title="Drag to reorder" aria-hidden><svg className="h-4 w-3" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="4" r="1"/><circle cx="9" cy="4" r="1"/><circle cx="3" cy="8" r="1"/><circle cx="9" cy="8" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg></span>
+                <span className="hidden cursor-grab select-none text-black/25 sm:inline" title="Drag to reorder" aria-hidden><svg className="h-4 w-3" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="4" r="1"/><circle cx="9" cy="4" r="1"/><circle cx="3" cy="8" r="1"/><circle cx="9" cy="8" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg></span>
+                {/*
+                 * Native HTML5 drag-and-drop (the `draggable`/onDragStart article above) never
+                 * fires from a touch gesture on a real phone or tablet browser — there is no
+                 * browser bridge from touch events to the HTML5 DnD API. Without this pair, a
+                 * merchant editing their site's navigation menu on mobile/tablet could not
+                 * reorder menu items at all: "drag to reorder" was the ONLY way, and it silently
+                 * did nothing on touch. These buttons are a real, independent reorder path (same
+                 * pattern as BuilderPagesPanel's movePage up/down buttons), not a visual
+                 * decoration — always visible (no hover-only opacity), 44px minimum tap target.
+                 */}
+                <div className="flex shrink-0 flex-col">
+                  <button
+                    type="button"
+                    aria-label={`Move "${link.label || "Untitled link"}" up`}
+                    title="Move up"
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                    className="flex h-5 w-11 min-w-11 items-center justify-center text-[10px] leading-none text-black/45 disabled:opacity-20 sm:h-4 sm:w-4 sm:min-w-0"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move "${link.label || "Untitled link"}" down`}
+                    title="Move down"
+                    disabled={index === links.length - 1}
+                    onClick={() => move(index, index + 1)}
+                    className="flex h-5 w-11 min-w-11 items-center justify-center text-[10px] leading-none text-black/45 disabled:opacity-20 sm:h-4 sm:w-4 sm:min-w-0"
+                  >
+                    ↓
+                  </button>
+                </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11px] font-semibold text-black">{link.label || "Untitled link"}</p>
                   <p className="truncate text-[9px] text-black/40">{link.href || "No destination yet"}</p>
