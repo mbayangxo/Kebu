@@ -8,7 +8,7 @@
 
 ## AI independence and implementation ownership
 
-The supplementary directive makes provider-free manual operation a release requirement for every department. The canonical files above and the related recovery lineage were inspected separately. The Studio acceptance branch `work/codex-studio-acceptance-dec29` already includes the provider interface and router with one registered provider, the initial native-tool registry, and additional Builder reference handling. Canonical `b1767470` now includes 12 D32 registry capabilities and the generation reference-image module. Its gateway still lacks the recovery provider interface. The historical branch findings in sections 1, 2 and 4 refer to the original audit. Reconcile the existing implementations before adding a second provider or registry.
+The supplementary directive makes provider-free manual operation a release requirement for every department. The canonical files above and the related recovery lineage were inspected separately. The Studio acceptance branch `work/codex-studio-acceptance-dec29` already includes the provider interface and router with one registered provider, the initial native-tool registry, and additional Builder reference handling. Canonical `c10af83e` now contains 12 D32 registry capabilities, the generation reference-image module and the provider abstraction. Anthropic is the only registered adapter. The OpenAI adapter exists as a contract-tested implementation with live activation pending. The branch findings in sections 1, 2 and 4 refer to the original audit. Reconcile the provider and Studio branches before wiring a new adapter.
 
 | Area | Existing implementation and gap | Ownership and dependencies | Required acceptance and cost controls |
 |---|---|---|---|
