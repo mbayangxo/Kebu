@@ -177,7 +177,22 @@ async function verifyArchive(){
       variant.getByRole("button",{name:"Save",exact:true}).click(),
     ]);
     assert.equal(savedMetrics.status(),200);
+
+    const reviewApi="/api/create/designs/"+generated.designs[0].id+"/review-items";
+    const review=reopened.locator("section")
+      .filter({has:reopened.getByRole("heading",{name:"Creative Review",exact:true})})
+      .getByRole("listitem").filter({has:reopened.getByText(generated.designs[0].title,{exact:true})});
+    const approvalNote="Keep the clearest headline and spacing";
+    await review.getByPlaceholder(/^Why/).fill(approvalNote);
+    const [approved]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname.startsWith(reviewApi+"/") && res.request().method()==="PATCH"),
+      review.getByRole("button",{name:"Approve",exact:true}).click(),
+    ]);
+    assert.equal(approved.status(),200);
+
     await reopened.reload();
+    await expect(review.getByText("approved",{exact:true})).toBeVisible();
+    await expect(review.getByText(approvalNote)).toBeVisible();
     await expect(variant.getByPlaceholder("Impressions",{exact:true})).toHaveValue("1000");
     await expect(variant.getByPlaceholder("Clicks",{exact:true})).toHaveValue("40");
 
@@ -211,6 +226,10 @@ async function verifyArchive(){
     const denied=await stranger.request.post("/api/studio/campaigns",{headers,data:{sourceBoardId:board.id}});
     assert.equal(denied.status(),404);
     assert.equal((await stranger.request.get(campaignApi+"/ad-variants")).status(),404);
+    const hiddenReviews=await stranger.request.get(reviewApi);
+    assert.equal(hiddenReviews.status(),200);
+    assert.deepEqual((await hiddenReviews.json()).items,[]);
+    console.log("PASS campaign creative review, approval note persisted and cross-account isolation");
     console.log("PASS campaign variant comparison, persisted edits and account isolation without AI");
     console.log("PASS Creative Director to Campaign draft, source link, reopen and cross-account denial");
     console.log("PASS original and frame bytes, preserved decisions, fresh sign-in and account isolation through real Supabase Storage");

@@ -1,5 +1,5 @@
 /**
- * Real local-Postgres regression test for supabase/rollouts/studio-creative-review.sql —
+ * Real local-Postgres regression test for supabase/migrations/20261229010001_studio_creative_review.sql —
  * Creative Review Room's core review-item table. Self-skips without a reachable local
  * Postgres (LOCAL_PG_TEST_URL), same convention as every other *.db.test.ts in this directory.
  */

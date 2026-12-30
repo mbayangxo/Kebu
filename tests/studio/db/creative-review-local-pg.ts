@@ -1,11 +1,11 @@
 import { waitForDatabaseDisconnect } from "../../creative-core/native-postgres-cleanup";
 /**
  * Disposable, fully local PostgreSQL database for real tests on
- * supabase/rollouts/studio-creative-review.sql — Creative Review Room's core review-item
+ * supabase/migrations/20261229010001_studio_creative_review.sql — Creative Review Room's core review-item
  * table. Same disposable-database convention as tests/studio/db/ad-variant-metrics-local-pg.ts,
- * trimmed to the real parent-table shapes this rollout needs (auth.users, businesses,
+ * trimmed to the real parent-table shapes this migration needs (auth.users, businesses,
  * create_designs, public.set_updated_at()) — PLUS the two real, unmodified upstream migration
- * files this rollout's own RLS policies call by name
+ * files this migration's own RLS policies call by name
  * (public.can_access_studio_design/public.is_studio_design_owner):
  * supabase/migrations/20260922011900_studio_design_collaborators.sql and
  * supabase/migrations/20260922012000_fix_studio_design_rls_recursion.sql. Applying the real
@@ -19,7 +19,7 @@ import { join } from "path";
 import { Pool, type PoolClient } from "pg";
 
 export const LOCAL_URL = process.env.LOCAL_PG_TEST_URL ?? "postgres://postgres:localtest@127.0.0.1:5432/postgres";
-const ROLLOUT_FILE = join(__dirname, "../../../supabase/rollouts/studio-creative-review.sql");
+const ROLLOUT_FILE = join(__dirname, "../../../supabase/migrations/20261229010001_studio_creative_review.sql");
 const COLLABORATORS_MIGRATION = join(__dirname, "../../../supabase/migrations/20260922011900_studio_design_collaborators.sql");
 const RLS_RECURSION_FIX_MIGRATION = join(__dirname, "../../../supabase/migrations/20260922012000_fix_studio_design_rls_recursion.sql");
 

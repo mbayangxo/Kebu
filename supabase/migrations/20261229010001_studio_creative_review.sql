@@ -1,43 +1,4 @@
--- PREPARED, NOT APPLIED. Creative Review Room — roadmap phase 3K
--- (docs/product/KEBU-STUDIO-PROFESSIONAL-DEPARTMENTS-ROADMAP.md §12's "Professional Creative
--- Review"). First real slice of the shared Creative Evolution Engine's review surface: "One
--- shared review workspace across every Studio product, Builder, and Creative Director."
---
--- Deliberately NOT a per-product table. Every Studio product that generates ad concepts,
--- photography, presentations, etc. already stores its output as a public.create_designs row
--- (confirmed by audit: Advertising & Campaign Studio's generate-ads route inserts ad concepts
--- into create_designs the same way every other Studio product does). This table keys off
--- design_id, so one real review workspace already covers every current and future Studio
--- product that uses create_designs — no product-specific column, no per-product duplication.
---
--- Reuses the EXISTING design-access helpers from
--- supabase/migrations/20260922012000_fix_studio_design_rls_recursion.sql
--- (public.can_access_studio_design(design_id, 'viewer'|'editor'),
--- public.is_studio_design_owner(design_id)) rather than re-deriving the owner/collaborator
--- EXISTS checks a third time. Read access (viewing the review queue) follows the same rule as
--- viewing the design itself; making a DECISION (approve/reject/favorite/archive/lock) requires
--- 'editor' access — a viewer-role collaborator can see the queue but not decide, matching that
--- role's existing meaning everywhere else in this codebase. Hard delete is owner-only; an
--- editor who wants to retract a reviewed item uses archived_at instead, which preserves the
--- decision history the Taste Lab (roadmap §12, not yet built) will eventually learn from.
---
--- "Rejection is never auto-interpreted as regenerate" (hard requirement, not a nuance, per the
--- roadmap's own wording): this table and lib/studio/creative-review.ts's functions ONLY ever
--- write decision/decision_note/is_favorite/archived_at/locked_layer_ids. Nothing here, or in
--- the function that writes a decision, calls any AI generation function — see
--- lib/studio/creative-review.ts's own module doc and
--- tests/studio/creative-review-no-auto-regenerate.test.ts's static import-graph check, which
--- makes that a tested, structural guarantee rather than an unenforced design intention.
---
--- group_id / derived_from_id model creative branching + version history: siblings generated in
--- the same batch (e.g. Advertising & Campaign Studio's own N-distinct-concepts call) share one
--- group_id — reusing the exact same id already threaded through
--- CanvasDocument.adCreative.conceptGroupId and studio_ad_variant_metrics, not a second grouping
--- scheme. derived_from_id points at the specific item a later revision/branch grew out of,
--- enabling side-by-side comparison and "preserve approved elements during revision" (via
--- locked_layer_ids) between a parent item and its branch.
---
--- Rollback: see the statement block at the end (commented).
+-- Creative Review Room records decisions on native designs through existing design access.
 
 create table if not exists public.studio_creative_review_items (
   id uuid primary key default gen_random_uuid(),
@@ -89,6 +50,12 @@ create policy "Design editors create review items"
   with check (
     created_by = (select auth.uid())
     and public.can_access_studio_design(design_id, 'editor')
+    and (
+      derived_from_id is null or exists (
+        select 1 from public.studio_creative_review_items parent
+        where parent.id = studio_creative_review_items.derived_from_id
+      )
+    )
   );
 
 drop policy if exists "Design editors update review items" on public.studio_creative_review_items;
@@ -102,7 +69,12 @@ create policy "Design owners delete review items"
   on public.studio_creative_review_items for delete to authenticated
   using (public.is_studio_design_owner(design_id));
 
-grant select, insert, update, delete on public.studio_creative_review_items to authenticated;
+revoke all on public.studio_creative_review_items from public, anon, authenticated;
+grant select, delete on public.studio_creative_review_items to authenticated;
+grant insert (design_id, group_id, derived_from_id, created_by)
+  on public.studio_creative_review_items to authenticated;
+grant update (decision, decision_note, decided_by, decided_at, is_favorite, archived_at, locked_layer_ids)
+  on public.studio_creative_review_items to authenticated;
 grant all on public.studio_creative_review_items to service_role;
 
 drop trigger if exists studio_creative_review_items_set_updated_at on public.studio_creative_review_items;
@@ -110,8 +82,27 @@ create trigger studio_creative_review_items_set_updated_at
   before update on public.studio_creative_review_items
   for each row execute function public.set_updated_at();
 
-notify pgrst, 'reload schema';
+-- Preserve the authenticated actor and the database timestamp for each decision.
+create or replace function public.studio_creative_stamp_review_decision()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  if auth.uid() is not null and
+    (new.decision, new.decision_note, new.decided_by, new.decided_at)
+      is distinct from (old.decision, old.decision_note, old.decided_by, old.decided_at)
+  then
+    new.decided_by := case when new.decision = 'pending' then null else auth.uid() end;
+    new.decided_at := case when new.decision = 'pending' then null else now() end;
+  end if;
+  return new;
+end;
+$$;
 
--- Rollback (uncomment to revert):
--- drop trigger if exists studio_creative_review_items_set_updated_at on public.studio_creative_review_items;
--- drop table if exists public.studio_creative_review_items;
+drop trigger if exists studio_creative_review_items_stamp_decision on public.studio_creative_review_items;
+create trigger studio_creative_review_items_stamp_decision
+  before update of decision, decision_note, decided_by, decided_at on public.studio_creative_review_items
+  for each row execute function public.studio_creative_stamp_review_decision();
+
+notify pgrst, 'reload schema';

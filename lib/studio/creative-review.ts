@@ -6,7 +6,7 @@ import { resolveStudioDesignAccess } from "@/lib/studio/design-access";
  * Creative Review Room (roadmap §12's "Professional Creative Review", = roadmap phase 3K) —
  * first real slice. One shared review workspace across every Studio product that stores its
  * output as a public.create_designs row (confirmed by audit — see
- * supabase/rollouts/studio-creative-review.sql's own doc comment), not a per-product system.
+ * supabase/migrations/20261229010001_studio_creative_review.sql's own doc comment), not a per-product system.
  *
  * HARD REQUIREMENT, enforced structurally, not just by convention: "rejection is never
  * auto-interpreted as regenerate." Nothing in this module imports or calls any AI generation

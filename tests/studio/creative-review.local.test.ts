@@ -1,9 +1,9 @@
 /**
  * Real two-session RLS verification for Creative Review Room's core table
- * (supabase/rollouts/studio-creative-review.sql). Same convention as
+ * (supabase/migrations/20261229010001_studio_creative_review.sql). Same convention as
  * tests/studio/design-comments-collaboration.local.test.ts: applies the real, unmodified
- * upstream migrations this rollout's policies call
- * (can_access_studio_design/is_studio_design_owner), then the real rollout file itself, and
+ * upstream migrations this migration's policies call
+ * (can_access_studio_design/is_studio_design_owner), then the canonical migration itself, and
  * exercises RLS through real role switches — not mocked.
  */
 import { readFileSync } from "node:fs";
@@ -28,7 +28,7 @@ async function openDb(): Promise<Db> {
   await setupPublishDatabase(db);
   await db.exec(readFileSync(resolve("supabase/migrations/20260922011900_studio_design_collaborators.sql"), "utf8"));
   await db.exec(readFileSync(resolve("supabase/migrations/20260922012000_fix_studio_design_rls_recursion.sql"), "utf8"));
-  await db.exec(readFileSync(resolve("supabase/rollouts/studio-creative-review.sql"), "utf8"));
+  await db.exec(readFileSync(resolve("supabase/migrations/20261229010001_studio_creative_review.sql"), "utf8"));
 
   await db.exec(`insert into auth.users(id) values ('${owner}'), ('${editorCollaborator}'), ('${viewerCollaborator}'), ('${stranger}');`);
   await asUser(db, owner, "insert into create_designs(id, owner_id, title, design_type, canvas) values ($1,$2,'Review fixture','social_square','{}'::jsonb)", [designId, owner]);
@@ -47,7 +47,7 @@ async function asUser<T = Record<string, unknown>>(db: Db, userId: string, sql: 
 }
 
 describe.skipIf(!root)("Creative Review Room — real RLS (studio_creative_review_items)", () => {
-  it("reproduces the pre-fix defect: the table does not exist without this rollout", async () => {
+  it("reproduces the pre-fix defect: the table does not exist without this migration", async () => {
     const { PGlite } = await import(pathToFileURL(resolve(root!, "dist/index.js")).href);
     const { pgcrypto } = await import(pathToFileURL(resolve(root!, "dist/contrib/pgcrypto.js")).href);
     const bare: Db = new PGlite({ extensions: { pgcrypto } });
@@ -93,6 +93,14 @@ describe.skipIf(!root)("Creative Review Room — real RLS (studio_creative_revie
       ]);
       const seen = await asUser<{ decision: string; decision_note: string }>(db, owner, "select decision, decision_note from studio_creative_review_items where id=$1", [itemId]);
       expect(seen.rows[0]).toMatchObject({ decision: "rejected", decision_note: "Too busy" });
+      await expect(asUser(db, editorCollaborator,
+        "update studio_creative_review_items set created_by=$2 where id=$1", [itemId, owner],
+      )).rejects.toMatchObject({ code: "42501" });
+      const attribution = await asUser(db, editorCollaborator,
+        "update studio_creative_review_items set decision_note='Keep the typography', decided_by=$2 where id=$1 returning decided_by",
+        [itemId, owner],
+      );
+      expect(attribution.rows[0]?.decided_by).toBe(editorCollaborator);
     } finally {
       await db.close();
     }
