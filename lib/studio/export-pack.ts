@@ -66,7 +66,7 @@ export function downloadStudioExport(blob: Blob, filename: string) {
   downloadBlob(blob, filename);
 }
 
-async function pngDataUrlToJpegDataUrl(pngDataUrl: string, quality: number): Promise<string | null> {
+export async function pngDataUrlToJpegDataUrl(pngDataUrl: string, quality: number): Promise<string | null> {
   const img = await new Promise<HTMLImageElement | null>((resolve) => {
     const el = new Image();
     el.onload = () => resolve(el);

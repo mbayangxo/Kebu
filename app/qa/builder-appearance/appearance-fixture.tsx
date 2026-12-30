@@ -21,6 +21,7 @@ import { FreeNavigationFixture } from "./free-navigation-fixture";
 import { SpaceCollisionFixture } from "./space-collision-fixture";
 import { SpacePortalFixture } from "./space-portal-fixture";
 import { SpacePanelFixture } from "./space-panel-fixture";
+import { CanvasTranslatorFixture } from "./canvas-translator-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -86,6 +87,7 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <SpacePanelFixture />
+          <CanvasTranslatorFixture />
         </div>
       </BuilderAppearanceProvider>
       {!phoneFrame ? (

@@ -30,7 +30,7 @@ export function RegistrationGate({
   submitLabel?: string;
   busyLabel?: string;
   reopenLabel?: string;
-  onPass: (values: RegistrationValues, receipt: string) => void;
+  onPass: (values: RegistrationValues, verification: string) => void;
 }) {
   const [previous, setPrevious] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,7 +76,7 @@ export function RegistrationGate({
       } catch {
         /* Download remains available */
       }
-      onPass(body as RegistrationValues, receipt);
+      onPass(body as RegistrationValues, res.headers.get("X-Kebu-Verification") ?? "");
     } catch {
       if (!controller.signal.aborted) setError("Could not confirm. Please try again.");
     } finally {

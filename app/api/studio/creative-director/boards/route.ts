@@ -3,7 +3,7 @@ import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { builderRateLimit } from "@/lib/api-guard";
 import { requireUser } from "@/lib/create/auth";
-import { boardDraftSchema, boardFromRow, boardItemSchema } from "@/lib/studio/creative-director";
+import { boardDraftSchema, boardFromRow, boardItemSchema, selectWorkspaceBoards } from "@/lib/studio/creative-director";
 
 const columns = "id,owner_id,business_id,title,items,updated_at";
 const json = (data: object, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -14,14 +14,17 @@ async function read(req: Request): Promise<unknown> { try { return await req.jso
  * concepts, storyboards, shot lists, palettes, notes, reachable from
  * Builder, Studio and Code alike (this route is that one shared core).
  */
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const scope = await loadActiveWorkspaceScope(auth.supabase, auth.user.id);
-  let query = auth.supabase.from("studio_creative_director_boards").select(columns).order("updated_at", { ascending: false }).limit(100);
-  query = scope.activeBusinessId ? query.eq("business_id", scope.activeBusinessId) : query.is("business_id", null).eq("owner_id", auth.user.id);
-  const { data, error } = await query;
+  const { supabase, user } = auth;
+  const scope = await loadActiveWorkspaceScope(supabase, user.id);
+  const id = new URL(req.url).searchParams.get("id");
+  if (id !== null && !z.uuid().safeParse(id).success) return json({ error: "Invalid board." }, 400);
+  const query = selectWorkspaceBoards(supabase, user.id, scope.activeBusinessId);
+  const { data, error } = await (id ? query.eq("id", id) : query.order("updated_at", { ascending: false }).limit(100));
   if (error) return json({ error: "Creative Director boards are unavailable in this environment." }, 503);
+  if (id && !data?.length) return json({ error: "Board unavailable." }, 404);
   return json({ boards: (data ?? []).map(boardFromRow) });
 }
 
@@ -30,9 +33,14 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const parsed = boardDraftSchema.safeParse(await read(req));
+  const parsed = boardDraftSchema.extend({
+    review: z.object({ creator:z.uuid(), workspace:z.uuid().nullable() }).optional(),
+  }).safeParse(await read(req));
   if (!parsed.success) return json({ error: "Check the board's title and items." }, 400);
   const scope = await loadActiveWorkspaceScope(auth.supabase, auth.user.id);
+  const review = parsed.data.review;
+  if (review && (review.creator !== auth.user.id || review.workspace !== (scope.activeBusinessId ?? null)))
+    return json({ error: "The active workspace changed. Return to the original workspace before saving." }, 409);
   const { data, error } = await auth.supabase
     .from("studio_creative_director_boards")
     .insert({ title: parsed.data.title, items: parsed.data.items, owner_id: auth.user.id, business_id: scope.activeBusinessId })
@@ -56,9 +64,8 @@ export async function PATCH(req: Request) {
   if (!parsed.success) return json({ error: "Check the board id and the item to add." }, 400);
 
   const scope = await loadActiveWorkspaceScope(auth.supabase, auth.user.id);
-  let loadQuery = auth.supabase.from("studio_creative_director_boards").select(columns).eq("id", parsed.data.id);
-  loadQuery = scope.activeBusinessId ? loadQuery.eq("business_id", scope.activeBusinessId) : loadQuery.is("business_id", null).eq("owner_id", auth.user.id);
-  const { data: existing, error: loadError } = await loadQuery.maybeSingle();
+  const { data: existing, error: loadError } = await selectWorkspaceBoards(auth.supabase, auth.user.id, scope.activeBusinessId)
+    .eq("id", parsed.data.id).maybeSingle();
   if (loadError || !existing) return json({ error: "Board not found." }, 404);
 
   if (existing.items?.length >= 500) return json({ error: "This board is full. Start a new board." }, 409);

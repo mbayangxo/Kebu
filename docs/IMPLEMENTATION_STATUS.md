@@ -1,5 +1,131 @@
 # Kebu — Implementation Status
 
+## December 29 — Studio and canonical reconciliation
+
+Codex owns `work/studio-integration-dec29`, the repository handoff for Claude and Codex. The branch joins verified Studio `55c3934b` with canonical `89bbde19`. The fetched canonical tip had 36 commits absent from Studio and the integration resolved 15 conflicting files. Canonical promotion stays gated.
+
+The registration merge keeps signed-in KD001 passes and generic screening registrations. New QR codes use public verification references. Raw receipts still reopen private registrations but cannot verify a pass publicly. The original Studio verification migration remains archived under its original filename. An idempotent forward migration avoids the duplicate executable timestamp. Disposable local replay applied 286 migrations. Existing hosted histories require their own migration review before rollout.
+
+Campaign Studio issues seven-day, single-use invitations tied to a verified email and one campaign. Upload requires explicit consent and stores original bytes in a private bucket. The campaign owner can review the submission, and the contributor and owner can read its private bytes. Ad reuse requires an approved image from the same campaign.
+
+The combined Chromium run passed Studio-to-Builder editing, fresh sign-in, local publish and version restore, Creative Director-to-Campaign handoff, private original and frame storage, variant comparisons, review, and scoped UGC submission and reuse. Kebu ran without AI credentials under a loopback-only application guard. Nine registration cases passed against the disposable HTTP application and all 32 Builder authorization assertions passed on the local GoTrue and PostgREST stack. Hosted QA remains a separate gate.
+
+The first full combined regression passed 10,237 assertions and reported five failures. Follow-up runs passed the four MCP authorization cases after fixing their local service fixtures and passed the creative-storage case after updating it to replay the reconciled registration migrations. That case now also verifies private legacy receipt backfill. The rerun must be assessed separately from the first full run.
+
+### External regression inventory from the verified Studio baseline
+
+The two provider assertions require approved live Anthropic access and budget. The 24 Builder assertions require the designated hosted Supabase QA environment. Local substitutes are tracked separately.
+
+**`tests/creative-core/3j-provider.local.test.ts`**
+
+- uses production prompts and real token usage with the supplied owner reference
+
+**`tests/creative-core/experience-real-provider.local.test.ts`**
+
+- produces grounded evidence and valid original native content using production prompts
+
+**`tests/create/builder-qa-authz.test.ts`**
+
+- owner: reorder_sections succeeds with real JWT
+- owner: batch_update_section_props succeeds with real JWT
+- stranger: reorder_sections is rejected with real JWT (not owner)
+- stranger: batch_update_section_props is rejected with real JWT (not owner)
+- stranger: sections remain untouched after rejected batch_update
+- anon: reorder_sections is rejected (no session)
+- anon: batch_update_section_props is rejected (no session)
+- stranger: reorder against nonexistent project is rejected
+
+**`tests/create/builder-qa-isolation.test.ts`**
+
+- User B cannot read User A's project via SELECT
+- User B cannot read User A's sections via SELECT
+- User A can read their own project
+- User A can read their own sections
+- User B cannot UPDATE User A's project title
+- User B cannot UPDATE User A's section props
+- User B cannot DELETE User A's section
+- User B cannot DELETE User A's project
+- User B cannot INSERT a section into User A's project
+
+**`tests/create/builder-qa-rpc.test.ts`**
+
+- attack: attacker with valid JWT cannot reorder another user's sections (IDOR)
+- attack: attacker cannot batch_update another user's sections (IDOR)
+- owner: reorder_sections succeeds with their own real JWT
+- revoked member: reorder_sections is rejected (treated as stranger)
+- cross-project: service_role with valid sections from a different project returns 0 rows
+
+**`tests/create/builder-sections-rls.db.test.ts`**
+
+- service_role bypasses RLS — real Supabase service key
+- SECURITY DEFINER privilege elevation with real JWT — real Supabase Auth
+
+## December 29 — Campaign persistence and regression inventory
+
+The disposable suite started on `ed7331e8` executed and passed 10,033 tests, with zero failures. It classified 26 assertions as hosted-QA or paid-provider prerequisites. Of 23 other skips, separate genuine execution covered six offline model fixtures and ten Marketplace PostgREST tests. The seven browser-generation skips passed in a separate 104-test generation run with zero skips or failures. The `KEBU_GENERATION_PRODUCTION=1` mode builds using the isolated fixture URL before serving the real previews. This preserves the configured browser and render budgets while avoiding the development-server warmup failure.
+
+Studio Campaigns now persist customer-entered A/B comparisons using the canonical migration. Metrics writes require a visible design linked to the same owned campaign and workspace. The comparison seeds after campaign linking. The credential-free template workflow can create editable variants, enter metrics and reload them in the browser without invoking AI metering. A second account cannot read the campaign metrics.
+
+The Creative Review Room migration restricts writable columns and records the authenticated decision maker and database timestamp. The local guarded foundation replayed 283 migrations and verified generated variants, saved metrics, a persisted review approval and note, account isolation, the archive handoff and Studio-to-Builder publishing without AI credentials. The six focused Campaign and Creative Review files passed 55 tests.
+
+The latest rehearsed shared candidate, `c10af83e`, includes the 12 D32 tool capabilities and provider interfaces. Its merge with the isolated Studio branch has 12 conflicts, including Creative Director, cabin registration, Yandé provider code and shared ledgers. UGC intake still requires a scoped invitation and consent authorization path before its staged schema is promoted.
+
+## December 29 — Studio handoff and provider-free local acceptance
+
+The repository-managed Linux setup restored the pinned PostgreSQL, GoTrue, PostgREST, Storage, Realtime schema, Chromium and offline model files from a fresh checkout. Git used the executor's trusted CA with TLS verification enabled. The verified Studio snapshot is `c36f3499`. The integration rehearsal at canonical `ae7d8892` had eight conflicts in Builder and shared files, so canonical promotion remains gated.
+
+The disposable foundation replayed 281 Kebu migrations. The production build and TypeScript passed. Local testing passed 32 Builder authorization tests, 10 Marketplace PostgREST tests and a 94-test security and engineering gate. Chromium passed signed-in Studio save and reopen, editable Builder import, fresh sign-in, publish, republish and version restoration. Separate cutout checks passed at 390, 820 and 1440 pixels.
+
+Creative Director now creates a Campaign draft with its brief and source-board link. The authenticated browser workflow verified original and frame bytes, retained decisions, reopening the correct board and denial to a second account. The disposable app ran without AI credentials and rejected non-loopback Node connections. The manual journey completed with zero denied app connection attempts. This is the first Studio AI-independence acceptance slice. Account, workspace and project policy controls and department-wide coverage remain open.
+
+BiRefNet investigation reproduced a SIGKILL with a kernel OOM counter increase when its ONNX CPU memory arena was enabled. With the arena disabled, observed peak on the gown was approximately 6.3 GiB RSS. The worker checks available memory and admits one inference at a time per process. All six pinned offline model tests passed after the runtime restoration. Separate cold runs of the production worker returned the same 400 × 277 gown mask in 31.5 and 32.9 seconds on the restored executor. The original 45-second deadline and quality assertions were preserved. The earlier executor's best diagnostic run took 47.47 seconds.
+
+The full native regression uses `node scripts/run-local-postgres-tests.mjs --integrity --maxWorkers=2`. The campaign A/B and UGC routes returned 503 in the initial guarded browser run because their tables were staged outside executable migrations. UGC intake remains subject to a tenant-scoped invitation and review boundary. Keep the existing hosted migration and deployment restrictions in effect.
+
+## December 28 — repository-managed runtime and Builder offline saves
+
+The recovery branch incorporated the canonical roadmap and D45 documentation updates through `5e9b0ff`. The workspace gate uses fully qualified remote refs and an atomic fetch. It rejected a stale checkout with a shadowing local tag and caught both concurrent canonical updates.
+
+`npm run local:setup` installs the pinned disposable runtime. `npm run local:verify -- foundation` replayed 281 migrations and passed 32 Builder authorization tests, 10 PostgREST Marketplace tests, the signed-in Studio-to-Builder publishing and restoration journey, and the real Storage archive round trip. The cutout editor passed reopen and restore at 390, 820 and 1440 pixels.
+
+Builder now shows a recovered offline draft as queued on reopen and after a failed or offline retry. A successful sync updates that project's status independently of other projects' queued writes. The new regression reproduced the incorrect saved indication before the fix. All 45 focused autosave, draft-readiness and offline queue tests passed.
+
+The pinned MODNet and SlimSAM tests passed. Both BiRefNet fixture workers exited without results in this executor. A separate run with the same model in full precision received `SIGKILL`; the application retains its established model and precision.
+
+## December 28 — recovery checkout and local acceptance
+
+Fresh checkout of the recovery branch at `c7f9041`. Git used the runtime-provided CA via repository-local `http.sslCAInfo`. `npm run workspace:check` fetched both GitHub refs and reported a clean, durable checkout 107 commits ahead of canonical `cc535d7`.
+
+- `scripts/run-room-auth-local.sh` replayed all 281 Kebu migrations on clean PostgreSQL 17.11 with the Supabase extensions. The local stack used GoTrue 2.200.0, PostgREST 16.5, Storage v1.112.51, and Realtime v2.196.3 schema SQL. With `KEBU_LOCAL_BUILDER_AUTH=1`, the smaller PostgreSQL 19 fixture passed 32 Builder authorization and RLS tests. `scripts/run-template-rest-local.sh` passed 10 Marketplace Data API tests.
+- With `KEBU_LOCAL_FULL_REPLAY=1` and `KEBU_STUDIO_BROWSER=1`, Chrome for Testing 149 passed the signed-in Studio-to-Builder journey. It saved and reopened the Studio document, imported it as editable Builder content, reopened it after fresh sign-in, published two versions, and restored the earlier draft while the newer version remained public. The local database also verified mask bytes, original image URL, and account isolation. `scripts/verify-cutout-reopen-local.mjs` passed at 390, 820 and 1440 pixels.
+- The file-backed Storage acceptance uploads the original bytes, reads them after a fresh sign-in, and denies access to another signed-in account. Supply an executable that starts the official local Storage service as `KEBU_LOCAL_STORAGE_EXECUTABLE` to include it in the existing Chromium journey.
+
+The Studio regression command `node scripts/run-local-postgres-tests.mjs tests/studio --maxWorkers=1` passed 1,203 tests across 194 files with native PostgreSQL 19, PGlite, and Chromium configured.
+
+The gown BiRefNet fixture remains open after the isolated worker received `SIGKILL`. The broader regression gate, cross-department Studio acceptance and live-provider tests remain open. Continue on the recovery branch while canonical promotion is gated.
+
+## December 27 — Builder restore and local generation acceptance
+
+The recovery branch includes the Creative Director, immersive timeline, advanced parallax, document translation and Yandé room editing commits already reconciled from the development branches. Continue from the recovery branch while the canonical candidate awaits its integration gate.
+
+- Legacy Builder replacement now saves the pages, sections and version history in one PostgreSQL transaction. The regression test replayed the selected migrations locally and proved rollback after a failed second page, denial for another account, and preservation of mobile section order on a successful restore.
+- The standard focused gate passed 53 tests across Builder restoration, publishing boundaries, Creative Director and Studio cutouts. The migration hygiene check found 276 unique migrations. Full migration replay remains open.
+- The local generation gate passed all 103 tests with zero skips. It exercised Builder and Studio in Chromium at desktop and mobile widths, including preview repair and acceptance into saved drafts. The suite uses controlled provider outputs. Live image, video and 3D provider acceptance, the full integration gate and production verification remain open.
+
+## December 24 — Film Creative Direction, TAAR's receiving side and Creative Director: first real slice (IMPLEMENTED, locally TESTED)
+
+Branch `feature/film-creative-direction`, built on the consolidated `work/kebu-creative-integration-candidate` @ `4d6f05ee` (Stage 2's five flagship sites are done). Queue item #6's first slice, scoped explicitly to: the production hierarchy (production→season→episode→scene→shot) with characters/locations, the Visual Bible with real inheritance/override, Lighting & Cinematography, Costume & Character Styling, Script Intelligence via Yandé, TAAR's receiving side, and the Creative Director shared workspace.
+
+Checked both sibling branches (`feature/builder-advanced-parallax`, `feature/ai-native-builder-studio`) for overlap before starting — none found for this scope. `feature/ai-native-builder-studio`'s real moodboard generator (`lib/studio/ai-moodboard.ts`) isn't merged into this lineage yet (that agent is still actively on it), so Creative Director's board/reference model was built fresh (genuinely didn't exist anywhere) rather than duplicated; the board→polished-moodboard handoff is a documented, not-yet-wired integration point for once that module merges.
+
+Two new real migrations (`20261224090000_studio_film_creative_direction.sql`, `20261224100000_studio_creative_director.sql`): production-hierarchy nodes with a real trigger enforcing exact level order, characters/locations scoped to a real production root, per-scene/shot styling assignments with a real cross-production guard, script breakdowns, and a Creative Director board — all real RLS, owner/business-scoped. Both verified against a real, local, disposable PostgreSQL 16 cluster replaying the entire 264-file real migration history (the few needing Supabase-platform-only pg_cron/pg_net/Realtime internals were the only ones skipped, confirmed by grep as a genuine environment limitation) plus real trigger/RLS exercises against real data (12/12 and 5/5 assertions). `npm run migration:check` clean.
+
+Real TS layer + API routes: `lib/studio/film-creative-direction.ts` (hierarchy/Visual Bible resolution), `lib/studio/script-intelligence.ts` (a real Yandé-structured script breakdown, saved as a reviewable proposal, with a separate human-triggered accept action creating the real characters/locations it named), `lib/studio/taar-import.ts` (a schema distinguishing a mood-only reference from a licensed Asset, real source-attribution/licensing requirements), `lib/studio/creative-director.ts` (the shared board model) plus a real inspiration-board-analysis route that compares against the creator's real Brand Brain when one exists and is instructed, as a hard prompt requirement, not to simply reproduce reference designs.
+
+Evidence: 54 new unit/route tests across 7 files, all passing, using the same real "simulated provider, not a live AI call" mocking discipline every other Yandé route in this codebase already uses. Full regression: 8,465 passed, 2 failed (the same pre-existing hosted-Kebu-QA-unreachable tests, unrelated), 856 skipped — no regressions.
+
+Honestly still open: no Builder/Studio/Code UI screens yet (the shared data model + API layer is the real foundation this batch prioritized, reachable from all three surfaces rather than building one redundant UI first); the Creative Director → Studio moodboard-generator handoff isn't wired yet (blocked on a sibling branch's merge); the standalone Hair/Makeup/Beauty Studio, the Scene Look Simulator, and Production Continuity's AI-assisted discrepancy detection are deliberately out of this slice, per the roadmap's own scoping, not silently dropped.
+
 ## December 24 — Stage 2 complete: all five flagship websites reach the same real-evidence bar (IMPLEMENTED, locally TESTED)
 
 Branch `feature/mayjor-good-stage2`, built on `feature/dklns-stage2` — the fifth and final Stage 2 flagship site. May Lècor, K-Direction, NDAOAN House and DKLNS are all DONE at the library/template level (see their own dated entries below and `docs/KEBU_IMPLEMENTATION_QUEUE.md`'s per-site sections).

@@ -50,7 +50,8 @@ function fakeSupabase(opts: { projectOwners: Record<string, string>; auditInsert
     }
     throw new Error(`fakeSupabase: unexpected table "${table}"`);
   };
-  return { from, auditInsert };
+  const listUsers = vi.fn(async () => ({ data: { users: [] }, error: null }));
+  return { from, auditInsert, auth: { admin: { listUsers } } };
 }
 
 beforeEach(() => {
@@ -58,6 +59,9 @@ beforeEach(() => {
   delete process.env.MCP_ENABLED;
   delete process.env.MCP_BEARER_TOKEN;
   delete process.env.MCP_TOKENS;
+  // The client is mocked. Supply local fixture values so scoped calls reach the authorization check.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "mocked-service-role-key";
   vi.mocked(authRateLimit).mockReset();
   vi.mocked(authRateLimit).mockReturnValue(null);
   vi.mocked(createClient).mockReset();
@@ -220,6 +224,7 @@ describe("MCP tenant-scoped tokens (D50 — owner-scoped tokens map to Kebu's re
 
     expect(body.error?.code).toBe(-32003);
     expect(body.error?.message).toMatch(/admin-scoped/i);
+    expect(sb.auth.admin.listUsers).not.toHaveBeenCalled();
   });
 
   it("denies an owner-scoped token from reading a project it does not own", async () => {
@@ -274,11 +279,10 @@ describe("MCP tenant-scoped tokens (D50 — owner-scoped tokens map to Kebu's re
     const response = await POST(
       request(`Bearer ${STRONG_TOKEN}`, { id: 1, method: "tools/call", params: { name: "list_users", arguments: {} } }),
     );
-    // Reaches executeTool (and fails only because sb.auth isn't mocked here) — the point of this
-    // test is that admin scope is NOT denied by assertTenantAccess the way the owner-scope tests
-    // above are; a -32003 here would mean the legacy fallback broke, which is the real regression
-    // this test guards against.
-    const body = (await response.json()) as { error?: { code: number } };
-    expect(body.error?.code).not.toBe(-32003);
+    await expect(response.json()).resolves.toMatchObject({
+      result: { content: [{ type: "text", text: "[]" }] },
+    });
+    expect(sb.auth.admin.listUsers).toHaveBeenCalledOnce();
+    expect(sb.auditInsert).toHaveBeenCalledWith(expect.objectContaining({ status: "ok", tool_name: "list_users" }));
   });
 });

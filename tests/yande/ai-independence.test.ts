@@ -75,6 +75,15 @@ describe("AI Independence — effective enablement", () => {
     expect(status).toEqual({ enabled: true });
   });
 
+  it("requires a confirmed enabled setting for an opt-in workflow that can continue natively", async () => {
+    const supabase = fakeSupabase({ userError: { message: "Profile lookup unavailable" } });
+    await expect(isAiEnabledForCaller({ supabase, userId: "u1", requireConfirmedPreference: true }))
+      .resolves.toEqual({ enabled: false, scope: "account" });
+    const configured = fakeSupabase({ userRow: { ai_enabled: true } });
+    await expect(isAiEnabledForCaller({ supabase: configured, userId: "u1", requireConfirmedPreference: true }))
+      .resolves.toEqual({ enabled: true });
+  });
+
   it("assertAiEnabled resolves silently when enabled", async () => {
     const supabase = fakeSupabase({ userRow: { ai_enabled: true } });
     await expect(assertAiEnabled({ supabase, userId: "u1" })).resolves.toBeUndefined();

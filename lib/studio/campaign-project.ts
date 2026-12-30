@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CreativeDirectorBoard } from "@/lib/studio/creative-director";
 import type { BrandDnaRow } from "@/lib/studio/brand-dna";
 import { brandDnaPromptBlock } from "@/lib/studio/brand-dna";
 import {
@@ -29,6 +30,26 @@ export const campaignProjectSchema = z.object({
 });
 
 export type CampaignProjectInput = z.infer<typeof campaignProjectSchema>;
+
+export function campaignDraftFromBoard(board: CreativeDirectorBoard): CampaignProjectInput {
+  const concepts = board.items.filter(item => item.kind === "concept");
+  const notes = board.items.filter(item => item.kind === "note");
+  const shots = board.items.filter(item => item.kind === "shot");
+  const palette = board.items.flatMap(item => item.kind === "palette" ? item.colors : []);
+  return campaignProjectSchema.parse({
+    title: board.title.slice(0, 120),
+    businessId: board.businessId,
+    brief: [
+      ...concepts.map(concept => `${concept.title}: ${concept.description}`),
+      ...notes.map(note => note.text),
+      ...shots.map(shot => `Shot: ${shot.description}`),
+    ].join("\n\n").slice(0, 2000),
+    mood: {
+      direction: concepts[0]?.description.slice(0, 800),
+      moodboardNotes: palette.length > 0 ? `Palette: ${palette.join(", ")}`.slice(0, 1000) : "",
+    },
+  });
+}
 
 export type StudioCampaignProjectRow = {
   id: string;

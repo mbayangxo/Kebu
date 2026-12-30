@@ -176,6 +176,12 @@ export const BUILDER_SECTION_CATALOG: BuilderSectionOption[] = [
     category: "engage",
   },
   {
+    type: "scheduled-drops",
+    label: "Scheduled drops",
+    description: "Recurring launches — weekly/monthly drops that show upcoming, then live, automatically",
+    category: "engage",
+  },
+  {
     type: "trust-badges",
     label: "Trust badges",
     description: "Secure payment · Fast shipping · Returns — converts fence-sitters",

@@ -1,5 +1,6 @@
 "use client";
 
+import { photoLooks } from "@/lib/studio/media-adjustments";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
 
 const CONTROLS = [
@@ -64,6 +65,11 @@ export function StudioMediaAdjustmentsPanel({
         );
       })}
 
+      {layer.type === "image" && <div className="flex flex-wrap gap-1">
+        {Object.entries(photoLooks).map(([name,adjustments]) =>
+          <button type="button" key={name} disabled={layer.locked} onClick={() => onChange(adjustments)}
+            className="rounded border border-current/20 p-2 text-xs" aria-label={"Apply "+name+" photo settings"}>{name}</button>)}
+      </div>}
     </div>
   );
 }

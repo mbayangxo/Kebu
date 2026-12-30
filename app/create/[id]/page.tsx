@@ -119,6 +119,8 @@ import { generateDeviceOverrides, COMPOSABLE_SECTION_TYPES } from "@/lib/create/
  * Each of these only mounts once its gating condition (sidebarTab / aiPreview / yandeOpen) becomes
  * true, so its chunk is fetched on demand instead of shipping in the Builder's initial bundle.
  */
+const StudioImport = dynamic(() => import("@/app/components/create/kcd/studio-import").then(module => module.StudioImport));
+const ReuseSection = dynamic(() => import("@/app/components/create/kcd/studio-import").then(module => module.ReuseSection));
 const KcdPrimitivePanel = dynamic(() => import("@/app/components/create/kcd/primitive-panel").then((module) => module.KcdPrimitivePanel));
 const ExperienceDnaControls = dynamic(() => import("@/app/components/create/kcd/experience-dna-controls").then(module => module.ExperienceDnaControls));
 const ExperienceEngineControls = dynamic(() => import("@/app/components/create/kcd/experience-engine-controls").then(module => module.ExperienceEngineControls));
@@ -235,6 +237,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [settingsState, setSettingsState] = useState<"idle" | "unsaved" | "saving" | "saved" | "error">("idle");
   const [settingsNote, setSettingsNote] = useState<string | null>(null);
   const [sidebarTab, setSidebarTab] = useState<BuilderStudioTab>("content");
+  const [placingPhoto, setPlacingPhoto] = useState<{ url: string; pageId: string } | null>(null);
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [contentSubTab, setContentSubTab] = useState<"sections" | "elements" | "layouts">("sections");
   const [rightInspectorTab, setRightInspectorTab] = useState<"page" | "section" | "element">("section");
@@ -320,10 +323,12 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     const q = new URLSearchParams(window.location.search);
     if (q.get("created") !== "1") return;
     const usedAi = q.get("usedAi") === "1";
+    const refWarn = q.get("refWarn") === "1";
     setCreateNote(
-      usedAi
+      (usedAi
         ? "Yande built this draft from your words. Every page is editable Kebu structure — change anything, then publish."
-        : "This is an editable draft created without Yande AI. Review every page before publishing.",
+        : "This is an editable draft created without Yande AI. Review every page before publishing.")
+      + (refWarn ? " One or more style references could not be used, so this draft was built from your description alone." : ""),
     );
   }, []);
 
@@ -720,6 +725,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   async function applyMediaAsset(
     asset: KebuDragAsset,
     drop?: { leftPct: number; topPct: number },
+    targetId?: string,
   ) {
     const page = pages.find((p) => p.id === editPageId) ?? pages.find((p) => p.slug === previewPageSlug) ?? pages[0];
     if (!page) {
@@ -727,7 +733,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       return;
     }
     const document = operations.getDocument();
-    const native = operationEditing && selectedSectionId ? document?.nodes[selectedSectionId as NodeId] : undefined;
+    const native = !targetId && operationEditing && selectedSectionId ? document?.nodes[selectedSectionId as NodeId] : undefined;
     if (native?.type === "image") {
       if (document && isSpatialLocked(document, native.id)) { setError("Unlock this element or its container before editing."); return; }
       if (asset.kind !== "image") { setError("Choose an image for this element."); return; }
@@ -737,8 +743,8 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     }
     const plan = planMediaAssetApply(asset, {
       pageId: page.id,
-      sections,
-      selectedSectionId,
+      sections: targetId ? sections.filter(s => s.id === targetId) : sections,
+      selectedSectionId: targetId ?? selectedSectionId,
       drop,
     });
     if (plan.action === "creative-world") {
@@ -1748,7 +1754,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
               : undefined
         }
         device={device}
-        onDevice={setDevice}
+        onDevice={next => { setPlacingPhoto(null); setDevice(next); }}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={undo}
@@ -2108,6 +2114,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                 <div>
                   <SiteAssetsPanel
                     projectId={projectId}
+                    onPlacePhoto={wideCanvas && canvasDefinition && !aiPreview && editPageSections.some(s => ["legally-blonde-hero", "kdirection-home"].includes(s.section_type)) ? url => {
+                      setPlacingPhoto({ url, pageId: editPageId });
+                      setLeftPanelOpen(false);
+                    } : undefined}
                     onAddOnSite={(asset) => void applyMediaAsset(asset)}
                   />
                 </div>
@@ -2723,7 +2733,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                 })()
               ) : null}
 
-              {operationEditing && operations.document && editPageId ? <BuilderPanelScope><KcdPrimitivePanel
+              {project && operationEditing && operations.document && editPageId ? <BuilderPanelScope><ReuseSection key={`reuse-${editPageId}`} target={operations.document} pageId={editPageId as PageId} submit={operations.submit} /><StudioImport key={editPageId} target={operations.document} pageId={editPageId as PageId} businessId={project.business_id ?? null} submit={operations.submit} /><KcdPrimitivePanel
                 key={`${editPageId}:${selectedSectionId ?? "list"}:${device}`}
                 document={operations.document} pageId={editPageId as PageId} device={device}
                 selectedId={selectedSectionId} onSelect={setSelectedSectionId} onSubmit={operations.submit}
@@ -5674,6 +5684,17 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                     projectId={projectId}
                     device={device}
                     canvasFill={wideCanvas}
+                    placement={placingPhoto && placingPhoto.pageId === editPageId && !aiPreview ? {
+                      cancel: () => setPlacingPhoto(null),
+                      place: (id, drop) => {
+                        if (!sections.some(s => s.page_id === editPageId && s.id === id && ["legally-blonde-hero", "kdirection-home"].includes(s.section_type))) {
+                          setError("Choose a collage or freeform section for this photo.");
+                          return;
+                        }
+                        setPlacingPhoto(null);
+                        void applyMediaAsset({ kind: "image", url: placingPhoto.url }, drop, id);
+                      },
+                    } : undefined}
                     pageTitle={
                       pages.find((p) => p.slug === previewPageSlug)?.title ??
                       pages.find((p) => p.id === editPageId)?.title ??

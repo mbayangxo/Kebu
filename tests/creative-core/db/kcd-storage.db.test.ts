@@ -104,6 +104,7 @@ describe.skipIf(SKIP_DB)("KCD storage migration [PostgreSQL / QA]", () => {
         "20261021205917_kcd_collage_frame_presentation.sql",
         "20261201001000_kcd_text_font_controls.sql",
         "20261221030000_kcd_creative_section_types.sql",
+        "20261227010000_kcd_scheduled_drops.sql",
       ]) await current.pool.query(migration(file));
       const { rows } = await current.pool.query(`SELECT * FROM public.kcd_node_types ORDER BY type`);
       expect(rows.map((r: Row) => r.type)).toEqual(builderRegistry.types());

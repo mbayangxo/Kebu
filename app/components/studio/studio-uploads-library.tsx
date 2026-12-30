@@ -4,7 +4,7 @@ import { GalaxyEmptyState, GalaxyPanelHeader, GalaxyStatus } from "@/app/compone
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushStagedStudioAssets, listStagedStudioAssets, stageStudioAsset } from "@/lib/studio/asset-offline-outbox";
 import { markRecentAsset, readRecentAssets } from "@/lib/studio/recent-assets";
-import { cacheAssetBlob, cacheAssetLibrary, readCachedAssetLibrary, reconcileAssetCache, resolveCachedAssetUrl } from "@/lib/studio/asset-offline-cache";
+import { cachedAssetIds, removeOfflineAsset, cacheAssetBlob, cacheAssetLibrary, readCachedAssetLibrary, reconcileAssetCache, resolveCachedAssetUrl } from "@/lib/studio/asset-offline-cache";
 
 type UploadRow = {
   id: string;
@@ -45,6 +45,7 @@ export function StudioUploadsLibrary({
   const [visibleCount,setVisibleCount]=useState(60);
 
   const load = useCallback(async () => {
+    setOfflineIds(await cachedAssetIds().catch(() => new Set<string>()));
     if (typeof navigator !== "undefined" && !navigator.onLine) { const cached=await readCachedAssetLibrary().catch(()=>[]);setUploads(cached as UploadRow[]);setError(cached.length?"Offline · showing cached workspace assets.":"Offline · no cached workspace assets yet."); return; }
     const res = await fetch("/api/studio/uploads", { credentials: "include" });
     const data = await res.json().catch(() => ({}));
@@ -70,7 +71,18 @@ export function StudioUploadsLibrary({
     return !q || [item.file_name,item.folder,...(item.tags??[])].filter(Boolean).join(" ").toLowerCase().includes(q);
   }), [uploads, query, kind, favoritesOnly, recentOnly, approvedOnly, approvedAssetIds, scopeKey]);
 
-  async function toggleOffline(u:UploadRow){if(offlineIds.has(u.id)){setOfflineIds(ids=>{const n=new Set(ids);n.delete(u.id);return n});return}try{await cacheAssetBlob(u);setOfflineIds(ids=>new Set(ids).add(u.id))}catch(e){setError(e instanceof Error?e.message:"Could not cache asset.")}}
+  async function toggleOffline(u:UploadRow) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (offlineIds.has(u.id)) await removeOfflineAsset(u.id);
+      else await cacheAssetBlob(u);
+      setOfflineIds(await cachedAssetIds());
+      setError(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not change the local copy.");
+    } finally { setBusy(false); }
+  }
   async function pickResolved(u:UploadRow){markRecentAsset(u.id,scopeKey);const url=await resolveCachedAssetUrl(u).catch(()=>u.url);if(u.kind==="image")onPickImage(url);if(u.kind==="video")onPickVideo(url)}
 
   async function upload(file: File | null) {
@@ -99,7 +111,12 @@ export function StudioUploadsLibrary({
     }
   }
 
-  async function patchAsset(id:string,patch:{favorite?:boolean;folder?:string|null;tags?:string[]}){if(!navigator.onLine){setError("Reconnect before changing shared asset metadata.");return}setBusy(true);try{const res=await fetch("/api/studio/uploads",{method:"PATCH",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({id,...patch})});const data=await res.json().catch(()=>({}));if(!res.ok){setError(data.error??"Could not update asset.");return}setUploads(rows=>rows.map(x=>x.id===id?{...x,...data.asset}:x))}finally{setBusy(false)}}
+  async function patchAsset(id:string,patch:{favorite?:boolean;folder?:string|null;tags?:string[]}){if(!navigator.onLine){setError("Reconnect before changing shared asset metadata.");return}setBusy(true);try{const res=await fetch("/api/studio/uploads",{method:"PATCH",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({id,...patch})});const data=await res.json().catch(()=>({}));if(!res.ok){setError(data.error??"Could not update asset.");return}if(data.asset?.id!==id){setError("Could not confirm the media update.");return}
+    setUploads(rows=>rows.map(x=>x.id===id?{...x,...data.asset}:x));
+    setError(null);
+    const asset=uploads.find(x=>x.id===id);
+    if(asset) await cacheAssetLibrary([{...asset,...data.asset}]).catch(()=>setError("Saved online. Offline metadata could not be updated."));
+  }catch{setError("Could not update the media library. Check your connection.")}finally{setBusy(false)}}
 
   async function remove(id: string) {
     if (typeof navigator !== "undefined" && !navigator.onLine) { setError("Reconnect before changing the shared media library."); return; }
@@ -138,9 +155,15 @@ export function StudioUploadsLibrary({
         </button>
         {!readOnly ? (
           <>
+            <button type="button" disabled={busy} aria-pressed={!!u.favorite}
+              aria-label={"Favorite " + (u.file_name || u.kind)}
+              onClick={()=>void patchAsset(u.id,{favorite:!u.favorite})}
+              className="w-full border-t border-white/10 py-2 text-[11px]">
+              {u.favorite ? "★ Remove favorite" : "☆ Add favorite"}
+            </button>
             <button type="button" disabled={busy} onClick={()=>void remove(u.id)} className="w-full border-t border-black/5 py-1 text-[9px] text-black/35 hover:text-red-700">Remove from library</button>
             <div className="flex gap-1 border-t border-black/5 p-1">
-              <button type="button" onClick={()=>void toggleOffline(u)} className="rounded px-1 text-[8px] text-black/45">{offlineIds.has(u.id)?"✓ Offline":"↓ Offline"}</button>
+              <button type="button" disabled={busy} aria-pressed={offlineIds.has(u.id)} aria-label={"Offline copy of " + (u.file_name || u.kind)} onClick={()=>void toggleOffline(u)} className="rounded px-1 text-[8px] text-black/45">{offlineIds.has(u.id)?"✓ Offline":"↓ Offline"}</button>
               <button type="button" onClick={()=>{const folder=prompt("Folder name",u.folder??"");if(folder!==null)void patchAsset(u.id,{folder:folder.trim()||null})}} className="flex-1 rounded py-1 text-[8px] text-black/45 hover:bg-black/[.03]">{u.folder||"Folder"}</button>
               <button type="button" onClick={()=>{const tags=prompt("Tags, separated by commas",(u.tags??[]).join(", "));if(tags!==null)void patchAsset(u.id,{tags:tags.split(",").map(x=>x.trim()).filter(Boolean)})}} className="flex-1 rounded py-1 text-[8px] text-black/45 hover:bg-black/[.03]">Tags</button>
             </div>

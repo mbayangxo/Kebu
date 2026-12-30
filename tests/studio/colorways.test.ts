@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendColorwayPages, generateColorwayPages } from "@/lib/studio/colorways";
+import { garmentCutout, appendColorwayPages, generateColorwayPages } from "@/lib/studio/colorways";
 import type { CanvasDocument, CanvasLayer, CanvasPage } from "@/lib/studio/canvas-document";
 
 function layer(partial: Partial<CanvasLayer>): CanvasLayer {
@@ -81,5 +81,24 @@ describe("appendColorwayPages — respects the document's real 20-page cap", () 
     const result = appendColorwayPages(d, [page({ id: "overflow" })]);
     expect(result.appended).toBe(0);
     expect(result.doc.pages).toHaveLength(20);
+  });
+});
+
+describe("garment cutout", () => {
+  const src = "https://example.com/jacket.jpg", png = "https://example.com/cutout.png";
+  const p = page({layers:[layer({type:"image",imageUrl:src}),layer({id:"trim",fill:"#abcdef"})]});
+  it("preserves the original and reopens an independent page with the isolated product", () => {
+    const next = garmentCutout(doc([p]),p.id,"l1",src,png)!;
+    expect(next.pages).toHaveLength(2);
+    expect(next.pages[0]!.layers[0]!.imageUrl).toBe(src);
+    expect(next.pages[1]!.layers[0]!.id).not.toBe("l1");
+    expect(next.pages[1]!.layers[0]).toMatchObject({imageUrl:png,x:10,y:20});
+    expect(next.pages[1]!.layers[1]!.fill).toBe("#abcdef");
+    expect(next.layers).toEqual(next.pages[1]!.layers);
+  });
+  it("rejects stale selections, locked layers and full documents", () => {
+    expect(garmentCutout(doc([p]),p.id,"l1","changed",png)).toBeNull();
+    expect(garmentCutout(doc([page({layers:[layer({type:"image",imageUrl:src,locked:true})]})]),p.id,"l1",src,png)).toBeNull();
+    expect(garmentCutout(doc(Array(20).fill(p)),p.id,"l1",src,png)).toBeNull();
   });
 });

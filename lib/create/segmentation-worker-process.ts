@@ -29,16 +29,22 @@ import type { Mask, Rgba } from "./cutout-mask";
 
 export interface WorkerSegmentationOutcome {
   ok: boolean;
-  reason?: "error" | "killed" | "timeout";
+  reason?: "error" | "killed" | "timeout" | "capacity";
   error?: string;
   elapsedMs?: number;
   mask?: Mask;
 }
 
 const WORKER_SCRIPT = path.resolve(process.cwd(), "scripts/run-salient-segmentation-worker.mjs");
+// The full-resolution CPU model reached 6.3 GiB RSS on the gown acceptance fixture.
+const REQUIRED_WORKER_MEMORY = 7 * 1024 ** 3;
+let workerRunning = false;
 
 export function defaultFallbackAdvice(outcome: WorkerSegmentationOutcome): string | null {
   if (outcome.ok) return null;
+  if (outcome.reason === "capacity") {
+    return "Try again when segmentation capacity is available, or use the point-and-click cutout.";
+  }
   if (outcome.reason === "killed") {
     return "This photo's complex-subject segmentation ran out of resources. Try the point-and-click tool instead, or a smaller image.";
   }
@@ -59,36 +65,47 @@ export async function runSalientSegmentationAsWorkerProcess(
    * verified fast and reliably without depending on actually reproducing an OOM every run. */
   scriptPath: string = WORKER_SCRIPT,
 ): Promise<WorkerSegmentationOutcome> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "kebu-segment-"));
-  const inputPath = path.join(dir, "input.raw");
-  const outputPath = path.join(dir, "output.raw");
-  const metaPath = path.join(dir, "meta.json");
+  const realWorker = scriptPath === WORKER_SCRIPT;
+  if (realWorker && (workerRunning || process.availableMemory() < REQUIRED_WORKER_MEMORY)) {
+    return {
+      ok: false,
+      reason: "capacity",
+      error: workerRunning ? "Another complex cutout is processing." : "The worker needs more available memory for the full-quality model.",
+    };
+  }
+  if (realWorker) workerRunning = true;
+  let dir: string | undefined;
   try {
+    dir = await mkdtemp(path.join(os.tmpdir(), "kebu-segment-"));
+    const inputPath = path.join(dir, "input.raw");
+    const outputPath = path.join(dir, "output.raw");
+    const metaPath = path.join(dir, "meta.json");
     await writeFile(inputPath, Buffer.from(pixels));
     await writeFile(metaPath, JSON.stringify({ width, height, cacheDir }));
 
     const result = await new Promise<WorkerSegmentationOutcome>((resolve) => {
       const child = spawn(process.execPath, [scriptPath, metaPath, inputPath, outputPath], { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
-      let settled = false;
+      let timedOut = false;
+      let couldNotStart = false;
       const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
+        timedOut = true;
         child.kill("SIGKILL");
-        resolve({ ok: false, reason: "timeout" });
       }, timeoutMs);
 
       child.stdout.on("data", (chunk) => { stdout += chunk.toString("utf8"); });
-      child.on("error", () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({ ok: false, reason: "error", error: "Could not start the segmentation worker process." });
-      });
+      child.stderr.resume();
+      child.on("error", () => { couldNotStart = true; });
       child.on("close", (code, signal) => {
-        if (settled) return;
-        settled = true;
         clearTimeout(timer);
+        if (timedOut) {
+          resolve({ ok: false, reason: "timeout" });
+          return;
+        }
+        if (couldNotStart) {
+          resolve({ ok: false, reason: "error", error: "Could not start the segmentation worker process." });
+          return;
+        }
         const line = stdout.trim().split("\n").filter(Boolean).at(-1);
         if (!line) {
           // No JSON output at all — the real, distinct "something killed this process" signature
@@ -106,7 +123,7 @@ export async function runSalientSegmentationAsWorkerProcess(
           resolve({ ok: false, reason: "killed", error: "Worker produced unreadable output." });
           return;
         }
-        if (!parsed.ok) {
+        if (!parsed.ok || code !== 0) {
           resolve({ ok: false, reason: "error", error: parsed.error ?? "Unknown worker error." });
           return;
         }
@@ -115,9 +132,13 @@ export async function runSalientSegmentationAsWorkerProcess(
     });
 
     if (!result.ok) return result;
-    const maskData = await readFile(outputPath);
+    const maskData = await readFile(outputPath).catch(() => null);
+    if (maskData?.length !== width * height) {
+      return { ok: false, reason: "error", error: "The worker returned an incomplete mask." };
+    }
     return { ...result, mask: new Uint8Array(maskData) };
   } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (realWorker) workerRunning = false;
   }
 }

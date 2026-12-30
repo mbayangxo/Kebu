@@ -36,6 +36,8 @@ import { StudioInlineText } from "@/app/components/studio/studio-inline-text";
 import { StudioIcon } from "@/app/components/studio/studio-icons";
 import { StudioUploadsLibrary } from "@/app/components/studio/studio-uploads-library";
 import { StudioMarketplaceLibraryPanel } from "@/app/components/studio/studio-marketplace-library-panel";
+import { StudioCodeEmbedPanel } from "@/app/components/studio/studio-code-embed-panel";
+import { StudioCodeEmbedInspector } from "@/app/components/studio/studio-code-embed-inspector";
 import { loadCustomFontFaces } from "@/lib/studio/custom-fonts";
 import type { BrandSpace } from "@/lib/studio/brand-space";
 import { StudioBrandSpacePanel } from "@/app/components/studio/studio-brand-space-panel";
@@ -53,7 +55,7 @@ import {
   type StudioElementDef,
   type StudioElementCategory,
 } from "@/lib/studio/elements-pack";
-import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { mediaFilterCss, matchPagePhotos } from "@/lib/studio/media-adjustments";
 import { layerMotionAtTime } from "@/lib/studio/layer-motion";
 import { fillFrameWithAsset, mediaLayerFromAsset, type StudioDroppedAsset } from "@/lib/studio/asset-canvas-operations";
 import { studioLayerFillCss, STUDIO_BLEND_MODES } from "@/lib/studio/layer-paint";
@@ -332,6 +334,9 @@ export function StudioCanvasEditor({
   const primarySelectedId = selectedLayerIds[selectedLayerIds.length - 1] ?? null;
   const selected = layers.find((l) => l.id === primarySelectedId);
   const cutoutLayer = cutoutLayerId ? layers.find((l) => l.id === cutoutLayerId && l.type === "image") : undefined;
+  const savedSelection = cutoutLayer?.editableCutout?.output === cutoutLayer?.imageUrl
+    ? cutoutLayer?.editableCutout : undefined;
+  const cutoutSource = savedSelection?.original ?? cutoutLayer?.imageUrl;
   const rotationGeometry = selectionRotationGeometry(layers, selectedLayerIds);
 
   useEffect(() => {
@@ -1219,6 +1224,23 @@ export function StudioCanvasEditor({
                 {searchStudioElements(elementQuery,elementCategory).length===0?<p className="rounded-xl border border-dashed border-black/15 p-4 text-center text-[10px] text-white/60">No elements match that search.</p>:null}
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e)=>void onFilePicked(e.target.files?.[0]??null,"image")}/>
                 <input ref={videoFileRef} type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e)=>void onFilePicked(e.target.files?.[0]??null,"video")}/>
+                {(elementCategory === "all" || elementCategory === "business") && !elementQuery ? (
+                  <StudioCodeEmbedPanel
+                    readOnly={readOnly}
+                    onEmbed={({ projectId, title, revision, files }) =>
+                      addLayer("embed", {
+                        name: title || "Kebu Code",
+                        width: Math.min(420, page.width * 0.8),
+                        height: Math.min(300, page.height * 0.5),
+                        embedKind: "kebu_code",
+                        embedProjectId: projectId,
+                        embedProjectTitle: title,
+                        embedRevision: revision,
+                        embedSnapshot: files,
+                      })
+                    }
+                  />
+                ) : null}
               </div>
             ) : leftTab === "uploads" ? (
               <>
@@ -1500,6 +1522,20 @@ export function StudioCanvasEditor({
                             <path d={layer.iconSvgPath} />
                           </svg>
                         ) : layer.text || "★"}
+                      </div>
+                    ) : layer.type === "embed" ? (
+                      <div
+                        className="w-full h-full pointer-events-none select-none flex flex-col overflow-hidden rounded-[6px] border border-dashed"
+                        style={{ background: "#11161B", borderColor: "#3A4350" }}
+                      >
+                        <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-medium tracking-wide text-white/70" style={{ background: "#171D24" }}>
+                          <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm text-[9px] font-bold" style={{ background: "#5B8CFF", color: "#0B0F14" }}>{"</>"}</span>
+                          <span className="truncate">{layer.embedProjectTitle || "Kebu Code project"}</span>
+                          {layer.embedRevision != null ? <span className="ml-auto shrink-0 opacity-60">rev {layer.embedRevision}</span> : null}
+                        </div>
+                        <div className="flex-1 flex items-center justify-center text-[11px] text-white/40">
+                          Select to preview — not rendered live on canvas
+                        </div>
                       </div>
                     ) : (
                       <div className="w-full h-full pointer-events-none" style={{ background: studioLayerFillCss(layer) }} />
@@ -1969,6 +2005,30 @@ export function StudioCanvasEditor({
                   )}
                 </GalaxyInspectorSection>
               ) : null}
+              {selected.type === "embed" ? (
+                <GalaxyInspectorSection title="Kebu Code embed" appearance="dark">
+                  <StudioCodeEmbedInspector
+                    layer={selected}
+                    readOnly={readOnly}
+                    onResync={
+                      selected.embedProjectId
+                        ? () => {
+                            void fetch(`/api/code?id=${selected.embedProjectId}`, { credentials: "include" })
+                              .then(res => res.json())
+                              .then(data => {
+                                if (!data.workspace) return;
+                                updateLayer(selected.id, {
+                                  embedProjectTitle: data.workspace.title,
+                                  embedRevision: data.workspace.revision,
+                                  embedSnapshot: data.workspace.files,
+                                });
+                              });
+                          }
+                        : undefined
+                    }
+                  />
+                </GalaxyInspectorSection>
+              ) : null}
               {selected.type==="frame"?<div className="space-y-2"><p className="text-[10px] font-bold uppercase tracking-wider opacity-50">Frame media</p><p className="text-[10px] opacity-55">{selected.frameMediaUrl?"Drop another image/video to replace it.":"Select this frame, then drag media from the library onto the canvas."}</p>{selected.frameMediaUrl?<><label className="block font-semibold">Horizontal focus<input type="range" min="0" max="100" value={Math.round((selected.frameFocalX??.5)*100)} onChange={e=>updateLayer(selected.id,{frameFocalX:Number(e.target.value)/100})} className="w-full"/></label><label className="block font-semibold">Vertical focus<input type="range" min="0" max="100" value={Math.round((selected.frameFocalY??.5)*100)} onChange={e=>updateLayer(selected.id,{frameFocalY:Number(e.target.value)/100})} className="w-full"/></label><button type="button" onClick={()=>updateLayer(selected.id,{frameMediaUrl:null,frameMediaKind:null,sourceAssetId:null})} className="text-[11px] underline">Remove frame media</button></>:null}</div>:null}
               {brandSpace?<GalaxyInspectorSection title="Brand Space" appearance="dark"><div className="space-y-2"><div className="flex flex-wrap gap-1">{Object.entries(brandSpace.colors).map(([role,value])=><button key={role} type="button" title={role} onClick={()=>updateLayer(selected.id,selected.type==="text"?{color:value}:selected.type==="line"?{stroke:value,fill:value}:{fill:value})} className="h-6 w-6 rounded border border-white/10" style={{background:value}}/>)}</div>{selected.type==="text"?<div className="flex flex-wrap gap-1">{Object.entries(brandSpace.typography).map(([role,font])=><button key={role} type="button" onClick={()=>updateLayer(selected.id,{fontFamily:font})} className="rounded border border-white/10 px-2 py-1 text-[8px]">{role}</button>)}</div>:null}</div></GalaxyInspectorSection>:null}
               {selected.type === "image" ? (
@@ -2080,6 +2140,12 @@ export function StudioCanvasEditor({
                     layer={selected}
                     onChange={(patch) => updateLayer(selected.id, patch)}
                   />
+                  {!readOnly && layers.some(l => l.type === "image" && !l.locked && l.id !== selected.id) &&
+                    <button type="button" className="w-full rounded-lg border border-current/20 p-2 text-xs"
+                      onClick={() => {
+                        const updated = matchPagePhotos(layers,selected.id);
+                        if (updated !== layers) setPageLayers(updated);
+                      }}>Match unlocked photos on this page</button>}
                 </div>
               ) : null}
               {selected.type === "video" ? (
@@ -2363,9 +2429,11 @@ export function StudioCanvasEditor({
       </div>
       {cutoutLayer ? (
         <CutoutStudio
-          src={cutoutLayer.imageUrl ? resolveMediaUrl(cutoutLayer.imageUrl) : undefined}
+          src={cutoutSource ? resolveMediaUrl(cutoutSource) : undefined}
+          layerSource={cutoutSource && /^https?:\/\//i.test(cutoutSource) ? cutoutSource : undefined}
+          savedSelection={savedSelection}
           upload={cutoutUpload}
-          onSaved={(url) => { updateLayer(cutoutLayer.id, { imageUrl: url }); setCutoutLayerId(null); }}
+          onSaved={(url, editableCutout) => { updateLayer(cutoutLayer.id, { imageUrl: url, editableCutout }); setCutoutLayerId(null); }}
           onClose={() => setCutoutLayerId(null)}
         />
       ) : null}

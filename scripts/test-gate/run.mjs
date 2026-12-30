@@ -143,7 +143,8 @@ async function main() {
     const hookThrewWithNoAssertions = fileResult.status === "failed" && fileResult.assertionResults.length === 0;
 
     if (!classification) {
-      failed += realFails;
+      failed += realFails + (hookThrewWithNoAssertions ? fileTestCount : 0);
+      if (hookThrewWithNoAssertions) genuineFailures.push({ file: relPath, test: "(suite failed before an assertion ran)" });
       skipped += cleanSkips;
       for (const a of realRuns.filter((x) => x.status === "failed")) genuineFailures.push({ file: relPath, test: a.fullName ?? a.title });
       continue;
@@ -229,8 +230,11 @@ async function main() {
   if (!env.pgliteEnvSet && env.pgliteAvailable && blockedNotRunFiles.length > 0) {
     console.log(`GATE FAILED: ${blockedNotRunFiles.length} file(s) are blocked-not-run because KEBU_LOCAL_PGLITE_ROOT is unset, though the package is present locally. Set it (e.g. KEBU_LOCAL_PGLITE_ROOT=$(pwd)/node_modules/@electric-sql/pglite) to run every mandatory local test for real, instead of silently excluding it.`);
     process.exitCode = 1;
+  } else if (failed > 0 || report.success === false) {
+    console.log("GATE FAILED: Vitest reported a failing test, suite, or worker.");
+    process.exitCode = 1;
   } else {
-    console.log("GATE PASSED: no mandatory local test is silently excluded by a missing, locally-fixable environment variable.");
+    console.log("GATE PASSED: Vitest succeeded and no mandatory local tests were excluded by missing prerequisites.");
   }
 }
 

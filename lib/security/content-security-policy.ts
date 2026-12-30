@@ -25,7 +25,9 @@ export function contentSecurityPolicy(
   // stack, never a synthetic in-memory fixture (queue item #15 / ledger row D33). Absent this
   // var (every ordinary dev session against hosted Supabase), the policy is byte-identical to
   // before this change.
-  const localSupabase = nodeEnv !== "production" && localSupabaseOrigin ? ` ${localSupabaseOrigin}` : "";
+  const loopbackOrigin = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[0-9]{1,5}$/;
+  const localOrigin = localSupabaseOrigin?.match(loopbackOrigin)?.[0];
+  const localSupabase = nodeEnv !== "production" && localOrigin ? ` ${localOrigin}` : "";
   // blob: lets in-page decoders (glTF embedded textures, cutout exports) read
   // object URLs the page itself created; it grants no network origin.
   const connectPolicy = "connect-src 'self' blob: https:" + (toolbar ? " wss://ws-us3.pusher.com" : "") + localSupabase;

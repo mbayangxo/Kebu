@@ -47,10 +47,12 @@ export function SiteAssetsPanel({
   projectId,
   onPickUrl,
   onAddOnSite,
+  onPlacePhoto,
 }: {
   projectId: string;
   onPickUrl?: (url: string, kind: KebuDragAsset["kind"]) => void;
   /** Add asset to the current page canvas (preferred). */
+  onPlacePhoto?: (url: string) => void;
   onAddOnSite?: (asset: KebuDragAsset) => void;
 }) {
   const [assets, setAssets] = useState<AssetRow[]>([]);
@@ -291,6 +293,7 @@ export function SiteAssetsPanel({
                     {kind}
                   </span>
                 </div>
+                {kind === "image" && onPlacePhoto && <button type="button" className="w-full min-h-11 text-xs font-semibold" onClick={() => onPlacePhoto(a.url)}>Place on canvas</button>}
                 <div className="flex gap-1 p-1.5">
                   <button
                     type="button"
@@ -361,6 +364,7 @@ export function SiteAssetsPanel({
                         {kind}
                       </span>
                     </div>
+                    {kind === "image" && onPlacePhoto && <button type="button" className="w-full min-h-11 text-xs font-semibold" onClick={() => onPlacePhoto(a.url)}>Place on canvas</button>}
                     <div className="flex gap-1 p-1.5">
                       <button
                         type="button"

@@ -207,6 +207,15 @@ function ProjectPreviewInner() {
               ))}
             </div>
             <Link
+              href={`/generation/builder/${id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
+              style={{ background: "#1C1A45", color: "#fff", border: "1px solid rgba(255,255,255,0.25)" }}
+            >
+              Check &amp; repair this site
+            </Link>
+            <Link
               href={`/create/${id}`}
               className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
               style={{ background: "#00C851", color: "#0F0D33" }}

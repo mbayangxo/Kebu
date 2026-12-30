@@ -1,6 +1,8 @@
+import { editableCutoutSchema } from "./editable-cutout";
 import { z } from "zod";
 import { creativeTextGraphemes, wrapCreativeText } from "@/lib/creative-core/text-layout";
 import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { filesSchema as codeFilesSchema } from "@/lib/kebu-code/workspace";
 import { layerMotionAtTime } from "@/lib/studio/layer-motion";
 import { applyStudioCanvasFill, studioCanvasCompositeOperation } from "@/lib/studio/layer-paint";
 
@@ -15,6 +17,7 @@ export const CANVAS_LAYER_TYPES = [
   "line",
   "icon",
   "frame",
+  "embed",
 ] as const;
 export type CanvasLayerType = (typeof CANVAS_LAYER_TYPES)[number];
 
@@ -55,6 +58,7 @@ export const canvasLayerSchema = z.object({
   shadowBlur: z.number().min(0).max(200).optional(),
   shadowX: z.number().min(-200).max(200).optional(),
   shadowY: z.number().min(-200).max(200).optional(),
+  editableCutout: editableCutoutSchema.optional(),
   imageUrl: z.union([z.literal(""), z.string().trim().url().max(500)]).optional(),
   /** Short clip URL (mp4/webm) — Studio S8a video layer */
   videoUrl: z.union([z.literal(""), z.string().trim().url().max(500)]).optional(),
@@ -96,11 +100,28 @@ export const canvasLayerSchema = z.object({
   animationPreset: z.enum(["none","fade","fade_up","slide_left","slide_right","scale","pop"]).optional(),
   animationDurationMs: z.number().int().min(100).max(5000).optional(),
   animationDelayMs: z.number().int().min(0).max(10000).optional(),
+  /**
+   * Builder/Studio <-> Yande Code integration (type "embed"): a read-only,
+   * point-in-time snapshot of a real Kebu Code project the owner embedded,
+   * never a live/automatic link. `embedSnapshot` is the exact files captured
+   * at embed time, re-using lib/kebu-code/preview.ts's real sandboxed
+   * execution for its live-preview rendering in the inspector — the two
+   * document models (this CanvasDocument and Kebu Code's three flat files)
+   * stay genuinely distinct; this is a captured reference, not a merge.
+   * Re-syncing to a newer Kebu Code revision is an explicit owner action,
+   * not automatic.
+   */
+  embedKind: z.enum(["kebu_code"]).optional(),
+  embedProjectId: z.string().uuid().nullable().optional(),
+  embedProjectTitle: z.string().trim().max(120).optional(),
+  embedRevision: z.number().int().positive().nullable().optional(),
+  embedSnapshot: codeFilesSchema.nullable().optional(),
 });
 
 export type CanvasLayer = z.infer<typeof canvasLayerSchema>;
 
 export const canvasPageSchema = z.object({
+  speakerNotes: z.string().max(4000).optional(),
   id: z.string().trim().min(1).max(40),
   name: z.string().trim().max(80).default("Page"),
   width: z.number().int().min(200).max(4096),
@@ -171,9 +192,53 @@ export const canvasDocumentSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** Advertising & Campaign Studio (roadmap §4) tagging — which ad format/platform/layout
+   * archetype this canvas was generated as, and which campaign/creative group it belongs to.
+   * Purely descriptive: nothing here changes how the canvas itself renders or edits. */
+  adCreative: z
+    .object({
+      format: z.enum(["static", "carousel", "video", "motion", "interactive", "3d", "ugc", "print", "outdoor"]),
+      platform: z.string().trim().max(40).optional(),
+      archetype: z.string().trim().max(40).optional(),
+      /** Links sibling slides/variants generated together as one concept/campaign. */
+      conceptGroupId: z.string().trim().max(40).optional(),
+      /** Carousel/slide position within its concept group. */
+      slideIndex: z.number().int().min(0).max(19).optional(),
+      /** For "3d": the immersive-space document this creative references (rendered by the
+       * existing 3D engine, never a flattened still). */
+      spaceDocumentId: z.string().trim().max(80).optional(),
+      /** For "interactive": the KCD document id this canvas was translated into, carrying a
+       * real click interaction (open-url) on its CTA — see lib/create/kcd-canvas-translator.ts. */
+      kcdDocumentId: z.string().trim().max(80).optional(),
+      /** The abstract copy/colors this canvas was generated from — kept alongside the rendered
+       * layers (not reverse-parsed from them) so a marketplace "ad_template" listing, or a
+       * future "regenerate with new copy" action, can read back the real generation inputs
+       * rather than guessing from layer ids. See lib/studio/ad-concepts.ts's AdConceptCopy/
+       * AdConceptColors — intentionally untyped here (canvas-document.ts stays the lower layer,
+       * never imports from ad-concepts.ts) but shape-compatible by construction. */
+      copy: z
+        .object({
+          business: z.string().trim().max(120),
+          headline: z.string().trim().max(120),
+          subheadline: z.string().trim().max(200).optional(),
+          cta: z.string().trim().max(40).optional(),
+        })
+        .optional(),
+      colors: z
+        .object({
+          background: z.string().trim().max(40),
+          accent: z.string().trim().max(40),
+          text: z.string().trim().max(40).optional(),
+        })
+        .optional(),
+      generatedAt: z.string().trim().max(40).optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type CanvasDocument = z.infer<typeof canvasDocumentSchema>;
+export type AdCreativeMeta = NonNullable<CanvasDocument["adCreative"]>;
 
 export const STUDIO_DESIGN_TYPES = [
   "poster",
@@ -212,6 +277,11 @@ export const STUDIO_DESIGN_TYPES = [
   "lookbook",
   /** Product & Fashion Studio (roadmap §7): a technical design / spec sheet page. */
   "tech_pack",
+  "moodboard",
+  "magazine",
+  /** Outdoor advertising (Advertising & Campaign Studio, roadmap §4) — standard US bleed-board
+   * ratio (~3.43:1), at a size usable for screen preview and large-format export alike. */
+  "billboard_landscape",
 ] as const;
 
 export type StudioDesignType = (typeof STUDIO_DESIGN_TYPES)[number];
@@ -278,6 +348,15 @@ export function artboardSize(designType: StudioDesignType): { width: number; hei
       // US Letter landscape — a technical spec page needs width for garment diagrams +
       // measurement tables side by side, not a tall portrait page.
       return { width: 1056, height: 816 };
+    case "moodboard":
+      return { width: 1600, height: 1000 };
+    case "magazine":
+      // Real-world editorial/catalog page trim size (letter-ish, landscape-print
+      // double-page-spread feel) — distinct from the portrait `flyer`/`proposal` group.
+      return { width: 1200, height: 1500 };
+    case "billboard_landscape":
+      // ~14 x 48 ft bulletin board ratio (~3.43:1), sized for preview + large-format export.
+      return { width: 2560, height: 746 };
     case "poster":
     default:
       return { width: 900, height: 1200 };
@@ -337,7 +416,7 @@ export function patchLayerInPage(
 export function updatePage(
   doc: CanvasDocument,
   pageId: string,
-  patch: Partial<Pick<CanvasPage, "name" | "width" | "height" | "backgroundColor" | "layers" | "durationMs" | "transitionKind" | "transitionDurationMs">>,
+  patch: Partial<Pick<CanvasPage, "speakerNotes" | "name" | "width" | "height" | "backgroundColor" | "layers" | "durationMs" | "transitionKind" | "transitionDurationMs">>,
 ): CanvasDocument {
   const pages = doc.pages.map((p) => (p.id === pageId ? { ...p, ...patch } : p));
   const active = pages.find((p) => p.id === pageId) ?? pages[0]!;
@@ -566,6 +645,8 @@ function defaultBgForDesignType(designType: StudioDesignType): string {
     case "lesson_plan":
     case "book_cover":
     case "invitation":
+    case "moodboard":
+    case "magazine":
       return "#FFFFFF";
     case "banner":
     case "youtube_banner":

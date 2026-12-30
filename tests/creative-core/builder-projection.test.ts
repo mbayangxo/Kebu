@@ -35,3 +35,15 @@ describe("incremental Builder projection", () => {
     expect(projectBuilderEdit(doc, device, rows).pages[0]).toMatchObject({ layout_version: 2, device_layouts: { mobile: { hiddenSections: [id] } } });
   });
 });
+
+it("projects a renamed site and detects replacement at unchanged node count", () => {
+  const doc = fixture();
+  const rows = initialBuilderRows(doc);
+  const renamed = { ...doc, title: "New site title" };
+  expect(projectBuilderEdit(doc, renamed, rows)).toEqual(initialBuilderRows(renamed));
+  const replacement = uuidFor(3, 0x94) as NodeId;
+  const next: typeof doc = { ...doc, nodes: { ...doc.nodes, [replacement]: { ...doc.nodes[id], id: replacement } } };
+  delete next.nodes[id];
+  expect(projectBuilderEdit(doc, next, rows)).toEqual(initialBuilderRows(next));
+  expect(rows.sections[0].id).toBe(id);
+});

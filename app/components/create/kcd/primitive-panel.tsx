@@ -6,6 +6,8 @@ import { buildIndex, visualEffectKeys, inertOverrideKeys, isSpatialLocked, isVis
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 import { PILOT_WEB_DOM_MANIFEST } from "@/lib/create/kcd-adapter/render-view";
 import { builderNodeMoveOperations, primitiveDefinition, primitiveConstraintOperations, primitiveGeometryOperations, primitiveDuplicateOperation, primitiveInsertOperation, primitivePropertyOperations, primitiveReparentOperation, primitiveResetOverrideOperations, primitiveVisibilityOperations, type PrimitiveType } from "@/lib/create/kcd-primitive-operations";
+import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
+import { resolveClientDataMode } from "@/lib/create/data-mode";
 import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 
@@ -18,6 +20,7 @@ import { KcdInteractionActionControls } from "./interaction-action-controls";
 import { KcdBrandBrainControls } from "./brand-brain-controls";
 import { selectedSpatialMeasurement } from "@/lib/create/kcd-spatial-measure";
 
+const CutoutStudio = dynamic(() => import("@/app/components/create/cutout-studio").then(module => module.CutoutStudio));
 const SiteAssetsPanel = dynamic(() => import("@/app/components/create/site-assets-panel").then((module) => module.SiteAssetsPanel));
 const inputClass = "w-full rounded-lg border px-2.5 py-2 text-[12px]";
 const buttonClass = "rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-40";
@@ -51,6 +54,7 @@ export function KcdPrimitivePanel({ document, pageId, device, selectedId, onSele
 }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [cutout, setCutout] = useState<{ id: NodeId; key: string; src: string; version: number; device: Device } | null>(null);
   const [showAssets, setShowAssets] = useState<string | null>(null);
   const index = useMemo(() => buildIndex(document), [document]);
   const page = document.pages.find((page) => page.id === pageId);
@@ -130,6 +134,18 @@ export function KcdPrimitivePanel({ document, pageId, device, selectedId, onSele
             <p className="text-[11px]" style={{color:BUILDER.muted}}>Videos play only when visitors choose Play. No video data is preloaded. Captions use a WebVTT (.vtt) address.</p>
           </> : null}
           {property.control === "media" ? <>
+            {node.type === "image" && property.key === "src" && props.src ? <>
+              <button type="button" className={buttonClass} style={fieldStyle}
+                onClick={() => setCutout({ id: node.id, key: property.key, src: String(props.src), version: node.version, device })}>
+                Cut out and refine image
+              </button>
+              {cutout?.id === node.id && cutout.key === property.key && cutout.device === device &&
+                cutout.version === node.version && cutout.src === props.src && !isSpatialLocked(document, node.id) ?
+                <CutoutStudio src={cutout.src}
+                  upload={file => uploadProjectAsset(document.id, file, "section", resolveClientDataMode())}
+                  onClose={() => setCutout(null)}
+                  onSaved={url => { setCutout(null); edit(property.key, url); }} /> : null}
+            </> : null}
             <SiteImageUpload projectId={document.id} kind="section" value={String(props[property.key] ?? "")} onChange={(url) => edit(property.key, url)} label="Upload image" />
             <button type="button" className={buttonClass} style={fieldStyle} aria-expanded={showAssets === property.key} onClick={() => setShowAssets((open) => open === property.key ? null : property.key)}>Choose from media library</button>
             {showAssets === property.key ? <SiteAssetsPanel projectId={document.id} onPickUrl={(url, kind) => { if (kind !== "image") { setError("Choose an image for this element."); return; } edit(property.key, url); setShowAssets(null); }} /> : null}

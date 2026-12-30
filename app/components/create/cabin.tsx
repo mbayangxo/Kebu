@@ -5,8 +5,7 @@ import dynamic from "next/dynamic";
 import { interactivityOf, kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
 import { dispatch, initialRuntime, type Effect } from "@/lib/create/space-interactions";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
-import { BoardingRegistration, EVENT as BOARDING_EVENT, PassDownload } from "./boarding-registration";
-import { RegistrationPassQR } from "./registration-pass-qr";
+import { BoardingRegistration, PassDownload } from "./boarding-registration";
 import { registrationConfirmationCode, registrationSeat, type RegistrationValues } from "@/lib/create/space-registration";
 import STILLS from "@/lib/create/kdirection-cabin-stills.json";
 import "./cabin.css";
@@ -135,7 +134,6 @@ export function Cabin() {
   // static copy shared by everyone).
   const [panelId, setPanelId] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationValues | null>(null);
-  const [receipt, setReceipt] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const current = STOPS[stop]!;
   const still = cabinStill(stage, stop);
@@ -192,7 +190,7 @@ export function Cabin() {
         requestAnimationFrame(measure);
       }}>Enter the cabin　↗</button>
       <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id} data-view={view}
-        onClose={() => { setAboard(false); setPanelId(null); setRegistration(null); setReceipt(null); trigger.current?.focus(); }}
+        onClose={() => { setAboard(false); setPanelId(null); setRegistration(null); trigger.current?.focus(); }}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
           const step = 0.25;
@@ -302,26 +300,22 @@ export function Cabin() {
                 <strong>{registration.name}</strong>
                 <dl>
                   <div><dt>From</dt><dd>NYC</dd></div><div><dt>To</dt><dd>DKR</dd></div>
-                  <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat(registration)}</dd></div>
+                  <div><dt>Flight</dt><dd>KD001</dd></div><div><dt>Seat</dt><dd>{registrationSeat({name:registration.name})}</dd></div>
                 </dl>
-                <PassDownload name={registration.name} />
-                {/* Physical-event verification (ledger D26/D27 follow-up) —
-                    scanning this opens the real /verify page, which looks the
-                    pass up the same way "reopen last pass" already does. */}
-                {receipt && <RegistrationPassQR event={BOARDING_EVENT} receipt={receipt} />}
+                <PassDownload account={registration.method === "account"} name={registration.name} verification={registration.verification} />
               </div>
               {/* The stub shows this visitor's own real confirmation code — a real
                   airline-pass convention (a booking reference on the tear-off
                   stub) that also happens to be the clearest place to show the
                   one genuinely per-visitor identifier at a glance. */}
-              <div className="kd-pass-stub" aria-hidden="true"><span>{registrationConfirmationCode(registration)}</span><i /></div>
+              <div className="kd-pass-stub" aria-hidden="true"><span>{registrationConfirmationCode({name:registration.name})}</span><i /></div>
             </aside>
           ) : (
             <aside className="kd-pass" aria-label="Register for your boarding pass">
               <div className="kd-pass-main">
                 <small>Boarding pass · K Direction</small>
                 <strong>Register to print your pass</strong>
-                <BoardingRegistration onPass={(values, r) => { setRegistration(values); setReceipt(r); }} />
+                <BoardingRegistration onPass={setRegistration} />
               </div>
             </aside>
           )

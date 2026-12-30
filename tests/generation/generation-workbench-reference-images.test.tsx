@@ -186,3 +186,23 @@ describe("GenerationWorkbench — video reference upload control (real extracted
     expect(JSON.parse(started.init!.body as string)).not.toHaveProperty("referenceVideoUrl");
   });
 });
+
+describe("GenerationWorkbench — in-place cutout refinement for an already-uploaded reference image", () => {
+  it("opens the shared cutout editor and cancel keeps the original reference", async () => {
+    const { calls } = mockFetch();
+    const user = userEvent.setup();
+    const { container } = render(<GenerationWorkbench kind="builder" targetId={targetId} />);
+    const input = screen.getByLabelText(/JPG or PNG.*up to 4/i, { selector: "input[type=file]" });
+    await user.upload(input, new File(["fixture-bytes"], "reference.png", { type: "image/png" }));
+    await user.type(screen.getByLabelText("What are we making?"), "Build a product page from the reference");
+    await user.click(await screen.findByRole("button", { name: "Refine cutout" }));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start request" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /^Cancel$/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(container.querySelector("img")).toHaveAttribute("src",
+      "https://project-ref.supabase.co/storage/v1/object/public/site-assets/ref.png");
+    expect(calls.filter(call => call.url === "/api/create/draft-photos")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Start request" })).toBeEnabled();
+  });
+});

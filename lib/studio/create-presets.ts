@@ -258,6 +258,22 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     group: "document",
   },
   {
+    id: "moodboard",
+    label: "Moodboard",
+    designType: "moodboard",
+    description: "Mood, palette & type direction",
+    ...artboardSize("moodboard"),
+    group: "document",
+  },
+  {
+    id: "magazine",
+    label: "Magazine / catalog",
+    designType: "magazine",
+    description: "Multi-page editorial or product spread",
+    ...artboardSize("magazine"),
+    group: "document",
+  },
+  {
     id: "digital_planner",
     label: "Digital planner",
     designType: "digital_planner",
@@ -280,6 +296,14 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     description: "Technical spec sheet",
     ...artboardSize("tech_pack"),
     group: "document",
+  },
+  {
+    id: "billboard_landscape",
+    label: "Billboard",
+    designType: "billboard_landscape",
+    description: "Outdoor, wide",
+    ...artboardSize("billboard_landscape"),
+    group: "print",
   },
 ];
 

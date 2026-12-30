@@ -5,12 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const roots: string[] = [];
-// Must match the script's own `canonical` constant exactly — a prior authoritative-branch
-// rename (work/kebu-completion-audit-oct13 -> work/kebu-creative-integration-candidate) updated
-// the script but left this fixture's name stale, silently breaking every test in this file (the
-// very first git fetch inside the script, for a ref this fixture never created, throws a real
-// exec error that the script's own outer catch turns into its generic fallback message —
-// confirmed by direct reproduction, not assumed).
 const baseline = "work/kebu-creative-integration-candidate";
 const script = path.resolve("scripts/check-workspace-checkpoint.mjs");
 describe("workspace recovery guard", { timeout: 30000 }, () => {
@@ -57,6 +51,29 @@ it("refuses stale and diverged branches without altering their working files or 
   expect(result.stderr).toContain("behind GitHub");
   expect(git("rev-parse", "HEAD")).toBe(head);
   expect(git("status", "--porcelain")).toBe(status);
+});
+
+it("requires the advertised recovery tip even if a local tag shadows its short name", () => {
+  const { git, check } = fixture();
+  const recovery = "work/codex-reconciliation-dec26";
+  git("switch", "-c", recovery);
+  git("commit", "--allow-empty", "-m", "recovery work");
+  git("push", "origin", recovery);
+  git("switch", baseline);
+  git("tag", "origin/" + recovery);
+  const stale = check();
+  expect(stale.status).toBe(1);
+  expect(stale.stderr).toContain(recovery);
+  git("switch", recovery);
+  expect(JSON.parse(check().stdout)).toMatchObject({ developmentBranch: recovery, durable: true });
+});
+
+it("accepts a feature checkout containing the remote tip when its local canonical ref is older", () => {
+  const { git, check } = fixture();
+  git("switch", "-c", "codex/current-feature");
+  git("commit", "--allow-empty", "-m", "new remote baseline");
+  git("push", "origin", `HEAD:refs/heads/${baseline}`);
+  expect(JSON.parse(check().stdout)).toMatchObject({ branch: "codex/current-feature", behind: 0, durable: true });
 });
 
 it("refuses detached HEAD and unavailable remotes", () => {

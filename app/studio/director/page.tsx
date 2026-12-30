@@ -1,6 +1,9 @@
 "use client";
 
+import { BoardProposal } from "./board-proposal";
+import { ReferenceArchive } from "./reference-archive";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { BoardItem, CreativeDirectorBoard } from "@/lib/studio/creative-director";
 import type { InspirationAnalysis } from "@/lib/studio/taar-import";
@@ -20,6 +23,7 @@ function describe(item: BoardItem) {
 }
 
 export default function CreativeDirector() {
+  const router = useRouter();
   const [boards, setBoards] = useState<CreativeDirectorBoard[]>([]);
   const [id, setId] = useState("");
   const [title, setTitle] = useState("");
@@ -108,11 +112,32 @@ export default function CreativeDirector() {
     }
   }
 
-  async function send(method: "GET" | "POST" | "PATCH", data?: object, analyze = false, signal?: AbortSignal) {
+  async function createCampaign(sourceBoardId: string) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/studio/creative-director/" + (analyze ? "analyze" : "boards"), {
+      const response = await fetch("/api/studio/campaigns", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceBoardId }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.campaign?.id !== "string") {
+        throw new Error(result.error || "Could not create the campaign draft.");
+      }
+      router.push(`/studio/campaigns/${result.campaign.id}`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not create the campaign draft.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send(method: "GET" | "POST" | "PATCH", data?: object, analyze = false, signal?: AbortSignal, boardId?: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const endpoint = analyze ? "analyze" : boardId ? `boards?id=${encodeURIComponent(boardId)}` : "boards";
+      const res = await fetch("/api/studio/creative-director/" + endpoint, {
         method, signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
       });
       const body = await res.json();
@@ -135,7 +160,8 @@ export default function CreativeDirector() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void send("GET", undefined, false, controller.signal);
+    const boardId = new URLSearchParams(window.location.search).get("board") ?? undefined;
+    void send("GET", undefined, false, controller.signal, boardId);
     return () => controller.abort();
   }, []);
 
@@ -147,6 +173,11 @@ export default function CreativeDirector() {
       {busy && <p role="status">Working…</p>}
       <fieldset disabled={busy} className="grid min-w-0 gap-8 md:grid-cols-[15rem_1fr]">
         <aside>
+          <Link href="/studio/director" onClick={() => void send("GET")} className="mb-3 block text-sm underline">All boards</Link>
+          <BoardProposal onCreated={created => {
+            setBoards(old => [created, ...old.filter(b => b.id !== created.id)]);
+            setId(created.id); setAnalysis(undefined); setText(""); setError("");
+          }} />
           <form className="mb-6 grid gap-2" onSubmit={e => { e.preventDefault(); void send("POST", { title }); }}>
             <input className={field} aria-label="Board name" placeholder="Board name" value={title} maxLength={160} onChange={e => setTitle(e.target.value)} />
             <button className={button} disabled={!title.trim()}>Create board</button>
@@ -156,6 +187,10 @@ export default function CreativeDirector() {
         </aside>
         {board && <section className="min-w-0 space-y-4">
           <h2 className="break-words text-2xl font-semibold">{board.title}</h2>
+          <button className={button} type="button" onClick={() => void createCampaign(board.id)}>
+            Create campaign draft
+          </button>
+          <ReferenceArchive key={board.id} boardId={board.id} />
           <div className="flex gap-2">
             <input
               className={field + " flex-1"}

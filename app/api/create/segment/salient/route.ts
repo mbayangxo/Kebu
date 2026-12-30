@@ -75,7 +75,7 @@ export async function POST(req: Request) {
   const outcome = await runSalientSegmentationAsWorkerProcess(pixels, info.width, info.height, segmentationModelCacheDir());
 
   if (!outcome.ok) {
-    const status = outcome.reason === "timeout" ? 504 : 502;
+    const status = outcome.reason === "capacity" ? 503 : outcome.reason === "timeout" ? 504 : 502;
     return NextResponse.json({
       error: sanitizeApiError(outcome.error ?? "The segmentation worker failed."),
       reason: outcome.reason,

@@ -11,6 +11,7 @@
  *   limits          ops, path depth, label, node and transaction size
  *   journal         minimal; committed/rejected/conflicted rows only for authorized callers
  */
+import { sectionCopy } from "@/lib/create/kcd-section-copy";
 import { randomUUID } from "crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { evenlySpacedKeys, keyBetween, type KcdDocument, type NodeId, type Op, type PageId } from "@/lib/creative-core";
@@ -46,6 +47,29 @@ describe.skipIf(SKIP_DB)("apply_node_ops [PostgreSQL / QA]", { timeout: 120_000 
     const s = await seedProject(db.pool, { sections, kcd: true });
     return { ...s, doc: await readDocument(db.pool, s.projectId) };
   }
+
+  it("persists independent section copies across pages with owner authorization", async () => {
+    const s = await seedProject(db.pool, { pages: 2, sections: 1, kcd: true });
+    const load = () => readDocument(db.pool, s.projectId);
+    const original = await load();
+    const source = nativeSubtree(original, s.pageIds[0]);
+    const save = (doc: KcdDocument, op: Op) => applyAsOwner(db.pool, s.ownerId, s.projectId, tx(doc, [op]));
+    expect((await save(original, source.op)).status).toBe("committed");
+    const doc = await load();
+    const copy = sectionCopy(doc, s.pageIds[1] as PageId, doc, source.section);
+    const stranger = await createUser(db.pool);
+    expect((await pgError(applyAsOwner(db.pool, stranger, s.projectId, tx(doc, [copy]))))?.code).toBe("42501");
+    expect((await save(doc, copy)).status).toBe("committed");
+    const reopened = await load();
+    for (const n of copy.nodes) {
+      expect(reopened.nodes[n.id]).toMatchObject({ pageId: s.pageIds[1], parentId: n.parentId, overrides: n.overrides });
+    }
+    const text = copy.nodes.find(n => n.props.text === "One")!;
+    expect((await save(reopened, { op: "setProp", id: text.id, path: "text", value: "Changed" })).status).toBe("committed");
+    const result = await load();
+    expect(result.nodes[text.id].props.text).toBe("Changed");
+    expect(result.nodes[source.t1].props.text).toBe("One");
+  });
 
   describe("authorization", () => {
     it("the owner commits; the journal records the owner path", async () => {

@@ -40,25 +40,14 @@ export function registrationKey(values: RegistrationValues): string {
   return Object.keys(values).sort().map((k) => `${k}=${values[k]}`).join("&");
 }
 
-/**
- * A real, deterministic confirmation code from the actual submitted
- * values — never random, never static: the same registrant always gets
- * the same code back, and a different registrant genuinely gets a
- * different one (this is what makes the generated document a real
- * per-visitor artifact, not static editable copy — ledger D27's own
- * acceptance bar).
- */
+/** Display label only. Collisions are possible. Never authorize retrieval or
+ * admission with this label. The server issues separate verification IDs. */
 export function registrationConfirmationCode(values: RegistrationValues, prefix = "KBU"): string {
   const h = deterministicHash(registrationKey(values), 31);
   return `${prefix}-${(h % 100000).toString().padStart(5, "0")}`;
 }
 
-/**
- * A real, deterministic seat (or any other per-registrant slot a
- * business wants to assign — a table number, a locker, a time window)
- * from the same submitted values. Two different registrants get two
- * different seats; the same registrant always gets the same one back.
- */
+/** Virtual seat decoration only. Physical seating requires reserved inventory. */
 export function registrationSeat(values: RegistrationValues, rows = 24, lettersPerRow = "ABCDEF"): string {
   const h = deterministicHash(registrationKey(values), 131);
   const row = 1 + (h % rows);

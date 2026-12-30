@@ -32,7 +32,7 @@
  *   npm run setup:local-dev                      # same as the first form
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,7 +49,6 @@ const MANAGED_PORTS = [
 const PROJECT_ID = "kebu";
 
 function log(line) { console.log(`[setup-local-dev] ${line}`); }
-function warn(line) { console.warn(`[setup-local-dev] WARNING: ${line}`); }
 function fail(line) { console.error(`[setup-local-dev] ERROR: ${line}`); process.exitCode = 1; }
 
 function sh(cmd, args, opts = {}) {
@@ -87,13 +86,11 @@ try {
 // this script's own writes make it invisible (the var would look identical either way).
 for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) {
   if (process.env[name]) {
-    warn(`${name} is already exported in this shell (value starts "${String(process.env[name]).slice(0, 24)}…"). ` +
-      `.env.local is loaded by dotenv, which never overrides an already-exported shell variable — ` +
-      `if this is pointed at a hosted project, "next dev" will silently use it instead of the local ` +
-      `stack this script configures. Run "unset ${name}" in every shell that will run "npm run dev" ` +
-      `or the local acceptance suites. (Ledger D41, docs/KEBU_DEFERRED_ITEMS_LEDGER.md.)`);
+    fail(`${name} is already exported. Unset it before starting the local-only stack.`);
   }
 }
+
+if (process.exitCode) process.exit(1);
 
 // --- 3. Port-conflict detection (the real failure this script was built to diagnose) ------
 if (!envOnly) {
@@ -131,7 +128,7 @@ if (!envOnly) {
         '"docker ps" yourself, find the container publishing 54321 or 54322, and stop/remove it, then re-run.'
       );
     } else {
-      fail(`supabase start failed:\n${combined.trim()}`);
+      fail(`supabase start failed (exit status ${start.status ?? "unavailable"}).`);
     }
     process.exit(1);
   }
@@ -144,15 +141,17 @@ let status;
 try {
   const raw = sh("supabase", ["status", "-o", "json"]);
   status = JSON.parse(raw);
-} catch (error) {
-  fail(`Could not read "supabase status -o json". Is the stack running? (${error instanceof Error ? error.message : error})`);
+} catch {
+  fail('Could not read "supabase status -o json". Check that the local stack is running.');
   process.exit(1);
 }
-const apiUrl = status.API_URL;
-const anonKey = status.ANON_KEY;
-const serviceRoleKey = status.SERVICE_ROLE_KEY;
-if (!apiUrl || !anonKey || !serviceRoleKey) {
-  fail(`"supabase status -o json" did not return the expected API_URL/ANON_KEY/SERVICE_ROLE_KEY fields: ${JSON.stringify(status)}`);
+const apiUrl = typeof status?.API_URL === "string" ? status.API_URL.replace(/\/$/, "") : "";
+const anonKey = status?.ANON_KEY;
+const serviceRoleKey = status?.SERVICE_ROLE_KEY;
+const keyFormat = /^[A-Za-z0-9._-]+$/;
+if (apiUrl !== apiUrl.trim() || !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):54321$/.test(apiUrl) ||
+    ![anonKey, serviceRoleKey].every(key => typeof key === "string" && keyFormat.test(key))) {
+  fail("Supabase status must provide the expected loopback API origin and local keys.");
   process.exit(1);
 }
 
@@ -168,7 +167,12 @@ const managedKeys = {
 };
 
 const envPath = resolve(root, ".env.local");
-const existingLines = existsSync(envPath) ? readFileSync(envPath, "utf8").split("\n") : [];
+const existingEnv = lstatSync(envPath, { throwIfNoEntry: false });
+if (existingEnv && !existingEnv.isFile()) {
+  fail(".env.local must be a regular file.");
+  process.exit(1);
+}
+const existingLines = existingEnv ? readFileSync(envPath, "utf8").split("\n") : [];
 const seen = new Set();
 const mergedLines = existingLines.map((line) => {
   const match = /^([A-Z0-9_]+)=/.exec(line);
@@ -184,29 +188,41 @@ if (missing.length) {
   mergedLines.push("", "# --- local Supabase stack (written by scripts/setup-local-dev.mjs) ---");
   for (const key of missing) mergedLines.push(`${key}=${managedKeys[key]}`);
 }
-writeFileSync(envPath, mergedLines.join("\n") + "\n");
+const staging = mkdtempSync(resolve(root, ".kebu-local-env-"));
+try {
+  const stagedPath = resolve(staging, ".env.local");
+  writeFileSync(stagedPath, mergedLines.join("\n") + "\n", { mode: 0o600 });
+  renameSync(stagedPath, envPath);
+} finally {
+  rmSync(staging, { recursive: true, force: true });
+}
 log(`Wrote ${missing.length ? "and merged " : ""}local Supabase connection details into .env.local.`);
 
 // --- 7. Real health checks, not just "containers are up" ----------------------------------
 log("Verifying each service actually responds (not just that its container is running)…");
 const checks = [
-  { name: "GoTrue (Auth) health", url: `${apiUrl}/auth/v1/health`, headerArgs: ["-H", `apikey: ${anonKey}`] },
-  { name: "PostgREST root", url: `${apiUrl}/rest/v1/`, headerArgs: ["-H", `apikey: ${anonKey}`] },
+  { name: "GoTrue (Auth) health", url: `${apiUrl}/auth/v1/health`, needsKey: true },
+  { name: "PostgREST root", url: `${apiUrl}/rest/v1/`, needsKey: true },
   { name: "Storage health", url: `${apiUrl}/storage/v1/status` },
 ];
 for (const check of checks) {
-  const args = ["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5", ...(check.headerArgs ?? []), check.url];
-  const result = spawnSync("curl", args, { encoding: "utf8" });
+  const args = ["-q", "--noproxy", "*", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5"];
+  if (check.needsKey) args.push("--header", "@-");
+  const result = spawnSync("curl", [...args, check.url], {
+    encoding: "utf8", input: check.needsKey ? `apikey: ${anonKey}\n` : undefined,
+  });
   const code = result.stdout?.trim();
   if (result.status === 0 && /^[23]\d\d$/.test(code ?? "")) log(`  OK  ${check.name} (${code})`);
-  else warn(`  ${check.name} did not respond healthy (curl exit ${result.status}, http ${code ?? "?"}) at ${check.url}`);
+  else fail(`  ${check.name} did not respond healthy (curl exit ${result.status}, http ${code ?? "?"}) at ${check.url}`);
 }
 try {
   sh("docker", ["exec", `supabase_db_${PROJECT_ID}`, "pg_isready", "-U", "postgres"]);
   log("  OK  Postgres (pg_isready)");
 } catch {
-  warn("  Postgres did not report ready via pg_isready.");
+  fail("  Postgres did not report ready via pg_isready.");
 }
+
+if (process.exitCode) process.exit(1);
 
 log("");
 log("Done. Next steps:");

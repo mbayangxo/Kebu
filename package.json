@@ -6,6 +6,8 @@
     "workspace:check": "node scripts/check-workspace-checkpoint.mjs",
     "workspace:health": "node scripts/workspace-health-check.mjs",
     "workspace:health:retire": "node scripts/workspace-health-check.mjs --retire",
+    "local:setup": "python3 scripts/setup-local-runtime.py && npm ci --no-audit --no-fund",
+    "local:verify": "bash scripts/verify-local-runtime.sh",
     "setup:local-dev": "node scripts/setup-local-dev.mjs",
     "dev": "next dev",
     "build": "next build",

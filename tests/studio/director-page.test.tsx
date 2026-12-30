@@ -4,6 +4,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CreativeDirector from "@/app/studio/director/page";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("creates, appends and reopens the same board and preserves input after a rejected save", async () => {
   const board = { title: "", id: "board-one", items: [] as unknown[] };
@@ -31,6 +33,36 @@ it("creates, appends and reopens the same board and preserves input after a reje
   view.unmount();
   render(<CreativeDirector />);
   expect(await screen.findByText("First light")).toBeVisible();
+});
+
+it("reviews and edits a Yandé proposal, keeps edits after rejection, then saves a new board", async () => {
+  const user = userEvent.setup();
+  const draft = {title:"Blue",items:[{kind:"concept",title:"Blue",description:"Clay"},
+    {kind:"palette",colors:["#284877"]},{kind:"shot",description:"Front"}]};
+  const api = vi.fn().mockResolvedValueOnce(Response.json({boards:[]}))
+    .mockResolvedValueOnce(Response.json({draft,creator:"person",workspace:null}))
+    .mockResolvedValueOnce(Response.json({error:"Try again"},{status:409}))
+    .mockResolvedValueOnce(Response.json({board:{...draft,id:"new",items:[{kind:"shot",description:"Front view"}]}}));
+  vi.stubGlobal("fetch",api);
+  render(<CreativeDirector />);
+  await user.click(screen.getByText("Plan with Yandé"));
+  await user.type(screen.getByLabelText("Creative brief"),"Blue pottery");
+  await user.click(screen.getByText("Draft a board"));
+  await user.type(await screen.findByLabelText("Draft title")," glaze");
+  const shot = screen.getByLabelText("Shot 1");
+  await user.clear(shot);
+  expect(screen.getByText("Save as new board")).toBeDisabled();
+  await user.type(shot,"Front view");
+  expect(api).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByText("Save as new board"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+  expect(screen.getByLabelText("Shot 1")).toHaveValue("Front view");
+  await user.click(screen.getByText("Save as new board"));
+  await screen.findByText("Front view");
+  expect(api.mock.calls[3][0]).toBe("/api/studio/creative-director/boards");
+  expect(JSON.parse(api.mock.calls[3][1].body)).toMatchObject({
+    review:{creator:"person",workspace:null}, title:"Blue glaze", items:[{...draft.items[0],title:"Blue glaze"},draft.items[1],{kind:"shot",description:"Front view"}],
+  });
 });
 
 // D32/D45: the "Ask Yandé" entry point (lib/yande/creative-director-board-edit.ts's UI wiring).

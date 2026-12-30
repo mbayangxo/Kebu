@@ -50,4 +50,9 @@ describe("content security policy", () => {
     expect(csp).toContain("connect-src 'self' blob: https:;");
     expect(csp).not.toContain("127.0.0.1");
   });
+  test("the local exception accepts only an exact loopback origin", () => {
+    const dev = contentSecurityPolicy("development", undefined, "");
+    expect(contentSecurityPolicy("development", undefined, "http://dev.example.test:54321")).toBe(dev);
+    expect(contentSecurityPolicy("development", undefined, "http://127.0.0.1:54321/app")).toBe(dev);
+  });
 });

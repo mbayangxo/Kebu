@@ -142,6 +142,9 @@ describe.skipIf(!bin || !executablePath)("cart recovery in a real browser with n
       await page.getByRole("button", { name: /Open cart/ }).click();
       await page.getByPlaceholder("Your name", { exact: true }).fill("Fixture Buyer");
       await page.getByPlaceholder("WhatsApp / phone (for delivery texts)").fill("00000000");
+      await page.getByPlaceholder("City or town").fill("Dakar");
+      await page.getByPlaceholder(/Neighbourhood.*quartier/i).fill("Plateau");
+      await page.getByPlaceholder(/^Landmark/).fill("Blue gate beside the station");
       await page.route("**/cart/checkout", async route => { sent = route.request().postDataJSON(); await route.abort("failed"); });
       await page.getByRole("button", { name: "Place cart order" }).click();
       await page.getByRole("alert").waitFor();
@@ -166,6 +169,9 @@ describe.skipIf(!bin || !executablePath)("cart recovery in a real browser with n
       await page.getByRole("button", { name: /Open cart/ }).click();
       await page.getByPlaceholder("Your name", { exact: true }).fill("Fixture Buyer");
       await page.getByPlaceholder("WhatsApp / phone (for delivery texts)").fill("00000000");
+      await page.getByPlaceholder("City or town").fill("Dakar");
+      await page.getByPlaceholder(/Neighbourhood.*quartier/i).fill("Plateau");
+      await page.getByPlaceholder(/^Landmark/).fill("Blue gate beside the station");
       await page.route("**/cart/checkout", async route => { requests++; await route.abort(); });
       await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("Quota", "QuotaExceededError"); }; });
       await page.getByRole("button", { name: "Place cart order" }).click();

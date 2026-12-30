@@ -17,6 +17,8 @@ import {
   expandSpace,
   fuselageSection,
   objectPoseAtTime,
+  particlePoseAt,
+  particleSeedDirection,
   vertexGroupKey,
   type ImmersiveSpace,
   type MaterialKey,
@@ -63,6 +65,10 @@ export type BuiltSpace = {
    * was not given to `buildSpace` (no audio was ever wired up).
    */
   setAudioEnabled: (enabled: boolean) => void;
+  /** A snapshot of every live particle's current position for one object (null if it has no
+   * particle emitter) — genuine debug/QA introspection of the real, currently-rendered CPU-side
+   * particle buffer, not a recomputation. */
+  particleSample: (objectId: string) => [number, number, number][] | null;
   dispose: () => void;
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
@@ -458,6 +464,13 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   // duplicate it" rule every other per-object feature in this file follows.
   const audioSources: { sound: Three.PositionalAudio; loop: boolean }[] = [];
   let audioEnabled = false;
+  // Particle systems: one real THREE.Points per emitting object, added as a child of that
+  // object's own group (so it inherits position for free, same rule as audio above). Each
+  // particle's position is plain CPU-side math (particlePoseAt) written into the points'
+  // own BufferAttribute every tick — never a GPU readback, so this carries none of the
+  // documented GPU-stall risk a screenshot-style pixel readback does under this sandbox's
+  // software WebGL (see the rig-blend flake's own root-cause writeup).
+  const particleSystems: { object: SpaceObject; points: Three.Points; positions: Three.BufferAttribute; seeds: { direction: [number, number, number]; speedScale: number; phase: number }[] }[] = [];
   /** Screen quads in the local space of the group that carries them (they move with it). */
   const screens = new Map<string, { holder: Three.Object3D; local: Three.Vector3[] }>();
   const groups = new Map<string, { g: Three.Group; base: { x: number; y: number; z: number; ry: number } }>();
@@ -1072,6 +1085,24 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         if (audioEnabled) sound.play();
       }).catch(() => warnings.push(`Object "${o.id}"'s sound (${audioUrl}) failed to load.`));
     }
+    if (o.particles) {
+      const config = o.particles;
+      const seeds = Array.from({ length: config.count }, (_, i) => ({
+        direction: particleSeedDirection(i, config.count, config.spreadDeg),
+        // A deterministic (not random) per-particle spread — every object with the same
+        // config looks identical on every render, same "no RNG" convention particleSeedDirection
+        // itself documents, so two renders of the same space are pixel-for-pixel reproducible.
+        speedScale: config.count <= 1 ? 1 : i / (config.count - 1),
+        phase: config.count <= 1 ? 0 : i / config.count,
+      }));
+      const geometry = keep(new THREE.BufferGeometry());
+      const positions = new THREE.BufferAttribute(new Float32Array(config.count * 3), 3);
+      geometry.setAttribute("position", positions);
+      const material = keep(new THREE.PointsMaterial({ color: config.color, size: config.size, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const points = new THREE.Points(geometry, material);
+      g.add(points);
+      particleSystems.push({ object: o, points, positions, seeds });
+    }
     g.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(g);
     anchors.set(o.id, bounds.getCenter(new THREE.Vector3()));
@@ -1267,7 +1298,27 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
         }
         changed = true;
       }
+      // Particles: real content the viewer is meant to watch, same full-rate (not
+      // throttled to 15/s like the passive sky) convention as every other authored
+      // animation above.
+      if (particleSystems.length) {
+        for (const system of particleSystems) {
+          for (let i = 0; i < system.seeds.length; i++) {
+            const pose = particlePoseAt(system.object.particles!, system.seeds[i]!, seconds);
+            system.positions.setXYZ(i, pose.position[0], pose.position[1], pose.position[2]);
+          }
+          system.positions.needsUpdate = true;
+        }
+        changed = true;
+      }
       return changed;
+    },
+    particleSample(objectId: string) {
+      const system = particleSystems.find((s) => s.object.id === objectId);
+      if (!system) return null;
+      const out: [number, number, number][] = [];
+      for (let i = 0; i < system.seeds.length; i++) out.push([system.positions.getX(i), system.positions.getY(i), system.positions.getZ(i)]);
+      return out;
     },
     setAudioEnabled(enabled: boolean) {
       if (enabled === audioEnabled) return;

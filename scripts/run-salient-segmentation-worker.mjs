@@ -34,7 +34,8 @@ async function main() {
     process.exit(1);
   }
   const meta = JSON.parse(readFileSync(metaPath, "utf8"));
-  const pixels = new Uint8ClampedArray(readFileSync(inputRawPath).buffer);
+  const input = readFileSync(inputRawPath);
+  const pixels = new Uint8ClampedArray(input.buffer, input.byteOffset, input.byteLength);
   const t0 = Date.now();
   const mask = await runBiRefNetCore(pixels, meta.width, meta.height, meta.cacheDir);
   writeFileSync(outputRawPath, Buffer.from(mask.data));

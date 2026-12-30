@@ -55,8 +55,13 @@ export function KcdCreativePresetControls({ node, submit }: { node: KcdNode; sub
   useEffect(() => {
     let cancelled = false;
     fetch("/api/create/presets", { credentials: "include" })
-      .then((r) => r.json().catch(() => null))
-      .then((body) => { if (!cancelled && Array.isArray(body?.presets)) setPresets(body.presets); })
+      .then(async response => {
+        if (!response.ok) throw new Error("Preset request failed");
+        const body = await response.json();
+        if (!Array.isArray(body?.presets)) throw new Error("Invalid preset list");
+        if (!cancelled) setPresets(body.presets);
+      })
+      .catch(() => { if (!cancelled) setStatus("Could not load saved presets. Reopen the inspector to retry."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);

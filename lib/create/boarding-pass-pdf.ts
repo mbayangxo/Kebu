@@ -19,6 +19,7 @@ export async function downloadGeneratedPass(opts: {
   pdfTitle: string;
   filenamePrefix: string;
   code: string;
+  verificationQr?: HTMLCanvasElement | null;
 }) {
   const canvas = document.createElement("canvas");
   canvas.width = 1600;
@@ -34,7 +35,8 @@ export async function downloadGeneratedPass(opts: {
   ctx.fillText(opts.brandLine, 64, 80);
   ctx.fillStyle = "#11296a";
   ctx.font = "bold 86px Georgia";
-  ctx.fillText(opts.name, 64, 265, 1460);
+  ctx.fillText(opts.name, 64, 265, opts.verificationQr ? 1250 : 1460);
+  if (opts.verificationQr) ctx.drawImage(opts.verificationQr, 1360, 126, 220, 220);
   const usableWidth = 1600 - 64 - 64;
   const step = opts.fields.length > 1 ? usableWidth / (opts.fields.length - 1) : 0;
   opts.fields.forEach((field, i) => {
@@ -63,7 +65,7 @@ export async function downloadGeneratedPass(opts: {
  * byte-for-byte (same brand line, FROM/TO/FLIGHT/SEAT/REFERENCE fields,
  * footer, filename); only the drawing code underneath it is now shared.
  */
-export async function downloadBoardingPass(name: string) {
+export async function downloadBoardingPass(name: string, verificationQr?: HTMLCanvasElement | null) {
   const code = registrationConfirmationCode({ name });
   await downloadGeneratedPass({
     brandLine: "K DIRECTION     /     BOARDING PASS",
@@ -79,5 +81,6 @@ export async function downloadBoardingPass(name: string) {
     pdfTitle: "K Direction · KD001 · " + code,
     filenamePrefix: "KD001",
     code,
+    verificationQr,
   });
 }

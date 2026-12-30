@@ -50,7 +50,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
   const [reserving, setReserving] = useState(false);
   const [reservedFilm, setReservedFilm] = useState("");
   const [reservation, setReservation] = useState<RegistrationValues | null>(null);
-  const [receipt, setReceipt] = useState<string | null>(null);
+  const [verification, setVerification] = useState<string | null>(null);
   const digits = useRef<{ value: string; timer: number }>({ value: "", timer: 0 });
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const tuneTimer = useRef(0);
@@ -224,7 +224,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
       {reserving ? (
         <SpaceOverlayPanel
           label={reservation ? `Screening ticket: ${reservation.name}, ${reservedFilm}` : "Reserve a seat for this screening"}
-          onDismiss={() => { setReserving(false); setReservation(null); setReceipt(null); }}
+          onDismiss={() => { setReserving(false); setReservation(null); setVerification(null); }}
         >
           {reservation ? (
             <aside className="tv-pass" aria-label={`Screening ticket: ${reservation.name}, ${reservedFilm}`}>
@@ -236,7 +236,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
                   <div><dt>Seat</dt><dd>{registrationSeat({ name: reservation.name!, film: reservedFilm })}</dd></div>
                 </dl>
                 <ScreeningPassDownload name={reservation.name!} film={reservedFilm} />
-                {receipt && <RegistrationPassQR event={screeningEventKey(reservedFilm)} receipt={receipt} />}
+                {verification && <RegistrationPassQR event={screeningEventKey(reservedFilm)} verification={verification} />}
               </div>
               <div className="tv-pass-stub" aria-hidden="true">
                 <span>{registrationConfirmationCode({ name: reservation.name!, film: reservedFilm })}</span>
@@ -248,7 +248,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
               <div className="tv-pass-main">
                 <small>Screening ticket · NDAOAN House</small>
                 <strong>Reserve your seat for {reservedFilm}</strong>
-                <ScreeningReservation film={reservedFilm} onPass={(values, r) => { setReservation(values); setReceipt(r); }} />
+                <ScreeningReservation film={reservedFilm} onPass={(values, r) => { setReservation(values); setVerification(r); }} />
               </div>
             </aside>
           )}

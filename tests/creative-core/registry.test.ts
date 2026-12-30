@@ -49,12 +49,11 @@ const base: NodeTypeDefinition = {
 };
 
 describe("registry integrity", () => {
-  it("registers the pilot primitives and all 45 legacy sections", () => {
+  it("registers the pilot primitives and all 46 legacy sections", () => {
     expect(registry.types()).toEqual(expect.arrayContaining(["section", "group", "text", "image", "legacy-section:hero", "legacy-section:kdirection-page"]));
-    // 45, not 42: the three creative Builder sections recovered and wired on 2026-11-30
-    // ("editorial-cover", "crt-screen", "direction-grid" — see docs/IMPLEMENTATION_STATUS.md)
-    // added three real legacy section definitions via SECTION_TYPES.
-    expect(LEGACY_DEFINITIONS).toHaveLength(45);
+    // Scheduled drops joins the three previously recovered creative sections.
+    expect(registry.types()).toContain("legacy-section:scheduled-drops");
+    expect(LEGACY_DEFINITIONS).toHaveLength(46);
   });
 
   it("every pilot inspector property has an accessible label and a declared capability", () => {

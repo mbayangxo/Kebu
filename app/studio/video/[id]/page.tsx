@@ -1,7 +1,8 @@
 "use client";
 
 import { YandeTimeline } from "@/app/components/studio/yande-timeline";
-import { mediaFilterCss } from "@/lib/studio/media-adjustments";
+import { ScenePlan, downloadProductionPlan } from "@/app/components/studio/scene-plan";
+import { ClipKey, previewFilters } from "@/app/components/studio/clip-key";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
 import { VideoBrandKitPanel } from "@/app/components/studio/video-brand-kit-panel";
@@ -36,7 +37,7 @@ import {
 } from "@/lib/studio/composition";
 import { buildQuickEditMontage, quickEditSummary } from "@/lib/studio/quick-edit";
 import { nestProjectAsClip } from "@/lib/studio/nested-sequence";
-import { cssFilterFromGrade } from "@/lib/studio/clip-color";
+import { gradeSources, matchClipGrade, videoLooks } from "@/lib/studio/video-color";
 import { analyzeMusicFromUrl } from "@/lib/studio/music-analysis";
 import {
   applyAudioReactivePreset,
@@ -45,6 +46,7 @@ import {
   type AudioReactivePreset,
 } from "@/lib/studio/keyframes";
 import { applyAiMusicCommand } from "@/lib/studio/ai-music-edit";
+import { ClipMixer, TimelineAudio } from "@/app/components/studio/clip-mixer";
 import { downsamplePeaks, normalizeClipVolume, duckMusicUnderVoice, cutClipsOnBeats, fitSequenceToDuration, setTrackMix, setMasterVolume, effectiveClipVolume } from "@/lib/studio/audio-engine";
 import { deleteClips, moveClips, rippleDeleteClip, linkClips, unlinkClips, linkedClipIds, trimClipEdge, slipClip, setTrackState } from "@/lib/studio/timeline-operations";
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -526,13 +528,9 @@ export default function StudioVideoEditorPage() {
     el.style.transform = layer
       ? `translate(${layer.x * scaleToPreview}px, ${layer.y * scaleToPreview}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`
       : `translate(${xf.x * scaleToPreview}px, ${xf.y * scaleToPreview}px) scale(${xf.scale}) rotate(${xf.rotation}deg)`;
-    el.volume = Math.min(1, effectiveClipVolume(comp,clip.id) * xf.volume);
+    el.volume = Math.min(1, effectiveClipVolume(comp, clip.id, xf.volume));
     el.playbackRate = Math.max(0.1, Math.min(8, clip.speed));
-    el.style.filter = cssFilterFromGrade({
-      brightness: clip.brightness ?? 0,
-      contrast: clip.contrast ?? 0,
-      saturation: clip.saturation ?? 0,
-    });
+    el.style.filter = previewFilters(clip);
     try {
       if (Math.abs(el.currentTime * 1000 - local) > 200) el.currentTime = local / 1000;
     } catch {
@@ -544,8 +542,12 @@ export default function StudioVideoEditorPage() {
 
   useEffect(() => {
     const audio = soundtrackRef.current;
-    const url = comp?.music?.soundtrackUrl;
-    if (!audio || !url) return;
+    if (!audio || !comp) return;
+    // Older designs have beat metadata without a music clip.
+    const url = comp.music?.method === "design" && !comp.clips.some(c => comp.tracks.some(t => t.id === c.trackId && t.kind === "music"))
+      ? comp.music.soundtrackUrl : null;
+    if (!url) { audio.pause(); return; }
+    audio.volume = Math.min(1, comp.masterVolume);
     const resolvedUrl = offlineMediaUrls[url] ?? url;
     if (audio.src !== resolvedUrl) audio.src = resolvedUrl;
     try {
@@ -683,8 +685,16 @@ export default function StudioVideoEditorPage() {
       setError("Add at least one storyboard scene first.");
       return;
     }
-    applyComp(compileStoryboardToClips(comp, trackId));
-    setNote(`Compiled ${comp.storyboard.length} scene(s) onto the video track.`);
+    const next = compileStoryboardToClips(comp, trackId);
+    if (next === comp) {
+      if (comp.tracks.find(t => t.id === trackId)?.locked) setError("Unlock the video track first.");
+      else if (comp.storyboard.every(s => comp.clips.some(c => c.trackId === trackId && c.sceneId === s.id)))
+        setNote("All scenes are already on the timeline.");
+      else setError("The scenes would exceed the clip or timeline limit. Shorten the plan and try again.");
+      return;
+    }
+    applyComp(next);
+    setNote(`Added ${next.clips.length-comp.clips.length} scene(s) after the existing footage.`);
   }
 
   function runQuickEdit() {
@@ -1009,6 +1019,7 @@ export default function StudioVideoEditorPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#101010] text-white selection:bg-[#FF6A00]/30">
+      <TimelineAudio comp={comp} playheadMs={playheadMs} playing={playing} urls={offlineMediaUrls} />
       <audio ref={soundtrackRef} preload="auto" className="hidden" />
       <header className="shrink-0 border-b border-white/[.08] bg-[#151515] px-3 py-2 flex flex-wrap items-center gap-2">
         <Link href="/studio" className="rounded-md px-2 py-1 text-[10px] text-white/50 hover:bg-white/[.06] hover:text-white">
@@ -1322,20 +1333,22 @@ export default function StudioVideoEditorPage() {
           <div className="p-2 border-t border-white/10 space-y-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-orange-400">Storyboard</p>
             <p className="text-[10px] opacity-50 leading-relaxed">
-              CapCut-path V2: outline scenes, then compile to the video track.
+              Plan each shot, then append unplaced scenes after your footage.
             </p>
             <button
               type="button"
-              onClick={addScene}
+              onClick={addScene} disabled={comp.storyboard.length >= 100}
               className="w-full rounded-lg py-1.5 text-[11px] font-bold bg-white/10 hover:bg-white/15"
             >
               Add scene
             </button>
-            <ul className="max-h-36 overflow-y-auto space-y-1">
+            {comp.storyboard.length > 0 && <button type="button" className="w-full rounded-lg bg-white/10 py-2 text-xs" onClick={() => downloadProductionPlan(comp)}>Download shot list</button>}
+            <ul className="max-h-80 overflow-y-auto space-y-1">
               {[...comp.storyboard]
                 .sort((a, b) => a.order - b.order)
                 .map((s) => (
                   <li key={s.id} className="rounded-lg border border-white/10 p-1.5 space-y-1">
+                    <ScenePlan scene={s} comp={comp} apply={applyComp} />
                     <input
                       value={s.name}
                       onChange={(e) => applyComp(updateStoryboardScene(comp, s.id, { name: e.target.value }))}
@@ -1406,6 +1419,9 @@ export default function StudioVideoEditorPage() {
                 aspectRatio: `${comp.width} / ${comp.height}`,
               }}
             >
+              <svg width="0" height="0" className="absolute" aria-hidden="true"><defs>
+                {comp.clips.filter(c => c.chromaEnabled).map(c => <ClipKey key={c.id} clip={c} />)}
+              </defs></svg>
               <video ref={videoPreviewRef} data-preview-clip-main className="absolute inset-0 w-full h-full object-contain" playsInline />
               {(() => {
                 // Every other picture clip on screen (overlays, image clips, the other
@@ -1516,8 +1532,15 @@ export default function StudioVideoEditorPage() {
             </div>
           ) : (
             <>
+            <ClipMixer key={selected.id} comp={comp} clip={selected} playheadMs={playheadMs} apply={applyComp} seek={ms => setPlayhead(ms, false)} />
             <ClipInspector
               clip={selected}
+              gradeOptions={gradeSources(comp, selected.id)}
+              onMatchGrade={(sourceId) => {
+                const next = matchClipGrade(comp, selected.id, sourceId);
+                if ("error" in next) setError(next.error);
+                else applyComp(next);
+              }}
               playheadLocalMs={Math.max(0, playheadMs - selected.startMs)}
               onChange={(patch) => {
                 const next = updateClip(comp, selected.id, patch);
@@ -1774,7 +1797,7 @@ function SemanticDesignVideoLayer({
             marginTop: `${(-cropY / cropH) * 100}%`,
             objectFit: "fill",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: mediaFilterCss(layer) ?? "none",
+            filter: previewFilters(clip),
           }}
         />
       </div>
@@ -1795,7 +1818,7 @@ function SemanticDesignVideoLayer({
             height: "100%",
             objectFit: layer.objectFit ?? "cover",
             transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-            filter: mediaFilterCss(layer) ?? "none",
+            filter: previewFilters(clip),
           }}
         />
       </div>
@@ -1924,6 +1947,8 @@ function TimelineClipBlock({
 
 function ClipInspector({
   clip,
+  gradeOptions,
+  onMatchGrade,
   playheadLocalMs,
   onChange,
   onDelete,
@@ -1937,6 +1962,8 @@ function ClipInspector({
   transitionIn,
 }: {
   clip: CompositionClip;
+  gradeOptions: CompositionClip[];
+  onMatchGrade: (sourceId: string) => void;
   playheadLocalMs: number;
   onChange: (patch: Partial<CompositionClip>) => void;
   onDelete: () => void;
@@ -2084,6 +2111,29 @@ function ClipInspector({
       </label>
 
       <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 pt-1">Color</p>
+      <div className="flex flex-wrap gap-1">
+        {Object.entries(videoLooks).map(([label, look]) =>
+          <button key={label} type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20"
+            aria-label={"Apply " + label + " color grade"} onClick={() => onChange(look)}>{label}</button>)}
+      </div>
+      {gradeOptions.length > 0 && <label className="block">
+        Match grade from another clip
+        <select className="mt-1 block w-full rounded bg-black/40 p-2" value=""
+          onChange={event => { if (event.target.value) onMatchGrade(event.target.value); }}>
+          <option value="">Choose a picture clip</option>
+          {gradeOptions.map(source => <option key={source.id} value={source.id}>
+            {source.name} · {(source.startMs / 1000).toFixed(2)}s
+          </option>)}
+        </select>
+      </label>}
+      <label className="block">Hue · {clip.hueDegrees ?? 0}°
+        <input className="w-full" aria-label="Hue rotation" type="range" min={-180} max={180}
+          value={clip.hueDegrees ?? 0} onChange={e => onChange({hueDegrees:e.currentTarget.valueAsNumber})} />
+      </label>
+      <label className="block">Sepia · {Math.round((clip.sepia ?? 0)*100)}%
+        <input className="w-full" aria-label="Sepia strength" type="range" min={0} max={1} step={0.01}
+          value={clip.sepia ?? 0} onChange={e => onChange({sepia:e.currentTarget.valueAsNumber})} />
+      </label>
       <label className="block opacity-80">
         Brightness
         <input
@@ -2128,7 +2178,7 @@ function ClipInspector({
           checked={Boolean(clip.chromaEnabled)}
           onChange={(e) => onChange({ chromaEnabled: e.target.checked })}
         />
-        Enable (preview uses key color; full canvas keying in export later)
+        Remove key color
       </label>
       <label className="block opacity-80">
         Key color
@@ -2150,6 +2200,13 @@ function ClipInspector({
           value={clip.chromaSimilarity ?? 0.4}
           onChange={(e) => onChange({ chromaSimilarity: Number(e.target.value) })}
         />
+      </label>
+
+      <label className="block opacity-80">
+        Key edge softness ({Math.round((clip.chromaBlend ?? 0) * 100)}%)
+        <input type="range" min={0} max={1} step={0.01} className="w-full"
+          value={clip.chromaBlend ?? 0}
+          onChange={e => onChange({ chromaBlend: Number(e.target.value) })} />
       </label>
 
       <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300 pt-1">V2 keyframes</p>
@@ -2263,7 +2320,7 @@ function PreviewMediaLayer({ layer, zIndex, playheadMs, playing, previewScale, s
     position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", zIndex,
     opacity: layer.opacity,
     transform: `translate(${layer.x * previewScale}px, ${layer.y * previewScale}px) scale(${layer.scale}) rotate(${layer.rotation}deg)`,
-    filter: cssFilterFromGrade({ brightness: clip.brightness ?? 0, contrast: clip.contrast ?? 0, saturation: clip.saturation ?? 0 }),
+    filter: previewFilters(clip),
     pointerEvents: "none",
   };
   return layer.media === "image"

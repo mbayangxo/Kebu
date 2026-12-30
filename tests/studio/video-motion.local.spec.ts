@@ -113,3 +113,27 @@ test("Yandé motion needs approval and survives reopening the saved project", as
   await scrub(page, 1000);
   await expect.poll(async () => (await previewStyle(page)).transform).toContain("scale(1.5)");
 });
+
+test("volume automation survives reopen and supports delete and undo", async ({page}) => {
+  const saves = await open(page);
+  const select = () => page.locator('[role="button"]', {hasText:"demo.mp4"}).first().click();
+  const preview = () => page.locator("video").first().evaluate((v: HTMLVideoElement) => v.volume);
+  await select();
+  await scrub(page, 1000);
+  await page.getByLabel("Volume keyframe level").evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "0.4");
+    el.dispatchEvent(new Event("input", {bubbles:true}));
+  });
+  await page.getByRole("button", {name:"Add volume keyframe"}).click();
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
+  await expect.poll(() => saves.at(-1)?.composition.keyframes.some(k => k.property === "volume" && k.value === 0.4)).toBe(true);
+  await page.reload({waitUntil:"networkidle"});
+  await select();
+  await scrub(page, 1000);
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
+  await page.getByLabel("Remove volume keyframe at 1000 ms").click();
+  await expect.poll(preview).toBeCloseTo(1, 2);
+  await page.getByRole("button", {name:"Undo", exact:true}).click();
+  await scrub(page, 1000);
+  await expect.poll(preview).toBeCloseTo(0.4, 2);
+});

@@ -1,4 +1,6 @@
+import { builderOperationsEnabled } from "./kcd-render-flag";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sectionPropsForSave } from "./section-props-boundary";
 import type { WebsiteDefinition } from "./website-schema";
 import { sectionPropsSchemas, type ThemeTokens } from "./website-schema";
 import {
@@ -124,6 +126,29 @@ export async function persistWebsiteDefinition(opts: {
     }
   }
 
+  // Only initialize new blank drafts when both existing server gates are on.
+  // The storage migration assigns ordering keys after all roots exist.
+  if (meta.source === "blank" && builderOperationsEnabled(project.id)) {
+    try {
+      const {data: native, error} = await supabase.from("projects")
+        .update({document_schema_version:"kcd-1"}).eq("id",project.id)
+        .eq("owner_id",user.id).select("id,title,theme,document_schema_version").single();
+      if (error || !native) throw Error("Native document activation failed");
+      const {loadKcdDocument} = await import("./kcd-project-document");
+      const {createKcdPublishedSnapshot} = await import("./kcd-published-snapshot");
+      const {snapshot} = createKcdPublishedSnapshot(await loadKcdDocument(supabase,native));
+      const saved = await supabase.from("website_versions").insert({
+        project_id:project.id, version_number:1, label:"Initial", snapshot, created_by:user.id,
+      });
+      if (saved.error) throw Error("Initial native version could not be saved");
+      return {ok:true,project};
+    } catch (error) {
+      const cleanup = await supabase.from("projects").delete().eq("id",project.id).eq("owner_id",user.id);
+      return {ok:false,status:500,error:cleanup.error ? "Draft setup failed. Check your sites before retrying." : "Could not initialize the editable website.",
+        detail:error instanceof Error ? error.message : undefined};
+    }
+  }
+
   // Initial version snapshot
   await supabase.from("website_versions").insert({
     project_id: project.id,
@@ -175,98 +200,44 @@ export async function replaceWebsiteDefinition(opts: {
     return { ok: false, status: 409, error: "This draft uses operation editing. Whole-site replacement is unavailable until the operation generation pipeline is enabled." };
   }
 
-  const { data: existingPages } = await supabase
-    .from("project_pages")
-    .select("id")
-    .eq("project_id", projectId);
-
-  const pageIds = (existingPages ?? []).map((p) => p.id);
-  if (pageIds.length > 0) {
-    const { error: delSecErr } = await supabase.from("project_sections").delete().in("page_id", pageIds);
-    if (delSecErr) {
-      return { ok: false, status: 500, error: "Could not clear old sections.", detail: delSecErr.message };
+  // Keep UUIDs from saved drafts and remap template IDs alongside their device layouts.
+  const pages: WebsiteDefinition["pages"] = [];
+  for (const page of definition.pages) {
+    const sectionIds = new Map<string, string>();
+    const sections: typeof page.sections = [];
+    for (const section of page.sections) {
+      const id = section.id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(section.id)
+        ? section.id
+        : crypto.randomUUID();
+      if (section.id) sectionIds.set(section.id, id);
+      const props = { ...section.props };
+      for (const key of _SECTION_EXT_KEYS) {
+        const field = _EXT_KEY_MAP[key] as keyof typeof section;
+        if (section[field] !== undefined) props[key] = section[field];
+      }
+      const validated = sectionPropsForSave(section.type, props);
+      if (!validated.ok) return { ok: false, status: 400, error: validated.error };
+      sections.push({ ...section, id, props: validated.props });
     }
-  }
-
-  const { error: delPageErr } = await supabase.from("project_pages").delete().eq("project_id", projectId);
-  if (delPageErr) {
-    return { ok: false, status: 500, error: "Could not clear old pages.", detail: delPageErr.message };
-  }
-
-  for (let pi = 0; pi < definition.pages.length; pi++) {
-    const pageDef = definition.pages[pi]!;
-    const { data: page, error: pageError } = await supabase
-      .from("project_pages")
-      .insert({
-        project_id: projectId,
-        slug: pageDef.slug,
-        title: pageDef.title,
-        sort_order: pi,
-      })
-      .select("id")
-      .single();
-
-    if (pageError || !page) {
-      return { ok: false, status: 500, error: "Could not create page.", detail: pageError?.message };
+    const deviceLayouts = structuredClone(page.deviceLayouts);
+    const remap = (id: string) => sectionIds.get(id) ?? id;
+    for (const layout of [deviceLayouts?.tablet, deviceLayouts?.mobile]) {
+      if (layout?.sectionOrder) layout.sectionOrder = layout.sectionOrder.map(remap);
+      if (layout?.hiddenSections) layout.hiddenSections = layout.hiddenSections.map(remap);
     }
-
-    const rows = pageDef.sections.map((section, si) => {
-      const schema = sectionPropsSchemas[section.type];
-      const props = schema.parse(section.props);
-      return {
-        page_id: page.id,
-        section_type: section.type,
-        sort_order: si,
-        props,
-      };
-    });
-
-    const { error: secError } = await supabase.from("project_sections").insert(rows);
-    if (secError) {
-      return { ok: false, status: 500, error: "Could not create sections.", detail: secError.message };
-    }
+    pages.push({ ...page, deviceLayouts, sections });
   }
 
-  const { error: themeError } = await supabase
-    .from("projects")
-    .update({
-      title: definition.title,
-      theme: definition.theme,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", projectId)
-    .eq("owner_id", expectedOwnerId ?? user.id);
-
-  if (themeError) {
-    return { ok: false, status: 500, error: "Could not update project theme.", detail: themeError.message };
-  }
-
-  const { data: lastVersion } = await supabase
-    .from("website_versions")
-    .select("version_number")
-    .eq("project_id", projectId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const versionNumber = (lastVersion?.version_number ?? 0) + 1;
-  const { error: versionError } = await supabase.from("website_versions").insert({
-    project_id: projectId,
-    version_number: versionNumber,
-    label: versionLabel,
-    snapshot: definition,
-    created_by: user.id,
+  const { data: versionNumber, error } = await supabase.rpc("replace_website_draft", {
+    p_project: projectId,
+    p_owner: expectedOwnerId ?? user.id,
+    p_actor: user.id,
+    p_label: versionLabel,
+    p_definition: { ...definition, pages },
   });
-
-  if (versionError) {
-    return {
-      ok: false,
-      status: 500,
-      error: "Site updated but version history failed to save.",
-      detail: versionError.message,
-    };
+  if (error || typeof versionNumber !== "number") {
+    return { ok: false, status: 500, error: "Could not save the draft and its version.", detail: error?.message };
   }
-
   return { ok: true, versionNumber };
 }
 

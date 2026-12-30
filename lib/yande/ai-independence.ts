@@ -48,6 +48,8 @@ export type AiIndependenceCheck = {
   userId: string | null;
   /** Omit when the call has no specific project yet (e.g. creating a new site). */
   projectId?: string | null;
+  /** Require an explicit saved preference before optionally handing off to a provider. */
+  requireConfirmedPreference?: boolean;
 };
 
 export type AiIndependenceStatus = { enabled: true } | { enabled: false; scope: "account" | "project" };
@@ -63,7 +65,8 @@ export type AiIndependenceStatus = { enabled: true } | { enabled: false; scope: 
  * never become a *new* way for AI features to break for everyone when
  * that isn't the actual intent. It fails CLOSED only on an explicit
  * `false` actually read back from the database, which is the only signal
- * that means "someone deliberately turned this off."
+ * that means "someone deliberately turned this off." Optional assisted workflows can require
+ * a confirmed read and continue with native creation when that read is unavailable.
  */
 export async function isAiEnabledForCaller(check: AiIndependenceCheck): Promise<AiIndependenceStatus> {
   if (check.userId) {
@@ -72,7 +75,8 @@ export async function isAiEnabledForCaller(check: AiIndependenceCheck): Promise<
       .select("ai_enabled")
       .eq("id", check.userId)
       .maybeSingle();
-    if (!error && data && (data as { ai_enabled?: boolean }).ai_enabled === false) {
+    const enabled = (data as { ai_enabled?: boolean } | null)?.ai_enabled;
+    if ((!error && enabled === false) || (check.requireConfirmedPreference && (error || enabled !== true))) {
       return { enabled: false, scope: "account" };
     }
   }
@@ -83,7 +87,8 @@ export async function isAiEnabledForCaller(check: AiIndependenceCheck): Promise<
       .select("ai_enabled")
       .eq("id", check.projectId)
       .maybeSingle();
-    if (!error && data && (data as { ai_enabled?: boolean }).ai_enabled === false) {
+    const enabled = (data as { ai_enabled?: boolean } | null)?.ai_enabled;
+    if ((!error && enabled === false) || (check.requireConfirmedPreference && (error || enabled !== true))) {
       return { enabled: false, scope: "project" };
     }
   }

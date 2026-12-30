@@ -50,7 +50,7 @@ This runs `scripts/setup-local-dev.mjs`, which:
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and
    `KEBU_LOCAL_SUPABASE_ORIGIN` (see the CSP gotcha below). Only those four keys are touched —
    anything else already in `.env.local` is left alone.
-5. Warns if `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY`
+5. Stops if `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY`
    are already exported in your current shell (ledger D41 — see below).
 6. Actually calls each service's own health endpoint (GoTrue `/auth/v1/health`, PostgREST
    `/rest/v1/`, Storage `/storage/v1/status`, `pg_isready`) rather than trusting that a

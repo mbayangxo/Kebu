@@ -5,9 +5,6 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const script = resolve("scripts/check-workspace-checkpoint.mjs");
-// Must match the script's own `canonical` constant exactly — see the sibling fixture in
-// tests/engineering/workspace-checkpoint.test.ts for why this was stale (a prior
-// authoritative-branch rename never propagated here, silently breaking every test in this file).
 const branch = "work/kebu-creative-integration-candidate";
 const roots: string[] = [];
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

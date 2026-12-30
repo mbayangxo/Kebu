@@ -75,7 +75,9 @@ export function useProjectAutosave<T extends AutosaveSection>({
   setPublishState: Dispatch<SetStateAction<PublishState | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
 }) {
-  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveState, setSaveState] = useState<SaveState>(() =>
+    builderProjectWrites(projectId, listOfflineQueue()).length > 0 ? "queued" : "idle",
+  );
   const [kbSaveNote, setKbSaveNote] = useState<string | null>(null);
   /** Terminal items from a flush pass that have not yet been dismissed by the user. */
   const [pendingTerminals, setPendingTerminals] = useState<TerminalItem[]>(() =>
@@ -405,19 +407,7 @@ export function useProjectAutosave<T extends AutosaveSection>({
     }
     const pending = Array.from(pendingSavesRef.current);
     if (pending.length === 0) {
-      // Also flush any queued offline items.
-      if (isBrowserOnline()) {
-        const result = await flushOfflineQueue();
-        if (result.terminalItems.length > 0) {
-          setPendingTerminals((prev) => {
-            const existingIds = new Set(prev.map((t) => t.id));
-            const projectIds = new Set(builderProjectWrites(projectId, getTerminalItems()).map(item => item.id));
-            const newOnes = result.terminalItems.filter((t) => projectIds.has(t.id) && !existingIds.has(t.id));
-            return [...prev, ...newOnes];
-          });
-        }
-      }
-      setSaveStateWithTerminals("saved");
+      await flushAndSurfaceTerminals();
       return;
     }
     // A pending Undo/Redo snapshot is retried with the Builder's current sections — one batch that
@@ -490,8 +480,9 @@ export function useProjectAutosave<T extends AutosaveSection>({
    * Called automatically on reconnect and can be called from the UI.
    */
   async function flushAndSurfaceTerminals() {
-    const result = await flushOfflineQueue();
-    if (result.terminalItems.length > 0) {
+    const hadQueuedWrites = builderProjectWrites(projectId, listOfflineQueue()).length > 0;
+    const result = isBrowserOnline() ? await flushOfflineQueue() : null;
+    if (result && result.terminalItems.length > 0) {
       setPendingTerminals((prev) => {
         const existingIds = new Set(prev.map((t) => t.id));
         const projectIds = new Set(builderProjectWrites(projectId, getTerminalItems()).map(item => item.id));
@@ -499,9 +490,14 @@ export function useProjectAutosave<T extends AutosaveSection>({
         return [...prev, ...newOnes];
       });
     }
-    // After flush, if queue is now empty, update save state.
-    if (result.remaining === 0 && pendingSavesRef.current.size === 0) {
-      setSaveState("saved");
+    if (pendingSavesRef.current.size > 0) return;
+    const remaining = builderProjectWrites(projectId, listOfflineQueue());
+    if (remaining.some(item => item.status === "terminal")) {
+      setSaveStateWithTerminals("needs-attention");
+    } else if (remaining.length > 0) {
+      setSaveStateWithTerminals("queued");
+    } else if (hadQueuedWrites) {
+      setSaveStateWithTerminals("saved");
     }
   }
 

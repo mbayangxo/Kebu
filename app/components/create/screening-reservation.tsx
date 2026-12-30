@@ -31,7 +31,7 @@ export function ScreeningReservation({
   onPass,
 }: {
   film: string;
-  onPass: (values: RegistrationValues, receipt: string) => void;
+  onPass: (values: RegistrationValues, verification: string) => void;
 }) {
   const event = screeningEventKey(film);
   return (

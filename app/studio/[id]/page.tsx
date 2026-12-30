@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { SlideShow } from "@/app/components/studio/slide-show";
 import {exportEditableSvg} from "@/lib/studio/vector-export";
 import { StudioSaveQueue, validStudioSaveReceipt } from "@/lib/studio/save-queue";
 import { useParams } from "next/navigation";
@@ -318,11 +319,15 @@ export default function StudioEditorPage() {
   const loadedDesignType = design?.design_type;
   useEffect(() => { if (loadedDesignType) draftTypeRef.current = loadedDesignType as StudioDesignType; }, [loadedDesignType]);
 
+  const lastWrite = useRef<{canvas:CanvasDocument; type:StudioDesignType; revision:string} | null>(null);
   const persist = useCallback(
     async (canvas: CanvasDocument, designType?: StudioDesignType) => {
       if (!canEdit || canvas !== docRef.current) return;
       if (designType) draftTypeRef.current = designType;
+      // A manual save or reconnect already covers this pending autosave.
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       const requestType = draftTypeRef.current;
+      const queuedRevision = saveQueue.getRevision();
       const isCurrent = saveQueue.current();
       const writeLatestDraft = async (acknowledged?: CanvasDocument) => {
         if (!userId || !studioOfflineSupported()) return false;
@@ -349,6 +354,17 @@ export default function StudioEditorPage() {
       return saveQueue.run(async context => {
         if (!context.active() || context.blocked()) return;
         if (docRef.current !== canvas || draftTypeRef.current !== requestType) return;
+        // An autosave may already have been queued during the offline write.
+        // Only coalesce after a matching server receipt for this exact edit.
+        const previous = lastWrite.current;
+        if (queuedRevision !== context.revision() && previous?.canvas === canvas &&
+            previous.type === requestType && previous.revision === context.revision()) {
+          await writeLatestDraft(canvas);
+          if (context.active() && docRef.current === canvas && draftTypeRef.current === requestType) {
+            setSyncState("online"); setSaveState("saved");
+          }
+          return;
+        }
         if (!navigator.onLine) {
           setSaveState(localSaved ? "offline" : "error");
           setSyncState(localSaved ? "offline" : "online");
@@ -382,6 +398,7 @@ export default function StudioEditorPage() {
           const revision = data.design.updated_at;
           context.acknowledge(revision); setServerRevision(revision);
           lastSavedDocRef.current = canvas;
+          lastWrite.current = {canvas,type:requestType,revision};
           const cached = await writeLatestDraft(canvas);
           if (!context.active()) return;
           const dirty = docRef.current !== canvas || draftTypeRef.current !== requestType;
@@ -1037,6 +1054,7 @@ export default function StudioEditorPage() {
           <Link href="/dashboard" className="shrink-0 text-[9px] font-semibold text-white/55 no-underline">← Kebu</Link><span className="text-white/15">|</span><Link href="/studio" className="shrink-0 text-[11px] font-semibold text-white no-underline">Studio</Link>
           <span className="text-[10px] text-white/60">Design</span>
           <nav aria-label="Studio navigation" className="ml-auto flex items-center gap-4 text-[11px] text-white/70">
+            <SlideShow doc={doc} resolve={documentWithResolvedMedia} activeId={activePageId} edit={canEdit ? onChangeDoc : undefined} />
             <Link href="/studio">Projects</Link><Link href="/studio/templates">Templates</Link>
           </nav>
         </div>
@@ -1120,10 +1138,19 @@ export default function StudioEditorPage() {
 
       {showColorways && canEdit ? (
         <StudioColorwaysDialog
+          designId={designId} resolveMediaUrl={resolveMediaUrl}
           document={doc}
           page={doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0]!}
           selectedLayerIds={selectedLayerIds}
-          onApply={(next) => { onChangeDoc(next); void persist(next); setExportNote(`Added colorway pages (${next.pages.length} total).`); }}
+          onApply={(next, cutoutPageId) => {
+            onChangeDoc(next);
+            if (cutoutPageId) {
+              setActivePageId(cutoutPageId);
+              setSelectedLayerIds([]);
+            }
+            void persist(next);
+            setExportNote(cutoutPageId ? "Cutout added on a new page." : `Added colorway pages (${next.pages.length} total).`);
+          }}
           onClose={() => setShowColorways(false)}
         />
       ) : null}
