@@ -169,6 +169,13 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
         "passed only to the local knownWalletRefundMessage() helper, which maps the raw RPC error to one of a few fixed safe strings (or undefined) and never returns the raw message",
     },
   ],
+  "app/api/yande/assist/route.ts": [
+    {
+      line: 62,
+      reason:
+        "e.message here is only ever AiDisabledError's own fixed, static message (\"AI is turned off for your account...\"), written by this codebase, never a raw DB/provider error — safe by construction",
+    },
+  ],
   "app/api/mcp/route.ts": (() => {
     // Every `if (error) throw new Error(error.message);` in this file
     // re-throws into the single top-level catch at the bottom of POST(),

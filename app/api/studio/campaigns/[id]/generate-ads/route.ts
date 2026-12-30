@@ -6,6 +6,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
 import { yandeConfigured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { BRAND_DNA_SELECT, rowToBrandDna } from "@/lib/studio/brand-dna";
 import { CAMPAIGN_SELECT, rowToCampaign } from "@/lib/studio/campaign-project";
 import { AD_FORMATS, AD_PLATFORM_KEYS, platformSpec, type AdPlatformKey } from "@/lib/studio/ad-format";
@@ -34,6 +35,7 @@ const bodySchema = z.object({
   /** Extra platforms to batch-resize the SAME approved concepts into, in one call. */
   batchPlatforms: z.array(z.enum(AD_PLATFORM_KEYS as unknown as [AdPlatformKey, ...AdPlatformKey[]])).max(8).default([]),
   conceptCount: z.number().int().min(1).max(6).default(4),
+  useAi: z.boolean().default(false),
   prompt: z.string().trim().min(4).max(800).optional(),
   productImageUrl: z.union([z.literal(""), z.string().trim().url().max(500)]).optional(),
   /** carousel only: slide copy, in order. */
@@ -172,7 +174,10 @@ export async function POST(req: Request, { params }: Params) {
     });
     builtCanvases.push({ title: `${businessName} — carousel`, canvas });
   } else {
-    if (yandeConfigured()) {
+    const useAi = input.useAi && yandeConfigured() && (await isAiEnabledForCaller({
+      supabase, userId: user.id, requireConfirmedPreference: true,
+    })).enabled;
+    if (useAi) {
       const meter = await assertAiGenerationAllowance(supabase, user.id, { action: "studio_generate" });
       if (!meter.ok) {
         return NextResponse.json({ error: meter.error, upgradeHint: meter.upgradeHint }, { status: meter.status });
@@ -187,6 +192,7 @@ export async function POST(req: Request, { params }: Params) {
       conceptCount: input.conceptCount,
       productImageUrl: input.productImageUrl || undefined,
       userId: user.id,
+      useAi,
       seed: `${id}:${prompt}`,
     });
     usedAi = result.usedAi;
@@ -306,6 +312,6 @@ export async function POST(req: Request, { params }: Params) {
     interactivePreview,
     message: usedAi
       ? `${designsOut.length} genuinely distinct ${input.format} concept(s) generated.`
-      : `${designsOut.length} ${input.format} concept(s) created from templates + Brand DNA (AI fallback).`,
+      : `${designsOut.length} ${input.format} concept(s) created with Studio layouts and Brand DNA.`,
   });
 }

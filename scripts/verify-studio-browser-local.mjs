@@ -281,9 +281,19 @@ async function verifyArchive(){
       await entry.getByRole("button",{name:"Approve",exact:true}).click();
       await expect(entry.getByText("approved",{exact:true})).toBeVisible();
       await entry.getByRole("button",{name:"Use as product photo",exact:true}).click();
-      const reused=await reopened.request.post(campaignApi+"/generate-ads",{headers,data:adImages});
-      assert.equal(reused.status(),200);
-      assert.equal((await reused.json()).usedAi,false);
+      const adSection=reopened.getByRole("region",{name:"Advertising & Campaign Studio"});
+      await adSection.getByRole("combobox",{name:"Format",exact:true}).selectOption("ugc");
+      await adSection.getByRole("combobox",{name:"Platform",exact:true}).selectOption("instagram_feed");
+      await adSection.getByRole("spinbutton",{name:"Concepts"}).fill("1");
+      await expect(adSection.getByRole("checkbox",{name:"Use Yandé for concept copy"})).not.toBeChecked();
+      const [reused]=await Promise.all([
+        reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi+"/generate-ads"),
+        adSection.getByRole("button",{name:"Generate ugc-style concepts",exact:true}).click(),
+      ]);
+      const reuseResult=await reused.json();
+      assert.equal(reused.status(),200,reuseResult.error);
+      assert.equal(reused.request().postDataJSON().useAi,false);
+      assert.equal(reuseResult.usedAi,false);
       console.log("PASS scoped UGC invitation, explicit consent, private readback and manual approved-image reuse");
     } finally {
       await contributor.context().close();

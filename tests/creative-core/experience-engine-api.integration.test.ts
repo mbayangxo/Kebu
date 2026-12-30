@@ -9,6 +9,7 @@ vi.mock("@/lib/create/experience-model-gateway", () => ({ experienceModelConfigu
 vi.mock("@/lib/create/experience-engine-context", () => ({ loadExperienceContext: m.context, ExperienceContextError: class extends Error { constructor(message: string, readonly status: number) { super(message); } } }));
 vi.mock("@/lib/billing/ai-metering", () => ({ getAiMeterStatus: m.meter }));
 vi.mock("@/lib/opportunity/admin", () => ({ createServiceClient: m.service }));
+vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller: async () => ({ enabled: true }) }));
 import { GET, POST } from "@/app/api/projects/[id]/experience-engine/route";
 const projectId = "11111111-1111-4111-8111-111111111111", refId = uuidFor(16);
 const params = { params: Promise.resolve({ id: projectId }) };

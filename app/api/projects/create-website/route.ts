@@ -20,6 +20,7 @@ import { assertOwnerWebsiteLimit } from "@/lib/billing/enforce-limits";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
 import { ensureTemplatesSeeded } from "@/lib/create/ensure-templates";
 import { isPublicTemplateSlug } from "@/lib/create/templates-seed";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,19 @@ export async function POST(req: NextRequest) {
       { error: "Yande website generation is unavailable. Your brief is kept here. Try again later, or choose an aesthetic or a blank site.", code: "AI_UNAVAILABLE" },
       { status: 503 },
     );
+  }
+
+  if (brief.mode === "ai") {
+    const aiStatus = await isAiEnabledForCaller({ supabase, userId: user.id });
+    if (!aiStatus.enabled) {
+      return NextResponse.json(
+        {
+          error: "AI is turned off for your account. Choose an aesthetic or a blank site, or turn AI back on in Account settings.",
+          code: "AI_DISABLED",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   try {

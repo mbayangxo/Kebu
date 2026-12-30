@@ -52,7 +52,8 @@ export default function CampaignDetailPage() {
   const [adProductImageUrl, setAdProductImageUrl] = useState("");
   const [adCtaUrl, setAdCtaUrl] = useState("");
   const [adBusy, setAdBusy] = useState(false);
-  const [adResult, setAdResult] = useState<{ archetypes: string[]; usedAi: boolean } | null>(null);
+  const [adAiCampaignId, setAdAiCampaignId] = useState<string | null>(null);
+  const [adResult, setAdResult] = useState<{ archetypes: string[]; usedAi: boolean; requestedAi: boolean } | null>(null);
 
   // Owned "ad_template" marketplace Assets — "start from a template" instead of N generated
   // concepts (roadmap §9: an ad template is an Asset, a reusable archetype + starter copy).
@@ -347,9 +348,11 @@ export default function CampaignDetailPage() {
     setError(null);
     setNote(null);
     setAdResult(null);
+    const useAi = adAiCampaignId === id && adFormat !== "carousel" && !selectedAdTemplateId;
     try {
       const body: Record<string, unknown> = {
         format: adFormat,
+        useAi,
         platform: adPlatform,
         conceptCount: adConceptCount,
         productImageUrl: adProductImageUrl || undefined,
@@ -376,7 +379,7 @@ export default function CampaignDetailPage() {
       }
       setCampaign(data.campaign);
       setNote(typeof data.message === "string" ? data.message : "Ad concepts ready.");
-      setAdResult({ archetypes: Array.isArray(data.archetypes) ? data.archetypes : [], usedAi: Boolean(data.usedAi) });
+      setAdResult({ archetypes: Array.isArray(data.archetypes) ? data.archetypes : [], usedAi: Boolean(data.usedAi), requestedAi: useAi });
       await Promise.all([load(), loadVariants()]);
     } finally {
       setAdBusy(false);
@@ -485,10 +488,11 @@ export default function CampaignDetailPage() {
         </section>
 
         <section
+          aria-labelledby="campaign-ad-creation"
           className="rounded-2xl p-5 mb-6 space-y-3"
           style={{ background: KEBU.white, border: `1px solid ${KEBU.border}` }}
         >
-          <h2 className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
+          <h2 id="campaign-ad-creation" className="font-bold" style={{ fontFamily: "var(--font-fraunces)" }}>
             Advertising &amp; Campaign Studio
           </h2>
           <p className="text-xs" style={{ color: KEBU.muted }}>
@@ -498,6 +502,7 @@ export default function CampaignDetailPage() {
             <label className="text-xs font-bold uppercase tracking-wider">
               Format
               <select
+                aria-label="Format"
                 value={adFormat}
                 onChange={(e) => onAdFormatChange(e.target.value as AdFormat)}
                 className="block mt-1 rounded-lg border px-2 py-1 text-sm font-normal normal-case"
@@ -513,6 +518,7 @@ export default function CampaignDetailPage() {
             <label className="text-xs font-bold uppercase tracking-wider">
               Platform
               <select
+                aria-label="Platform"
                 value={adPlatform}
                 onChange={(e) => setAdPlatform(e.target.value as AdPlatformKey)}
                 className="block mt-1 rounded-lg border px-2 py-1 text-sm font-normal normal-case"
@@ -586,6 +592,13 @@ export default function CampaignDetailPage() {
               </select>
             </label>
           ) : null}
+          {adFormat !== "carousel" && !selectedAdTemplateId ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={adAiCampaignId === id}
+                onChange={(event) => setAdAiCampaignId(event.target.checked ? id : null)} />
+              Use Yandé for concept copy
+            </label>
+          ) : null}
           <button
             type="button"
             disabled={adBusy}
@@ -597,7 +610,9 @@ export default function CampaignDetailPage() {
           </button>
           {adResult ? (
             <p className="text-[11px]" style={{ color: KEBU.muted }}>
-              Archetypes used: {adResult.archetypes.join(", ") || "—"} · {adResult.usedAi ? "Yandé-generated" : "template fallback (no AI key configured)"}
+              Archetypes used: {adResult.archetypes.join(", ") || "—"} · {adResult.usedAi
+                ? "Copy assisted by Yandé"
+                : adResult.requestedAi ? "Built with Studio layouts and standard copy" : "Built with Studio layouts"}
             </p>
           ) : null}
         </section>

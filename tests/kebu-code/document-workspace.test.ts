@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ client: vi.fn(), generate: vi.fn(), available:
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/lib/api-guard", () => ({ aiRateLimit: () => null }));
 vi.mock("@/lib/yande/gateway", () => ({ yandeConfigured: mocks.available, yandeStructured: mocks.generate }));
+vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller: async () => ({ enabled: true }) }));
 import { POST } from "@/app/api/code/documents/route";
 
 const id = "11111111-1111-4111-8111-111111111111";

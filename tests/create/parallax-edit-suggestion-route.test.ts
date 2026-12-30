@@ -11,6 +11,7 @@ const { requireUser, yandeStructured, yandeConfigured, builderRateLimit } = vi.h
 vi.mock("@/lib/create/auth", () => ({ requireUser }));
 vi.mock("@/lib/yande/gateway", () => ({ yandeStructured, yandeConfigured }));
 vi.mock("@/lib/api-guard", () => ({ builderRateLimit }));
+vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller: async () => ({ enabled: true }) }));
 
 import { POST } from "@/app/api/create/parallax-edit-suggestion/route";
 

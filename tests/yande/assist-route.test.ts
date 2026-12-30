@@ -4,6 +4,17 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: requireAuth }));
 const yandeChat = vi.hoisted(() => vi.fn());
 const yandeConfigured = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/yande/gateway", () => ({ yandeChat, yandeConfigured }));
+const { assertAiEnabled, FakeAiDisabledError } = vi.hoisted(() => {
+  class FakeAiDisabledError extends Error {
+    scope: "account" | "project";
+    constructor(scope: "account" | "project") {
+      super(scope === "account" ? "AI is turned off for your account." : "AI is turned off for this project.");
+      this.scope = scope;
+    }
+  }
+  return { assertAiEnabled: vi.fn().mockResolvedValue(undefined), FakeAiDisabledError };
+});
+vi.mock("@/lib/yande/ai-independence", () => ({ assertAiEnabled, AiDisabledError: FakeAiDisabledError }));
 import { POST } from "@/app/api/yande/assist/route";
 
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -35,7 +46,10 @@ function setup(opts: { signedIn?: boolean } = { signedIn: true }) {
   yandeConfigured.mockReturnValue(true);
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  assertAiEnabled.mockResolvedValue(undefined);
+});
 
 describe("Yande chat assistant route", () => {
   it("503s when Yande is not configured, without attempting auth or the model call", async () => {
@@ -71,5 +85,15 @@ describe("Yande chat assistant route", () => {
     yandeChat.mockRejectedValue(new Error("Yande request failed."));
     const res = await POST(request({ message: "Hi" }));
     expect(res.status).toBe(502);
+  });
+
+  it("403s with AI_DISABLED when the AI Independence toggle is off for this account, never calling the model", async () => {
+    setup();
+    assertAiEnabled.mockRejectedValue(new FakeAiDisabledError("account"));
+    const res = await POST(request({ message: "Hi" }));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.code).toBe("AI_DISABLED");
+    expect(yandeChat).not.toHaveBeenCalled();
   });
 });

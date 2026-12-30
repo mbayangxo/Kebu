@@ -80,6 +80,7 @@ export async function generateDistinctAdConcepts(opts: {
   seed?: string;
   productImageUrl?: string;
   userId?: string | null;
+  useAi?: boolean;
 }): Promise<{ concepts: GeneratedAdConcept[]; usedAi: boolean; fallback: boolean }> {
   const count = Math.max(1, Math.min(6, opts.conceptCount ?? 4));
   const seed = opts.seed ?? `${opts.businessName}:${opts.prompt}`;
@@ -91,7 +92,7 @@ export async function generateDistinctAdConcepts(opts: {
   // lib/studio/ai-generate.ts's generateStudioCampaignWithAi) — the gateway imports
   // "server-only", which must never load in a context without a configured key, including
   // tests that exercise the honest fallback path.
-  if (process.env.ANTHROPIC_API_KEY?.trim()) {
+  if (opts.useAi && process.env.ANTHROPIC_API_KEY?.trim()) {
     try {
       const { yandeChat } = await import("@/lib/yande/gateway");
       const system = `You are Yandé in Kebu's Advertising & Campaign Studio. Generate ${archetypes.length} genuinely distinct ad concepts — one per listed creative angle, not variations of the same idea. Return ONLY JSON: { "concepts": [ { "headline", "subheadline", "cta" }, ... ] } in the exact same order as the angles given. Keep headlines under 12 words, mobile-first, for an African audience.`;

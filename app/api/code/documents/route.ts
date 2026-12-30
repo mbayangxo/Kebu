@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { aiRateLimit } from "@/lib/api-guard";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { documentAction, documentContent, documentDraft, documentRow } from "@/lib/kebu-code/document";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,8 @@ export async function POST(req: NextRequest) {
     const limited = aiRateLimit(req);
     if (limited) return limited;
     if (!yandeConfigured()) return fail("Yande is unavailable. You can still write, save and export.", 503);
+    const aiStatus = await isAiEnabledForCaller({ supabase: db, userId: user.id });
+    if (!aiStatus.enabled) return fail("AI is turned off for your account. You can still write, save and export.", 403);
     const data = { title: current.title, task: action.brief, currentDocument: current.content, references: action.references };
     if (new TextEncoder().encode(JSON.stringify(data)).length > 56000) return fail("Shorten your brief or remove a reference before drafting.", 422);
     try {

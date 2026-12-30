@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateDistinctAdConcepts } from "@/lib/studio/ad-concepts-generate";
 import { canvasDocumentSchema } from "@/lib/studio/canvas-document";
+
+const ai = vi.hoisted(() => ({ chat: vi.fn() }));
+vi.mock("@/lib/yande/gateway", () => ({ yandeChat: ai.chat }));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  ai.chat.mockReset();
+});
 
 const colors = { background: "#0F0D33", accent: "#E05A2B", text: "#FFFFFF" };
 
@@ -52,5 +60,42 @@ describe("generateDistinctAdConcepts (no AI key configured in test env — hones
     const groupIds = result.concepts.map((c) => c.canvas.adCreative?.conceptGroupId);
     expect(new Set(groupIds).size).toBe(1);
     expect(groupIds[0]).toBeTruthy();
+  });
+});
+
+describe("Campaign concept creation modes", () => {
+  const input = {
+    prompt: "Introduce the new collection",
+    businessName: "Baobab Glow",
+    format: "static" as const,
+    platform: "instagram_feed" as const,
+    colors,
+    conceptCount: 1,
+  };
+
+  it("keeps native concept creation available with a configured provider and uses AI after opt-in", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "local-test-only");
+    const manual = await generateDistinctAdConcepts(input);
+    expect(ai.chat).not.toHaveBeenCalled();
+    expect(manual.usedAi).toBe(false);
+    expect(canvasDocumentSchema.safeParse(manual.concepts[0]?.canvas).success).toBe(true);
+
+    ai.chat.mockResolvedValue({
+      reply: JSON.stringify({ concepts: [{ headline: "First light", subheadline: "Meet the collection", cta: "Explore" }] }),
+    });
+    const assisted = await generateDistinctAdConcepts({ ...input, useAi: true });
+    expect(ai.chat).toHaveBeenCalledOnce();
+    expect(assisted.usedAi).toBe(true);
+    expect(assisted.concepts[0]?.spec.copy.headline).toBe("First light");
+    expect(canvasDocumentSchema.safeParse(assisted.concepts[0]?.canvas).success).toBe(true);
+  });
+
+  it("returns an editable concept when the requested provider is unavailable", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "local-test-only");
+    ai.chat.mockRejectedValue(new Error("Provider unavailable"));
+    const result = await generateDistinctAdConcepts({ ...input, useAi: true });
+    expect(ai.chat).toHaveBeenCalledOnce();
+    expect(result.usedAi).toBe(false);
+    expect(canvasDocumentSchema.safeParse(result.concepts[0]?.canvas).success).toBe(true);
   });
 });

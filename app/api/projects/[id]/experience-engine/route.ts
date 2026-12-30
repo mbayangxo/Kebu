@@ -12,6 +12,7 @@ import { getAiMeterStatus } from "@/lib/billing/ai-metering";
 import { compileBrandBrain } from "@/lib/create/brand-brain";
 import { compileExperienceDna } from "@/lib/create/experience-dna";
 import { REFERENCE_ANALYSIS_INSTRUCTION, SITE_PLAN_INSTRUCTION } from "@/lib/create/experience-prompts";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -54,6 +55,13 @@ export async function POST(req: Request, { params }: Params) {
     } catch { return NextResponse.json({ error: "Could not confirm the reviewed observations. Reload proposals; the original source is kept." }, { status: 503 }); }
   }
   if (!experienceModelConfigured()) return NextResponse.json({ error: "AI generation is not configured. Your saved direction and site are kept." }, { status: 503 });
+  const aiStatus = await isAiEnabledForCaller({ supabase: gate.supabase, userId: gate.user.id, projectId: id });
+  if (!aiStatus.enabled) {
+    return NextResponse.json(
+      { error: aiStatus.scope === "account" ? "AI is turned off for your account. Your saved direction and site are kept." : "AI is turned off for this project. Your saved direction and site are kept.", code: "AI_DISABLED" },
+      { status: 403 },
+    );
+  }
   const service = createServiceClient(); if (!service) return NextResponse.json({ error: "AI metering is unavailable. Your site is unchanged." }, { status: 503 });
   try {
     const context = input.kind === "plan" ? await loadExperienceContext(gate.supabase, id, gate.user.id) : null;

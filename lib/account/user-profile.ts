@@ -5,6 +5,12 @@ export const meProfilePatchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   residenceCountry: z.string().trim().max(80).optional().nullable(),
   businessStage: z.string().trim().max(40).optional().nullable(),
+  /**
+   * AI Independence — account-level toggle. FALSE turns off every Yande/AI
+   * request for this user, account-wide (see lib/yande/ai-independence.ts).
+   * Never required to keep using Kebu manually.
+   */
+  aiEnabled: z.boolean().optional(),
 });
 
 export type MeAfriqueIdSummary = {
@@ -24,6 +30,8 @@ export type MeProfile = {
   residenceCountry: string | null;
   businessStage: string | null;
   onboardingComplete: boolean;
+  /** AI Independence — account-level toggle (defaults true; see migration 20261230010000). */
+  aiEnabled: boolean;
   afriqueId: MeAfriqueIdSummary | null;
 };
 
@@ -35,6 +43,7 @@ export function rowToMeProfile(row: {
   residence_country?: string | null;
   business_stage?: string | null;
   onboarding_complete?: boolean | null;
+  ai_enabled?: boolean | null;
 }): MeProfile {
   return {
     id: row.id,
@@ -44,6 +53,9 @@ export function rowToMeProfile(row: {
     residenceCountry: row.residence_country ?? null,
     businessStage: row.business_stage ?? null,
     onboardingComplete: Boolean(row.onboarding_complete),
+    // Fail-open default: a row that hasn't picked up the migration's column
+    // yet (ai_enabled undefined, not explicitly false) reads as enabled.
+    aiEnabled: row.ai_enabled !== false,
     afriqueId: null,
   };
 }

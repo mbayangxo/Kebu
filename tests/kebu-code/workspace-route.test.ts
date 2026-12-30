@@ -13,6 +13,7 @@ vi.mock("@/lib/api-guard",()=>({aiRateLimit:()=>null}));
 // yandeStructured and the response — the same reuse §28 established for
 // Build It For Me, not a re-test of the fetch/trust logic itself.
 vi.mock("@/lib/generation/reference-images",()=>({fetchReferenceImages:mocks.refImages}));
+vi.mock("@/lib/yande/ai-independence",()=>({isAiEnabledForCaller:async()=>({enabled:true})}));
 import {GET,POST} from "@/app/api/code/route";
 
 const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
