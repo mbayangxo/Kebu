@@ -18,6 +18,18 @@ Run `npm run local:setup` on non-root Linux x86-64 with Node 24, Python 3.11+, B
 
 Run `npm run local:verify` for the full sequence or pass `-- foundation`, `-- segmentation`, or `-- studio` for a focused rerun. Foundation uses a fresh loopback-only database, real signing and RLS, real file-backed Storage, and the authenticated Studio-to-Builder journey in Chromium. Run it serially in a checkout without application dotenv files. Segmentation loads the pinned weights from the local cache and uses the installed system jemalloc when available. Set `KEBU_JEMALLOC_PATH` if the allocator is outside the dynamic linker cache. Run BiRefNet separately from compiler and test workers to leave memory for the original model and quality thresholds. Studio runs the native PostgreSQL and PGlite regression suite. Canonical promotion requires the outstanding integration gates to pass.
 
+## December 30 — Reconciled local verification
+
+`work/studio-local-verification-dec30` carries the latest Studio follow-on from `work/studio-integration-dec29`. It incorporates the canonical account and project AI settings and the newer workspace-gate revision. It requires the active recovery history while GitHub still advertises it and recognizes a clean checkout backed up on its own remote branch.
+
+Fresh local setup and verified Git HTTPS succeeded. Application checkpoint `857fded9` replayed 287 migrations and passed 129 focused security, workspace, and AI-control assertions. The local GoTrue/PostgREST suite passed 32 Builder authorization assertions after the fixture adopted native connection draining. The separate Marketplace REST fixture passed 10 assertions. Chromium reopened and restored cutouts at widths of 390, 820, and 1440 pixels.
+
+The six offline segmentation checks passed on the pinned models with the installed Linux allocator selected automatically. The two direct BiRefNet fixture tests completed in 54.6 and 49.8 seconds under their existing 60-second fixture budgets. The 45-second production worker acceptance is a separate timing gate.
+
+Studio Campaign concepts use native creation by default. Assisted copy requires an explicit customer choice and a confirmed enabled account setting. The focused regression covered both editable creation modes and the fallback when the provider is unavailable. This slice leaves the broader workspace-policy and universal tool-access work open.
+
+The Studio browser rerun, consolidated regression, and canonical promotion were still pending when this checkpoint was recorded. The existing external inventory remains 24 hosted QA checks and two live provider checks.
+
 ## December 28 — recovery execution and permanent collaboration protocol
 
 The canonical integration candidate remains `work/kebu-creative-integration-candidate`; the active recovery execution line is `work/codex-reconciliation-dec26`. Verified remote implementation checkpoint before this continuity amendment: `5f4c419c9549369610351b51f22e32fffec23281`, superseding `613db69`. Fetch both refs and verify ancestry before editing; preserve newer work. Do not promote recovery until acceptance gates pass. The workspace check now fetches and requires ancestry from both the canonical candidate and active recovery branch, including newer local checkpoints. Canonical authority is unchanged. Recovery is the development floor until verified consolidation. GitHub comparison before the gate change showed recovery 105 commits ahead and zero behind canonical cc535d7. The gate change is committed as f4c8407; local execution verification remains pending.

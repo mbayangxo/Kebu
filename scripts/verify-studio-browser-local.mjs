@@ -290,12 +290,23 @@ async function verifyArchive(){
         assert.deepEqual(await saved.body(),frame);
       }
       assert.equal((await stranger.request.get(media)).status(),404);
-      await reopened.reload();
+      const intake=campaignApi+"/ugc-submissions";
+      const waitForIntake=()=>reopened.waitForResponse(res=>new URL(res.url()).pathname===intake && res.request().method()==="GET");
+      const [queue]=await Promise.all([waitForIntake(),reopened.reload()]);
+      assert.equal(queue.status(),200);
+      assert.ok((await queue.json()).items.some(item=>item.id===submissionId && item.status==="pending"));
       const entry=reopened.getByRole("listitem").filter({has:reopened.getByText(multipart.name,{exact:true})});
       await expect(entry).toBeVisible();
       const adImages={format:"ugc",platform:"instagram_feed",conceptCount:1,productImageUrl:new URL(media,origin).href};
       assert.equal((await reopened.request.post(campaignApi+"/generate-ads",{headers,data:adImages})).status(),403);
-      await entry.getByRole("button",{name:"Approve",exact:true}).click();
+      const [approval,updatedQueue]=await Promise.all([
+        reopened.waitForResponse(res=>new URL(res.url()).pathname===intake+"/"+submissionId && res.request().method()==="PATCH"),
+        waitForIntake(),
+        entry.getByRole("button",{name:"Approve",exact:true}).click(),
+      ]);
+      assert.equal(approval.status(),200);
+      assert.equal(updatedQueue.status(),200);
+      assert.ok((await updatedQueue.json()).items.some(item=>item.id===submissionId && item.status==="approved"));
       await expect(entry.getByText("approved",{exact:true})).toBeVisible();
       await entry.getByRole("button",{name:"Use as product photo",exact:true}).click();
       const adSection=reopened.getByRole("region",{name:"Advertising & Campaign Studio"});
