@@ -4,10 +4,9 @@ import type { NativeParallax } from "@/lib/creative-core";
 import type { CanvasLayer } from "@/lib/studio/canvas-document";
 import type { ImmersiveSpace } from "@/lib/create/immersive-space";
 import type { CreativeDirectorBoard } from "@/lib/studio/creative-director";
-import type { NativeMotion } from "@/lib/creative-core";
 import { registerYandeCreativeTool, type YandeCreativeEditResult } from "./creative-tools";
 import { parallaxEditPatchSchema, buildParallaxEditSystemPrompt, applyParallaxEditPatch } from "./parallax-edit";
-import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch } from "./motion-edit";
+import { motionEditPatchSchema, buildMotionEditSystemPrompt, applyMotionEditPatch, type MotionEditState } from "./motion-edit";
 import { richTextEditPatchSchema, buildRichTextEditSystemPrompt, applyRichTextEditPatch, type RichTextEditState } from "./rich-text-edit";
 import { presetSelectPatchSchema, buildPresetSelectSystemPrompt, applyPresetSelectPatch, type PresetSelectState } from "./creative-preset-select";
 import { brandBrainSelectPatchSchema, buildBrandBrainSelectSystemPrompt, applyBrandBrainSelectPatch, type BrandBrainSelectState } from "./brand-brain-select";
@@ -140,14 +139,16 @@ registerYandeCreativeTool<CreativeDirectorBoard, typeof creativeDirectorAnnotati
 // Broadening to a different D32 system at zero Yandé access (Creative Director's own
 // board-creation workflow reached an honestly-scoped stopping point first). Kebu Code's native
 // entrance/ambient animation — client-held document state, same risk class as parallax, no
-// authorize needed.
-registerYandeCreativeTool<NativeMotion | undefined, typeof motionEditPatchSchema>({
+// authorize needed. State widened (ledger D58) from the bare `NativeMotion | undefined` to also
+// carry the element's real `nodeType`, so kinetic/stagger can be safely grounded — see
+// motion-edit.ts's own file-level comment for why.
+registerYandeCreativeTool<MotionEditState, typeof motionEditPatchSchema>({
   capability: "motion",
   patchSchema: motionEditPatchSchema,
   buildPrompt: buildMotionEditSystemPrompt,
-  applyPatch: (state, patch): YandeCreativeEditResult<NativeMotion | undefined> => {
+  applyPatch: (state, patch): YandeCreativeEditResult<MotionEditState> => {
     const result = applyMotionEditPatch(state, patch);
-    return result.ok ? { ok: true, state: result.motion } : result;
+    return result.ok ? { ok: true, state: { ...state, motion: result.motion } } : result;
   },
 });
 

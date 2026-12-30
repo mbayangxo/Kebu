@@ -24,3 +24,5 @@ Any newly discovered gap found while building this gate (a suite that turns out 
 ## 4. Sequencing
 
 This extends the in-progress investigation already assigned (ledger row D23) rather than starting a separate track — the same agent that found the two failures builds the permanent gate once they're resolved, since it already has the context. Does not interrupt the other two active development tracks. No additional spending or deployment authorized.
+
+A full local regression runs the serialization and FFmpeg timing suites before starting the parallel Vitest workers. Both retain their original performance ceilings. A single result includes both phases. Wait for the regression to finish before launching a Next build or other performance-sensitive acceptance on the same executor. Raw Vitest JSON stays in disposable storage and is removed after it is read.

@@ -14,6 +14,10 @@ if [[ -n "${KEBU_JEMALLOC_PATH:-}" ]]; then
   echo "Using system jemalloc for the pinned segmentation models."
   export LD_PRELOAD="$KEBU_JEMALLOC_PATH" MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0,narenas:2
 fi
+if [[ "${1:-}" == production ]]; then
+  export KEBU_RUN_SEGMENTATION_PRODUCTION_TESTS=1
+  exec node_modules/.bin/vitest run tests/create/segmentation-engine-birefnet-production.test.ts --maxWorkers=1
+fi
 status=0
 for suite in tests/create/segmentation-engine.test.ts tests/create/segmentation-engine-birefnet-{architecture,gown}.test.ts; do
   node_modules/.bin/vitest run "$suite" --maxWorkers=1 || status=1

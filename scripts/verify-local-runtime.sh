@@ -8,8 +8,8 @@ if ! runtime="$(realpath -e -- "$runtime")" || [[ ! -x "$runtime/bin/postgres" |
 fi
 
 phase="${1:-all}"
-case "$phase" in all|foundation|segmentation|studio) ;; *)
-  echo "Usage: npm run local:verify -- [all|foundation|segmentation|studio]" >&2
+case "$phase" in all|foundation|segmentation|segmentation-worker|studio) ;; *)
+  echo "Usage: npm run local:verify -- [all|foundation|segmentation|segmentation-worker|studio]" >&2
   exit 2
 esac
 
@@ -53,6 +53,9 @@ if [[ "$phase" == all || "$phase" == foundation ]]; then
 fi
 if [[ "$phase" == all || "$phase" == segmentation ]]; then
   "${local_env[@]}" bash scripts/run-segmentation-local.sh || status=1
+fi
+if [[ "$phase" == all || "$phase" == segmentation-worker ]]; then
+  "${local_env[@]}" bash scripts/run-segmentation-local.sh production || status=1
 fi
 if [[ "$phase" == all || "$phase" == studio ]]; then
   "${local_env[@]}" node scripts/run-local-postgres-tests.mjs tests/studio --maxWorkers=1 || status=1

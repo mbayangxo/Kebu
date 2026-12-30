@@ -32,7 +32,7 @@ export function KcdMotionControls({ node, device, submit }: { node: KcdNode; dev
     try {
       const response = await fetch("/api/create/motion-edit-suggestion", {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ instruction, motion }),
+        body: JSON.stringify({ instruction, motion, nodeType: node.type }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.motion) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }

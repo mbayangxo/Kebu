@@ -2,10 +2,9 @@
 // Test Integrity Gate (docs/KEBU_TEST_INTEGRITY_GATE.md, ledger row D23) — the real runner.
 // Never prints secret values (only presence booleans), same convention as
 // scripts/check-commerce-qa-env.mjs. Usage: node scripts/test-gate/run.mjs [vitest path filter...]
-import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { resolve, join, relative } from "node:path";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { classifyGateFile, describeGateStatus } from "./classify.mjs";
 
@@ -71,16 +70,49 @@ function buildEnvSnapshot(localPgReachable, hostedQaReachable) {
   };
 }
 
-function runVitestJson(pathFilters) {
-  const outFile = join(mkdtempSync(join(tmpdir(), "test-gate-")), "report.json");
-  const args = ["vitest", "run", ...pathFilters, "--reporter=json", `--outputFile=${outFile}`];
+const isolatedTimingSuites = [
+  "tests/create/large-project-perf.test.ts",
+  "tests/studio/video-render.test.ts",
+];
+
+function runVitestJson(args) {
+  const directory = mkdtempSync(join(tmpdir(), "test-gate-"));
+  const outFile = join(directory, "report.json");
   try {
-    execFileSync("npx", args, { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"], env: process.env });
-  } catch {
-    // vitest exits non-zero on any real test failure — still writes the report file, read it anyway.
+    const run = spawnSync(process.execPath, [
+      join(ROOT, "node_modules/vitest/vitest.mjs"), "run", ...args,
+      "--reporter=json", `--outputFile=${outFile}`,
+    ], { cwd: ROOT, stdio: "ignore", env: process.env });
+    if (!existsSync(outFile)) throw new Error("Vitest did not produce a JSON report.");
+    const report = JSON.parse(readFileSync(outFile, "utf8"));
+    return { testResults: report.testResults, success: run.status === 0 && report.success === true };
+  } finally {
+    // The raw JSON may serialize a test client or a temporary connection string.
+    rmSync(directory, { recursive: true, force: true });
   }
-  if (!existsSync(outFile)) throw new Error("Test Integrity Gate: vitest did not produce a JSON report.");
-  return JSON.parse(readFileSync(outFile, "utf8"));
+}
+
+function runRegression(pathFilters) {
+  // A full run may set its worker count. Explicit subsets and other Vitest options
+  // retain the caller's scope. Run timing assertions before loading the parallel pool.
+  if (!pathFilters.every(arg => /^--maxWorkers=[1-9]\d*$/.test(arg))) return runVitestJson(pathFilters);
+
+  console.log("Running serialization and real video timing suites in a dedicated process.");
+  const timing = runVitestJson([...isolatedTimingSuites, "--maxWorkers=1"]);
+  const timingFiles = new Set(timing.testResults.map(result => relative(ROOT, result.name)));
+  if (isolatedTimingSuites.some(file => !timingFiles.has(file))) {
+    throw new Error("A required timing suite was not discovered.");
+  }
+
+  console.log("Running remaining regression suites.");
+  const remaining = runVitestJson([...pathFilters, ...isolatedTimingSuites.flatMap(file => ["--exclude", file])]);
+  if (remaining.testResults.some(result => timingFiles.has(relative(ROOT, result.name)))) {
+    throw new Error("A timing suite was also discovered in the parallel run.");
+  }
+  return {
+    testResults: [...timing.testResults, ...remaining.testResults],
+    success: timing.success && remaining.success,
+  };
 }
 
 async function main() {
@@ -119,7 +151,7 @@ async function main() {
 
   console.log(`Classified ${fileClassification.size} files with at least one known gating mechanism.\n`);
 
-  const report = runVitestJson(pathFilters);
+  const report = runRegression(pathFilters);
 
   let discovered = 0, executed = 0, passed = 0, failed = 0, skipped = 0, externallyBlocked = 0;
   const blockedNotRunFiles = [];

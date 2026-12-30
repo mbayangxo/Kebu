@@ -189,6 +189,12 @@ Never classify a whole discipline "complete" because an editor or export button 
 
 **Skipped tests:** the Stage 1 checkpoint records 834 skipped tests. These need to be classified by reason (paid-provider-gated, hosted-infra-gated, hardware-gated, genuinely obsolete, etc.) rather than left as one undifferentiated number — this is real audit work for whichever track picks it up next, not yet done as of this document's recording.
 
+## 15. Architecture, Interior Design and Spatial Design
+
+Preserve a workflow that turns a photograph or scan of a hand-drawn floor plan into a native, editable architectural 3D model. Keep the original drawing linked to the project. Let the customer correct the interpretation and confirm scale, dimensions, walls and openings before relying on the model. Interior and spatial editing use the same editable scene and persistence, including furniture, materials and lighting. Manual editing remains available with Yandé disabled. Test the workflow by saving, reopening and changing individual architectural elements. Any future SketchUp interoperability must preserve the ability to edit the model.
+
+Tracked by queue #26 and ledger D63. The standing completion priorities apply.
+
 ## Status
 
 This document is a two-batch consolidation of requirements, recorded 2026-12-24. No department or §11–§13 item above has had its capability matrix built yet as part of this specific document — that is deliberately left for the relevant in-progress or future track to do against real code, not guessed at here. The existing Stage 2 tracks already in flight (native parallax/Builder capability audit, AI-native Builder/Studio completion including real Studio generators for decks/moodboards/magazines, Yandé Code foundations, and May Lècor itself) already satisfy a meaningful share of what's named above (Creative Director's moodboard piece, Advertising's Reach-creative-suggestion piece, Product & Fashion's product-photography/3D-mesh piece) — cross-reference `docs/KEBU_COMPLETION_REGISTRY.md` rather than assuming anything here is still zero. §13 (long-term AI resilience) is explicitly a north-star framework, not a near-term task list — nothing in it should be picked up ahead of the five flagship sites or foundational architecture.

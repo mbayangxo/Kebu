@@ -12,6 +12,12 @@ export const dynamic = "force-dynamic";
 const payload = z.object({
   instruction: z.string().trim().min(1).max(300),
   motion: nativeMotionSchema.optional(),
+  // The element's real native node type (e.g. "text", "image", "shape") — required (ledger D58)
+  // so Yandé can be told, and applyMotionEditPatch can enforce, that kinetic/stagger only ever
+  // apply to a text node. Falls back to "" (matches no real type) rather than making the field
+  // optional, so an old client that hasn't sent it yet gets the same honest "cannot set that
+  // field" refusal a hallucinated target id would, never a silent pass-through.
+  nodeType: z.string().max(40).default(""),
 });
 
 /**
@@ -45,9 +51,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await suggestYandeCreativeEdit({ capability: "motion", userId: user.id, state: parsed.data.motion, instruction: parsed.data.instruction });
+    const result = await suggestYandeCreativeEdit({ capability: "motion", userId: user.id, state: { motion: parsed.data.motion, nodeType: parsed.data.nodeType }, instruction: parsed.data.instruction });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 422 });
-    return NextResponse.json({ motion: result.state });
+    return NextResponse.json({ motion: result.state.motion });
   } catch {
     return NextResponse.json({ error: "Yande couldn't suggest that animation change right now. Try again in a moment." }, { status: 502 });
   }

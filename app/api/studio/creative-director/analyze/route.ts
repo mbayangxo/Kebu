@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { builderRateLimit } from "@/lib/api-guard";
+import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { requireUser } from "@/lib/create/auth";
 import { BRAND_BRAIN_SELECT, brandBrainFromRow, compileBrandBrain } from "@/lib/create/brand-brain";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { buildInspirationBoardAnalysisPrompt, inspirationAnalysisSchema, taarReferenceSchema } from "@/lib/studio/taar-import";
 
 const json = (data: object, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -22,13 +24,16 @@ const payload = z.object({
  * is enforced in the prompt, not left to the model's discretion.
  */
 export async function POST(req: Request) {
-  const blocked = builderRateLimit(req);
+  const blocked = assertSameOriginMutation(req) ?? builderRateLimit(req);
   if (blocked) return blocked;
   if (!yandeConfigured()) return json({ error: "Yande is not connected to an AI provider in this environment." }, 503);
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
   const parsed = payload.safeParse(await read(req));
   if (!parsed.success) return json({ error: "Provide at least one real reference or asset item." }, 400);
+
+  const ai = await isAiEnabledForCaller({ supabase: auth.supabase, userId: auth.user.id, requireConfirmedPreference: true });
+  if (!ai.enabled) return json({ error: "Confirm AI is enabled in Account settings to use Yandé." }, 403);
 
   let brandBrainConstraints: ReturnType<typeof compileBrandBrain>["constraints"] | null = null;
   if (parsed.data.brandKitId) {

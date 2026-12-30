@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUser, loadActiveWorkspaceScope, assertSameOriginMutation, builderRateLimit, yandeStructured, yandeConfigured, compileBrandBrain, brandBrainFromRow } = vi.hoisted(() => ({
+const { requireUser, loadActiveWorkspaceScope, assertSameOriginMutation, builderRateLimit, yandeStructured, yandeConfigured, isAiEnabledForCaller, compileBrandBrain, brandBrainFromRow } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   loadActiveWorkspaceScope: vi.fn(),
   assertSameOriginMutation: vi.fn((): Response | null => null),
   builderRateLimit: vi.fn((): Response | null => null),
   yandeStructured: vi.fn(),
   yandeConfigured: vi.fn(),
+  isAiEnabledForCaller: vi.fn(),
   compileBrandBrain: vi.fn(),
   brandBrainFromRow: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock("@/lib/account/server-workspace", () => ({ loadActiveWorkspaceScope }));
 vi.mock("@/lib/admin/assert-admin-cookie", () => ({ assertSameOriginMutation }));
 vi.mock("@/lib/api-guard", () => ({ builderRateLimit }));
 vi.mock("@/lib/yande/gateway", () => ({ yandeStructured, yandeConfigured }));
+vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller }));
 vi.mock("@/lib/create/brand-brain", async () => {
   const actual = await vi.importActual<typeof import("@/lib/create/brand-brain")>("@/lib/create/brand-brain");
   return { ...actual, compileBrandBrain, brandBrainFromRow };
@@ -62,6 +64,7 @@ beforeEach(() => {
   assertSameOriginMutation.mockReturnValue(null);
   builderRateLimit.mockReturnValue(null);
   yandeConfigured.mockReturnValue(true);
+  isAiEnabledForCaller.mockResolvedValue({ enabled: true });
   loadActiveWorkspaceScope.mockResolvedValue({ mode: "personal", activeBusinessId: null, role: null });
 });
 
@@ -116,6 +119,17 @@ describe("Creative Director inspiration analysis route (TAAR receiving side, rea
     yandeConfigured.mockReturnValue(true);
     const res = await analyzeBoard(post("/api/studio/creative-director/analyze", { items: [] }));
     expect(res.status).toBe(400);
+  });
+
+  it("blocks provider requests for a disabled account while allowing manual board creation", async () => {
+    isAiEnabledForCaller.mockResolvedValue({ enabled: false, scope: "account" });
+    const row = { id: boardId, owner_id: userId, business_id: null, title: "Manual board", items: [] };
+    requireUser.mockResolvedValue({ supabase: { from: () => fakeTable({ insertResult: { data: row, error: null } }) }, user: { id: userId } });
+    expect((await analyzeBoard(post("/api/studio/creative-director/analyze", { items: realItems }))).status).toBe(403);
+    expect((await proposeBoard(post("/api/studio/creative-director/propose", { brief: "Light from a harbour at dusk" }))).status).toBe(403);
+    expect(yandeStructured).not.toHaveBeenCalled();
+    expect(isAiEnabledForCaller).toHaveBeenCalledWith(expect.objectContaining({ userId, requireConfirmedPreference: true }));
+    expect((await createBoard(post("/api/studio/creative-director/boards", { title: "Manual board", items: [] }))).status).toBe(201);
   });
 
   it("analyzes the real board without a Brand Brain, saying plainly that none exists", async () => {

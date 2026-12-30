@@ -4,8 +4,10 @@
   "private": true,
   "scripts": {
     "workspace:check": "node scripts/check-workspace-checkpoint.mjs",
-    "local:setup": "python3 scripts/setup-local-runtime.py && npm ci --no-audit --no-fund",
+    "local:setup": "python3 scripts/setup-local-runtime.py && ONNXRUNTIME_NODE_INSTALL=skip npm ci --no-audit --no-fund",
     "local:verify": "bash scripts/verify-local-runtime.sh",
+    "workspace:health": "node scripts/workspace-health-check.mjs",
+    "workspace:health:retire": "node scripts/workspace-health-check.mjs --retire",
     "setup:local-dev": "node scripts/setup-local-dev.mjs",
     "dev": "next dev",
     "build": "next build",
@@ -83,6 +85,7 @@
     "eslint-config-next": "16.4.5",
     "jsdom": "^31.3.0",
     "pg": "^8.23.0",
+    "remotion": "^4.0.552",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.10"

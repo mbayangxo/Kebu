@@ -4,6 +4,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { boardDraftSchema } from "@/lib/studio/creative-director";
 
 const briefSchema = z.strictObject({ brief: z.string().trim().min(1).max(3000) });
@@ -28,6 +29,8 @@ export async function POST(req: Request) {
   const input = briefSchema.safeParse(await req.json().catch(() => null));
   if (!input.success) return json({ error: "Describe the project in 1 to 3,000 characters." }, 400);
   if (!yandeConfigured()) return json({ error: "Yandé is offline. Your brief is still here." }, 503);
+  const ai = await isAiEnabledForCaller({ supabase: auth.supabase, userId: auth.user.id, requireConfirmedPreference: true });
+  if (!ai.enabled) return json({ error: "Confirm AI is enabled in Account settings to use Yandé." }, 403);
   try {
     const result = await yandeStructured({
       userId: auth.user.id, feature: "studio_creative_director_board",

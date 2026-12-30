@@ -19,6 +19,17 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
   // image. Capped at 4 to match the server's own real cap exactly.
   const [referenceImageUrls, setReferenceImageUrls] = useState<string[]>([]), [uploadingReferences, setUploadingReferences] = useState(false), [referenceWarnings, setReferenceWarnings] = useState<string[]>([]);
   const [refiningReference, setRefiningReference] = useState<string>();
+  // Website-URL-as-reference — a real, live third-party page, fetched and
+  // rendered server-side (lib/generation/website-url-reference.ts); a
+  // materially different operation from the upload above, per the spec's
+  // own audit note.
+  const [referenceWebsiteUrl, setReferenceWebsiteUrl] = useState("");
+  // Video-based animation reference — a customer's own uploaded video;
+  // lib/generation/video-reference.ts extracts real representative frames
+  // (not a performed motion reconstruction — see that module's own doc
+  // comment). Reuses the existing project asset-upload endpoint's real
+  // "video" kind rather than a new upload surface.
+  const [referenceVideoUrl, setReferenceVideoUrl] = useState(""), [uploadingVideoReference, setUploadingVideoReference] = useState(false);
   const MAX_REFERENCE_IMAGES = 4;
   async function uploadReferenceCutout(file: File) {
     const form = new FormData();
@@ -82,11 +93,11 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
     return () => { cancelled = true; clearInterval(timer); };
   }, [pollingId, remember]);
   async function start() {
-    if (pending.current || !configured) return;
+    if (pending.current || !configured || uploadingReferences || uploadingVideoReference || refiningReference) return;
     pending.current = true; setBusy(true); setError("");
     requestKey.current ??= crypto.randomUUID();
     try {
-      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}) }) });
+      const response = await fetch(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId: requestKey.current, brief: { prompt, direction, output, mode, preserveText, pageLimit, maxRepairs: mode === "inspect" ? 0 : maxRepairs }, ...(basedOn ? { basedOnRunId: basedOn } : {}), ...(referenceImageUrls.length ? { referenceImageUrls } : {}), ...(referenceWebsiteUrl.trim() ? { referenceWebsiteUrl: referenceWebsiteUrl.trim() } : {}), ...(referenceVideoUrl ? { referenceVideoUrl } : {}) }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? "The request was not confirmed. Retry with this same brief.");
       remember(body.run); setActiveId(body.run.id); setPage(""); requestKey.current = null;
       setReferenceWarnings(Array.isArray(body.referenceWarnings) ? body.referenceWarnings : []);
@@ -154,6 +165,30 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
                 setRefiningReference(undefined);
               }} />}
           </div>
+          <label className="block space-y-2 text-sm"><span>Reference website URL (optional)</span>
+            <span className="block text-xs text-white/55">A live site whose look you want to draw on. Yande analyzes and reconstructs it as real editable sections — never a flattened image, and never your site's own saved content.</span>
+            <input type="url" inputMode="url" className={control} maxLength={2000} value={referenceWebsiteUrl} placeholder="https://example.com" onChange={event => updateBrief(() => setReferenceWebsiteUrl(event.target.value))} />
+          </label>
+          <label className="block space-y-2 text-sm"><span>Reference video (optional)</span>
+            <span className="block text-xs text-white/55">A screen recording or clip whose implied motion you want captured. Yande sees real frames from it, spread across its length — never a baked video loop in the result.</span>
+            {referenceVideoUrl ? <p className="text-xs text-white/70">Attached. <button type="button" className="underline" onClick={() => updateBrief(() => setReferenceVideoUrl(""))}>Remove</button></p> : (
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={uploadingVideoReference} className="block w-full text-xs" onChange={event => {
+                const file = event.target.files?.[0]; if (!file) return;
+                void (async () => {
+                  setUploadingVideoReference(true); setError("");
+                  try {
+                    const form = new FormData(); form.set("kind", "video"); form.set("file", file);
+                    const response = await fetch(`/api/projects/${targetId}/assets/upload`, { method: "POST", credentials: "include", body: form });
+                    const body = await response.json().catch(() => ({}));
+                    if (!response.ok) { setError(typeof body.error === "string" ? body.error : "Reference video upload failed."); return; }
+                    if (typeof body.url === "string") updateBrief(() => setReferenceVideoUrl(body.url));
+                  } catch { setError("Network error uploading the reference video."); }
+                  finally { setUploadingVideoReference(false); event.target.value = ""; }
+                })();
+              }} />
+            )}
+            {uploadingVideoReference ? <p className="text-xs text-white/55">Uploading…</p> : null}
+          </label>
           {kind === "studio" ? <label className="block space-y-2 text-sm"><span>Format</span><select className={control} value={output} onChange={event => updateBrief(() => setOutput(event.target.value as GenerationBrief["output"]))}>{["slides", "carousel", "portfolio", "document", "ebook", "ad", "sticker", "quote", "social", "other"].map(item => <option key={item} value={item}>{({ ebook: "E-book", ad: "Static ad", social: "Social post" } as Record<string, string>)[item] ?? item[0].toUpperCase() + item.slice(1)}</option>)}</select></label> : null}
           <label className="block space-y-2 text-sm"><span>Task</span><select className={control} value={mode} onChange={event => updateBrief(() => setMode(event.target.value as GenerationBrief["mode"]))}><option value="generate">Generate a candidate</option><option value="revise">Revise my content</option><option value="inspect">Inspect saved work only</option></select></label>
           {mode !== "inspect" ? <label className="block space-y-2 text-sm"><span>Maximum pages</span><input className={control} type="number" min={1} max={kind === "builder" ? 12 : 20} value={pageLimit} onChange={event => updateBrief(() => setPageLimit(Math.max(1, Math.min(kind === "builder" ? 12 : 20, Number(event.target.value) || 1))))} /></label> : null}
@@ -161,7 +196,7 @@ export function GenerationWorkbench({ kind, targetId }: { kind: GenerationTarget
           {mode !== "inspect" ? <label className="block space-y-2 text-sm"><span>Automatic presentation repairs</span><select className={control} value={maxRepairs} onChange={event => updateBrief(() => setMaxRepairs(Number(event.target.value)))}><option value={0}>None</option><option value={1}>At most one</option><option value={2}>At most two</option></select></label> : null}
           <p className="text-xs leading-5 text-white/55">Uses your saved media. {kind === "studio" ? "Current Studio documents support up to 20 pages. " : "Save Site direction in Builder before starting. "}At most {mode === "inspect" ? 10 : 2 + Math.ceil(pageLimit / 2) * (1 + maxRepairs) + maxRepairs} AI attempts; each provider attempt uses allowance, including failed attempts. Review generated wording and claims before accepting.</p>
           {basedOn ? <p className="text-xs text-white/65">Using the selected candidate as a revision reference. <button type="button" className="underline" onClick={() => updateBrief(() => setBasedOn(undefined))}>Clear reference</button></p> : null}
-          <button type="button" className={`${button} bg-white text-black`} disabled={!loaded || !configured || busy || uploadingReferences || Boolean(refiningReference) || prompt.trim().length < 8} onClick={() => void start()}>{busy ? "Confirming…" : "Start request"}</button>
+          <button type="button" className={`${button} bg-white text-black`} disabled={!loaded || !configured || busy || uploadingReferences || uploadingVideoReference || Boolean(refiningReference) || prompt.trim().length < 8} onClick={() => void start()}>{busy ? "Confirming…" : "Start request"}</button>
           <section aria-label="Saved requests" className="space-y-2 border-t border-white/10 pt-5"><h2 className="text-sm font-semibold">Saved requests</h2>{runs.map(run => <button key={run.id} type="button" aria-pressed={run.id === activeId} className={`${button} block w-full text-left`} onClick={() => { setActiveId(run.id); setPage(""); }}><span className="block truncate">{run.data.brief.prompt}</span><span className="text-xs text-white/50">{labels[run.state] ?? run.state}</span></button>)}</section>
         </section>
         <section aria-label="Generation review" className="min-w-0 space-y-5">
