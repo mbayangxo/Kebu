@@ -1,5 +1,15 @@
 # Kebu — Implementation Status
 
+## December 29 — Campaign persistence and regression inventory
+
+The disposable suite started on `ed7331e8` executed and passed 10,033 tests, with zero failures. It classified 26 assertions as hosted-QA or paid-provider prerequisites. Of 23 other skips, separate genuine execution covered six offline model fixtures and ten Marketplace PostgREST tests. The seven browser-generation skips passed in a separate 104-test generation run with zero skips or failures. The `KEBU_GENERATION_PRODUCTION=1` mode builds using the isolated fixture URL before serving the real previews. This preserves the configured browser and render budgets while avoiding the development-server warmup failure.
+
+Studio Campaigns now persist customer-entered A/B comparisons using the canonical migration. Metrics writes require a visible design linked to the same owned campaign and workspace. The comparison seeds after campaign linking. The credential-free template workflow can create editable variants, enter metrics and reload them in the browser without invoking AI metering. A second account cannot read the campaign metrics.
+
+The Creative Review Room migration restricts writable columns and records the authenticated decision maker and database timestamp. The local guarded foundation replayed 283 migrations and verified generated variants, saved metrics, a persisted review approval and note, account isolation, the archive handoff and Studio-to-Builder publishing without AI credentials. The six focused Campaign and Creative Review files passed 55 tests.
+
+The latest rehearsed shared candidate, `c10af83e`, includes the 12 D32 tool capabilities and provider interfaces. Its merge with the isolated Studio branch has 12 conflicts, including Creative Director, cabin registration, Yandé provider code and shared ledgers. UGC intake still requires a scoped invitation and consent authorization path before its staged schema is promoted.
+
 ## December 29 — Studio handoff and provider-free local acceptance
 
 The repository-managed Linux setup restored the pinned PostgreSQL, GoTrue, PostgREST, Storage, Realtime schema, Chromium and offline model files from a fresh checkout. Git used the executor's trusted CA with TLS verification enabled. The verified Studio snapshot is `c36f3499`. The integration rehearsal at canonical `ae7d8892` had eight conflicts in Builder and shared files, so canonical promotion remains gated.
