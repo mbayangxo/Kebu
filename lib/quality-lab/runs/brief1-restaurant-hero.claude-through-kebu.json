@@ -1,0 +1,53 @@
+{
+  "_comment": "Kebu Creative Quality Lab — REAL run, mode: claude_through_kebu, brief: brief-1-restaurant-hero. Produced by Claude (this agent) expressing the SAME brief ONLY as real D32 tool calls, against the real patchSchema fields read from work/d32-creative-director-yande-access (lib/yande/parallax-edit.ts, lib/yande/motion-edit.ts) at the commit this lab cites in docs/KEBU_CREATIVE_QUALITY_LAB.md. Every field below is a real, bounded field on the real schema — nothing invented. The headline and photo are assumed already placed/sized by a human in the Builder (D32's value-patch shape never moves/resizes an element; it only tunes settings on one a human already positioned) — these tool calls are the equivalent of a human already having dropped a headline text element and a background-image element, then asking Yande to animate them.",
+
+  "toolCalls": [
+    {
+      "capability": "motion",
+      "target": "the headline element ('Teranga Océan')",
+      "instruction": "Give the headline a confident, premium-feeling entrance — rise up into place, not a plain fade, slightly slower than default so it reads as deliberate.",
+      "realPatchSchemaFile": "lib/yande/motion-edit.ts — motionEditPatchSchema",
+      "patch": {
+        "preset": "rise",
+        "trigger": "load",
+        "duration": 1200,
+        "delay": 200,
+        "distance": 40,
+        "easing": "ease-out",
+        "enabled": true
+      },
+      "fidelityNote": "The independent run's custom cubic-bezier(0.19, 1.65, 0.3, 0.98) overshoots slightly before settling — a distinctive, specific 'premium' feel. motionEditPatchSchema.easing is a closed 5-value enum (linear/ease/ease-in/ease-out/ease-in-out); none of the five overshoot. 'ease-out' is the nearest available curve, but it is a measurably different, flatter deceleration with no overshoot at all — this is a real, visible quality loss, not a cosmetic rounding difference."
+    },
+    {
+      "capability": "parallax",
+      "target": "the full-bleed photo element",
+      "instruction": "Let the photo drift gently as the visitor scrolls — subtle, not a displaced-layer effect — and hold still for anyone with reduced-motion preferences.",
+      "realPatchSchemaFile": "lib/yande/parallax-edit.ts — parallaxEditPatchSchema",
+      "patch": {
+        "enabled": true,
+        "axis": "y",
+        "ySpeed": 0.3,
+        "yDistancePx": 18,
+        "easing": "smooth",
+        "scroll": true,
+        "mouseEnabled": false,
+        "touchEnabled": false,
+        "reducedMotion": "static"
+      },
+      "fidelityNote": "This is the one technique in this whole brief with a DIRECT, essentially lossless D32 equivalent — parallaxEditPatchSchema's ySpeed (-3..3) and yDistancePx (0..2000) genuinely represent 'a small, clamped drift,' and reducedMotion:'static' is exactly the same real-world behavior as the independent run's `@media (prefers-reduced-motion: reduce) { transform: none }` rule. No quality loss on this one."
+    }
+  ],
+
+  "droppedTechniques": [
+    {
+      "technique": "Radial-gradient mask warming the photo's visual center + saturation/contrast filter tuning",
+      "reason": "No D32 capability exposes an element's paint/filter pipeline at all. parallax-edit.ts's schema is exhaustively about motion (speed/distance/axis/easing/pin/input) — it has zero fields for mask-image, filter, or any other CSS paint property. This is not a narrower version of the same control; it is a completely different, currently-unmodeled axis of the element."
+    },
+    {
+      "technique": "Clip-path 'wipe open' reveal for the headline, combined with a Y-axis settle in one custom @keyframes block",
+      "reason": "motion-edit.ts's preset field is a closed 8-value enum (fade/rise/slide-left/slide-right/zoom/spin/float/bob) — every one of the eight is a translate/opacity/scale change. None represent a clip-path reveal, and the schema has no mechanism for composing two distinct animation techniques (a mask wipe + a translate) into one entrance; it is one preset, chosen whole, never authored from primitives."
+    }
+  ],
+
+  "structuralFinding": "Of the three real creative techniques the independent run used, exactly ONE (the clamped parallax drift) has a lossless D32 equivalent; ONE (the entrance easing) has a degraded-but-present equivalent (a flatter curve, no overshoot); and ONE (the paint/filter treatment) has NO equivalent at all — not a smaller version, a structurally absent capability (D32's tools patch an element's existing TRANSFORM/content/typography state, never its paint pipeline). This 1-of-3-lossless / 1-of-3-degraded / 1-of-3-absent split is the concrete shape of 'Kebu's tool contracts constrain output' for this brief — not a vague 'more restrictive' statement."
+}

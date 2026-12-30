@@ -186,6 +186,7 @@ export default async function StudioHomePage() {
                 >
                   Brand DNA
                 </Link>
+                <Link href="/studio/director" className="rounded-full border px-4 py-2.5 text-[10px] font-semibold hover:bg-black/5">Creative Director</Link>
               </div>
             </div>
 

@@ -1,0 +1,98 @@
+<!-- Kebu Creative Quality Lab — REAL run, mode: claude_independent, brief: brief-1-restaurant-hero
+     Produced directly by Claude (this agent) with NO Kebu tool constraints — free-form code,
+     exactly the shape every verified GPT-6.3 Astra demonstration also takes
+     (docs/KEBU_ASTRA_AND_CREATIVE_TECH_RESEARCH_2026-12-29.md §1.12). Techniques used here that
+     have NO equivalent field in any real D32 patch schema are called out inline, each tied to
+     the specific schema file + field (or absence of one) that makes it unreachable through
+     Kebu's tool-mediated path — see the paired *.claude-through-kebu.json run for the same
+     brief and docs/KEBU_CREATIVE_QUALITY_LAB.md for the full comparison. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    /* UNREACHABLE VIA D32: a custom cubic-bezier, not one of motion-edit.ts's 5-value easing
+       enum (linear/ease/ease-in/ease-out/ease-in-out). This specific curve (a slow start that
+       overshoots slightly before settling) is what gives the reveal its "premium" feel instead
+       of a generic ease-out. */
+    --premium-ease: cubic-bezier(0.19, 1.65, 0.3, 0.98);
+  }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Georgia", serif; background: #120a06; }
+
+  .hero {
+    position: relative;
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+
+  .hero__photo {
+    position: absolute;
+    inset: -8% -8%; /* oversized canvas so the parallax drift never exposes an edge */
+    background: url("/plated-dish.jpg") center/cover;
+    /* UNREACHABLE VIA D32: a custom radial-gradient mask warming the image's center, composited
+       with a will-change hint tuned specifically for this layer — parallax-edit.ts's schema has
+       no field for a gradient mask or a compositing hint; it only ever toggles numeric
+       speed/distance/easing on the ELEMENT's transform, never its own paint/filter pipeline. */
+      -webkit-mask-image: radial-gradient(120% 90% at 50% 40%, #000 55%, rgba(0,0,0,0.75) 100%);
+      mask-image: radial-gradient(120% 90% at 50% 40%, #000 55%, rgba(0,0,0,0.75) 100%);
+      filter: saturate(1.08) contrast(1.04);
+      will-change: transform;
+      transform: translateY(var(--parallax-y, 0px));
+  }
+
+  .hero__scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(10,6,3,0.15) 0%, rgba(10,6,3,0.55) 78%, rgba(10,6,3,0.85) 100%);
+  }
+
+  .hero__headline {
+    position: relative;
+    color: #f4e9d8;
+    font-size: clamp(2.6rem, 7vw, 6rem);
+    letter-spacing: 0.01em;
+    text-align: center;
+    /* UNREACHABLE VIA D32: the entrance uses TWO custom @keyframes compositing a clip-path wipe
+       with a Y-axis settle — canvas-edit.ts only ever patches opacity/rotation/color/fontSize on
+       an existing layer; there is no field anywhere in D32 for authoring a NEW keyframe sequence
+       or a clip-path reveal mask. motion-edit.ts's own 8-value preset enum (fade/rise/slide-left/
+       slide-right/zoom/spin/float/bob) is the nearest thing, and none of those eight presets
+       represent "wipe open via clip-path," only translate/opacity/scale changes. */
+    animation: headline-reveal 1.4s var(--premium-ease) 0.2s both;
+  }
+
+  @keyframes headline-reveal {
+    0%   { clip-path: inset(0 50% 0 50%); transform: translateY(14px); opacity: 0; }
+    55%  { opacity: 1; }
+    100% { clip-path: inset(0 0% 0 0%); transform: translateY(0); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero__headline { animation: none; opacity: 1; clip-path: none; }
+    .hero__photo { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <section class="hero">
+    <div class="hero__photo" id="photo"></div>
+    <div class="hero__scrim"></div>
+    <h1 class="hero__headline">Teranga Océan</h1>
+  </section>
+  <script>
+    // Subtle parallax drift, deliberately clamped small (max 18px of travel) so it reads as
+    // "the room breathing," not a visibly displaced layer — this specific clamped-range tuning
+    // judgment is exactly the kind of numeric choice parallax-edit.ts's real schema COULD
+    // represent (yDistancePx, 0-2000) — this one technique, unlike the two above, has a direct
+    // D32 equivalent; see the through-Kebu run for the same effect built that way instead.
+    const photo = document.getElementById("photo");
+    addEventListener("scroll", () => {
+      const y = Math.min(18, window.scrollY * 0.04);
+      photo.style.setProperty("--parallax-y", `${y}px`);
+    }, { passive: true });
+  </script>
+</body>
+</html>

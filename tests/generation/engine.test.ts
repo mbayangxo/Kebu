@@ -4,6 +4,7 @@ import { advanceGenerationStage, type PipelineServices } from "@/lib/generation/
 import { buildCandidate, repairCandidate } from "@/lib/generation/targets";
 import { inspectStudioPage } from "@/lib/generation/preview-checks";
 import { previewToken, validPreviewToken } from "@/lib/generation/preview-token";
+import { generationView } from "@/lib/generation/api";
 import { direction, fixtureRun, plan, report, studioDocument } from "./fixtures";
 const receipt={model:"fixture",inputTokens:12,outputTokens:24};
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
@@ -53,4 +54,111 @@ describe("shared native generation and bounded repair",()=>{
   expect(inspectStudioPage(genuinelyOverflowing,"page-1")).toContainEqual(expect.objectContaining({code:"text_clipping"}));
  });
  it("preview capability expires and is fenced by candidate/revision/cancellation",()=>{vi.stubEnv("CREATIVE_PREVIEW_SECRET","a".repeat(40));const run=fixtureRun();run.data.candidate={document:studioDocument()};const token=previewToken(run);expect(validPreviewToken(run,token)).toBe(true);expect(validPreviewToken({...run,revision:2},token)).toBe(false);expect(validPreviewToken({...run,state:"cancelled"},token)).toBe(false);expect(validPreviewToken({...run,lease_until:"2020-01-01"},token)).toBe(false);expect(validPreviewToken(run,"bad")).toBe(false);});
+ it("threads attached reference-screenshot images into both the planning and generating provider calls, as real vision input, and notes them so the model reconstructs rather than flattens them",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenImages:(unknown[]|undefined)[]=[], seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction,_data,images)=>{seenInstructions.push(instruction);seenImages.push(images);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[0]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[0]).toMatch(/reference/i);
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[1]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[1]).toMatch(/never flatten/i);
+ });
+ it("never passes reference images to the provider when none were attached to the run",async()=>{
+  const run=fixtureRun(); const seenImages:(unknown[]|undefined)[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,_instruction,_data,images)=>{seenImages.push(images);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+  expect(seenImages[0]).toBeUndefined();
+ });
+ it("treats several reference screenshots supplied together as one combined reference, passing all of them through together and saying so explicitly in both planning's and generating's instruction — not just using the first and ignoring the rest",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"page-one"},{mediaType:"image/png",data:"page-two"},{mediaType:"image/jpeg",data:"page-three"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenImages:(unknown[]|undefined)[]=[], seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction,_data,images)=>{seenInstructions.push(instruction);seenImages.push(images);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[0]).toEqual(run.data.referenceImages); // all 3, together, in one call
+  expect(seenInstructions[0]).toMatch(/3 reference screenshots were supplied together as one combined reference/i);
+  expect(seenInstructions[0]).toMatch(/never build from only the first image/i);
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  expect(seenImages[1]).toEqual(run.data.referenceImages);
+  expect(seenInstructions[1]).toMatch(/3 reference screenshots were supplied together as one combined reference/i);
+  expect(seenInstructions[1]).toMatch(/never build from only the first image/i);
+ });
+ it("does not add the multi-reference combination note for a single attached reference image",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"single"}];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/combined reference/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+ });
+ it("tells the model a reference is a starting point whose use is governed by the brief's own words — recreate, inspire, redesign, extract, or rebrand — rather than always defaulting to a literal clone (Visual Reference Intelligence's required recreation modes, spec §3)",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const outputs:unknown[]=[direction,{document:studioDocument()}];
+  const seenInstructions:string[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{seenInstructions.push(instruction);return {...receipt,output:schema.parse(outputs.shift())};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  Object.assign(run,await advanceGenerationStage(run,services));
+  run.state="working";
+  Object.assign(run,await advanceGenerationStage(run,services));
+  for(const instruction of seenInstructions){
+   expect(instruction).toMatch(/follow the brief's own instruction for how to use it/i);
+   expect(instruction).toMatch(/recreate or clone/i);
+   expect(instruction).toMatch(/redesign or modernize/i);
+   expect(instruction).toMatch(/extract only the specific part requested/i);
+   expect(instruction).toMatch(/substitute the attached brand profile's own identity over its structure for a rebrand/i);
+   expect(instruction).toMatch(/never default to a literal reproduction/i);
+  }
+ });
+ it("never adds the recreation-mode note when no reference image is attached — it only applies when there is a reference to choose a mode for",async()=>{
+  const run=fixtureRun();
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/follow the brief's own instruction for how to use it/i);return {...receipt,output:schema.parse(direction)};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  await advanceGenerationStage(run,services);
+ });
+ it("tells the model to disclose, in `warnings`, any reference effect this native document model cannot yet represent — the closest real approximation, never a silent drop or a fake",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).toMatch(/true 3D, complex parallax\/camera motion, or motion implied by a video reference/i);expect(instruction).toMatch(/add one plain-language entry per such gap to `warnings`/i);return {...receipt,output:schema.parse({document:studioDocument()})};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  run.phase="generating";
+  await advanceGenerationStage(run,services);
+ });
+ it("never mentions capability-gap disclosure when no reference is attached — nothing to disclose a gap against",async()=>{
+  const run=fixtureRun();
+  const services:PipelineServices={source:async()=>run.data.source,request:async(schema,instruction)=>{expect(instruction).not.toMatch(/add one plain-language entry per such gap/i);return {...receipt,output:schema.parse({document:studioDocument()})};},inspect:async()=>report(),images:async()=>[{mediaType:"image/jpeg",data:"fixture"}]};
+  run.phase="generating";
+  await advanceGenerationStage(run,services);
+ });
+ it("carries the model's own disclosed capability-gap warnings from a Builder plan onto the resulting candidate, and surfaces them through generationView for the customer to actually see",()=>{
+  const run=fixtureRun("builder");
+  const candidate=buildCandidate(run,{...plan(),warnings:["Could not represent the reference's 3D carousel natively; used a static image row instead."]});
+  expect(candidate.warnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
+  run.data.candidate=candidate;
+  expect(generationView(run).data.candidateWarnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
+ });
+ it("carries the model's own disclosed capability-gap warnings from a Studio candidate too, defaulting to none when the model discloses none",()=>{
+  const run=fixtureRun("studio");
+  const withWarning=buildCandidate(run,{document:studioDocument(),warnings:["Could not represent the reference's parallax tilt natively; used a static layer instead."]});
+  expect(withWarning.warnings).toEqual(["Could not represent the reference's parallax tilt natively; used a static layer instead."]);
+  const withoutWarning=buildCandidate(run,{document:studioDocument()});
+  expect(withoutWarning.warnings).toEqual([]);
+ });
+ it("preserves a previously-disclosed capability-gap warning through an automatic repair, for both Builder and Studio candidates, rather than silently dropping it",()=>{
+  const studioRun=fixtureRun("studio");
+  studioRun.data.candidate=buildCandidate(studioRun,{document:studioDocument(),warnings:["Could not represent the reference's parallax tilt natively; used a static layer instead."]});
+  const studioRepaired=repairCandidate(studioRun,{changes:[{pageId:"page-1",objectId:"title",key:"fontSize",value:42,device:"base"}]});
+  expect(studioRepaired.warnings).toEqual(["Could not represent the reference's parallax tilt natively; used a static layer instead."]);
+  const builderRun=fixtureRun("builder");
+  builderRun.data.candidate=buildCandidate(builderRun,{...plan(),warnings:["Could not represent the reference's 3D carousel natively; used a static image row instead."]});
+  const doc=(builderRun.data.candidate as {document:import("@/lib/creative-core").KcdDocument}).document;
+  const objectId=Object.values(doc.nodes).find(n=>n.type==="text")!.id;
+  const builderRepaired=repairCandidate(builderRun,{changes:[{pageId:doc.pages[0].id,objectId,key:"fontSize",value:42,device:"base"}]});
+  expect(builderRepaired.warnings).toEqual(["Could not represent the reference's 3D carousel natively; used a static image row instead."]);
+ });
+ it("never forwards reference images into the reviewing stage's visual-review call — those must be real rendered-candidate screenshots, not the original reference",async()=>{
+  const run=fixtureRun(); run.data.referenceImages=[{mediaType:"image/jpeg",data:"fixture-reference"}];
+  run.data.candidate=buildCandidate(run,{document:studioDocument()}); run.data.report=report(); run.phase="reviewing";
+  const seenImages:(unknown[]|undefined)[]=[];
+  const services:PipelineServices={source:async()=>run.data.source,images:async()=>[{data:"rendered-screenshot",mediaType:"image/jpeg"}],request:async(schema,_instruction,_data,images)=>{seenImages.push(images);return {output:schema.parse({issues:[],summary:"Pass"}),...receipt};},inspect:async()=>report()};
+  await advanceGenerationStage(run,services);
+  expect(seenImages[0]).toEqual([{data:"rendered-screenshot",mediaType:"image/jpeg"}]);
+ });
 });

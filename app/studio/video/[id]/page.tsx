@@ -1,5 +1,6 @@
 "use client";
 
+import { YandeTimeline } from "@/app/components/studio/yande-timeline";
 import { mediaFilterCss } from "@/lib/studio/media-adjustments";
 import { applyCameraMove, CAMERA_MOVES, CAMERA_MOVE_LABELS, setTransitionToNext, transitionEffect, type CameraMove, type TransitionKind } from "@/lib/studio/video-motion";
 import { visualLayersAt, type VisualLayer } from "@/lib/studio/preview-layers";
@@ -1514,6 +1515,7 @@ export default function StudioVideoEditorPage() {
               ) : null}
             </div>
           ) : (
+            <>
             <ClipInspector
               clip={selected}
               playheadLocalMs={Math.max(0, playheadMs - selected.startMs)}
@@ -1571,6 +1573,8 @@ export default function StudioVideoEditorPage() {
               }}
               transitionIn={comp.transitions.find((t) => t.fromClipId === selected.id)}
             />
+            <YandeTimeline key={selected.id} comp={comp} id={selected.id} apply={applyComp} />
+            </>
           )}
         </aside>
       </div>
@@ -1642,7 +1646,7 @@ export default function StudioVideoEditorPage() {
                       onMove={(startMs) => {const current=compRef.current??comp;const currentClip=current.clips.find(x=>x.id===clip.id)??clip;const ids=selectedClipIds.includes(clip.id)?selectedClipIds:linkedClipIds(current,clip.id);const next=moveClips(current,ids,startMs-currentClip.startMs);if(!("error" in next))applyTimelineGesture(next);}}
                       onTrim={(edge,deltaMs) => {const current=compRef.current??comp;const next=trimClipEdge(current,clip.id,edge,deltaMs,{ripple:rippleEditing});if(!("error" in next))applyTimelineGesture(next);}}
                       onSlip={(deltaMs)=>{const current=compRef.current??comp;const next=slipClip(current,clip.id,deltaMs);if(!("error" in next))applyTimelineGesture(next);}}
-                      compKeyframes={comp.keyframes.filter(k=>k.clipId===clip.id).map(k=>k.timeMs)}
+                      compKeyframes={Array.from(new Set(comp.keyframes.filter(k => k.clipId === clip.id).map(k => k.timeMs)))}
                       wavePeaks={downsamplePeaks(comp.assets.find(a=>a.url===clip.sourceUrl)?.peaks??[],48)}
                     />
                   ))}

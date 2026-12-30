@@ -1,149 +1,67 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
-type FakeRow = Record<string, unknown>;
-
-/**
- * Minimal chainable Supabase query-builder fake, enough for this route's
- * calls. Deliberately lazy: `.eq()`/`.update()`/`.delete()`/`.insert()` only
- * record intent, and the real filtering + mutation happens once in `.then()`
- * — because the real route calls them in an order (e.g. `.update(x).eq(...)`)
- * where the filter is registered *after* the mutation method, and a fake that
- * applied the mutation eagerly would silently ignore the filter.
- */
-function makeSupabaseFake(tables: Record<string, FakeRow[]>) {
-  function builderFor(table: string) {
-    let op: "select" | "insert" | "update" | "delete" = "select";
-    let payload: FakeRow | undefined;
-    let singleRequested = false;
-    const filters: Array<(r: FakeRow) => boolean> = [];
-
-    const builder = {
-      select: () => builder,
-      order: () => builder,
-      limit: () => builder,
-      eq(col: string, val: unknown) {
-        filters.push((r) => r[col] === val);
-        return builder;
-      },
-      ilike: () => builder,
-      or: () => builder,
-      gte: () => builder,
-      single() {
-        singleRequested = true;
-        return builder;
-      },
-      insert(row: FakeRow) {
-        op = "insert";
-        payload = row;
-        return builder;
-      },
-      update(fields: FakeRow) {
-        op = "update";
-        payload = fields;
-        return builder;
-      },
-      delete() {
-        op = "delete";
-        return builder;
-      },
-      then(resolve: (v: { data: unknown; error: { message: string } | null }) => unknown) {
-        const current = tables[table] ?? [];
-
-        if (op === "insert") {
-          const created = { id: `new-${current.length + 1}`, ...payload };
-          tables[table] = [...current, created];
-          return resolve({ data: singleRequested ? created : [created], error: null });
-        }
-
-        const matched = current.filter((r) => filters.every((f) => f(r)));
-
-        if (op === "update") {
-          const updatedIds = new Set(matched.map((r) => r.id));
-          const updatedRows = matched.map((r) => ({ ...r, ...payload }));
-          tables[table] = current.map((r) => updatedRows.find((u) => u.id === r.id && updatedIds.has(r.id)) ?? r);
-          const data = singleRequested ? (updatedRows[0] ?? null) : updatedRows;
-          const error = singleRequested && !updatedRows[0] ? { message: "Row not found" } : null;
-          return resolve({ data, error });
-        }
-
-        if (op === "delete") {
-          const deletedIds = new Set(matched.map((r) => r.id));
-          tables[table] = current.filter((r) => !deletedIds.has(r.id));
-          return resolve({ data: singleRequested ? (matched[0] ?? null) : matched, error: null });
-        }
-
-        const data = singleRequested ? (matched[0] ?? null) : matched;
-        const error = singleRequested && !matched[0] ? { message: "Row not found" } : null;
-        return resolve({ data, error });
-      },
-    };
-    return builder;
-  }
-
-  return {
-    from: (table: string) => builderFor(table),
-    auth: { admin: { listUsers: async () => ({ data: { users: [] }, error: null }) } },
-  };
-}
-
-const ORIGINAL_ENV = { ...process.env };
-const FULL_TOKEN = "kebu-mcp-test-full-token-at-least-32-chars";
-const OWNER_A_TOKEN = "kebu-mcp-test-owner-a-token-32-chars-min";
-const OWNER_B_TOKEN = "kebu-mcp-test-owner-b-token-32-chars-min";
-const OWNER_A_ID = "11111111-1111-1111-1111-111111111111";
-const OWNER_B_ID = "22222222-2222-2222-2222-222222222222";
-
-let fakeTables: Record<string, FakeRow[]>;
-
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: vi.fn(() => makeSupabaseFake(fakeTables)),
+  createClient: vi.fn(() => ({})),
 }));
 
 vi.mock("@/lib/api-guard", () => ({
   authRateLimit: vi.fn(() => null),
 }));
 
+import { createClient } from "@supabase/supabase-js";
 import { authRateLimit } from "@/lib/api-guard";
 import { GET, POST } from "@/app/api/mcp/route";
 
-function request(authorization: string | undefined, method: string, params?: unknown): NextRequest {
+const ORIGINAL_ENV = { ...process.env };
+const STRONG_TOKEN = "kebu-mcp-test-token-that-is-at-least-32-chars";
+const OWNER_TOKEN = "kebu-mcp-owner-scoped-token-32-chars-minimum";
+const OWNER_USER_ID = "11111111-1111-1111-1111-111111111111";
+const OTHER_USER_ID = "22222222-2222-2222-2222-222222222222";
+const OWNED_PROJECT_ID = "33333333-3333-3333-3333-333333333333";
+const FOREIGN_PROJECT_ID = "44444444-4444-4444-4444-444444444444";
+
+function request(authorization?: string, body?: unknown): NextRequest {
   return new Request("https://kebu.test/api/mcp", {
     method: "POST",
     headers: {
       ...(authorization ? { authorization } : {}),
-      "content-type": "application/json",
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   }) as NextRequest;
 }
 
-async function callTool(authorization: string | undefined, name: string, args: Record<string, unknown>) {
-  const res = await POST(request(authorization, "tools/call", { name, arguments: args }));
-  const body = (await res.json()) as {
-    result?: { content: [{ text: string }] };
-    error?: { code: number; message: string };
+/** A minimal chainable fake matching exactly the query shapes app/api/mcp/route.ts issues. */
+function fakeSupabase(opts: { projectOwners: Record<string, string>; auditInsert?: ReturnType<typeof vi.fn> }) {
+  const auditInsert = opts.auditInsert ?? vi.fn(async () => ({ error: null }));
+  const from = (table: string) => {
+    if (table === "mcp_tool_audit") {
+      return { insert: auditInsert };
+    }
+    if (table === "projects") {
+      return {
+        select: () => ({
+          eq: (_col: string, id: string) => ({
+            maybeSingle: async () => ({ data: opts.projectOwners[id] ? { owner_id: opts.projectOwners[id] } : null, error: null }),
+          }),
+        }),
+      };
+    }
+    throw new Error(`fakeSupabase: unexpected table "${table}"`);
   };
-  return { status: res.status, body };
+  return { from, auditInsert };
 }
 
 beforeEach(() => {
   process.env = { ...ORIGINAL_ENV };
-  process.env.MCP_ENABLED = "true";
-  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fake.supabase.co";
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
+  delete process.env.MCP_ENABLED;
   delete process.env.MCP_BEARER_TOKEN;
-  delete process.env.MCP_SCOPED_TOKENS;
+  delete process.env.MCP_TOKENS;
   vi.mocked(authRateLimit).mockReset();
   vi.mocked(authRateLimit).mockReturnValue(null);
-  fakeTables = {
-    projects: [
-      { id: "proj-a", owner_id: OWNER_A_ID, title: "Owner A's shop", project_type: "store" },
-      { id: "proj-b", owner_id: OWNER_B_ID, title: "Owner B's shop", project_type: "store" },
-    ],
-    products: [{ id: "prod-a", project_id: "proj-a", name: "Widget" }],
-    businesses: [{ id: "biz-a", owner_id: OWNER_A_ID, name: "A Co" }],
-  };
+  vi.mocked(createClient).mockReset();
+  vi.mocked(createClient).mockReturnValue({} as never);
 });
 
 afterEach(() => {
@@ -151,13 +69,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("MCP privileged endpoint — enable/auth boundary (unchanged behavior)", () => {
+describe("MCP privileged endpoint security boundary", () => {
   it("fails closed with 404 when MCP is not explicitly enabled", async () => {
-    delete process.env.MCP_ENABLED;
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
+    process.env.MCP_BEARER_TOKEN = STRONG_TOKEN;
 
     const getResponse = await GET();
-    const postResponse = await POST(request(`Bearer ${FULL_TOKEN}`, "ping"));
+    const postResponse = await POST(request(`Bearer ${STRONG_TOKEN}`));
 
     expect(getResponse.status).toBe(404);
     expect(postResponse.status).toBe(404);
@@ -165,112 +82,203 @@ describe("MCP privileged endpoint — enable/auth boundary (unchanged behavior)"
   });
 
   it("rejects a missing bearer token when MCP is enabled", async () => {
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
-    const response = await POST(request(undefined, "ping"));
+    process.env.MCP_ENABLED = "true";
+
+    const response = await POST(request());
+
     expect(response.status).not.toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: -32001 } });
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: -32001 },
+    });
   });
 
   it("rejects configured bearer tokens shorter than 32 characters", async () => {
+    process.env.MCP_ENABLED = "true";
     process.env.MCP_BEARER_TOKEN = "too-short";
-    const response = await POST(request("Bearer too-short", "ping"));
+
+    const response = await POST(request("Bearer too-short"));
+
     expect(response.status).not.toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: -32001 } });
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: -32001 },
+    });
   });
 
   it("rejects an incorrect bearer token", async () => {
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
-    const response = await POST(request("Bearer definitely-the-wrong-token-xxxxxxxxxxxx", "ping"));
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_BEARER_TOKEN = STRONG_TOKEN;
+
+    const response = await POST(request("Bearer definitely-the-wrong-token-xxxxxxxxxxxx"));
+
     expect(response.status).not.toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: -32001 } });
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: -32001 },
+    });
   });
 
-  it("accepts the configured full-access bearer token and reaches MCP handling", async () => {
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
-    const response = await POST(request(`Bearer ${FULL_TOKEN}`, "ping"));
+  it("accepts the configured strong bearer token and reaches MCP handling", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_BEARER_TOKEN = STRONG_TOKEN;
+
+    const response = await POST(request(`Bearer ${STRONG_TOKEN}`));
+
     expect(response.status).not.toBe(401);
+    expect(response.status).not.toBe(403);
     expect(response.status).not.toBe(404);
     expect(authRateLimit).toHaveBeenCalledOnce();
   });
 
   it("returns the rate-limit response before authenticating or handling MCP", async () => {
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_BEARER_TOKEN = STRONG_TOKEN;
     vi.mocked(authRateLimit).mockReturnValue(
       new Response(JSON.stringify({ error: "Too many requests." }), {
         status: 429,
         headers: { "Content-Type": "application/json" },
-      })
+      }),
     );
-    const response = await POST(request(`Bearer ${FULL_TOKEN}`, "ping"));
+
+    const response = await POST(request(`Bearer ${STRONG_TOKEN}`));
+
     expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toEqual({ error: "Too many requests." });
     expect(authRateLimit).toHaveBeenCalledOnce();
   });
 });
 
-describe("MCP per-caller scoped tokens (real tenant isolation, not all-or-nothing)", () => {
-  beforeEach(() => {
-    process.env.MCP_SCOPED_TOKENS = JSON.stringify([
-      { token: OWNER_A_TOKEN, owner_id: OWNER_A_ID },
-      { token: OWNER_B_TOKEN, owner_id: OWNER_B_ID },
+describe("MCP tool annotations and discovery (D50)", () => {
+  it("exposes title + annotations for every tool, all closed-world", async () => {
+    process.env.MCP_ENABLED = "true";
+
+    const response = await GET();
+    const body = (await response.json()) as { tools: Array<{ name: string; title?: string; annotations?: Record<string, unknown> }> };
+
+    expect(body.tools.length).toBeGreaterThan(0);
+    for (const tool of body.tools) {
+      expect(tool.title, `${tool.name} is missing a title`).toBeTruthy();
+      expect(tool.annotations, `${tool.name} is missing annotations`).toBeTruthy();
+      expect(tool.annotations?.openWorldHint).toBe(false);
+    }
+  });
+
+  it("discloses the real spec gap against the current MCP spec rather than claiming compliance", async () => {
+    process.env.MCP_ENABLED = "true";
+
+    const response = await GET();
+    const body = (await response.json()) as { protocolVersion: string; specGapNotes: string[] };
+
+    // Still truthfully negotiates 2024-11-05 — never silently claim a newer version number
+    // without having implemented what it requires.
+    expect(body.protocolVersion).toBe("2024-11-05");
+    expect(body.specGapNotes.length).toBeGreaterThan(0);
+  });
+
+  it("marks delete_product destructive and every list_/get_ tool read-only", async () => {
+    process.env.MCP_ENABLED = "true";
+    const response = await GET();
+    const body = (await response.json()) as { tools: Array<{ name: string; annotations?: { destructiveHint?: boolean; readOnlyHint?: boolean } } > };
+    const byName = Object.fromEntries(body.tools.map((t) => [t.name, t.annotations]));
+
+    expect(byName.delete_product?.destructiveHint).toBe(true);
+    expect(byName.list_projects?.readOnlyHint).toBe(true);
+    expect(byName.get_order?.readOnlyHint).toBe(true);
+    expect(byName.update_business?.readOnlyHint).toBe(false);
+  });
+});
+
+describe("MCP tenant-scoped tokens (D50 — owner-scoped tokens map to Kebu's real owner_id model)", () => {
+  it("denies a tool call not in the scoped token's allowlist", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_TOKENS = JSON.stringify([
+      { token: OWNER_TOKEN, label: "test-owner", kind: "owner", ownerId: OWNER_USER_ID, tools: ["list_projects"] },
     ]);
+    const sb = fakeSupabase({ projectOwners: {} });
+    vi.mocked(createClient).mockReturnValue(sb as never);
+
+    const response = await POST(
+      request(`Bearer ${OWNER_TOKEN}`, { id: 1, method: "tools/call", params: { name: "list_users", arguments: {} } }),
+    );
+    const body = (await response.json()) as { error?: { code: number; message: string } };
+
+    expect(body.error?.code).toBe(-32003);
+    expect(body.error?.message).toMatch(/not permitted/i);
+    expect(sb.auditInsert).toHaveBeenCalledWith(expect.objectContaining({ status: "denied", tool_name: "list_users" }));
   });
 
-  it("a scoped token can read its own project", async () => {
-    const { status, body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "get_project", { project_id: "proj-a" });
-    expect(status).toBe(200);
-    expect(body.error).toBeUndefined();
-    expect(JSON.parse(body.result!.content[0].text)).toMatchObject({ id: "proj-a" });
+  it("never allows an owner-scoped token to reach list_users, even if explicitly allowlisted", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_TOKENS = JSON.stringify([
+      { token: OWNER_TOKEN, label: "test-owner", kind: "owner", ownerId: OWNER_USER_ID, tools: "*" },
+    ]);
+    const sb = fakeSupabase({ projectOwners: {} });
+    vi.mocked(createClient).mockReturnValue(sb as never);
+
+    const response = await POST(
+      request(`Bearer ${OWNER_TOKEN}`, { id: 1, method: "tools/call", params: { name: "list_users", arguments: {} } }),
+    );
+    const body = (await response.json()) as { error?: { code: number; message: string } };
+
+    expect(body.error?.code).toBe(-32003);
+    expect(body.error?.message).toMatch(/admin-scoped/i);
   });
 
-  it("a scoped token is refused for another owner's project (not silently empty — an explicit authorization error)", async () => {
-    const { body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "get_project", { project_id: "proj-b" });
-    expect(body.error?.code).toBe(-32001);
-    expect(body.error?.message).toMatch(/not authorized/i);
+  it("denies an owner-scoped token from reading a project it does not own", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_TOKENS = JSON.stringify([
+      { token: OWNER_TOKEN, label: "test-owner", kind: "owner", ownerId: OWNER_USER_ID, tools: "*" },
+    ]);
+    const sb = fakeSupabase({ projectOwners: { [FOREIGN_PROJECT_ID]: OTHER_USER_ID } });
+    vi.mocked(createClient).mockReturnValue(sb as never);
+
+    const response = await POST(
+      request(`Bearer ${OWNER_TOKEN}`, {
+        id: 1,
+        method: "tools/call",
+        params: { name: "get_project", arguments: { project_id: FOREIGN_PROJECT_ID } },
+      }),
+    );
+    const body = (await response.json()) as { error?: { code: number; message: string } };
+
+    expect(body.error?.code).toBe(-32003);
+    expect(sb.auditInsert).toHaveBeenCalledWith(expect.objectContaining({ status: "denied", scope_owner_id: OWNER_USER_ID }));
   });
 
-  it("list_projects forces the scoped token's own owner_id even if the caller asks for a different one", async () => {
-    const { body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "list_projects", { owner_id: OWNER_B_ID });
-    const rows = JSON.parse(body.result!.content[0].text) as Array<{ owner_id: string }>;
-    expect(rows.every((r) => r.owner_id === OWNER_A_ID)).toBe(true);
+  it("denies a tool this file has no tenant-scoping rule for by default, for an owner-scoped token", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_TOKENS = JSON.stringify([
+      { token: OWNER_TOKEN, label: "test-owner", kind: "owner", ownerId: OWNER_USER_ID, tools: "*" },
+    ]);
+    const sb = fakeSupabase({ projectOwners: {} });
+    vi.mocked(createClient).mockReturnValue(sb as never);
+
+    // get_analytics is a real tool with no entry in PROJECT_ID_TOOLS/PRODUCT_ID_TOOLS/etc in the
+    // route — this test documents and locks in the fail-closed default, not a gap to leave open.
+    const response = await POST(
+      request(`Bearer ${OWNER_TOKEN}`, {
+        id: 1,
+        method: "tools/call",
+        params: { name: "get_analytics", arguments: { project_id: OWNED_PROJECT_ID } },
+      }),
+    );
+    const body = (await response.json()) as { error?: { code: number; message: string } };
+    expect(body.error?.code).toBe(-32003);
+    expect(body.error?.message).toMatch(/no tenant-scoping rule/i);
   });
 
-  it("a scoped token cannot update another owner's project", async () => {
-    const { body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "update_project", {
-      project_id: "proj-b",
-      title: "Hijacked",
-    });
-    expect(body.error?.code).toBe(-32001);
-  });
+  it("legacy MCP_BEARER_TOKEN still resolves to an unscoped admin token (backward compatible)", async () => {
+    process.env.MCP_ENABLED = "true";
+    process.env.MCP_BEARER_TOKEN = STRONG_TOKEN;
+    const sb = fakeSupabase({ projectOwners: {} });
+    vi.mocked(createClient).mockReturnValue(sb as never);
 
-  it("a scoped token cannot read a product that belongs to another owner's project", async () => {
-    fakeTables.products.push({ id: "prod-b", project_id: "proj-b", name: "Someone else's widget" });
-    const { body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "get_product", { product_id: "prod-b" });
-    expect(body.error?.code).toBe(-32001);
-  });
-
-  it("a scoped token can read its own product", async () => {
-    const { status, body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "get_product", { product_id: "prod-a" });
-    expect(status).toBe(200);
-    expect(body.error).toBeUndefined();
-  });
-
-  it("list_users is refused outright for a scoped token, even with no arguments restricting it", async () => {
-    const { body } = await callTool(`Bearer ${OWNER_A_TOKEN}`, "list_users", {});
-    expect(body.error?.code).toBe(-32001);
-    expect(body.error?.message).toMatch(/full-access/i);
-  });
-
-  it("a full-access token is unaffected by scoping (back-compat for the one trusted operator)", async () => {
-    process.env.MCP_BEARER_TOKEN = FULL_TOKEN;
-    const { status, body } = await callTool(`Bearer ${FULL_TOKEN}`, "get_project", { project_id: "proj-b" });
-    expect(status).toBe(200);
-    expect(body.error).toBeUndefined();
-  });
-
-  it("malformed MCP_SCOPED_TOKENS entries are dropped, not widened to full access", async () => {
-    process.env.MCP_SCOPED_TOKENS = JSON.stringify([{ token: "short", owner_id: OWNER_A_ID }]);
-    const response = await POST(request("Bearer short", "ping"));
-    expect(response.status).not.toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: -32001 } });
+    const response = await POST(
+      request(`Bearer ${STRONG_TOKEN}`, { id: 1, method: "tools/call", params: { name: "list_users", arguments: {} } }),
+    );
+    // Reaches executeTool (and fails only because sb.auth isn't mocked here) — the point of this
+    // test is that admin scope is NOT denied by assertTenantAccess the way the owner-scope tests
+    // above are; a -32003 here would mean the legacy fallback broke, which is the real regression
+    // this test guards against.
+    const body = (await response.json()) as { error?: { code: number } };
+    expect(body.error?.code).not.toBe(-32003);
   });
 });

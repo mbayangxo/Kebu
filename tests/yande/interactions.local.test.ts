@@ -35,6 +35,9 @@ async function openDb(): Promise<Db> {
     insert into auth.users(id) values ('${owner}'),('${stranger}');
   `);
   await db.exec(readFileSync(resolve("supabase/migrations/20261020001000_yande_shared_gateway.sql"), "utf8"));
+  // Live-AI acceptance suite's own attribution columns (queue item #13) — purely additive to
+  // this same, already-RLS-tested table. See that rollout's own doc comment.
+  await db.exec(readFileSync(resolve("supabase/rollouts/yande-interactions-acceptance-attribution.sql"), "utf8"));
   return db;
 }
 
@@ -103,6 +106,26 @@ describe.skipIf(!root)("Yande shared gateway — yande_interactions (real RLS)",
       "insert into yande_interactions(feature, mode, model, outcome) values ('liguey_applicant_insight','structured','m','ok') returning user_id",
     );
     expect(row.rows[0].user_id).toBeNull();
+    await db.close();
+  }, 30_000);
+
+  it("Live-AI acceptance suite attribution: session_id/task_id persist, an ordinary call without them is unaffected, and oversized tags are rejected", async () => {
+    const db = await openDb();
+    await db.exec("set role service_role;");
+    const tagged = await db.query<{ session_id: string | null; task_id: string | null }>(
+      "insert into yande_interactions(feature, mode, model, outcome, session_id, task_id) values ('chat_assistant','chat','m','ok',$1,$2) returning session_id, task_id",
+      ["acceptance-run-2026-12-25", "task-cost-check"],
+    );
+    expect(tagged.rows[0]).toEqual({ session_id: "acceptance-run-2026-12-25", task_id: "task-cost-check" });
+
+    const untagged = await db.query<{ session_id: string | null; task_id: string | null }>(
+      "insert into yande_interactions(feature, mode, model, outcome) values ('chat_assistant','chat','m','ok') returning session_id, task_id",
+    );
+    expect(untagged.rows[0]).toEqual({ session_id: null, task_id: null });
+
+    await expect(
+      db.query("insert into yande_interactions(feature, mode, model, outcome, session_id) values ('chat_assistant','chat','m','ok',$1)", ["x".repeat(121)]),
+    ).rejects.toThrow(/check/i);
     await db.close();
   }, 30_000);
 });
