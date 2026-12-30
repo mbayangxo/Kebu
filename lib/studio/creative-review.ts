@@ -43,7 +43,7 @@ export type CreativeReviewItem = {
   updated_at: string;
 };
 
-const REVIEW_ITEM_SELECT =
+export const REVIEW_ITEM_SELECT =
   "id, design_id, group_id, derived_from_id, decision, decision_note, is_favorite, archived_at, locked_layer_ids, decided_by, decided_at, created_by, created_at, updated_at";
 
 export const createReviewItemInputSchema = z.object({

@@ -206,8 +206,17 @@ async function verifyArchive(){
       review.getByRole("button",{name:"Approve",exact:true}).click(),
     ]);
     assert.equal(approved.status(),200);
+    const {item: approvedItem}=await approved.json();
 
-    await reopened.reload();
+    const [reloadedReview]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi && res.request().method()==="GET"),
+      reopened.reload(),
+    ]);
+    assert.equal(reloadedReview.status(),200);
+    const {reviewItemsByDesign}=await reloadedReview.json();
+    const persistedReview=reviewItemsByDesign[generated.designs[0].id].find(item=>item.id===approvedItem.id);
+    assert.equal(persistedReview?.decision,"approved");
+    assert.equal(persistedReview?.decision_note,approvalNote);
     await expect(review.getByText("approved",{exact:true})).toBeVisible();
     await expect(review.getByText(approvalNote)).toBeVisible();
     await expect(variant.getByPlaceholder("Impressions",{exact:true})).toHaveValue("1000");

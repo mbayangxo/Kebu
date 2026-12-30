@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
+import { REVIEW_ITEM_SELECT } from "@/lib/studio/creative-review";
 import {
   CAMPAIGN_SELECT,
   campaignMoodSchema,
@@ -37,20 +38,25 @@ export async function GET(_req: Request, { params }: Params) {
   }
 
   const campaign = rowToCampaign(data as Record<string, unknown>);
-  let designs: { id: string; title: string; design_type: string; updated_at: string }[] = [];
-  if (campaign.design_ids.length) {
-    let designQuery = supabase
-      .from("create_designs")
-      .select("id, title, design_type, updated_at")
-      .in("id", campaign.design_ids);
-    designQuery = campaign.business_id
-      ? designQuery.eq("business_id", campaign.business_id)
-      : designQuery.is("business_id", null);
-    const { data: designRows } = await designQuery;
-    designs = designRows ?? [];
+  if (!campaign.design_ids.length) {
+    return NextResponse.json({ campaign, designs: [], reviewItemsByDesign: {} }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  return NextResponse.json({ campaign, designs });
+  let designQuery = supabase
+    .from("create_designs")
+    .select(`id, title, design_type, updated_at, review_items:studio_creative_review_items(${REVIEW_ITEM_SELECT})`)
+    .in("id", campaign.design_ids)
+    .order("created_at", { referencedTable: "review_items", ascending: false });
+  designQuery = campaign.business_id
+    ? designQuery.eq("business_id", campaign.business_id)
+    : designQuery.is("business_id", null);
+  const { data: designRows, error: designError } = await designQuery;
+  if (designError) return NextResponse.json({ error: "Could not load campaign designs and review items." }, { status: 500 });
+
+  const rows = designRows ?? [];
+  const designs = rows.map(({ review_items: _reviewItems, ...design }) => design);
+  const reviewItemsByDesign = Object.fromEntries(rows.map(row => [row.id, row.review_items]));
+  return NextResponse.json({ campaign, designs, reviewItemsByDesign }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 const patchSchema = z.object({

@@ -37,6 +37,7 @@ export default function CampaignDetailPage() {
   const id = params.id;
   const [campaign, setCampaign] = useState<StudioCampaignProjectRow | null>(null);
   const [designs, setDesigns] = useState<DesignRow[]>([]);
+  const [reviewItemsByDesign, setReviewItemsByDesign] = useState<Record<string, ReviewItem[]>>({});
   const [direction, setDirection] = useState("");
   const [busy, setBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
@@ -146,6 +147,7 @@ export default function CampaignDetailPage() {
     }
     setCampaign(data.campaign as StudioCampaignProjectRow);
     setDesigns(Array.isArray(data.designs) ? data.designs : []);
+    setReviewItemsByDesign(data.reviewItemsByDesign ?? {});
     setDirection(String(data.campaign?.mood?.direction ?? ""));
   }, [id, router]);
 
@@ -225,67 +227,36 @@ export default function CampaignDetailPage() {
     setNote(`Using ${submission.submitter_name || "this submitter"}'s approved photo as the product image for a UGC concept.`);
   }
 
-  // Creative Review Room (roadmap §12) — the shared approve/reject/favorite/archive workspace,
-  // scoped here to this campaign's own linked designs. One fetch per design is a reasonable
-  // first-slice choice for the handful of concepts a campaign typically holds; a batch
-  // endpoint is a fair later optimization, not attempted here.
-  const [reviewItemsByDesign, setReviewItemsByDesign] = useState<Record<string, ReviewItem[]>>({});
   const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
   const [reviewNoteDrafts, setReviewNoteDrafts] = useState<Record<string, string>>({});
 
-  const loadReviewItems = useCallback(async () => {
-    const entries = await Promise.all(
-      designs.map(async (d) => {
-        const res = await fetch(`/api/create/designs/${d.id}/review-items`, { credentials: "include" });
-        const data = await res.json().catch(() => ({}));
-        return [d.id, res.ok && Array.isArray(data.items) ? data.items : []] as const;
-      }),
-    );
-    setReviewItemsByDesign(Object.fromEntries(entries));
-  }, [designs]);
-
-  useEffect(() => {
-    if (designs.length) void loadReviewItems();
-  }, [designs, loadReviewItems]);
-
-  async function submitReviewDecision(designId: string, itemId: string, decision: "approved" | "rejected") {
+  async function updateReviewItem(designId: string, itemId: string, action:
+    | { action: "decide"; decision: "approved" | "rejected"; note: string }
+    | { action: "favorite"; isFavorite: boolean }
+    | { action: "archive"; archived: boolean }
+  ) {
     setReviewBusyId(itemId);
     try {
       const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "decide", decision, note: reviewNoteDrafts[itemId] ?? "" }),
+        body: JSON.stringify(action),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(typeof data.error === "string" ? data.error : "Could not save this review decision.");
+      if (!res.ok || data.item?.id !== itemId) {
+        setError(typeof data.error === "string" ? data.error : "Could not update this review item.");
         return;
       }
-      await loadReviewItems();
+      setReviewItemsByDesign(current => ({
+        ...current,
+        [designId]: (current[designId] ?? []).map(item => item.id === itemId ? data.item : item),
+      }));
+    } catch {
+      setError("Could not update this review item.");
     } finally {
       setReviewBusyId(null);
     }
-  }
-
-  async function toggleReviewFavorite(designId: string, itemId: string, isFavorite: boolean) {
-    const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "favorite", isFavorite }),
-    });
-    if (res.ok) await loadReviewItems();
-  }
-
-  async function toggleReviewArchived(designId: string, itemId: string, archived: boolean) {
-    const res = await fetch(`/api/create/designs/${designId}/review-items/${itemId}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "archive", archived }),
-    });
-    if (res.ok) await loadReviewItems();
   }
 
   async function saveDirection() {
@@ -696,8 +667,8 @@ export default function CampaignDetailPage() {
                         <>
                           <button
                             type="button"
-                            disabled={reviewBusyId === item.id}
-                            onClick={() => void submitReviewDecision(d.id, item.id, "approved")}
+                            disabled={reviewBusyId !== null}
+                            onClick={() => void updateReviewItem(d.id, item.id, { action: "decide", decision: "approved", note: reviewNoteDrafts[item.id] ?? "" })}
                             className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white"
                             style={{ background: KEBU.orange }}
                           >
@@ -705,8 +676,8 @@ export default function CampaignDetailPage() {
                           </button>
                           <button
                             type="button"
-                            disabled={reviewBusyId === item.id}
-                            onClick={() => void submitReviewDecision(d.id, item.id, "rejected")}
+                            disabled={reviewBusyId !== null}
+                            onClick={() => void updateReviewItem(d.id, item.id, { action: "decide", decision: "rejected", note: reviewNoteDrafts[item.id] ?? "" })}
                             className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
                             style={{ borderColor: KEBU.border }}
                           >
@@ -716,7 +687,8 @@ export default function CampaignDetailPage() {
                       ) : null}
                       <button
                         type="button"
-                        onClick={() => void toggleReviewFavorite(d.id, item.id, !item.is_favorite)}
+                        disabled={reviewBusyId !== null}
+                        onClick={() => void updateReviewItem(d.id, item.id, { action: "favorite", isFavorite: !item.is_favorite })}
                         className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
                         style={{ borderColor: item.is_favorite ? KEBU.orange : KEBU.border, color: item.is_favorite ? KEBU.orange : undefined }}
                       >
@@ -724,7 +696,8 @@ export default function CampaignDetailPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void toggleReviewArchived(d.id, item.id, true)}
+                        disabled={reviewBusyId !== null}
+                        onClick={() => void updateReviewItem(d.id, item.id, { action: "archive", archived: true })}
                         className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border"
                         style={{ borderColor: KEBU.border }}
                       >
