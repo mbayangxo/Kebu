@@ -15,17 +15,37 @@
  * deferred-items ledger). This is a deliberate, disclosed scoping decision, not a
  * silent simplification: OUEST had zero code/branches/commits before this slice.
  *
+ * Business-identity correction (owner directive, 2026-12-30): OUEST is NOT a fashion
+ * brand or label that designs or manufactures its own clothing line. OUEST is a
+ * luxury MULTI-BRAND fashion retailer and department store (comparable in business
+ * model to NET-A-PORTER/Saks Fifth Avenue) with its own African-rooted editorial
+ * identity, whose purpose is to discover, curate, showcase, promote and retail
+ * products from multiple real designers, fashion houses, independent brands and
+ * artisans. Nothing in this file's copy may claim OUEST itself wove, designed or
+ * manufactured a curated piece, or imply a commercial relationship/endorsement that
+ * does not exist. See `docs/product/KEBU-OUEST-ACCEPTANCE-GATE.md`'s 2026-12-30
+ * revision note for the full correction.
+ *
  * Content grounding: OUEST's editorial identity (Indigenous African fashion,
  * Volume 01 / "Cloth in Motion") and its first real story — Ghanaian kente strip
  * weaving — were already established in `kebu-sites/collection/OUEST.html`, a
  * September 27 owner draft, with a real external citation (UNESCO's own craftsmanship
- * record). That real citation is kept verbatim rather than inventing new, unverifiable
- * brand facts for a real external brand this repository holds no further information
- * about. The owner's December 25 acceptance gate reframes OUEST as a richer luxury
- * fashion magazine + commerce experience — this slice's three spreads are written to
- * fit that reframing (longer editorial copy, product/commerce framing on the
- * UNESCO-grounded piece) without fabricating new claims the source material does not
- * support.
+ * record, `craftsmanship-of-traditional-woven-textile-kente-02130` — re-verified live
+ * 2026-12-30: current, titled "Craftsmanship of traditional woven textile Kente",
+ * attributed to Ghana, inscribed 2024, copyright held by Ghana's National Folklore
+ * Board; the source page itself names no specific weaver, workshop or community, so
+ * none is invented here). That real citation is kept verbatim rather than inventing
+ * new, unverifiable facts about the real traditional craft it describes — this is
+ * real third-party cultural/craft knowledge presented for editorial context, not a
+ * claim that OUEST made, owns, or has sourced this specific piece from a named
+ * artisan. The Studio spread's artwork is explicitly labeled an original OUEST
+ * graphic exercise, kept visibly distinct from the traditional pattern it sits
+ * beside on the facing spread, per the "original designs must remain distinguishable
+ * from traditional cultural works" requirement. The owner's December 25 acceptance
+ * gate (as corrected 2026-12-30 above) frames OUEST as this editorial-magazine-style
+ * curated-retail experience — this slice's three spreads are written to fit that
+ * framing (longer editorial copy, product/commerce framing on the UNESCO-grounded
+ * piece) without fabricating new claims the source material does not support.
  */
 import { z } from "zod";
 import { imageUrl, safeHref } from "@/lib/create/website-schema";
@@ -39,6 +59,10 @@ export const ouestSpreadSchema = z.object({
   copy: z.string().trim().max(600).default(""),
   sourceLabel: z.string().trim().max(80).optional(),
   sourceHref: safeHref.optional(),
+  // productHref/productLabel point to a real THIRD-PARTY designer/house/independent-
+  // brand/artisan's product in OUEST's curated catalog (the D11 `project_products`
+  // wiring, still open) — never an "OUEST product." OUEST curates and retails; it
+  // does not manufacture what it shows here.
   productLabel: z.string().trim().max(80).optional(),
   productHref: safeHref.optional(),
   heroImage: imageUrl.optional().default(""),
@@ -112,7 +136,7 @@ export const ouestHouseSchema = z.object({
     .trim()
     .max(400)
     .default(
-      "OUEST is a living fashion magazine — editorial pages that turn, open onto real craft and real product, not a flattened scroll of photographs.",
+      "OUEST is a curated multi-brand house — editorial pages that turn, open onto real craft, real designers and real product from across the houses OUEST discovers, not a flattened scroll of photographs.",
     ),
   spreads: z.array(ouestSpreadSchema).max(12).default(() => defaultOuestSpreads()),
   hidden: z.boolean().optional(),
@@ -124,7 +148,7 @@ export function defaultOuestHouseProps(): OuestHouseProps {
     kicker: "Indigenous African fashion",
     volumeLabel: "Volume 01 / Cloth",
     mission:
-      "OUEST is a living fashion magazine — editorial pages that turn, open onto real craft and real product, not a flattened scroll of photographs.",
+      "OUEST is a curated multi-brand house — editorial pages that turn, open onto real craft, real designers and real product from across the houses OUEST discovers, not a flattened scroll of photographs.",
     spreads: defaultOuestSpreads(),
   };
 }
