@@ -22,7 +22,13 @@ export const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({action:z.literal("restore"),id:z.string().uuid(),base:rev,target:rev}),
   z.strictObject({action:z.literal("checkoutApproval"),id:z.string().uuid(),base:rev,mode:z.enum(["issue","revoke"])}),
   z.strictObject({action:z.literal("connectStore"),id:z.string().uuid(),base:rev,storeId:z.string().uuid().nullable()}),
-  z.strictObject({action:z.literal("propose"),id:z.string().uuid(),base:rev,prompt:z.string().trim().min(1).max(1600),design:z.string().trim().max(1200).optional(),store:z.string().trim().max(63).regex(/^$|^[a-z0-9]+(?:-[a-z0-9]+)*$/)}),
+  z.strictObject({action:z.literal("propose"),id:z.string().uuid(),base:rev,prompt:z.string().trim().min(1).max(1600),design:z.string().trim().max(1200).optional(),store:z.string().trim().max(63).regex(/^$|^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    // Optional visual reference (a customer's own uploaded screenshot/photo)
+    // for style guidance only — mirrors Build It For Me's styleReferenceUrls
+    // field exactly, so the two creation surfaces behave the same way to a
+    // customer. Never a content/layout source: see the systemPrompt in
+    // app/api/code/route.ts for the exact instruction given to the model.
+    imageUrls:z.array(z.string().trim().url().max(500)).max(4).optional()}),
 ]);
 export const proposalSchema = z.strictObject({
   summary:z.string().min(1).max(800),

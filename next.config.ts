@@ -49,6 +49,16 @@ const nextConfig: NextConfig = {
     "/api/studio/video/*/export": ["./docs/**/*", "./public/**/*"],
   },
   experimental: { turbopackFileSystemCacheForBuild: false, cpus: 1 },
+  // Dev-only: without this, a dev client reached via 127.0.0.1 (the address every
+  // automated browser/Playwright driver and most local curl/testing uses) has its
+  // /_next/hmr WebSocket upgrade rejected by Next 16's dev-origin guard — the
+  // dev server only trusts the "Network" origin it printed at boot. The failed
+  // handshake repeats every few seconds until the dev client gives up and force-
+  // reloads the page, silently discarding any in-progress client-side React state
+  // (e.g. a multi-step form's local state) — observed directly while driving the
+  // May Lècor signup flow with Playwright against 127.0.0.1. Production is
+  // unaffected: allowedDevOrigins is a `next dev`-only check.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [

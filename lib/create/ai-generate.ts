@@ -265,7 +265,7 @@ export function websiteAiConfigured(): boolean {
 }
 
 export async function generateWebsiteWithAi(brief: CreateWebsiteBrief, userId: string | null = null): Promise<
-  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean }
+  | { ok: true; definition: WebsiteDefinition; usedAi: true; repaired: boolean; referenceWarnings?: string[] }
   | { ok: false; error: string; code: "AI_UNAVAILABLE" | "AI_GENERATION_FAILED"; status: 502 | 503 }
 > {
   const expanded = withPages(brief);
@@ -275,6 +275,31 @@ export async function generateWebsiteWithAi(brief: CreateWebsiteBrief, userId: s
       error: "Yande website generation is unavailable. Your brief is kept here. Try again later, or choose an aesthetic or a blank site.",
     };
   }
+
+  // Build It For Me's style/mood reference images — a customer's own
+  // uploaded screenshot(s) of a site/design they like. Reuses
+  // lib/generation/reference-images.ts's existing trust boundary and
+  // per-image caps rather than inventing a second one (that module's own
+  // reference-images.ts is deliberately separate from the generation
+  // engine's PipelineData.referenceImages: this is a plain multimodal
+  // yandeChat call, not the render->inspect->repair pipeline). Every
+  // failed URL becomes a warning, never a thrown error, so the brief can
+  // still proceed with text-only guidance.
+  let referenceImages: { data: string; mediaType: "image/jpeg" | "image/png" }[] = [];
+  let referenceWarnings: string[] = [];
+  if (brief.styleReferenceUrls?.length) {
+    try {
+      const { fetchReferenceImages } = await import("@/lib/generation/reference-images");
+      const fetched = await fetchReferenceImages(brief.styleReferenceUrls);
+      referenceImages = fetched.images;
+      referenceWarnings = fetched.warnings;
+    } catch {
+      referenceWarnings = ["Style references could not be used this time."];
+    }
+  }
+  const styleReferenceClause = referenceImages.length
+    ? `\n\nSTYLE REFERENCE: ${referenceImages.length} reference image(s) are attached. They show a style/mood the customer admires — palette, typography feel, composition energy. Use them ONLY for visual direction. Never copy their literal text, business name, photos, links, or section structure. Never claim the reference's own brand identity. If multiple images are attached, synthesize a consistent direction across all of them rather than using only the first.`
+    : "";
 
   const system = `You are Yande — Kebu's expert African website DESIGNER. Generate premium website structures. Return ONLY valid JSON matching schemaVersion "website-v1".
 
@@ -314,7 +339,7 @@ DESIGN RULES:
 - Footer links: [{label, href}] for policy, social, contact links.
 - whatsapp section for ANY business with a phone number (Africa = WhatsApp-first).
 
-Do not output HTML, scripts, or markdown. Only JSON.`;
+Do not output HTML, scripts, or markdown. Only JSON.${styleReferenceClause}`;
 
   const userPrompt = `Design a complete, premium multi-page website for:
 Business: ${brief.businessName}
@@ -369,6 +394,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
       thinking: { type: "adaptive" },
       systemPrompt: system,
       userMessage: prompt,
+      images: referenceImages.length ? referenceImages : undefined,
     });
     return extractJson(response.reply);
   }
@@ -392,7 +418,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     let raw = await call(userPrompt);
     let validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: false };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: false, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
     }
 
     // One repair attempt
@@ -401,7 +427,7 @@ Remember: NEVER use generic placeholder colors or text. Every section must be de
     );
     validated = validateGenerated(raw);
     if (validated.ok) {
-      return { ok: true, definition: validated.data, usedAi: true, repaired: true };
+      return { ok: true, definition: validated.data, usedAi: true, repaired: true, referenceWarnings: referenceWarnings.length ? referenceWarnings : undefined };
     }
 
     return failed;

@@ -14,11 +14,21 @@ vi.mock("@/lib/opportunity/admin", () => ({
     return { insert };
   } }),
 }));
+// Build It For Me's style-reference fetch is its own narrowly-scoped,
+// mechanism-level mock here: this suite proves the real HTTP request body
+// Yande's shared gateway actually sends when images are attached, not
+// whether a real network fetch of a customer's uploaded screenshot
+// succeeds (lib/generation/reference-images.test.ts already covers that
+// fetch/trust/warning logic directly against a real trust boundary).
+const { fetchReferenceImages } = vi.hoisted(() => ({ fetchReferenceImages: vi.fn() }));
+vi.mock("@/lib/generation/reference-images", () => ({ fetchReferenceImages }));
 
 // Real installed SDK and HTTP transport, with explicitly local provider replies.
 // Usage storage is a recording fixture; this is not merchant/provider or hosted DB acceptance.
 type ProviderReply = { text: string; stop?: string | null; status?: number };
-type ProviderRequest = { model: string; system: string; thinking?: unknown; messages: { role: string; content: string }[] };
+type ProviderImageBlock = { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+type ProviderTextBlock = { type: "text"; text: string };
+type ProviderRequest = { model: string; system: string; thinking?: unknown; messages: { role: string; content: string | (ProviderImageBlock | ProviderTextBlock)[] }[] };
 const requests: ProviderRequest[] = [];
 const replies: ProviderReply[] = [];
 let origin: string;
@@ -50,6 +60,7 @@ afterAll(async () => {
 beforeEach(() => {
   requests.length = 0; replies.length = 0;
   insert.mockReset().mockResolvedValue({ error: null });
+  fetchReferenceImages.mockReset().mockResolvedValue({ images: [], warnings: [] });
   vi.stubEnv("ANTHROPIC_API_KEY", "isolated-not-a-real-key");
   vi.stubEnv("ANTHROPIC_BASE_URL", origin);
   vi.stubEnv("KEBU_WEBSITE_AI_MODEL", "test-authorized-builder-model");
@@ -137,5 +148,39 @@ describe("Builder and Studio through the shared Yande transport", () => {
     replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
     expect(await generateWebsiteWithAi(brief(), "owner")).toMatchObject({ ok: true, usedAi: true });
     expect(requests).toHaveLength(1);
+  });
+
+  it("sends a real attached style reference as an actual image content block, ahead of the text, with an explicit style-only/never-copy instruction", async () => {
+    fetchReferenceImages.mockResolvedValue({ images: [{ data: "ZmFrZS1yZWZlcmVuY2U=", mediaType: "image/png" }], warnings: [] });
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
+    const withReference = createWebsiteBriefSchema.parse({ ...brief(), styleReferenceUrls: ["https://example-storage.supabase.co/style.png"] });
+    const result = await generateWebsiteWithAi(withReference, "owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true });
+    expect(fetchReferenceImages).toHaveBeenCalledWith(["https://example-storage.supabase.co/style.png"]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].system).toContain("STYLE REFERENCE");
+    expect(requests[0].system).toContain("Never copy their literal text");
+    const content = requests[0].messages[0].content;
+    if (typeof content === "string") throw new Error("expected a multimodal content-block array");
+    expect(content[0]).toMatchObject({ type: "image", source: { type: "base64", media_type: "image/png", data: "ZmFrZS1yZWZlcmVuY2U=" } });
+    expect(content.at(-1)).toMatchObject({ type: "text" });
+  });
+
+  it("proceeds text-only and surfaces a real warning when every style reference fails to fetch", async () => {
+    fetchReferenceImages.mockResolvedValue({ images: [], warnings: ["https://example-storage.supabase.co/bad.png: could not be downloaded."] });
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
+    const withReference = createWebsiteBriefSchema.parse({ ...brief(), styleReferenceUrls: ["https://example-storage.supabase.co/bad.png"] });
+    const result = await generateWebsiteWithAi(withReference, "owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, referenceWarnings: ["https://example-storage.supabase.co/bad.png: could not be downloaded."] });
+    expect(requests[0].system).not.toContain("STYLE REFERENCE");
+    expect(typeof requests[0].messages[0].content).toBe("string");
+  });
+
+  it("never attaches a style reference image when none was supplied — zero behavior change for every existing Build It For Me brief", async () => {
+    replies.push({ text: JSON.stringify(buildStructuredSiteFromBrief(brief())) });
+    const result = await generateWebsiteWithAi(brief(), "owner");
+    expect(result).toMatchObject({ ok: true, usedAi: true, referenceWarnings: undefined });
+    expect(fetchReferenceImages).not.toHaveBeenCalled();
+    expect(requests[0].system).not.toContain("STYLE REFERENCE");
   });
 });
