@@ -1,10 +1,10 @@
 import { waitForDatabaseDisconnect } from "../../creative-core/native-postgres-cleanup";
 /**
  * Disposable, fully local PostgreSQL database for real tests on
- * supabase/rollouts/studio-ad-variant-metrics.sql — Advertising & Campaign Studio's basic A/B
+ * supabase/migrations/20261229010000_studio_ad_variant_metrics.sql — Advertising & Campaign Studio's basic A/B
  * variant-comparison table. Same disposable-database convention as
  * tests/studio/db/campaign-dependency-cleanup-local-pg.ts, trimmed to the real parent-table
- * shapes this rollout's own foreign keys and trigger need (businesses, create_designs,
+ * shapes this migration's own foreign keys and trigger need (businesses, create_designs,
  * studio_campaign_projects, public.set_updated_at()).
  */
 import { readFileSync } from "fs";
@@ -13,7 +13,7 @@ import { join } from "path";
 import { Pool, type PoolClient } from "pg";
 
 export const LOCAL_URL = process.env.LOCAL_PG_TEST_URL ?? "postgres://postgres:localtest@127.0.0.1:5432/postgres";
-const ROLLOUT_FILE = join(__dirname, "../../../supabase/rollouts/studio-ad-variant-metrics.sql");
+const MIGRATION_FILE = join(__dirname, "../../../supabase/migrations/20261229010000_studio_ad_variant_metrics.sql");
 
 export type Db = { pool: Pool; adminPool: Pool; name: string };
 
@@ -98,9 +98,9 @@ export async function createAdVariantMetricsTestDb(): Promise<Db> {
   }
 }
 
-/** Applies the real, unmodified rollout file. */
-export async function applyAdVariantMetricsRollout(db: Db): Promise<void> {
-  const sql = readFileSync(ROLLOUT_FILE, "utf8");
+/** Applies the real, unmodified migration. */
+export async function applyAdVariantMetricsMigration(db: Db): Promise<void> {
+  const sql = readFileSync(MIGRATION_FILE, "utf8");
   await db.pool.query(sql);
 }
 

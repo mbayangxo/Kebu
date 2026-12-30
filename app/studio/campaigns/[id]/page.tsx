@@ -346,7 +346,7 @@ export default function CampaignDetailPage() {
       setCampaign(data.campaign);
       setNote(typeof data.message === "string" ? data.message : "Ad concepts ready.");
       setAdResult({ archetypes: Array.isArray(data.archetypes) ? data.archetypes : [], usedAi: Boolean(data.usedAi) });
-      await load();
+      await Promise.all([load(), loadVariants()]);
     } finally {
       setAdBusy(false);
     }

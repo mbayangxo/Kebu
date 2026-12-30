@@ -156,6 +156,31 @@ async function verifyArchive(){
     await reopened.reload();
     await expect(reopened.getByRole("main").getByRole("heading",{name:title,exact:true})).toBeVisible();
     await expect(reopened.getByText(direction,{exact:true})).toBeVisible();
+
+    const campaignApi="/api"+new URL(reopened.url()).pathname;
+    const [generation]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi+"/generate-ads" && res.request().method()==="POST"),
+      reopened.getByRole("button",{name:"Generate static concepts",exact:true}).click(),
+    ]);
+    assert.equal(generation.status(),200);
+    const generated=await generation.json();
+    assert.equal(generated.usedAi,false);
+    assert.ok(generated.designs.length>1);
+    await expect(reopened.getByRole("heading",{name:"Compare variants",exact:true})).toBeVisible();
+    const variant=reopened.getByRole("listitem")
+      .filter({has:reopened.getByText(generated.designs[0].title,{exact:true})})
+      .filter({has:reopened.getByPlaceholder("Impressions",{exact:true})});
+    await variant.getByPlaceholder("Impressions",{exact:true}).fill("1000");
+    await variant.getByPlaceholder("Clicks",{exact:true}).fill("40");
+    const [savedMetrics]=await Promise.all([
+      reopened.waitForResponse(res=>new URL(res.url()).pathname===campaignApi+"/ad-variants" && res.request().method()==="PATCH"),
+      variant.getByRole("button",{name:"Save",exact:true}).click(),
+    ]);
+    assert.equal(savedMetrics.status(),200);
+    await reopened.reload();
+    await expect(variant.getByPlaceholder("Impressions",{exact:true})).toHaveValue("1000");
+    await expect(variant.getByPlaceholder("Clicks",{exact:true})).toHaveValue("40");
+
     await reopened.getByRole("link",{name:"Open source board and reference archive",exact:true}).click();
     await reopened.waitForURL(url=>url.pathname==="/studio/director" && url.searchParams.get("board")===board.id);
     await expect(reopened.getByRole("heading",{name:title,level:2,exact:true})).toBeVisible();
@@ -185,6 +210,8 @@ async function verifyArchive(){
     assert.equal((await stranger.request.get(boards+"?id="+board.id)).status(),404);
     const denied=await stranger.request.post("/api/studio/campaigns",{headers,data:{sourceBoardId:board.id}});
     assert.equal(denied.status(),404);
+    assert.equal((await stranger.request.get(campaignApi+"/ad-variants")).status(),404);
+    console.log("PASS campaign variant comparison, persisted edits and account isolation without AI");
     console.log("PASS Creative Director to Campaign draft, source link, reopen and cross-account denial");
     console.log("PASS original and frame bytes, preserved decisions, fresh sign-in and account isolation through real Supabase Storage");
   } finally {

@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/create/auth";
 import { builderRateLimit } from "@/lib/api-guard";
 import { loadActiveWorkspaceScope } from "@/lib/account/server-workspace";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
+import { yandeConfigured } from "@/lib/yande/gateway";
 import { BRAND_DNA_SELECT, rowToBrandDna } from "@/lib/studio/brand-dna";
 import { CAMPAIGN_SELECT, rowToCampaign } from "@/lib/studio/campaign-project";
 import { AD_FORMATS, AD_PLATFORM_KEYS, platformSpec, type AdPlatformKey } from "@/lib/studio/ad-format";
@@ -120,15 +121,6 @@ export async function POST(req: Request, { params }: Params) {
     if (kitRow) dna = rowToBrandDna(kitRow as Record<string, unknown>);
   }
 
-  const meter = await assertAiGenerationAllowance(
-    supabase,
-    user.id,
-    process.env.ANTHROPIC_API_KEY?.trim() ? { action: "studio_generate" } : undefined,
-  );
-  if (!meter.ok) {
-    return NextResponse.json({ error: meter.error, upgradeHint: meter.upgradeHint }, { status: meter.status });
-  }
-
   const colors: AdConceptColors = {
     background: dna?.background_color ?? campaign.mood.backgroundColor ?? "#0F0D33",
     accent: dna?.accent_color ?? campaign.mood.accentColor ?? "#E05A2B",
@@ -165,6 +157,12 @@ export async function POST(req: Request, { params }: Params) {
     });
     builtCanvases.push({ title: `${businessName} — carousel`, canvas });
   } else {
+    if (yandeConfigured()) {
+      const meter = await assertAiGenerationAllowance(supabase, user.id, { action: "studio_generate" });
+      if (!meter.ok) {
+        return NextResponse.json({ error: meter.error, upgradeHint: meter.upgradeHint }, { status: meter.status });
+      }
+    }
     const result = await generateDistinctAdConcepts({
       prompt,
       businessName,
@@ -232,28 +230,6 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Could not create any ad creatives for this campaign." }, { status: 500 });
   }
 
-  // Seed a real, all-zero "no data yet" variant-metrics row for every sibling in a genuine
-  // multi-concept batch, so Advertising & Campaign Studio's comparison view has something to
-  // show and edit right away — best-effort, never blocks the generate call itself on failure
-  // (same discipline as the marketplace's own best-effort acquire-time copy).
-  const groupCounts = new Map<string, number>();
-  for (const g of createdConceptGroups) groupCounts.set(g.conceptGroupId, (groupCounts.get(g.conceptGroupId) ?? 0) + 1);
-  const multiConceptGroups = createdConceptGroups.filter((g) => (groupCounts.get(g.conceptGroupId) ?? 0) > 1);
-  if (multiConceptGroups.length) {
-    const { upsertVariantMetrics, variantMetricsInputSchema } = await import("@/lib/studio/ad-variant-metrics");
-    const zeroMetrics = variantMetricsInputSchema.parse({});
-    for (const g of multiConceptGroups) {
-      await upsertVariantMetrics(supabase, {
-        userId: user.id,
-        businessId: campaign.business_id,
-        campaignId: campaign.id,
-        designId: g.designId,
-        conceptGroupId: g.conceptGroupId,
-        input: zeroMetrics,
-      }).catch(() => undefined);
-    }
-  }
-
   // Seed a real, pending Creative Review Room item for every created design (roadmap §12) —
   // generated content lands in the one shared review workspace, not only in the campaign's own
   // design list. Siblings generated in this same call share their design's own real
@@ -281,6 +257,29 @@ export async function POST(req: Request, { params }: Params) {
 
   if (upErr || !updated) {
     return NextResponse.json({ error: "Ad creatives were made but the campaign link failed.", designs: designsOut }, { status: 500 });
+  }
+
+  // Seed a real, all-zero "no data yet" variant-metrics row for every sibling in a genuine
+  // multi-concept batch, so Advertising & Campaign Studio's comparison view has something to
+  // show and edit right away — best-effort, never blocks the generate call itself on failure
+  // (same discipline as the marketplace's own best-effort acquire-time copy).
+  const linkedConceptGroups = createdConceptGroups.filter((g) => designIds.includes(g.designId));
+  const groupCounts = new Map<string, number>();
+  for (const g of linkedConceptGroups) groupCounts.set(g.conceptGroupId, (groupCounts.get(g.conceptGroupId) ?? 0) + 1);
+  const multiConceptGroups = linkedConceptGroups.filter((g) => (groupCounts.get(g.conceptGroupId) ?? 0) > 1);
+  if (multiConceptGroups.length) {
+    const { upsertVariantMetrics, variantMetricsInputSchema } = await import("@/lib/studio/ad-variant-metrics");
+    const zeroMetrics = variantMetricsInputSchema.parse({});
+    for (const g of multiConceptGroups) {
+      await upsertVariantMetrics(supabase, {
+        userId: user.id,
+        businessId: campaign.business_id,
+        campaignId: campaign.id,
+        designId: g.designId,
+        conceptGroupId: g.conceptGroupId,
+        input: zeroMetrics,
+      }).catch(() => undefined);
+    }
   }
 
   return NextResponse.json({

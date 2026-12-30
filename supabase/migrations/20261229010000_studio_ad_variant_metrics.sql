@@ -1,26 +1,5 @@
--- PREPARED, NOT APPLIED. Advertising & Campaign Studio — basic A/B variant comparison
--- (queue item #6 / roadmap §4's honestly-disclosed remaining scope, item 2: "basic A/B
--- tracking beyond a single generate-ads call — even a simple variant-comparison record, not a
--- full analytics platform").
---
--- This sandbox has no live ad-impression/click pixel pipeline connected to any real ad
--- platform, so this is deliberately NOT automatic analytics collection, which would be a real
--- "fake functionality" risk (claiming to measure real ad performance with no actual tracking
--- in place). Instead: a real, persisted, per-variant record a user fills in from their own ad
--- platform's dashboard (Meta Ads Manager, TikTok Ads, Google Ads, …), so Advertising & Campaign
--- Studio can show a real side-by-side comparison of the concepts it generated — genuinely one
--- record per variant, genuinely a real best-performer calculation, honestly not a tracking
--- pixel this codebase does not have anywhere to receive from.
---
--- One row per generated design (= one variant). `concept_group_id` mirrors the
--- CanvasDocument's own `adCreative.conceptGroupId` (lib/studio/canvas-document.ts) so every
--- design generated together in one generate-ads call groups naturally — no separate
--- "experiment" table needed for this first slice.
---
--- Same "prepared, not applied — owner approval needed" discipline as every other file in this
--- directory.
---
--- Rollback: see the statement block at the end (commented).
+-- Campaign A/B comparison stores customer-entered figures for designs linked to a campaign.
+-- Design and campaign visibility, workspace and linked-design membership are checked on writes.
 
 create table if not exists public.studio_ad_variant_metrics (
   id uuid primary key default gen_random_uuid(),
@@ -52,10 +31,23 @@ alter table public.studio_ad_variant_metrics enable row level security;
 
 drop policy if exists "Owners manage studio_ad_variant_metrics" on public.studio_ad_variant_metrics;
 create policy "Owners manage studio_ad_variant_metrics"
-  on public.studio_ad_variant_metrics for all
+  on public.studio_ad_variant_metrics for all to authenticated
   using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  with check (
+    owner_id = auth.uid()
+    and exists (
+      select 1
+      from public.studio_campaign_projects campaign
+      join public.create_designs design on design.id = studio_ad_variant_metrics.design_id
+      where campaign.id = studio_ad_variant_metrics.campaign_id
+        and campaign.owner_id = auth.uid()
+        and campaign.business_id is not distinct from studio_ad_variant_metrics.business_id
+        and design.business_id is not distinct from campaign.business_id
+        and design.id = any(campaign.design_ids)
+    )
+  );
 
+revoke all on public.studio_ad_variant_metrics from public, anon;
 grant select, insert, update, delete on public.studio_ad_variant_metrics to authenticated;
 grant all on public.studio_ad_variant_metrics to service_role;
 
@@ -63,7 +55,3 @@ drop trigger if exists studio_ad_variant_metrics_set_updated_at on public.studio
 create trigger studio_ad_variant_metrics_set_updated_at
   before update on public.studio_ad_variant_metrics
   for each row execute function public.set_updated_at();
-
--- Rollback (uncomment to revert):
--- drop trigger if exists studio_ad_variant_metrics_set_updated_at on public.studio_ad_variant_metrics;
--- drop table if exists public.studio_ad_variant_metrics;

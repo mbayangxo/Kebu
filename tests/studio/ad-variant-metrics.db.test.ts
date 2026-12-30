@@ -1,5 +1,5 @@
 /**
- * Real local-Postgres regression test for supabase/rollouts/studio-ad-variant-metrics.sql —
+ * Real local-Postgres regression test for supabase/migrations/20261229010000_studio_ad_variant_metrics.sql —
  * Advertising & Campaign Studio's basic A/B variant-comparison table. Self-skips without a
  * reachable local Postgres (LOCAL_PG_TEST_URL, default
  * postgres://postgres:localtest@127.0.0.1:5432/postgres), same convention as every other
@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type Db,
-  applyAdVariantMetricsRollout,
+  applyAdVariantMetricsMigration,
   createAdVariantMetricsTestDb,
   dropAdVariantMetricsTestDb,
   isLocalPgReachable,
@@ -19,11 +19,11 @@ const ownerId = "00000000-0000-4000-8000-000000000002";
 let campaignId: string;
 let designId: string;
 
-describe("studio_ad_variant_metrics rollout", () => {
+describe("studio_ad_variant_metrics migration", () => {
   beforeAll(async () => {
     if (!(await isLocalPgReachable())) return;
     db = await createAdVariantMetricsTestDb();
-    await applyAdVariantMetricsRollout(db);
+    await applyAdVariantMetricsMigration(db);
   });
   afterAll(async () => {
     await dropAdVariantMetricsTestDb(db);

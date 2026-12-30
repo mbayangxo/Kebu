@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * Advertising & Campaign Studio — basic A/B variant comparison (roadmap §4's honestly-
- * disclosed remaining scope, item 2). See supabase/rollouts/studio-ad-variant-metrics.sql for
+ * disclosed remaining scope, item 2). See supabase/migrations/20261229010000_studio_ad_variant_metrics.sql for
  * why this is a real, user-entered comparison record rather than automatic analytics
  * collection: this codebase has no live ad-impression/click pixel pipeline connected to any
  * real ad platform, so claiming to track real performance automatically would be exactly the
@@ -14,7 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 
 export const VARIANT_METRICS_TABLE_MISSING =
-  "Ad variant comparison isn't enabled here yet. Apply supabase/rollouts/studio-ad-variant-metrics.sql.";
+  "Ad variant comparison is unavailable in this environment.";
 
 export const variantMetricsInputSchema = z.object({
   impressions: z.number().int().min(0).max(1_000_000_000).default(0),
