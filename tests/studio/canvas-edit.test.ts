@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptyCanvasDocument, patchLayerInPage, updatePage, type CanvasLayer } from "@/lib/studio/canvas-document";
-import { buildCanvasEditSystemPrompt, canvasEditPatchSchema } from "@/lib/yande/canvas-edit";
+import { canvasLayerSchema, emptyCanvasDocument, patchLayerInPage, updatePage, type CanvasLayer } from "@/lib/studio/canvas-document";
+import { applyCanvasEditPatch, buildCanvasEditSystemPrompt, canvasEditPatchSchema } from "@/lib/yande/canvas-edit";
 
 function testLayer(overrides: Partial<CanvasLayer> = {}): CanvasLayer {
   return {
@@ -88,12 +88,39 @@ describe("canvasEditPatchSchema", () => {
 describe("buildCanvasEditSystemPrompt", () => {
   it("includes the real current layer values and the real instruction, and forbids inventing or moving/resizing", () => {
     const prompt = buildCanvasEditSystemPrompt(
-      { type: "text", name: "Headline", text: "Hello", fontSize: 32, color: "#000000", opacity: 1, rotation: 0 },
+      testLayer({ text: "Hello", fontSize: 32, color: "#000000", opacity: 1, rotation: 0 }),
       "make this bigger and orange",
     );
     expect(prompt).toContain('"fontSize":32');
     expect(prompt).toContain('Instruction: "make this bigger and orange"');
     expect(prompt).toMatch(/cannot move, resize, duplicate, delete/i);
     expect(prompt).toMatch(/never invent new text content/i);
+  });
+});
+
+describe("applyCanvasEditPatch — closes the full-object-revalidation asymmetry with parallax-edit.ts (docs/KEBU_YANDE_CREATIVE_TOOL_ACCESS_AUDIT.md §1)", () => {
+  it("merges a bounded patch into the layer's full real object, leaving everything else (including id, position and size) untouched", () => {
+    const layer = testLayer({ text: "Hello", fontSize: 32, color: "#000000" });
+    const result = applyCanvasEditPatch(layer, { color: "orange", fontSize: 48 });
+    // canvasLayerSchema.parse (not the raw spread) so the expectation accounts
+    // for the schema's own defaults (e.g. locked) the same way the real
+    // merge does — this is comparing against the real schema's own output,
+    // not a hand-maintained shadow copy of what it should produce.
+    expect(result).toEqual({ ok: true, layer: canvasLayerSchema.parse({ ...layer, color: "orange", fontSize: 48 }) });
+    if (result.ok) { expect(result.layer.id).toBe(layer.id); expect(result.layer.x).toBe(layer.x); expect(result.layer.width).toBe(layer.width); }
+  });
+
+  it("is the honest no-op when the patch is empty — same real object back, not an error", () => {
+    const layer = testLayer();
+    expect(applyCanvasEditPatch(layer, {})).toEqual({ ok: true, layer: canvasLayerSchema.parse(layer) });
+  });
+
+  it("rejects an out-of-range merged result rather than clamping it, via the exact real canvasLayerSchema the visual editor enforces", () => {
+    const layer = testLayer();
+    // canvasEditPatchSchema itself already bounds fontSize to 8-200, so this
+    // exercises applyCanvasEditPatch's own full-object re-validation step,
+    // not merely the patch schema one layer above it.
+    const result = applyCanvasEditPatch(layer, { fontSize: 9999 });
+    expect(result.ok).toBe(false);
   });
 });

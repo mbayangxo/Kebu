@@ -265,6 +265,22 @@ export const STUDIO_CREATE_PRESETS: StudioCreatePreset[] = [
     ...artboardSize("digital_planner"),
     group: "document",
   },
+  {
+    id: "lookbook",
+    label: "Lookbook",
+    designType: "lookbook",
+    description: "Multi-page, print-ready",
+    ...artboardSize("lookbook"),
+    group: "print",
+  },
+  {
+    id: "tech_pack",
+    label: "Tech pack",
+    designType: "tech_pack",
+    description: "Technical spec sheet",
+    ...artboardSize("tech_pack"),
+    group: "document",
+  },
 ];
 
 export function getCreatePreset(id: string): StudioCreatePreset | undefined {
