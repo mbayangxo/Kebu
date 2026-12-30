@@ -14,7 +14,7 @@ vi.mock("node:dns/promises", () => ({ lookup: dnsLookup }));
 
 import { renderWebsiteUrlReference, websiteReferenceRenderingConfigured } from "@/lib/generation/website-url-reference";
 
-const REAL_CHROMIUM = "/usr/bin/google-chrome";
+const REAL_CHROMIUM = process.env.KEBU_CHROMIUM_EXECUTABLE_PATH || "/usr/bin/google-chrome";
 const { existsSync } = await vi.importActual<typeof import("node:fs")>("node:fs");
 const hasRealChromium = existsSync(REAL_CHROMIUM);
 
