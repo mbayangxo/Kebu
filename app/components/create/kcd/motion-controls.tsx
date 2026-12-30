@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { defaultNativeMotion, nativeMotionEnabled, nativeMotionSchema, nativeInteractionSchema, type Device, type KcdNode, type NativeMotion, type Op } from "@/lib/creative-core";
+import { canonicalStringify, defaultNativeMotion, nativeMotionEnabled, nativeMotionSchema, nativeInteractionSchema, type Device, type KcdNode, type NativeMotion, type Op } from "@/lib/creative-core";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
 
 const style = { borderColor: BUILDER.border, background: BUILDER.surface, color: BUILDER.ink, colorScheme: BUILDER.colorScheme };
@@ -14,11 +14,35 @@ function NumberField({ label, value, min, max, onCommit }: { label: string; valu
 
 export function KcdMotionControls({ node, device, submit }: { node: KcdNode; device: Device; submit: (label: string, ops: () => Op[]) => void }) {
   const [status, setStatus] = useState("");
+  const [askInstruction, setAskInstruction] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [askStatus, setAskStatus] = useState<string | null>(null);
   const parsed = nativeMotionSchema.safeParse(node.motion), interactionParsed = nativeInteractionSchema.safeParse(node.interaction);
   const motion = parsed.success ? parsed.data : undefined, interaction = interactionParsed.success ? interactionParsed.data : undefined;
   const unsupported = (node.motion !== undefined && !motion) || (node.interaction !== undefined && !interaction);
   const save = (next: NativeMotion | null) => submit("Change animation", () => [{ op: "setMotion", id: node.id, value: next }]);
   const change = (key: keyof NativeMotion, value: unknown) => save({ ...(motion ?? defaultNativeMotion), [key]: value });
+  // D32: Yandé may propose a bounded patch to this element's own entrance/ambient animation
+  // (lib/yande/motion-edit.ts) — client-held document state, applied through the exact same
+  // `setMotion` op every other edit on this control already uses, so undo/save work unchanged.
+  const ask = async () => {
+    const instruction = askInstruction.trim();
+    if (!instruction || askBusy) return;
+    setAskBusy(true); setAskStatus(null);
+    try {
+      const response = await fetch("/api/create/motion-edit-suggestion", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction, motion }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.motion) { setAskStatus(typeof body?.error === "string" ? body.error : "Yande couldn't suggest that change."); return; }
+      // The server already merged and re-validated the suggestion — this is a no-op sanity
+      // check, not a second validation.
+      if (canonicalStringify(body.motion) === canonicalStringify(motion ?? defaultNativeMotion)) { setAskStatus("Yande wasn't sure what to change — try being more specific."); return; }
+      save(body.motion);
+      setAskStatus("Applied Yande's suggestion."); setAskInstruction("");
+    } finally { setAskBusy(false); }
+  };
   const kinetic = node.type === "text" && motion?.kinetic && motion.kinetic !== "none";
   const replay = () => {
     const preview = device === "desktop" ? window.document : window.document.querySelector<HTMLIFrameElement>(`iframe[title="${device} preview"]`)?.contentDocument;
@@ -33,6 +57,11 @@ export function KcdMotionControls({ node, device, submit }: { node: KcdNode; dev
   const easingOptions = ["linear", "ease", "ease-in", "ease-out", "ease-in-out"];
   return <details className="border-t pt-3" style={{ borderColor: BUILDER.border }}><summary className="cursor-pointer text-[12px] font-semibold">Motion</summary><div className="space-y-3 pt-3">
     {unsupported ? <p role="alert" className="text-[12px]">These saved animation settings are unsupported. Their content is preserved.</p> : null}
+    <div className="flex gap-2">
+      <input aria-label="Ask Yandé to adjust this element's animation" className={field} style={style} placeholder="Ask Yandé, e.g. “make it fade in slower”" value={askInstruction} onChange={e => setAskInstruction(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} />
+      <button type="button" className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50" style={style} disabled={askBusy || !askInstruction.trim()} onClick={() => void ask()}>{askBusy ? "Asking…" : "Ask"}</button>
+    </div>
+    {askStatus ? <p role="status" className="text-[11px]">{askStatus}</p> : null}
     <label className="block space-y-1 text-[12px]">Animation<select className={field} style={style} value={motion?.preset ?? "none"} disabled={unsupported} onChange={e => e.target.value === "none" ? save(null) : change("preset", e.target.value)}><option value="none">None</option><optgroup label="Entrance (plays once)">{[["fade", "Fade"], ["rise", "Rise"], ["slide-left", "Slide left"], ["slide-right", "Slide right"], ["zoom", "Zoom"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</optgroup><optgroup label="Ambient (loops)">{[["spin", "Spin"], ["float", "Float"], ["bob", "Bob"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</optgroup></select></label>
     {motion ? <>
       <label className="block space-y-1 text-[12px]">Start animation<select className={field} style={style} value={motion.trigger} onChange={e => change("trigger", e.target.value)}><option value="enter">When entering view</option><option value="load">When page loads</option></select></label>

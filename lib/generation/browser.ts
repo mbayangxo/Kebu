@@ -8,6 +8,7 @@ import { previewToken } from "./preview-token";
 import { mediaReferences, candidateFingerprint, type Candidate } from "./targets";
 import type { GenerationRun, QualityReport, GenerationIssue } from "./contracts";
 import type { ReviewImage } from "./provider";
+import { trustedMediaUrl } from "./trusted-media";
 
 export function browserConfiguration() {
   const origin = process.env.CREATIVE_GENERATION_APP_URL, executable = process.env.CREATIVE_CHROMIUM_EXECUTABLE_PATH ?? process.env.KEBU_CHROMIUM_EXECUTABLE_PATH;
@@ -27,11 +28,8 @@ export async function inspectCandidate(admin: SupabaseClient, run: GenerationRun
   let report: QualityReport = { candidateHash: candidateFingerprint(candidate), checker: "kebu-browser-v1", checkedAt: new Date().toISOString(), status: "incomplete", issues: [], checks: [], viewports: [360, 390, 768, 1280], screenshots: [], visualReview: "not_run" };
   if (run.data.report?.candidateHash === report.candidateHash && run.data.report.checker === report.checker) report = structuredClone(run.data.report);
   const pendingPages = candidate.document.pages.filter(item => !report.viewports.every(width => report.screenshots.some(s => s.pageId === item.id && s.viewport === width))).slice(0, 2);
-  const allowedHosts = new Set((process.env.CREATIVE_GENERATION_MEDIA_HOSTS ?? "").split(",").map(host => host.trim()).filter(Boolean));
   // Only explicitly trusted public media hosts. Saved URLs are untrusted input too.
-  const allowedMedia = new Set(mediaReferences(candidate.document).filter(value => {
-    try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && (allowedHosts.has(url.hostname) || /^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)); } catch { return false; }
-  })), token = previewToken(run), images: ReviewImage[] = [];
+  const allowedMedia = new Set(mediaReferences(candidate.document).filter(value => trustedMediaUrl(value) !== null)), token = previewToken(run), images: ReviewImage[] = [];
   const { chromium } = await import("playwright");
   const executablePath = config.executable ?? await (await import("@sparticuz/chromium")).default.executablePath();
   let browser: Browser | undefined;

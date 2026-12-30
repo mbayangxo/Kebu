@@ -8,6 +8,29 @@ import { loadGenerationTarget, candidateSchema, buildCandidate, repairCandidate 
 import { inspectCandidate, combineVisualIssues } from "./browser";
 import { generationHash } from "./hash";
 
+// Visual Reference Intelligence's "multiple-reference combination" mode
+// (docs/product/KEBU-UNIVERSAL-BUILDER-AND-SCREENSHOT-TO-WEBSITE.md §3, §2.1,
+// §2.5): several screenshots supplied together are one combined reference —
+// e.g. a multi-page site's separate pages, or complementary views of one
+// design — never "use the first image and ignore the rest." Shared by both
+// the planning and generating stages so the guidance can't drift apart.
+function multiReferenceClause(count: number): string {
+  return count > 1 ? ` ${count} reference screenshots were supplied together as one combined reference — for example, different pages or sections of the same site, or complementary views of one design. Synthesize across all of them; never build from only the first image and ignore the rest.` : "";
+}
+// Visual Reference Intelligence's required recreation modes (spec §3): a
+// reference is a starting point, not an automatic mandate to clone it
+// literally. Without this, a model given a reference tends to default to
+// literal reproduction even when the brief's own words ask for something
+// else — redesign, rebrand, or extract only one part — so the choice of
+// mode must be stated explicitly here, not left implicit.
+const RECREATION_MODE_NOTE = " Follow the brief's own instruction for how to use it: reproduce it faithfully only when the brief asks to recreate or clone it; otherwise draw on its mood and structure for original inspiration, redesign or modernize it, extract only the specific part requested (e.g. just a layout, a nav pattern, or a color treatment) rather than the whole thing, or substitute the attached brand profile's own identity over its structure for a rebrand — whichever the brief actually asks for. Never default to a literal reproduction when the brief asks for something else.";
+// Spec §2.2's explicit disclosure requirement: a referenced effect this
+// document model genuinely cannot represent natively yet (e.g. a full 3D
+// scene, a complex parallax rig, or motion implied by a video reference)
+// must be named in `warnings`, with the closest real, editable
+// approximation actually built in its place — never silently dropped and
+// never faked with a static image standing in for the real behavior.
+const CAPABILITY_GAP_NOTE = " If any part of the reference implies an effect this native document model cannot yet represent (e.g. true 3D, complex parallax/camera motion, or motion implied by a video reference), do not silently drop or fake it: build the closest real, editable approximation using only real native primitives, and add one plain-language entry per such gap to `warnings` naming what was approximated and why — never leave `warnings` empty only because disclosing a gap felt unnecessary when one genuinely exists.";
 export interface PipelineServices {
   source(): Promise<unknown>;
   request<T extends z.ZodType>(schema: T, instruction: string, data: unknown, images?: ReviewImage[]): Promise<ProviderResult<z.output<T>>>;
@@ -21,15 +44,21 @@ export async function advanceGenerationStage(input: GenerationRun, services: Pip
   if (run.phase === "repairing" && (data.repairs >= data.brief.maxRepairs || !data.report || data.report.issues.length === 0 || !data.report.issues.every(issue => issue.repairable))) throw new Error("This candidate requires human review.");
   const common = { brief: data.brief, direction: data.direction, document: data.base, reference: data.reference, brandProfile: data.profile, savedDirection: data.savedDirection };
   if (run.phase === "planning") {
-    const result = await services.request(directionSchema, "Propose a distinctive, coherent creative direction for this brief. Work within the supplied facts/assets. Explain copy requiring review. Do not change the document. For Studio use editable pages/layers, including documents, slides, carousels and stickers.", common);
+    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual reference to analyze: ground the proposed direction's palette, typography and composition in what they actually show, not generic assumptions." + RECREATION_MODE_NOTE + multiReferenceClause(data.referenceImages.length) : "";
+    const result = await services.request(directionSchema, "Propose a distinctive, coherent creative direction for this brief. Work within the supplied facts/assets. Explain copy requiring review. Do not change the document. For Studio use editable pages/layers, including documents, slides, carousels and stickers." + referenceNote, common, data.referenceImages);
     data.direction = result.output; data.usage.push({ model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens });
     return { state: "awaiting_approval", phase: "generating", data };
   }
   if (run.phase === "generating") {
+    // Visual Reference Intelligence's core non-negotiable: a reference is
+    // analyzed and reconstructed as real native structure, never flattened
+    // into a background image or a screenshot-shaped placeholder (see
+    // docs/product/KEBU-UNIVERSAL-BUILDER-AND-SCREENSHOT-TO-WEBSITE.md §2.2).
+    const referenceNote = data.referenceImages?.length ? " Supplied reference screenshots show a real visual design to analyze and reconstruct: identify its actual sections, hierarchy, typography, color and composition, then rebuild them as genuine native primitives with real, separately editable text/image/video nodes. Never flatten a reference into a single background image, a device mockup, or a screenshot-shaped placeholder, and never fabricate content the reference does not actually show." + RECREATION_MODE_NOTE + CAPABILITY_GAP_NOTE + multiReferenceClause(data.referenceImages.length) : "";
     const instruction = run.target_kind === "builder"
-      ? "Generate a complete native website plan using section/group/text/image/video primitives. Keep the home page and the approved page addresses. Each child's parent is the earlier node's zero-based index; root sections have parent=null. Use only saved media and existing or actual generated page links. Design all phone/tablet/desktop states deliberately. Respect locked content and attached brand direction. Do not invent testimonials, business facts or quotes. Return the native plan, not code or HTML."
-      : "Generate a complete editable Studio document with pages and layers for the requested output. Preserve locked artwork and requested existing text. Use original composition and typography; align to the approved direction. Use only media already present. Page and layer IDs must be unique alphanumeric/underscore/hyphen strings. Retain the existing document version 2 schema and native limits (20 pages,64layers/page). For documents/e-books paginate supplied content, keep text editable and never invent citations or quotations. For stickers use a transparent background when requested. Top-level dimensions/layers must mirror the first page. Return document.";
-    const result = await services.request(candidateSchema(run.target_kind), instruction, common);
+      ? "Generate a complete native website plan using section/group/text/image/video primitives. Keep the home page and the approved page addresses. Each child's parent is the earlier node's zero-based index; root sections have parent=null. Use only saved media and existing or actual generated page links. Design all phone/tablet/desktop states deliberately. Respect locked content and attached brand direction. Do not invent testimonials, business facts or quotes. Return the native plan, not code or HTML." + referenceNote
+      : "Generate a complete editable Studio document with pages and layers for the requested output. Preserve locked artwork and requested existing text. Use original composition and typography; align to the approved direction. Use only media already present. Page and layer IDs must be unique alphanumeric/underscore/hyphen strings. Retain the existing document version 2 schema and native limits (20 pages,64layers/page). For documents/e-books paginate supplied content, keep text editable and never invent citations or quotations. For stickers use a transparent background when requested. Top-level dimensions/layers must mirror the first page. Return document." + referenceNote;
+    const result = await services.request(candidateSchema(run.target_kind), instruction, common, data.referenceImages);
     data.candidate = buildCandidate(run, result.output); data.usage.push({ model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens });
     return { state: "queued", phase: "checking", data };
   }

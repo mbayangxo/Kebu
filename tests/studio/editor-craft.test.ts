@@ -124,4 +124,16 @@ describe("S14 resize", () => {
     expect(next.width).toBe(1080);
     expect(next.height).toBe(1920);
   });
+
+  it("root-cause fix: a format change (square -> 9:16) scales a layer UNIFORMLY — a square layer stays square, it is never stretched into a rectangle", () => {
+    const doc = defaultCanvasDocument("instagram_post"); // 1080x1080
+    const square = doc.pages[0]!.layers[0]!;
+    const docWithSquareLayer = { ...doc, pages: [{ ...doc.pages[0]!, layers: [{ ...square, width: 200, height: 200 }] }] };
+    const next = resizeCanvasDocument(docWithSquareLayer, { designType: "instagram_story" }); // 1080x1920
+    const resized = next.pages[0]!.layers[0]!;
+    // The old non-uniform (sx, sy) scaling would make this 200*(1080/1080)=200 wide by
+    // 200*(1920/1080)=355.6 tall — a visibly squashed-tall rectangle. The fix scales both axes
+    // by the SAME factor, so a square layer is still exactly square after the resize.
+    expect(resized.width).toBeCloseTo(resized.height, 3);
+  });
 });
