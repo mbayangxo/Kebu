@@ -28,7 +28,11 @@ The six offline segmentation checks passed on the pinned models with the install
 
 Studio Campaign concepts use native creation by default. Assisted copy requires an explicit customer choice and a confirmed enabled account setting. The focused regression covered both editable creation modes and the fallback when the provider is unavailable. This slice leaves the broader workspace-policy and universal tool-access work open.
 
-The Studio browser rerun, consolidated regression, and canonical promotion were still pending when this checkpoint was recorded. The existing external inventory remains 24 hosted QA checks and two live provider checks.
+The serialized Chromium run passed Studio-to-Builder editing and version restore, Creative Director handoff, private original and frame storage, Campaign review, and scoped UGC submission, private readback, approval and reuse. The browser submitted the native Campaign creation option with Yandé off. All nine registration tests ran against the same disposable HTTP application. This run used no AI credentials and recorded zero denied outbound app connections.
+
+The native regression on `857fded9` reported 10,263 passed, two failed, 32 locally gated skips and 26 external prerequisites. The two failures were the 8 ms serialization assertion at 9.60 ms and the 60-second video render fixture timing out. Both passed in a serial rerun that passed all 39 assertions across the same two files without changing their budgets. A clean consolidated rerun remains required. Separate local runs covered 25 of the 32 local skips. Only the seven generation browser checks still need a fresh run on this integration.
+
+The subsequent merge at `3f454b7b` preserves the latest canonical Builder collision changes. Full TypeScript verification passed on that source, and all 29 focused collision checks passed. The initial direct production BiRefNet recheck returned a timeout at 45.27 seconds with 8.03 GiB available after exit. The production deadline remains unchanged. Canonical promotion remains gated on current-source verification and the existing 24 designated hosted QA checks and two approved live provider checks.
 
 ## December 28 — recovery execution and permanent collaboration protocol
 
