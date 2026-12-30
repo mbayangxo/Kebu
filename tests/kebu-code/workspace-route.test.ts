@@ -7,6 +7,7 @@ vi.mock("@/lib/supabase/server",()=>({createClient:mocks.client}));
 vi.mock("@/lib/yande/gateway",()=>({yandeConfigured:()=>true,yandeStructured:mocks.ai}));
 vi.mock("@/lib/create/public-site-loader",()=>({loadPublicDeployment:mocks.store}));
 vi.mock("@/lib/api-guard",()=>({aiRateLimit:()=>null}));
+vi.mock("@/lib/yande/ai-independence",()=>({isAiEnabledForCaller:async()=>({enabled:true})}));
 import {GET,POST} from "@/app/api/code/route";
 
 const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";

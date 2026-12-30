@@ -1,12 +1,45 @@
 /**
  * Kebu MCP Server — HTTP transport (MCP protocol 2024-11-05)
  *
- * Gives Claude Code and Claude.ai full read/write access to every Kebu
- * data surface: projects, products, orders, customers, analytics,
- * businesses, subscribers, discounts, sections.
+ * Gives an authenticated caller (Claude Code, Claude.ai, or — in the
+ * future — a tool-calling AI model via bidirectional MCP) read/write
+ * access to Kebu data surfaces: projects, products, orders, customers,
+ * analytics, businesses, subscribers, discounts, sections.
  *
- * Auth: Bearer <MCP_BEARER_TOKEN> in the Authorization header.
- * DB:   Supabase service role key — bypasses RLS, full table access.
+ * DB: Supabase service role key — bypasses RLS. Because of that, this
+ * route must never rely on Supabase's own row-level security to scope
+ * a caller's access. It enforces scoping itself, in `requireProjectScope`
+ * / `requireOwnerScope` below, before any query runs.
+ *
+ * ── Security model (per-caller authorization — not optional) ───────────
+ *
+ * There are two kinds of token, each loaded from its own env var:
+ *
+ * 1. `MCP_BEARER_TOKEN` (legacy, full-access). A single shared token with
+ *    NO scoping — it can read/write every tenant's data, same as the
+ *    service-role key itself. This is for exactly one trusted human
+ *    operator connecting their own Claude Code / Claude.ai session to
+ *    administer the whole platform. **Never hand this token to an AI
+ *    model's own tool-calling loop, and never route an external model's
+ *    MCP tool-calls through it** — a single compromised or over-eager
+ *    model turn would then have the blast radius of the entire database
+ *    (this is the exact risk flagged for GPT-6.3 Astra's own OpenAI
+ *    "Critical" cyber-risk rating: see
+ *    docs/KEBU_AI_NATIVE_TRANSFORMATION_2026-12-29.md).
+ *
+ * 2. `MCP_SCOPED_TOKENS` (the real per-caller mechanism — use this for
+ *    any new caller, and for any future AI-model-driven MCP traffic).
+ *    A JSON array of `{ "token": "<32+ chars>", "owner_id": "<uuid>" }`.
+ *    Each scoped token is bound server-side to exactly one owner_id and
+ *    can only ever see or mutate projects/businesses/products/orders/
+ *    customers/etc. that belong to that owner_id — enforced in code
+ *    below, independent of (and in addition to) whatever the caller's
+ *    request body itself claims. `list_users` (platform-wide admin data)
+ *    is refused outright for scoped tokens; it is full-access-only.
+ *
+ * A request with no recognized token — full or scoped — is rejected.
+ * An env with neither var configured leaves the whole route 404'd by
+ * `mcpEnabled()` below, same as before.
  *
  * Connect from Claude Code:
  *   claude mcp add kebu --transport http --url https://<your-domain>/api/mcp \
@@ -17,7 +50,7 @@
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
 import { authRateLimit } from "@/lib/api-guard";
 import { sanitizeApiError } from "@/lib/sanitize-error";
@@ -37,15 +70,98 @@ function serviceClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-// ─── Auth ───────────────────────────────────────────────────────────────────
+// ─── Auth / per-caller scope ────────────────────────────────────────────────
 
-function authorized(req: NextRequest): boolean {
-  const token = process.env.MCP_BEARER_TOKEN;
-  if (!mcpEnabled() || !token || token.length < 32) return false;
+/** What a validated caller may touch. Never inferred from the request body. */
+export type McpScope = { kind: "full" } | { kind: "owner"; ownerId: string };
+
+type TokenConfig = { digest: Buffer; scope: McpScope };
+
+function sha256(input: string): Buffer {
+  return createHash("sha256").update(input).digest();
+}
+
+/** Parses MCP_SCOPED_TOKENS. Malformed entries are dropped, never widened. */
+function loadScopedTokenConfigs(): TokenConfig[] {
+  const raw = process.env.MCP_SCOPED_TOKENS;
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const configs: TokenConfig[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") continue;
+    const token = (entry as { token?: unknown }).token;
+    const ownerId = (entry as { owner_id?: unknown }).owner_id;
+    if (typeof token !== "string" || token.length < 32) continue;
+    if (typeof ownerId !== "string" || ownerId.length < 1) continue;
+    configs.push({ digest: sha256(`Bearer ${token}`), scope: { kind: "owner", ownerId } });
+  }
+  return configs;
+}
+
+function loadTokenConfigs(): TokenConfig[] {
+  const configs: TokenConfig[] = [];
+  const legacy = process.env.MCP_BEARER_TOKEN;
+  if (legacy && legacy.length >= 32) {
+    configs.push({ digest: sha256(`Bearer ${legacy}`), scope: { kind: "full" } });
+  }
+  configs.push(...loadScopedTokenConfigs());
+  return configs;
+}
+
+/** Returns the caller's scope, or null if unauthenticated/unrecognized. */
+function authorizedScope(req: NextRequest): McpScope | null {
+  if (!mcpEnabled()) return null;
+  const configs = loadTokenConfigs();
+  if (configs.length === 0) return null;
   const auth = req.headers.get("authorization") ?? "";
-  const expected = createHash("sha256").update(`Bearer ${token}`).digest();
-  const received = createHash("sha256").update(auth).digest();
-  return timingSafeEqual(expected, received);
+  const received = sha256(auth);
+  // Compare against every configured token with a constant-time check so a
+  // caller cannot use response-timing to learn which (if any) token prefix
+  // is close to matching. Every candidate is checked, none short-circuited.
+  let matched: McpScope | null = null;
+  for (const config of configs) {
+    if (config.digest.length === received.length && timingSafeEqual(config.digest, received)) {
+      matched = config.scope;
+    }
+  }
+  return matched;
+}
+
+// ─── Scoping enforcement (independent of Supabase RLS — the client below
+//     uses the service-role key and bypasses it entirely) ─────────────────
+
+class McpAuthorizationError extends Error {}
+
+/** Loads a project's owner_id and throws unless `scope` may act on it. */
+async function requireProjectScope(sb: SupabaseClient, projectId: string, scope: McpScope): Promise<void> {
+  if (scope.kind === "full") return;
+  const { data, error } = await sb.from("projects").select("owner_id").eq("id", projectId).single();
+  if (error || !data) throw new McpAuthorizationError("Project not found");
+  if (data.owner_id !== scope.ownerId) throw new McpAuthorizationError("Not authorized for this project");
+}
+
+/** Same as above, but resolves the project via a product/order/customer id. */
+async function requireProjectScopeVia(
+  sb: SupabaseClient,
+  table: "products" | "orders" | "customers",
+  rowId: string,
+  scope: McpScope
+): Promise<string> {
+  const { data, error } = await sb.from(table).select("project_id").eq("id", rowId).single();
+  if (error || !data?.project_id) throw new McpAuthorizationError(`${table.slice(0, -1)} not found`);
+  await requireProjectScope(sb, String(data.project_id), scope);
+  return String(data.project_id);
+}
+
+function requireOwnerScope(ownerId: string | null | undefined, scope: McpScope): void {
+  if (scope.kind === "full") return;
+  if (ownerId !== scope.ownerId) throw new McpAuthorizationError("Not authorized for this resource");
 }
 
 // ─── Tool definitions ────────────────────────────────────────────────────────
@@ -338,7 +454,7 @@ const TOOLS = [
 
 type Args = Record<string, unknown>;
 
-async function executeTool(name: string, args: Args): Promise<unknown> {
+async function executeTool(name: string, args: Args, scope: McpScope): Promise<unknown> {
   const sb = serviceClient();
   if (!sb) throw new Error("Database not configured — set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
 
@@ -351,7 +467,10 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
         .order("updated_at", { ascending: false })
         .limit(Number(args.limit ?? 50));
       if (args.project_type) q = q.eq("project_type", String(args.project_type));
-      if (args.owner_id) q = q.eq("owner_id", String(args.owner_id));
+      // A scoped token's owner_id always wins — a scoped caller can never
+      // widen its own view by passing a different owner_id in the request.
+      if (scope.kind === "owner") q = q.eq("owner_id", scope.ownerId);
+      else if (args.owner_id) q = q.eq("owner_id", String(args.owner_id));
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       return data;
@@ -364,10 +483,12 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
         .eq("id", String(args.project_id))
         .single();
       if (error) throw new Error(error.message);
+      requireOwnerScope(data?.owner_id as string | undefined, scope);
       return data;
     }
 
     case "update_project": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const { project_id, ...fields } = args;
       const { data, error } = await sb
         .from("projects")
@@ -381,6 +502,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Products ──────────────────────────────────────────────────────────
     case "list_products": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       let q = sb
         .from("products")
         .select("id, name, description, price_label, price_xof, category, image_url, in_stock, is_active, created_at")
@@ -394,6 +516,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "get_product": {
+      await requireProjectScopeVia(sb, "products", String(args.product_id), scope);
       const [product, variants] = await Promise.all([
         sb.from("products").select("*").eq("id", String(args.product_id)).single(),
         sb.from("product_variants").select("*").eq("product_id", String(args.product_id)).order("position"),
@@ -403,6 +526,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "create_product": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const { project_id, ...rest } = args;
       const { data, error } = await sb
         .from("products")
@@ -414,6 +538,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "update_product": {
+      await requireProjectScopeVia(sb, "products", String(args.product_id), scope);
       const { product_id, ...fields } = args;
       const { data, error } = await sb
         .from("products")
@@ -426,6 +551,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "delete_product": {
+      await requireProjectScopeVia(sb, "products", String(args.product_id), scope);
       const { error } = await sb.from("products").delete().eq("id", String(args.product_id));
       if (error) throw new Error(error.message);
       return { deleted: true, product_id: args.product_id };
@@ -433,6 +559,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Orders ────────────────────────────────────────────────────────────
     case "list_orders": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       let q = sb
         .from("orders")
         .select(
@@ -449,6 +576,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "get_order": {
+      await requireProjectScopeVia(sb, "orders", String(args.order_id), scope);
       const [order, items] = await Promise.all([
         sb.from("orders").select("*").eq("id", String(args.order_id)).single(),
         sb.from("order_items").select("*").eq("order_id", String(args.order_id)),
@@ -458,6 +586,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "update_order_status": {
+      await requireProjectScopeVia(sb, "orders", String(args.order_id), scope);
       const updates: Record<string, unknown> = {
         status: String(args.status),
         updated_at: new Date().toISOString(),
@@ -477,6 +606,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Customers ─────────────────────────────────────────────────────────
     case "list_customers": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       let q = sb
         .from("customers")
         .select("id, name, phone, email, order_count, total_spent_xof, created_at")
@@ -492,6 +622,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "get_customer": {
+      await requireProjectScopeVia(sb, "customers", String(args.customer_id), scope);
       const [customer, orders] = await Promise.all([
         sb.from("customers").select("*").eq("id", String(args.customer_id)).single(),
         sb
@@ -507,6 +638,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Analytics ─────────────────────────────────────────────────────────
     case "get_analytics": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const days = Number(args.days ?? 30);
       const since = new Date(Date.now() - days * 86_400_000).toISOString();
       const { data: orders, error } = await sb
@@ -540,7 +672,8 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
         .select("id, name, category, city, country, phone, owner_id, created_at")
         .order("created_at", { ascending: false })
         .limit(Number(args.limit ?? 50));
-      if (args.owner_id) q = q.eq("owner_id", String(args.owner_id));
+      if (scope.kind === "owner") q = q.eq("owner_id", scope.ownerId);
+      else if (args.owner_id) q = q.eq("owner_id", String(args.owner_id));
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       return data;
@@ -553,10 +686,18 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
         .eq("id", String(args.business_id))
         .single();
       if (error) throw new Error(error.message);
+      requireOwnerScope(data?.owner_id as string | undefined, scope);
       return data;
     }
 
     case "update_business": {
+      const { data: existing, error: lookupError } = await sb
+        .from("businesses")
+        .select("owner_id")
+        .eq("id", String(args.business_id))
+        .single();
+      if (lookupError || !existing) throw new Error(lookupError?.message ?? "Business not found");
+      requireOwnerScope(existing.owner_id as string | undefined, scope);
       const { business_id, ...fields } = args;
       const { data, error } = await sb
         .from("businesses")
@@ -570,6 +711,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Subscribers ───────────────────────────────────────────────────────
     case "list_subscribers": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const { data, error } = await sb
         .from("newsletter_subscribers")
         .select("id, email, phone, source, created_at")
@@ -582,6 +724,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Discounts ─────────────────────────────────────────────────────────
     case "list_discounts": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const { data, error } = await sb
         .from("discounts")
         .select("*")
@@ -592,6 +735,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
     }
 
     case "create_discount": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       const { data, error } = await sb
         .from("discounts")
         .insert({
@@ -610,6 +754,7 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
 
     // ── Builder sections ──────────────────────────────────────────────────
     case "list_sections": {
+      await requireProjectScope(sb, String(args.project_id), scope);
       let q = sb
         .from("sections")
         .select("id, type, props, position, page_id, created_at")
@@ -621,8 +766,12 @@ async function executeTool(name: string, args: Args): Promise<unknown> {
       return data;
     }
 
-    // ── Users (admin) ─────────────────────────────────────────────────────
+    // ── Users (admin — full-access tokens only; never exposed to a scoped
+    //    per-caller token, since it spans every tenant on the platform) ───
     case "list_users": {
+      if (scope.kind !== "full") {
+        throw new McpAuthorizationError("list_users requires a full-access token");
+      }
       const q = sb.auth.admin.listUsers();
       const { data, error } = await q;
       if (error) throw new Error((error as { message: string }).message);
@@ -681,9 +830,13 @@ export async function GET() {
     {
       name: "kebu",
       version: "1.0.0",
-      description: "Kebu MCP server — full read/write access to shops, products, orders, customers, analytics, and more.",
+      description: "Kebu MCP server — read/write access to shops, products, orders, customers, analytics, and more.",
       protocolVersion: "2024-11-05",
-      auth: "Bearer token required (Authorization: Bearer <MCP_BEARER_TOKEN>)",
+      auth:
+        "Bearer token required. MCP_BEARER_TOKEN = full-access (one trusted operator only). " +
+        "MCP_SCOPED_TOKENS = per-owner scoped tokens (the correct choice for any new caller, " +
+        "including any future AI-model-driven MCP traffic) — each token's data access is " +
+        "restricted server-side to exactly one owner_id, regardless of what the request asks for.",
       tools: TOOLS.map((t) => ({ name: t.name, description: t.description })),
       connect: {
         claude_code: "claude mcp add kebu --transport http --url <YOUR_DOMAIN>/api/mcp --header 'Authorization: Bearer <TOKEN>'",
@@ -708,8 +861,9 @@ export async function POST(req: NextRequest) {
   }
   const limited = authRateLimit(req);
   if (limited) return limited;
-  if (!authorized(req)) {
-    return err(null, -32001, "Unauthorized — set Authorization: Bearer <MCP_BEARER_TOKEN>");
+  const scope = authorizedScope(req);
+  if (!scope) {
+    return err(null, -32001, "Unauthorized — set Authorization: Bearer <token from MCP_BEARER_TOKEN or MCP_SCOPED_TOKENS>");
   }
 
   let body: { id?: unknown; method?: unknown; params?: unknown };
@@ -745,7 +899,7 @@ export async function POST(req: NextRequest) {
         const toolArgs = (p.arguments ?? {}) as Args;
         if (!toolName) return err(id, -32602, "Missing tool name");
 
-        const result = await executeTool(toolName, toolArgs);
+        const result = await executeTool(toolName, toolArgs, scope);
         return ok(id, {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         });
@@ -761,6 +915,13 @@ export async function POST(req: NextRequest) {
         return err(id, -32601, `Method not found: ${String(method)}`);
     }
   } catch (e) {
+    // A scope violation is reported plainly (it is never a leak — the
+    // message never includes the other tenant's data), not sanitized into
+    // a generic internal error, so a legitimate caller can tell "your
+    // token can't do that" apart from "the server broke."
+    if (e instanceof McpAuthorizationError) {
+      return err(id, -32001, e.message);
+    }
     const msg = sanitizeApiError(e instanceof Error ? e.message : undefined, "Internal error");
     return err(id, -32603, msg);
   }

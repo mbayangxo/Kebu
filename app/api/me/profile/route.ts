@@ -15,7 +15,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("user_profiles")
-    .select("id, name, email, avatar_url, residence_country, business_stage, onboarding_complete")
+    .select("id, name, email, avatar_url, residence_country, business_stage, onboarding_complete, ai_enabled")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -78,6 +78,7 @@ export async function PATCH(req: Request) {
   if (parsed.data.name !== undefined) patch.name = parsed.data.name;
   if (parsed.data.residenceCountry !== undefined) patch.residence_country = parsed.data.residenceCountry;
   if (parsed.data.businessStage !== undefined) patch.business_stage = parsed.data.businessStage;
+  if (parsed.data.aiEnabled !== undefined) patch.ai_enabled = parsed.data.aiEnabled;
 
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "No fields to update." }, { status: 400 });
@@ -87,12 +88,18 @@ export async function PATCH(req: Request) {
     .from("user_profiles")
     .update(patch)
     .eq("id", user.id)
-    .select("id, name, email, avatar_url, residence_country, business_stage, onboarding_complete")
+    .select("id, name, email, avatar_url, residence_country, business_stage, onboarding_complete, ai_enabled")
     .single();
 
   if (error) {
     return NextResponse.json(
-      { error: error.message.includes("avatar_url") ? "Apply migration 025." : "Could not save profile." },
+      {
+        error: error.message.includes("avatar_url")
+          ? "Apply migration 025."
+          : error.message.includes("ai_enabled")
+            ? "Apply migration 20261230010000."
+            : "Could not save profile.",
+      },
       { status: 500 },
     );
   }

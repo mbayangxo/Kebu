@@ -13,6 +13,7 @@ vi.mock("@/lib/billing/ai-metering", () => ({ assertAiGenerationAllowance: h.met
 vi.mock("@/lib/create/ensure-templates", () => ({ ensureTemplatesSeeded: h.seed }));
 vi.mock("@/lib/billing/subscriptions", () => ({ templateRequiresPurchase: vi.fn(), userOwnsTemplate: vi.fn() }));
 vi.mock("@/lib/create/ai-generate", async (original) => ({ ...await original<typeof import("@/lib/create/ai-generate")>(), generateWebsiteWithAi: h.generate, websiteAiConfigured: h.configured }));
+vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller: async () => ({ enabled: true }) }));
 import { POST } from "@/app/api/projects/create-website/route";
 import { buildStructuredSiteFromBrief } from "@/lib/create/ai-generate";
 import { createWebsiteBriefSchema } from "@/lib/create/website-schema";

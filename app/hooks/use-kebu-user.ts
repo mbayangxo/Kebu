@@ -15,6 +15,7 @@ function profileFromAuthUser(user: User): MeProfile {
     residenceCountry: null,
     businessStage: null,
     onboardingComplete: false,
+    aiEnabled: true,
     afriqueId: null,
   };
 }

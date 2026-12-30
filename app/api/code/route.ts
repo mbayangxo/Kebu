@@ -7,6 +7,7 @@ import { checkoutApprovalKey, issueCheckoutApproval } from "@/lib/kebu-code/chec
 import { aiRateLimit } from "@/lib/api-guard";
 import { loadPublicDeployment } from "@/lib/create/public-site-loader";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 import { actionSchema, filesSchema, proposalSchema, saveSnapshot, starterFiles, workspaceSchema } from "@/lib/kebu-code/workspace";
 
 export const dynamic = "force-dynamic";
@@ -160,6 +161,8 @@ export async function POST(req:NextRequest){
   if(action.action==="propose"){
     const limited=aiRateLimit(req);if(limited)return limited;
     if(!yandeConfigured())return error("Yande is not available here. You can still edit, preview, and export source.",503);
+    const aiStatus=await isAiEnabledForCaller({supabase:db,userId:user.id,projectId:current.store_project_id});
+    if(!aiStatus.enabled)return error("AI is turned off. You can still edit, preview, and export source.",403);
     let store:null|{url:string;subdomain:string}=null;
     if(action.store){
       const deployment=await loadPublicDeployment(action.store);

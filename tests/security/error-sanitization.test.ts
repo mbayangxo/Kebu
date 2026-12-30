@@ -169,6 +169,13 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
         "passed only to the local knownWalletRefundMessage() helper, which maps the raw RPC error to one of a few fixed safe strings (or undefined) and never returns the raw message",
     },
   ],
+  "app/api/yande/assist/route.ts": [
+    {
+      line: 62,
+      reason:
+        "e.message here is only ever AiDisabledError's own fixed, static message (\"AI is turned off for your account...\"), written by this codebase, never a raw DB/provider error — safe by construction",
+    },
+  ],
   "app/api/mcp/route.ts": (() => {
     // Every `if (error) throw new Error(error.message);` in this file
     // re-throws into the single top-level catch at the bottom of POST(),
@@ -178,9 +185,22 @@ const ALLOWLIST: Record<string, { line: number; reason: string }[]> = {
     // raw message never reaches the client unsanitized.
     const reason =
       "re-thrown into this file's single top-level catch, which already runs the message through sanitizeApiError before it reaches the client (see the `const msg = sanitizeApiError(...)` line)";
-    return [
-      356, 366, 378, 392, 401, 412, 424, 430, 447, 456, 474, 490, 504, 517, 545, 555, 567, 579, 590, 607, 620, 628,
+    const rethrowLines = [
+      475, 485, 499, 514, 524, 536, 549, 556, 574, 584, 603, 620, 635, 649, 678, 688, 708, 721, 733, 751, 765, 777,
     ].map((line) => ({ line, reason }));
+    return [
+      ...rethrowLines,
+      {
+        line: 699,
+        reason:
+          "lookupError?.message is used only as the fallback operand of `??`, never itself returned — the literal \"Business not found\" (or the re-thrown Supabase error, covered by the rethrowLines reason above) is what the top-level catch's sanitizeApiError(...) call actually sees",
+      },
+      {
+        line: 923,
+        reason:
+          "e.message here is an AiAuthorizationError/McpAuthorizationError's own message, which is always one of this file's own fixed, static strings (e.g. \"Not authorized for this project\") written by this route's own code, never a raw DB/provider error — safe by construction, deliberately returned unsanitized so a legitimate scoped caller can tell \"your token can't do that\" apart from a generic internal error",
+      },
+    ];
   })(),
 };
 

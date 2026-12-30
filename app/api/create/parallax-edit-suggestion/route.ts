@@ -5,6 +5,7 @@ import { builderRateLimit } from "@/lib/api-guard";
 import { nativeParallaxSchema } from "@/lib/creative-core";
 import { buildParallaxEditSystemPrompt, parallaxEditPatchSchema } from "@/lib/yande/parallax-edit";
 import { yandeConfigured, yandeStructured } from "@/lib/yande/gateway";
+import { isAiEnabledForCaller } from "@/lib/yande/ai-independence";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,12 @@ export async function POST(req: Request) {
 
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
-  const { user } = auth;
+  const { supabase, user } = auth;
+
+  const aiStatus = await isAiEnabledForCaller({ supabase, userId: user.id });
+  if (!aiStatus.enabled) {
+    return NextResponse.json({ error: "AI is turned off for your account." }, { status: 403 });
+  }
 
   let body: unknown;
   try {

@@ -5,6 +5,7 @@ import { formatProfileForYande } from "@/lib/account/kebu-personalization";
 import { createClient } from "@/lib/supabase/server";
 import { aiRateLimit, clamp } from "@/lib/api-guard";
 import { yandeChat, yandeConfigured } from "@/lib/yande/gateway";
+import { AiDisabledError, assertAiEnabled } from "@/lib/yande/ai-independence";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,15 @@ export async function POST(req: NextRequest) {
 
   if (!user) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  try {
+    await assertAiEnabled({ supabase, userId: user.id });
+  } catch (e) {
+    if (e instanceof AiDisabledError) {
+      return NextResponse.json({ error: e.message, code: "AI_DISABLED" }, { status: 403 });
+    }
+    throw e;
   }
 
   let context = "";
