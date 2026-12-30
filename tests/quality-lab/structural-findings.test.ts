@@ -1,53 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
-vi.mock("server-only", () => ({}));
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import { QUALITY_LAB_SCORES } from "@/lib/quality-lab/scores";
 import {
   MOCK_ASTRA_INDEPENDENT_BRIEF_1,
   MOCK_ASTRA_THROUGH_KEBU_BRIEF_1,
 } from "@/lib/quality-lab/runs/astra-mock-fixtures";
-
-/**
- * This test file's job is narrow: mechanically verify the Quality Lab's own concrete claims
- * (docs/KEBU_CREATIVE_QUALITY_LAB.md) rather than let them stand only as prose. It does NOT
- * import the real D32 schemas — work/d32-creative-director-yande-access is still unmerged and
- * out of this branch's scope per this task's own instruction — so the two schemas below are a
- * hand-copied MIRROR of lib/yande/parallax-edit.ts and lib/yande/motion-edit.ts as they stood at
- * commit 7852d2a63040d7702fcff9e3a72eeae79af1d1e1 on that branch (read via `git show`, 2026-12-29).
- * TODO once D32 lands on canonical: delete this mirror and import the real
- * `parallaxEditPatchSchema`/`motionEditPatchSchema` directly instead.
- */
-const MIRROR_parallaxEditPatchSchema = z.object({
-  enabled: z.boolean().optional(),
-  axis: z.enum(["x", "y", "both"]).optional(),
-  xSpeed: z.number().min(-3).max(3).optional(),
-  ySpeed: z.number().min(-3).max(3).optional(),
-  xDistancePx: z.number().min(0).max(2000).optional(),
-  yDistancePx: z.number().min(0).max(2000).optional(),
-  easing: z.enum(["linear", "smooth", "in", "out", "hold", "in-out-quad"]).optional(),
-  pinEnabled: z.boolean().optional(),
-  pinStartOffsetPx: z.number().min(-2000).max(2000).optional(),
-  pinDurationPx: z.number().min(100).max(20000).optional(),
-  pinRelease: z.enum(["snap", "fade"]).optional(),
-  scroll: z.boolean().optional(),
-  mouseEnabled: z.boolean().optional(),
-  mouseStrength: z.number().min(0).max(1).optional(),
-  touchEnabled: z.boolean().optional(),
-  touchStrength: z.number().min(0).max(1).optional(),
-  reducedMotion: z.enum(["disable", "static", "fade"]).optional(),
-});
-
-const MIRROR_motionEditPatchSchema = z.object({
-  preset: z.enum(["fade", "rise", "slide-left", "slide-right", "zoom", "spin", "float", "bob"]).optional(),
-  trigger: z.enum(["load", "enter"]).optional(),
-  duration: z.number().int().min(50).max(20000).optional(),
-  delay: z.number().int().min(0).max(5000).optional(),
-  distance: z.number().finite().min(0).max(200).optional(),
-  easing: z.enum(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]).optional(),
-  enabled: z.boolean().optional(),
-});
+// D32 landed on canonical (merge 48849ace) while this lab was being built — re-pointed to import
+// the REAL schemas directly, per this task's own instruction to check and re-point. These two
+// lines replace what was originally a hand-copied mirror of the same two files.
+import { parallaxEditPatchSchema as MIRROR_parallaxEditPatchSchema } from "@/lib/yande/parallax-edit";
+import { motionEditPatchSchema as MIRROR_motionEditPatchSchema } from "@/lib/yande/motion-edit";
 
 /** Geometry/position fields this lab's own research confirms are NEVER patchable through any D32 tool (parallax-edit.ts/canvas-edit.ts/motion-edit.ts all explicitly exclude moving or resizing the element itself). */
 const FORBIDDEN_GEOMETRY_FIELDS = ["x", "y", "width", "height", "left", "top", "position", "transform"];

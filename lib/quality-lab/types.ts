@@ -12,7 +12,10 @@
  *                               with no Kebu tool constraints at all.
  *   - "claude_through_kebu"   — REAL this round: Claude (this agent) producing output expressed
  *                               ONLY as real D32 tool calls (capability + patch), against the
- *                               real schemas read from work/d32-creative-director-yande-access.
+ *                               real schemas in lib/yande/*-edit.ts (originally read read-only
+ *                               from work/d32-creative-director-yande-access before that branch
+ *                               merged into canonical mid-round; re-pointed to the real, now-
+ *                               merged files — see tests/quality-lab/structural-findings.test.ts).
  *   - "astra_independent"     — MOCKED. No OPENAI_API_KEY exists in this sandbox (confirmed,
  *                               `env | grep -i OPENAI` empty) — this is a structural placeholder
  *                               only, never reported as a real Astra output.
