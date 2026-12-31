@@ -16,6 +16,7 @@ import { AmbientMotionFixture } from "./ambient-motion-fixture";
 import { MaylecorBiographyFixture } from "./maylecor-biography-fixture";
 import { MaylecorHeroCopyPanelFixture } from "./maylecor-hero-copy-panel-fixture";
 import { MaylecorDecorativeCutoutsFixture } from "./maylecor-decorative-cutouts-fixture";
+import { MaylecorTornQuoteVideoFixture } from "./maylecor-torn-quote-video-fixture";
 import { LegallyBlondeDecompositionFixture } from "./legally-blonde-decomposition-fixture";
 import { KdirectionFlightFixture } from "./kdirection-flight-fixture";
 import { OuestHouseFixture } from "./ouest-house-fixture";
@@ -77,6 +78,9 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <MaylecorDecorativeCutoutsFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <MaylecorTornQuoteVideoFixture />
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <KdirectionFlightFixture />
