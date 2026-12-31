@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error: uploadErr.message.includes("Bucket")
-            ? "Apply migration 023 for uploads."
+            ? "Apply migration 20261230200000_site_assets_bucket_restore for uploads."
             : "Photo upload failed.",
         },
         { status: 500 },
