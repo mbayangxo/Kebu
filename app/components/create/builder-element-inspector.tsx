@@ -7,6 +7,8 @@ import type { BuilderElementSelection } from "@/lib/create/builder-selection";
 import { SectionPhotoField } from "@/app/components/create/section-photo-field";
 import { OutlineStyleInspector } from "@/app/components/create/outline-style-inspector";
 import type { OutlineStyle } from "@/lib/create/outline-style";
+import { DuotoneStyleInspector } from "@/app/components/create/duotone-style-inspector";
+import type { DuotoneStyle } from "@/lib/create/duotone-style";
 import { PanelSection } from "@/app/components/create/builder-panel-section";
 import { GalaxyBadge, GalaxyButton, GalaxyInspectorCard } from "@/app/components/galaxy/editor-primitives";
 import { BUILDER_FONT_OPTIONS, BUILDER_FONT_WEIGHT_OPTIONS } from "@/lib/create/builder-fonts";
@@ -288,6 +290,16 @@ export function BuilderElementInspector({
                       onPatch({ extraCutouts: next });
                     }}
                   />
+                  {current.kind !== "text" ? (
+                    <DuotoneStyleInspector
+                      value={current.duotone as DuotoneStyle | undefined}
+                      onChange={(duotone) => {
+                        const next = [...extras];
+                        next[index] = { ...current, duotone };
+                        onPatch({ extraCutouts: next });
+                      }}
+                    />
+                  ) : null}
                   <button
                     type="button"
                     className="min-h-9 w-full rounded-lg border border-red-100 bg-white px-3 py-2 text-[10px] font-semibold text-red-700"

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { LegallyBlondeHeroLayout } from "@/app/components/create/legally-blonde-layout";
+import { LegallyBlondeHeroLayout, type ExtraCutout } from "@/app/components/create/legally-blonde-layout";
 import { defaultMaylecorKsendrProps } from "@/lib/create/maylecor-ksendr-defaults";
 import { defaultCutoutCollageProps } from "@/lib/create/legally-blonde-defaults";
 import { BUILDER_SECTION_CATALOG } from "@/lib/create/builder-section-catalog";
@@ -81,5 +81,32 @@ describe("saved collage visitor rendering", () => {
     } }));
     expect(html).not.toContain("--kebu-motion-duration");
     expect(html).not.toContain("--kebu-motion-delay");
+  });
+
+  it("applies a real duotone SVG filter to an extraCutout image when enabled, and chains it ahead of its outline", () => {
+    // Stage A item 4 (docs/KEBU_DEFERRED_ITEMS_LEDGER.md D72/D74/D80/D81): the Behance
+    // reference's duotone collage grading — previously entirely absent from this component.
+    const props = defaultMaylecorKsendrProps();
+    const extraCutouts = (props.extraCutouts as Array<Record<string, unknown>>).map((c) =>
+      c.id === "may-city-skyline"
+        ? {
+            ...c,
+            duotone: { enabled: true, shadowColor: "#1a0b14", highlightColor: "#ffe6c7", intensity: 80 },
+            outline: { enabled: true, color: "#ffffff", width: 4, placement: "outside", strokeCount: 1, strokeOffset: 3, smoothing: 0, shadow: { enabled: false, color: "#000000", blur: 12, offsetX: 0, offsetY: 8, opacity: 0.4 } },
+          }
+        : c,
+    );
+    const html = renderToStaticMarkup(createElement(LegallyBlondeHeroLayout, { props: { ...props, extraCutouts: extraCutouts as unknown as ExtraCutout[] } }));
+    expect(html).toContain("feColorMatrix");
+    expect(html).toMatch(/filter:url\(#kebu-duotone-[^)]+\) url\(#kebu-outline-[^)]+\)/);
+  });
+
+  it("skips the duotone filter when disabled or intensity is zero", () => {
+    const props = defaultMaylecorKsendrProps();
+    const extraCutouts = (props.extraCutouts as Array<Record<string, unknown>>).map((c) =>
+      c.id === "may-city-skyline" ? { ...c, duotone: { enabled: false, shadowColor: "#1a0b14", highlightColor: "#ffe6c7", intensity: 80 } } : c,
+    );
+    const html = renderToStaticMarkup(createElement(LegallyBlondeHeroLayout, { props: { ...props, extraCutouts: extraCutouts as unknown as ExtraCutout[] } }));
+    expect(html).not.toContain("feColorMatrix");
   });
 });

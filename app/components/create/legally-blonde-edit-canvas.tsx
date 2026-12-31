@@ -4,7 +4,9 @@ import { collageVideosSchema } from "@/lib/create/collage-video";
 import { CollageTextLayer } from "./collage-text-layer";
 import type { CollageText } from "@/lib/create/collage-text";
 import type { OutlineStyle } from "@/lib/create/outline-style";
-import { useSilhouetteOutlineFilter, outlineFilterStyle } from "./silhouette-outline";
+import { useSilhouetteOutlineFilter } from "./silhouette-outline";
+import { useDuotoneFilter, combinedCutoutFilterStyle } from "./duotone-filter";
+import type { DuotoneStyle } from "@/lib/create/duotone-style";
 // Real, previously-undiscovered bug (found verifying item 2 of the Stage A open list via a
 // real browser, not assumed): this file builds `layerMotionClass`'s "kebu-object-motion-*"
 // class names (via CutoutChip's `motion` prop) but never imported the stylesheet that defines
@@ -754,6 +756,7 @@ export function LegallyBlondeEditCanvas({
                 crop={crops[cut.id] ?? 0}
                 onSnapGuide={setSnapGuide}
                 outline={cut.outline}
+                duotone={cut.duotone}
               />
             );
           })}
@@ -940,6 +943,7 @@ function CutoutChip({
   onHide,
   onSnapGuide,
   outline,
+  duotone,
 }: {
   editable?: boolean;
   slot: EditableCutoutSlot;
@@ -1003,10 +1007,12 @@ function CutoutChip({
   onHide?: () => void;
   onSnapGuide?: (guide: { x: boolean; y: boolean }) => void;
   outline?: OutlineStyle;
+  duotone?: DuotoneStyle;
 }) {
   const moved = useRef(false);
   const sourceRef = useRef<HTMLDivElement>(null);
   const { filterId: outlineFilterId, defs: outlineDefs } = useSilhouetteOutlineFilter(outline);
+  const { filterId: duotoneFilterId, defs: duotoneDefs } = useDuotoneFilter(duotone);
   const frameRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<HTMLElement | null>(null);
@@ -1377,13 +1383,14 @@ function CutoutChip({
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {duotoneDefs}
             {outlineDefs}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slot.src}
               alt={slot.label}
               className="pointer-events-none absolute max-w-none select-none"
-              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...outlineFilterStyle(outlineFilterId) }}
+              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...combinedCutoutFilterStyle(duotoneFilterId, outlineFilterId) }}
               draggable={false}
             />
           </div>
