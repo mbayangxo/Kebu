@@ -48,6 +48,13 @@ export function OutlineStyleInspector({ value, onChange }: { value: OutlineStyle
               </label>
             ) : null}
             <label className="block">
+              Stroke pattern
+              <select aria-label="Outline stroke pattern" className="mt-1 w-full rounded border p-2" value={style.pattern} onChange={(e) => patch({ pattern: e.target.value as OutlineStyle["pattern"] })}>
+                <option value="solid">Solid</option>
+                <option value="zigzag">Zigzag</option>
+              </select>
+            </label>
+            <label className="block">
               Contour smoothing
               <input aria-label="Contour smoothing" type="number" min={0} max={6} className="mt-1 w-full rounded border p-2" value={style.smoothing} onChange={(e) => patch({ smoothing: Math.max(0, Math.min(6, Number(e.target.value))) })} />
             </label>

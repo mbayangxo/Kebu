@@ -18,6 +18,10 @@ export const collageTextFields = z.object({
    * renderer must simply skip this for a `kind:"text"` entry; see duotone-style.ts. */
   duotone: duotoneStyleSchema.optional(),
   textAlign: z.enum(["left", "center", "right"]).optional(),
+  /** Real non-rectangular cutout-sticker frame shape (owner, 2026-12-31: "make the edges able
+   * to be different shapes so it looks nice and artistic" — not a flat rectangular crop line).
+   * Image-only, like `duotone` above; a renderer must skip this for a `kind:"text"` entry. */
+  frameShape: z.enum(["rect", "torn", "scallop", "blob"]).optional(),
 });
 export type CollageText = z.infer<typeof collageTextFields> & {
   id: string; src: string; topPct: number; leftPct: number; widthPct: number;

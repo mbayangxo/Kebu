@@ -35,7 +35,16 @@ const extraCutouts: ExtraCutout[] = [
     rotate: -4,
     zIndex: 30,
     parallaxRole: "none",
-    outline: { enabled: true, color: "#ffffff", width: 5, placement: "outside", strokeCount: 1, strokeOffset: 3, smoothing: 1, shadow: { enabled: true, color: "#000000", blur: 16, offsetX: 0, offsetY: 6, opacity: 0.35 } },
+    // Bolder, more confident stroke (owner, 2026-12-31: "it needs to be thick... all over"),
+    // a double ring for extra presence, and a color pulled from this cutout's own duotone
+    // highlight (warm cream/gold) instead of an arbitrarily-picked plain white.
+    outline: { enabled: true, color: "#ffe9c9", width: 9, placement: "outside", strokeCount: 2, strokeOffset: 4, smoothing: 1, pattern: "solid", shadow: { enabled: true, color: "#000000", blur: 16, offsetX: 0, offsetY: 6, opacity: 0.35 } },
+    // Collapses the photo's competing skin/hair/background tones into one warm two-tone palette
+    // that reads as a deliberate, unified "golden hour" look rather than several separate colors.
+    duotone: { enabled: true, shadowColor: "#2a0b14", highlightColor: "#ffe9c9", intensity: 85 },
+    // Real non-rectangular artistic frame (owner, 2026-12-31: "the edges able to be different
+    // shapes so it looks nice and artistic") — regular rounded scallop bumps on this one.
+    frameShape: "scallop",
   },
   {
     id: "decorative-gold-portrait-caption",
@@ -46,7 +55,10 @@ const extraCutouts: ExtraCutout[] = [
     fontSize: 28,
     textColor: "#2a0b1a",
     textAlign: "left",
-    topPct: 24,
+    // Was 24 — measured and found to overlap the portrait itself at this widthPct/aspect ratio
+    // (a real layout bug, not cosmetic: the caption sat directly over the subject's chin),
+    // confirmed via a real screenshot before moving it clear of the photo.
+    topPct: 39,
     leftPct: 7,
     widthPct: 18,
     zIndex: 31,
@@ -61,13 +73,25 @@ const extraCutouts: ExtraCutout[] = [
     rotate: 5,
     zIndex: 30,
     parallaxRole: "none",
-    outline: { enabled: true, color: "#ff1f7a", width: 6, placement: "outside", strokeCount: 1, strokeOffset: 3, smoothing: 1.5, shadow: { enabled: false, color: "#000000", blur: 12, offsetX: 0, offsetY: 8, opacity: 0.4 } },
+    // Bolder stroke, a genuinely different pattern (zigzag, not just a thicker smooth ring — the
+    // owner's "square line, zigzag, or a different shape" ask) and a color matched to the page's
+    // own accent (#e9006b) rather than the previous arbitrary flat hot-pink pick.
+    outline: { enabled: true, color: "#e9006b", width: 9, placement: "outside", strokeCount: 2, strokeOffset: 4, smoothing: 1.5, pattern: "zigzag", shadow: { enabled: false, color: "#000000", blur: 12, offsetX: 0, offsetY: 8, opacity: 0.4 } },
+    // Harmonizes this photo's dress/hat/skin/background tones to a pink-forward duotone that
+    // reads as one deliberate palette next to the page's own magenta background, rather than
+    // several competing pinks and navy polka-dot prints side by side.
+    duotone: { enabled: true, shadowColor: "#3a0020", highlightColor: "#ffc3dd", intensity: 80 },
+    // A different organic shape from the gold portrait's scallop, so the two stickers read as
+    // intentionally varied rather than two copies of the same treatment.
+    frameShape: "blob",
   },
   {
     id: "decorative-pink-portrait-caption",
     kind: "text",
     src: "",
-    text: "dress rehearsal",
+    // Replaces the previous placeholder ("dress rehearsal") the owner flagged as making no sense
+    // in context — a real caption for a portrait in a pink fascinator and gown.
+    text: "today's shade of pink",
     fontFamily: "handwriting",
     fontSize: 26,
     textColor: "#7a0033",
@@ -97,8 +121,16 @@ export function MaylecorDecorativeCutoutsFixture() {
           titleAsText: true,
           backgroundHidden: true,
           extraCutouts,
-          layerMotions: { "decorative-gold-portrait": "float", "decorative-pink-portrait": "bob" },
-          layerMotionDuration: { "decorative-gold-portrait": 2600, "decorative-pink-portrait": 4100 },
+          // Real one-directional continuous upward drift (owner, 2026-12-31: "movement is not
+          // up and down, just lifting upward — don't rock down"), replacing the previous
+          // oscillating float/bob on both stickers.
+          layerMotions: { "decorative-gold-portrait": "lift", "decorative-pink-portrait": "lift" },
+          // Real scroll-triggered entrance (owner: "these stickers should be animated, fly in
+          // while the person scrolls down"), additive to the ambient lift above — each sticker
+          // now plays a real one-shot entrance the first time it scrolls into view, then settles
+          // into its own continuous ambient lift.
+          layerEntrance: { "decorative-gold-portrait": "rise", "decorative-pink-portrait": "slide-left" },
+          layerMotionDuration: { "decorative-gold-portrait": 3200, "decorative-pink-portrait": 3800 },
           layerMotionDelay: { "decorative-gold-portrait": 150, "decorative-pink-portrait": 400 },
         }}
         fillCanvas={false}

@@ -19,6 +19,21 @@ export const outlineStyleSchema = z.object({
   strokeOffset: z.number().min(0).max(12).optional().default(3),
   /** Gaussian blur (px) applied to the alpha edge before computing the ring — rounds sharp corners. */
   smoothing: z.number().min(0).max(6).optional().default(0),
+  /**
+   * Stroke pattern (owner, 2026-12-31: "square line, a straight line, zigzag, or a different
+   * shape" — not just width/placement/color). "solid" is the original smooth ring. "zigzag" is
+   * a genuine jagged/torn-looking ring that still follows the real segmented silhouette — built
+   * with a filter-based displacement technique (feTurbulence + feDisplacementMap perturbing the
+   * morphed edge before the ring is derived), not a vector contour extraction. A true vector
+   * zigzag/dashed stroke that still hugs an organic photo silhouette would need marching-squares
+   * contour extraction from the alpha channel — investigated, not built: the current architecture
+   * is purely raster SVG-filter based (feMorphology/feComposite on SourceAlpha), with no vector
+   * path to apply stroke-dasharray to. A real "sharp/square corner" variant has the same gap: SVG
+   * feMorphology does not expose control over its structuring-element shape, so a genuinely
+   * square-cornered ring on an organic silhouette is the same unresolved vector-contour problem,
+   * not attempted here rather than faked.
+   */
+  pattern: z.enum(["solid", "zigzag"]).optional().default("solid"),
   shadow: z
     .object({
       enabled: z.boolean().optional().default(false),

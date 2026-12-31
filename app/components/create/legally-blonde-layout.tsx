@@ -1,6 +1,8 @@
 "use client";
 import type { CollageVideo } from "@/lib/create/collage-video";
 import type { CollageText } from "@/lib/create/collage-text";
+import type { OutlineStyle } from "@/lib/create/outline-style";
+import type { DuotoneStyle } from "@/lib/create/duotone-style";
 
 import { LegallyBlondeEditCanvas } from "./legally-blonde-edit-canvas";
 import { SiteThemeFonts } from "./site-theme-fonts";
@@ -82,6 +84,8 @@ export type LegallyBlondeHeroProps = {
   layerFrameFit?: Record<string, "cover" | "contain" | "fill">;
   layerCrop?: Record<string, number>;
   layerMotions?: Record<string, LayerMotion>;
+  /** Real scroll-triggered entrance, additive to the ambient `layerMotions` above. */
+  layerEntrance?: Record<string, LayerMotion>;
   layerMotionDuration?: Record<string, number>;
   layerMotionDelay?: Record<string, number>;
   layerLinks?: Record<string, string>;
@@ -89,6 +93,11 @@ export type LegallyBlondeHeroProps = {
   layerZIndex?: Record<string, number>;
   layerOpacity?: Record<string, number>;
   layerRotation?: Record<string, number>;
+  /** Real outline/duotone/frame-shape for BUILT-IN cutout slots (extraCutouts carry their own
+   * embedded fields instead — see ExtraCutout above). */
+  layerOutline?: Record<string, OutlineStyle>;
+  layerDuotone?: Record<string, DuotoneStyle>;
+  layerFrameShape?: Record<string, "rect" | "torn" | "scallop" | "blob">;
   lockedLayers?: string[];
   hiddenLayers?: string[];
   /** When true, hero shows solid accent color — no photo background. */

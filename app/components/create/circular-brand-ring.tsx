@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 
 /** Text around a circle (like the Russian spinning logo), using your English name. */
 export function CircularBrandRing({
@@ -63,8 +63,18 @@ export const LAYER_MOTION_OPTIONS = [
   "bob",
   "pulse",
   "spin",
+  "lift",
 ] as const;
 export type LayerMotion = (typeof LAYER_MOTION_OPTIONS)[number];
+
+/** Continuous, looping presets with no end state — played unconditionally once mounted/visible,
+ * distinct from the one-shot entrance presets below (kept in sync with this same split in
+ * lib/creative-core/motion.ts's `ambientMotionPresets`, a separate newer primitive system that
+ * can't share this literal directly — see that file's own import-boundary comment). */
+const AMBIENT_LAYER_MOTIONS = ["float", "bob", "pulse", "spin", "lift"] as const;
+export function isAmbientLayerMotion(motion: LayerMotion | undefined): boolean {
+  return Boolean(motion && (AMBIENT_LAYER_MOTIONS as readonly string[]).includes(motion));
+}
 
 export function layerMotionClass(motion: LayerMotion | undefined, enabled: boolean): string {
   if (!enabled || !motion || motion === "none") return "";
@@ -72,6 +82,7 @@ export function layerMotionClass(motion: LayerMotion | undefined, enabled: boole
   if (motion === "float") return "kebu-object-motion-float";
   if (motion === "bob") return "kebu-object-motion-bob";
   if (motion === "pulse") return "kebu-object-motion-pulse";
+  if (motion === "lift") return "kebu-object-motion-lift";
   if (motion === "fade") return "kebu-object-motion-fade";
   if (motion === "rise") return "kebu-object-motion-rise";
   if (motion === "slide-left") return "kebu-object-motion-slide-left";
@@ -79,4 +90,22 @@ export function layerMotionClass(motion: LayerMotion | undefined, enabled: boole
   if (motion === "pop") return "kebu-object-motion-pop";
   if (motion === "blur-in") return "kebu-object-motion-blur";
   return "";
+}
+
+/**
+ * The entrance presets' own `from` keyframe, as an inline style — applied before a scroll-gated
+ * entrance has actually triggered, so the element starts genuinely off/hidden (not fully visible
+ * in its final state, which would make the later animation invisible/redundant). Ambient presets
+ * and "none" return undefined (they don't have a hidden rest state). Kept in sync with the literal
+ * `from`/`0%` values in kebu-motion-effects.css's own @keyframes by hand — these are static,
+ * deliberately simple constants, not derived at runtime from the stylesheet.
+ */
+export function layerEntranceRestStyle(motion: LayerMotion | undefined): CSSProperties | undefined {
+  if (motion === "fade") return { opacity: 0 };
+  if (motion === "rise") return { opacity: 0, translate: "0 24px" };
+  if (motion === "slide-left") return { opacity: 0, translate: "34px 0" };
+  if (motion === "slide-right") return { opacity: 0, translate: "-34px 0" };
+  if (motion === "pop") return { opacity: 0, scale: ".86" };
+  if (motion === "blur-in") return { opacity: 0, filter: "blur(12px)" };
+  return undefined;
 }
