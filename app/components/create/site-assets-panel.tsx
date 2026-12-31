@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { AssetPromptGenerator } from "@/app/components/create/asset-prompt-generator";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
 import { isModelAssetUrl } from "@/lib/create/site-asset-upload";
@@ -62,6 +63,7 @@ export function SiteAssetsPanel({
   const [uploadExpanded, setUploadExpanded] = useState(false);
   /** null = closed; "" = open with no photo yet (choose from device). */
   const [cutoutSource, setCutoutSource] = useState<string | null>(null);
+  const [promptGenOpen, setPromptGenOpen] = useState(false);
 
   /** "site" = this project's own website_assets; "studio" = the shared Kebu Studio library for this project's business/owner. */
   const [source, setSource] = useState<"site" | "studio">("site");
@@ -153,7 +155,7 @@ export function SiteAssetsPanel({
         {uploadExpanded ? (
           <div className="px-3 pb-3 pt-2 space-y-2">
             <p className="text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
-              Drag a file onto the page or tap <strong>Add</strong>. Images become editable canvas objects when the current design supports freeform editing.
+              Drag a file onto the page or tap <strong>Add</strong>. Images become editable canvas objects when the current design supports freeform editing. Already generated a photo somewhere else (Midjourney, another AI tool)? Upload it here the same way — it goes through the exact same cutout, outline and layering tools as any other photo.
             </p>
             <SiteImageUpload
               projectId={projectId}
@@ -169,6 +171,14 @@ export function SiteAssetsPanel({
               onClick={() => setCutoutSource("")}
             >
               ✂ Cut out a photo from your device
+            </button>
+            <button
+              type="button"
+              className="w-full rounded-lg border px-3 py-2 text-left text-[10px] font-semibold"
+              style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+              onClick={() => setPromptGenOpen(true)}
+            >
+              ✨ Need a photo you don&apos;t have? Generate a prompt for it
             </button>
             <SiteMediaUpload
               projectId={projectId}
@@ -397,6 +407,12 @@ export function SiteAssetsPanel({
             setCutoutSource(null);
             onUploaded(url, "image");
           }}
+        />
+      ) : null}
+      {promptGenOpen ? (
+        <AssetPromptGenerator
+          availablePhotos={assets.filter((a) => a.kind === "image").map((a) => ({ url: a.url, alt: a.alt }))}
+          onClose={() => setPromptGenOpen(false)}
         />
       ) : null}
     </div>
