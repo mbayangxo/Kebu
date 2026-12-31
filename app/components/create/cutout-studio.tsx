@@ -62,6 +62,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoLoadId = useRef(0);
   const [image, setImage] = useState<Loaded | null>(null);
   const [subjects, setSubjects] = useState<ProductSubject[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -83,6 +84,8 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const activeHistory = activeId ? (history[activeId] ?? []) : [];
 
   const decode = useCallback(async (source: string, name: string, revoke?: string) => {
+    const loadId = ++photoLoadId.current;
+    const isCurrentPhoto = () => loadId === photoLoadId.current;
     setStatus({ tone: "neutral", text: "Opening photo…" });
     try {
       const img = new Image();
@@ -90,6 +93,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
       img.decoding = "async";
       img.src = source;
       await img.decode();
+      if (!isCurrentPhoto()) return;
       const size = workingSize(img.naturalWidth, img.naturalHeight);
       const work = document.createElement("canvas");
       work.width = size.width;
@@ -111,10 +115,12 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
           subject.mask = await decodeSelection(savedSelection, size.width, size.height);
           subject.feather = savedSelection.feather;
         } catch {
+          if (!isCurrentPhoto()) return;
           setStatus({ tone: "error", text: "The saved mask no longer matches this photo. Close to keep your saved work or choose a replacement file." });
           return;
         }
       }
+      if (!isCurrentPhoto()) return;
       setImage({ width: size.width, height: size.height, pixels, name, fromLayer: !revoke });
       setSubjects([subject]);
       setActiveId(id);
@@ -125,6 +131,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
         ? { tone: "neutral", text: `Working at ${size.width}×${size.height}px. Your saved cutout uses this size.` }
         : null);
     } catch {
+      if (!isCurrentPhoto()) return;
       setStatus({ tone: "error", text: "This photo couldn't be opened. Try a JPG, PNG or WebP file." });
     } finally {
       if (revoke) URL.revokeObjectURL(revoke);

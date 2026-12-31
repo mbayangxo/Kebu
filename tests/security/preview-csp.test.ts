@@ -55,4 +55,26 @@ describe("content security policy", () => {
     expect(contentSecurityPolicy("development", undefined, "http://dev.example.test:54321")).toBe(dev);
     expect(contentSecurityPolicy("development", undefined, "http://127.0.0.1:54321/app")).toBe(dev);
   });
+
+  // img-src/media-src need the identical local-origin exception connect-src already has: a
+  // photo/audio/video uploaded to the local site-assets bucket (getPublicUrl(), plain HTTP)
+  // fetches fine without it (connect-src already allows it) but silently fails to actually
+  // render/play — reproduced live while uploading a real photo into the Cutout Collage
+  // section against a real local Supabase stack (the browser's own CSP console error named
+  // the exact blocked origin).
+  test("development with the var set allows exactly that local origin in img-src and media-src too", () => {
+    const csp = contentSecurityPolicy("development", undefined, "http://127.0.0.1:55321");
+    expect(csp).toContain("img-src 'self' data: https: blob: http://127.0.0.1:55321;");
+    expect(csp).toContain("media-src 'self' https: blob: http://127.0.0.1:55321;");
+  });
+  test("without the var set, img-src and media-src are unchanged from before", () => {
+    const csp = contentSecurityPolicy("development", undefined);
+    expect(csp).toContain("img-src 'self' data: https: blob:;");
+    expect(csp).toContain("media-src 'self' https: blob:;");
+  });
+  test("production never allows the local origin in img-src or media-src, even if the env var is somehow set", () => {
+    const csp = contentSecurityPolicy("production", "production", "http://127.0.0.1:55321");
+    expect(csp).toContain("img-src 'self' data: https: blob:;");
+    expect(csp).toContain("media-src 'self' https: blob:;");
+  });
 });

@@ -1,18 +1,22 @@
 "use client";
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import { COLLAGE_TEXT_FONTS, type CollageText } from "@/lib/create/collage-text";
-import { cutoutScrollTransform } from "@/lib/create/maylecor-cutout-motion";
+import { cutoutScrollTransform, maylecorScrollTransform } from "@/lib/create/maylecor-cutout-motion";
 import { outlineIsVisible } from "@/lib/create/outline-style";
 import { useSilhouetteOutlineFilter, outlineFilterStyle } from "./silhouette-outline";
 
-export function CollageTextLayer({ layer, progress, travel, editing, onMove }: { layer: CollageText; progress: number; travel?: {x:number;y:number}; editing: boolean; onMove: (leftPct:number,topPct:number)=>void }) {
+export function CollageTextLayer({ layer, progress, travel, referenceSceneWidth, editing, onMove }: { layer: CollageText; progress: number; travel?: {x:number;y:number}; referenceSceneWidth?: number; editing: boolean; onMove: (leftPct:number,topPct:number)=>void }) {
   const activeGesture=useRef<(()=>void)|null>(null);
   useEffect(()=>()=>activeGesture.current?.(),[]);
   // Rich silhouette outline (inner/outer placement, multiple strokes, smoothing, shadow) when set;
   // otherwise fall back to the legacy single center-placed WebkitTextStroke for older saved projects.
   const richOutline = outlineIsVisible(layer.outline);
   const { filterId: outlineFilterId, defs: outlineDefs } = useSilhouetteOutlineFilter(richOutline ? layer.outline : null);
-  const style: CSSProperties = { position:'absolute',left:`${layer.leftPct}%`,top:`${layer.topPct}%`,width:`${layer.widthPct}%`,margin:0,zIndex:layer.zIndex??20,fontFamily:COLLAGE_TEXT_FONTS[layer.fontFamily??'editorial'],fontSize:`clamp(12px,${(layer.fontSize??96)/12}cqw,${layer.fontSize??96}px)`,fontWeight:700,lineHeight:1.05,color:layer.textColor??'#e9006b',...(richOutline ? outlineFilterStyle(outlineFilterId) : { WebkitTextStroke:`${layer.outlineWidth??0}px ${layer.outlineColor??'#ffffff'}`, paintOrder:'stroke fill' as const }),textAlign:layer.textAlign??'left',whiteSpace:'pre-wrap',overflowWrap:'anywhere',transform:cutoutScrollTransform(layer.id,editing?0:progress,layer.rotate??0,travel),touchAction:editing?'none':'auto',cursor:editing?'move':undefined };
+  const playbackProgress = editing ? 0 : progress;
+  const transform = referenceSceneWidth
+    ? maylecorScrollTransform(layer.id, playbackProgress, layer.rotate ?? 0, travel, referenceSceneWidth)
+    : cutoutScrollTransform(layer.id, playbackProgress, layer.rotate ?? 0, travel);
+  const style: CSSProperties = { position:'absolute',left:`${layer.leftPct}%`,top:`${layer.topPct}%`,width:`${layer.widthPct}%`,margin:0,zIndex:layer.zIndex??20,fontFamily:COLLAGE_TEXT_FONTS[layer.fontFamily??'editorial'],fontSize:`clamp(12px,${(layer.fontSize??96)/12}cqw,${layer.fontSize??96}px)`,fontWeight:700,lineHeight:1.05,color:layer.textColor??'#e9006b',...(richOutline ? outlineFilterStyle(outlineFilterId) : { WebkitTextStroke:`${layer.outlineWidth??0}px ${layer.outlineColor??'#ffffff'}`, paintOrder:'stroke fill' as const }),textAlign:layer.textAlign??'left',whiteSpace:'pre-wrap',overflowWrap:'anywhere',transform,touchAction:editing?'none':'auto',cursor:editing?'move':undefined };
   function drag(event: PointerEvent<HTMLHeadingElement>) {
     if(!editing||event.button!==0)return;
     const node=event.currentTarget, parent=node.offsetParent as HTMLElement|null;

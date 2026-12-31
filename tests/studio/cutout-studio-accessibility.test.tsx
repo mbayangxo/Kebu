@@ -12,7 +12,7 @@
  * unaffected by that; they run before any photo is ever chosen.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
 import { StudioColorwaysDialog } from "@/app/components/studio/studio-colorways-dialog";
@@ -106,4 +106,48 @@ it("opens the selected garment from Colorways, cancels safely and excludes locke
   expect(screen.getByRole("button",button)).toBeEnabled();
   view.rerender(<StudioColorwaysDialog {...props} page={{...page,layers:[{...image,locked:true}]}} />);
   expect(screen.queryByRole("button",button)).toBeNull();
+});
+
+it("keeps the last chosen photo when the first photo decodes later", async () => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const revoke = vi.fn();
+  class PhotoUrl extends URL {
+    static createObjectURL = (file: File) => `blob:${file.name}`;
+    static revokeObjectURL = revoke;
+  }
+  class PendingPhoto {
+    src = "";
+    naturalHeight = 16;
+    get naturalWidth() { return this.src === "blob:first.png" ? 24 : 32; }
+    decode() { return this.src === "blob:first.png" ? first.promise : second.promise; }
+  }
+  vi.stubGlobal("URL", PhotoUrl);
+  vi.stubGlobal("Image", PendingPhoto);
+  vi.stubGlobal("ImageData", class {});
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage: vi.fn(),
+    getImageData: (_x: number, _y: number, width: number, height: number) => ({
+      data: new Uint8ClampedArray(width * height * 4),
+    }),
+    putImageData: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+
+  try {
+    render(<CutoutStudio upload={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const fileInput = screen.getByLabelText("Choose a photo to cut out");
+    fireEvent.change(fileInput, { target: { files: [new File([], "first.png", { type: "image/png" })] } });
+    fireEvent.change(fileInput, { target: { files: [new File([], "second.png", { type: "image/png" })] } });
+
+    await act(async () => { second.resolve(); });
+    const canvas = screen.getByLabelText(/cutout canvas/i);
+    expect(canvas).toHaveAttribute("width", "32");
+
+    await act(async () => { first.resolve(); });
+    expect(canvas).toHaveAttribute("width", "32");
+    expect(revoke.mock.calls).toEqual([["blob:second.png"], ["blob:first.png"]]);
+  } finally {
+    getContext.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

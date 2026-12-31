@@ -735,7 +735,7 @@ export function LegallyBlondeEditCanvas({
             );
           })}
 
-        {extraCutouts.filter(c=>c.kind==='text'&&!hiddenLayers.includes(c.id)).map(c=><CollageTextLayer key={c.id} layer={{...c,leftPct:positions[c.id]?.leftPct??c.leftPct,topPct:positions[c.id]?.topPct??c.topPct,zIndex:layerOrder(c.id)}} progress={parallax?scrollProgress:0} travel={(props.layerScroll as Record<string,{x:number;y:number}>|undefined)?.[c.id]} editing={editable} onMove={(leftPct,topPct)=>onPatch({extraCutouts:extraCutouts.map(item=>item.id===c.id?{...item,leftPct,topPct}:item),layerPositions:{...positions,[c.id]:{leftPct,topPct}}})} />)}
+        {extraCutouts.filter(c=>c.kind==='text'&&!hiddenLayers.includes(c.id)).map(c=><CollageTextLayer key={c.id} layer={{...c,leftPct:positions[c.id]?.leftPct??c.leftPct,topPct:positions[c.id]?.topPct??c.topPct,zIndex:layerOrder(c.id)}} progress={parallax?scrollProgress:0} referenceSceneWidth={referenceChoreography ? sceneWidth : undefined} travel={(props.layerScroll as Record<string,{x:number;y:number}>|undefined)?.[c.id]} editing={editable} onMove={(leftPct,topPct)=>onPatch({extraCutouts:extraCutouts.map(item=>item.id===c.id?{...item,leftPct,topPct}:item),layerPositions:{...positions,[c.id]:{leftPct,topPct}}})} />)}
 
         {snapGuide.x ? (
           <div
