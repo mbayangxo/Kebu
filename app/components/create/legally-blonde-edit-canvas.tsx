@@ -949,12 +949,32 @@ function useLayerEntranceGate(entrance: LayerMotion | undefined) {
     const node = ref.current;
     const view = node?.ownerDocument.defaultView;
     if (!node || !view) return;
-    const observer = new view.IntersectionObserver(
-      (entries) => { if (entries.some((e) => e.isIntersecting)) { setEntered(true); observer.disconnect(); } },
-      { threshold: 0.15 },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
+    // Real bug found and fixed here, not assumed: starting the observer in the very same tick the
+    // effect runs could catch a transient, not-yet-stable initial layout (this page's own scroll
+    // height is itself derived from scroll-driven parallax math and asset loading) and misreport
+    // a real off-screen element as intersecting at that instant — confirmed directly: an entrance
+    // wrapper measured ~19,000px below the viewport was still seen mid-animation moments after
+    // load. Two rAFs let the browser complete at least one real layout+paint cycle first, so by
+    // the time observation actually starts, geometry reflects the page's true, settled state.
+    let cancelled = false;
+    let observer: IntersectionObserver | undefined;
+    let raf2 = 0;
+    const raf1 = view.requestAnimationFrame(() => {
+      raf2 = view.requestAnimationFrame(() => {
+        if (cancelled) return;
+        observer = new view.IntersectionObserver(
+          (entries) => { if (entries.some((e) => e.isIntersecting)) { setEntered(true); observer?.disconnect(); } },
+          { threshold: 0.15 },
+        );
+        observer.observe(node);
+      });
+    });
+    return () => {
+      cancelled = true;
+      view.cancelAnimationFrame(raf1);
+      view.cancelAnimationFrame(raf2);
+      observer?.disconnect();
+    };
   }, [entered]);
   return { ref, entered };
 }

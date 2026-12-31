@@ -45,6 +45,14 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     await expect(fixture.locator('img[src*="decorative-cutout-pink-portrait.png"]:not(.invisible)')).toBeAttached();
   });
 
+  test("the three newer real photo cutouts (from previously-unused panels of the same two contact sheets) also render with their real src", async ({ page }) => {
+    await page.goto("/qa/builder-appearance");
+    const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
+    for (const filename of ["decorative-cutout-gold-full.png", "decorative-cutout-gold-profile.png", "decorative-cutout-pink-tulle.png"]) {
+      await expect(fixture.locator(`img[src*="${filename}"]:not(.invisible)`)).toBeAttached();
+    }
+  });
+
   test("both captions render with the real text and the handwriting font family", async ({ page }) => {
     await page.goto("/qa/builder-appearance");
     const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
@@ -121,6 +129,23 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
     for (const src of ["decorative-cutout-gold-portrait.png", "decorative-cutout-pink-portrait.png"]) {
       const img = fixture.locator(`img[src*="${src}"]:not(.invisible)`);
+      const clipBox = img.locator("xpath=ancestor::div[contains(@class,'overflow-hidden')][1]");
+      const clipPath = await clipBox.evaluate((el) => getComputedStyle(el).clipPath);
+      expect(clipPath, `expected a real clip-path shape on ${src}, got "${clipPath}"`).not.toBe("none");
+      expect(clipPath).toContain("polygon(");
+    }
+  });
+
+  test("the three newer cutouts also each have a real outline filter, duotone filter, and non-rectangular frame shape", async ({ page }) => {
+    await page.goto("/qa/builder-appearance");
+    const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
+    for (const src of ["decorative-cutout-gold-full.png", "decorative-cutout-gold-profile.png", "decorative-cutout-pink-tulle.png"]) {
+      const img = fixture.locator(`img[src*="${src}"]:not(.invisible)`);
+      const filterHost = img.locator("xpath=ancestor::div[2]");
+      const filterRef = await filterHost.evaluate((el) => getComputedStyle(el).filter);
+      const filterIds = [...filterRef.matchAll(/url\("?#([^")]+)"?\)/g)].map((m) => m[1]);
+      expect(filterIds.some((id) => id?.startsWith("kebu-outline-")), `expected an outline filter on ${src}, got "${filterRef}"`).toBe(true);
+      expect(filterIds.some((id) => id?.startsWith("kebu-duotone-")), `expected a duotone filter on ${src}, got "${filterRef}"`).toBe(true);
       const clipBox = img.locator("xpath=ancestor::div[contains(@class,'overflow-hidden')][1]");
       const clipPath = await clipBox.evaluate((el) => getComputedStyle(el).clipPath);
       expect(clipPath, `expected a real clip-path shape on ${src}, got "${clipPath}"`).not.toBe("none");
