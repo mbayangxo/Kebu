@@ -32,5 +32,11 @@ export function contentSecurityPolicy(
   // object URLs the page itself created; it grants no network origin.
   const connectPolicy = "connect-src 'self' blob: https:" + (toolbar ? " wss://ws-us3.pusher.com" : "") + localSupabase;
   // worker-src needs blob: for MapLibre GL's bundler-built tile-parsing worker (Kebu Map, /map).
-  return "default-src 'self'; " + scriptPolicy + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; font-src 'self' data: https:; " + connectPolicy + "; " + framePolicy + "worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https:;";
+  // img-src/media-src need the same local-origin exception as connect-src above: a photo/audio/
+  // video uploaded to the local site-assets bucket is served back from this plain-HTTP origin
+  // (getPublicUrl()), and without it the browser fetches the asset fine (connect-src already
+  // allows it) but then silently refuses to actually render/play it — a real, reproduced gap:
+  // uploading a style-reference screenshot or a Cutout Collage photo against a real local
+  // Supabase stack uploads successfully but never appears in the editor canvas.
+  return "default-src 'self'; " + scriptPolicy + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:" + localSupabase + "; media-src 'self' https: blob:" + localSupabase + "; font-src 'self' data: https:; " + connectPolicy + "; " + framePolicy + "worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https:;";
 }

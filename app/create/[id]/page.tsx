@@ -267,7 +267,11 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [improveInstruction, setImproveInstruction] = useState("");
   const [yandeOpen, setYandeOpen] = useState(false);
   const yandeTriggerRef = useRef<HTMLButtonElement>(null);
-  const [yandeDialOpen, setYandeDialOpen] = useState(true);
+  // Closed by default: an open dial renders a full-page invisible backdrop
+  // (below) to catch click-outside, which otherwise blocks every other
+  // Builder control (e.g. "Add section") the instant the editor loads,
+  // before the customer has touched Yande at all.
+  const [yandeDialOpen, setYandeDialOpen] = useState(false);
   const [improveMode, setImproveMode] = useState<"free" | "redesign" | "page" | "rewrite" | "convert">(
     "free",
   );
