@@ -1382,17 +1382,29 @@ function CutoutChip({
             </div>
           </div>
         ) : (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          // Filter lives on this outer, non-clipping wrapper rather than on the <img> (or on
+          // an overflow-hidden box) — a decorative outline/shadow (placement "outside") must
+          // paint beyond the subject's own cropped/visible box, and an `overflow-hidden`
+          // ancestor around the filtered element would clip exactly that bleed. It only showed
+          // on edges where the source photo's own alpha already receded from the frame (room to
+          // form *inside* the box); on any edge where the segmented subject fills the frame to
+          // its literal pixel edge (a tight/zero-padding crop — common, not something every
+          // source image can be relied on to avoid), the ring had nowhere to go and vanished.
+          // The inner div keeps the exact same overflow-hidden crop/pan box as before, so the
+          // filter still operates on the subject's real visible silhouette post-crop.
+          <div className="pointer-events-none absolute inset-0" style={combinedCutoutFilterStyle(duotoneFilterId, outlineFilterId)}>
             {duotoneDefs}
             {outlineDefs}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={slot.src}
-              alt={slot.label}
-              className="pointer-events-none absolute max-w-none select-none"
-              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...combinedCutoutFilterStyle(duotoneFilterId, outlineFilterId) }}
-              draggable={false}
-            />
+            <div className="absolute inset-0 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={slot.src}
+                alt={slot.label}
+                className="pointer-events-none absolute max-w-none select-none"
+                style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center" }}
+                draggable={false}
+              />
+            </div>
           </div>
         )}
       </div>
