@@ -65,8 +65,30 @@ describe("useSilhouetteOutlineFilter", () => {
     const blur = filterEl.querySelector('feGaussianBlur[result="smoothedAlpha"]');
     expect(blur).not.toBeNull();
     expect(blur!.getAttribute("stdDeviation")).toBe("3");
-    // the dilate's `in` should reference the smoothed alpha, not the raw source
-    expect(filterEl.querySelector('feMorphology[operator="dilate"]')!.getAttribute("in")).toBe("smoothedAlpha");
+    // the dilate's `in` should trace back to the smoothed alpha (via the hardening step
+    // that always sits between alpha source and morphology — see "hardens..." test below),
+    // not bypass smoothing and read the raw source directly.
+    const harden = filterEl.querySelector('feComponentTransfer[result="hardAlpha"]')!;
+    expect(harden.getAttribute("in")).toBe("smoothedAlpha");
+    expect(filterEl.querySelector('feMorphology[operator="dilate"]')!.getAttribute("in")).toBe("hardAlpha");
+  });
+
+  it("hardens alpha into a near-binary step before building the ring, so a soft/feathered source edge still produces a crisp, evenly-thick band", () => {
+    const { container } = render(<Harness style={outlineStyleSchema.parse({ enabled: true, width: 10 })} />);
+    const filterEl = container.querySelector("filter")!;
+    const harden = filterEl.querySelector('feComponentTransfer[result="hardAlpha"]')!;
+    expect(harden).not.toBeNull();
+    expect(harden.getAttribute("in")).toBe("SourceAlpha");
+    const func = harden.querySelector("feFuncA")!;
+    expect(func.getAttribute("type")).toBe("linear");
+    // A steep slope collapses a graded alpha ramp into a near-step function.
+    expect(Number(func.getAttribute("slope"))).toBeGreaterThan(10);
+    // Both the dilate and the ring-difference composite must read the hardened alpha,
+    // not the original soft SourceAlpha, on every operand.
+    expect(filterEl.querySelector('feMorphology[operator="dilate"]')!.getAttribute("in")).toBe("hardAlpha");
+    const diff = filterEl.querySelector('feComposite[k3="-1"]')!;
+    expect([diff.getAttribute("in"), diff.getAttribute("in2")]).toContain("hardAlpha");
+    expect([diff.getAttribute("in"), diff.getAttribute("in2")]).not.toContain("SourceAlpha");
   });
 
   it("adds a shadow layer when shadow is enabled, merged under everything else", () => {
