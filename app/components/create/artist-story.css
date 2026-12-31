@@ -320,3 +320,34 @@ body:has(.may-front) footer{display:none!important}
  @keyframes may-print-in{from{opacity:0;translate:0 32px;rotate:-4deg}}
  @keyframes may-deck-in{from{opacity:0;translate:-6% 4%;rotate:-5deg}}
 }
+
+/* Owner (2026-12-31): Elle-reference "two faces in the background, the real photo in front" echo.
+   Same real photo as .may-person, mirrored, pushed back and duotoned so it reads as a soft second
+   presence behind May rather than a second sharp duplicate — set with its own rule block at the
+   end of the cascade (this file's later rules win over earlier ones of equal specificity) so it
+   lands on top of the current .may-front look (pink/lilac gradient + ms-halo rings), not the
+   earlier blue-sky version those rules were written for. Uses this file's own established pink
+   duotone values (ms-halo/ms-petals), never a clashing new hue, and stays a static layer — no
+   added keyframe, consistent with "movement only ever lifts, never oscillates". */
+.may-front .may-person-echo{
+  position:absolute;top:4%;bottom:auto;left:12%;width:47%;height:104%;
+  object-fit:contain;object-position:center top;
+  transform-origin:50% 20%;
+  /* Standalone scale (not the `transform` shorthand), matching .may-person's own convention
+     below, so the --travel parallax rule can compose with this independently instead of two
+     rules fighting over one `transform` property. Negative X mirrors the same photo. */
+  scale:-1.14 1.14;
+  filter:grayscale(1) sepia(1) hue-rotate(295deg) saturate(3.2) brightness(.78) blur(4px);
+  opacity:.52;
+  z-index:0;
+  pointer-events:none;
+}
+.may-front .may-person{position:relative;z-index:1}
+@media(max-width:740px){
+  .may-front .may-person-echo{left:8%;width:82%;height:82%;top:27%;scale:-1.1 1.1}
+}
+@media(prefers-reduced-motion:no-preference) and (min-height:580px){
+  /* Same gentle parallax scale/rotate as the real photo (collage-scroll-scene's --travel), kept
+     perfectly in sync so the echo never drifts independently of the photo it belongs to. */
+  .may-front .may-person-echo{scale:calc(-1.14 - .18 * var(--travel)) calc(1.14 + .18 * var(--travel));rotate:calc(-2deg * var(--travel))}
+}
