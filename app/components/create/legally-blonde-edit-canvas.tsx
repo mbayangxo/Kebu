@@ -1,6 +1,6 @@
 "use client";
 import { CollageVideoLayer } from "./collage-video-layer";
-import { collageVideosSchema } from "@/lib/create/collage-video";
+import { collageVideosSchema, cutoutFrameClip } from "@/lib/create/collage-video";
 import { CollageTextLayer } from "./collage-text-layer";
 import type { CollageText } from "@/lib/create/collage-text";
 import type { OutlineStyle } from "@/lib/create/outline-style";
@@ -35,6 +35,7 @@ import { Z_LAYERS } from "./kebu-z-layers";
 import {
   CircularBrandRing,
   layerMotionClass,
+  layerEntranceRestStyle,
   type LayerMotion,
 } from "@/app/components/create/circular-brand-ring";
 import { LEGALLY_BLONDE_ASSETS, localizeLegallyBlondeAssetUrl } from "@/lib/create/legally-blonde-defaults";
@@ -191,10 +192,18 @@ export function LegallyBlondeEditCanvas({
   // motionDelayMs through to CutoutChip.
   const motionDurations = (props.layerMotionDuration as Record<string, number>) ?? {};
   const motionDelays = (props.layerMotionDelay as Record<string, number>) ?? {};
+  // Real scroll-triggered entrance, additive to the ambient `motions` loop above (see
+  // layerEntrance's own schema comment — a cutout can drift AND fly in once on first scroll).
+  const entrances = (props.layerEntrance as Record<string, LayerMotion>) ?? {};
   const layerLinks = (props.layerLinks as Record<string, string>) ?? {};
   const layerZ = (props.layerZIndex as Record<string, number>) ?? {};
   const layerOpacity = (props.layerOpacity as Record<string, number>) ?? {};
   const layerRotation = (props.layerRotation as Record<string, number>) ?? {};
+  // Built-in-slot outline/duotone/frame-shape (extraCutouts carry their own embedded fields
+  // instead — see the `outline={cut.outline}` call site below).
+  const slotOutlines = (props.layerOutline as Record<string, OutlineStyle>) ?? {};
+  const slotDuotones = (props.layerDuotone as Record<string, DuotoneStyle>) ?? {};
+  const slotFrameShapes = (props.layerFrameShape as Record<string, "rect" | "torn" | "scallop" | "blob">) ?? {};
   const lockedLayers = Array.isArray(props.lockedLayers) ? (props.lockedLayers as string[]) : [];
 
   function layerOrder(key: string) {
@@ -588,8 +597,12 @@ export function LegallyBlondeEditCanvas({
               leftPct={pos.leftPct}
               topPct={pos.topPct}
               motion={motionEnabled ? motions[slot.key] ?? defaultMotion(slot.key) : "none"}
+              entrance={motionEnabled ? entrances[slot.key] ?? "none" : "none"}
               motionDurationMs={motionDurations[slot.key]}
               motionDelayMs={motionDelays[slot.key]}
+              outline={slotOutlines[slot.key]}
+              duotone={slotDuotones[slot.key]}
+              frameShape={slotFrameShapes[slot.key]}
               href={layerLinks[slot.key] ?? ""}
               scrollTravel={(props.layerScroll as Record<string, { x: number; y: number }> | undefined)?.[slot.key]}
               scrollProgress={parallax ? scrollProgress : 0}
@@ -687,6 +700,7 @@ export function LegallyBlondeEditCanvas({
                 leftPct={pos.leftPct}
                 topPct={pos.topPct}
                 motion={motionEnabled ? motions[cut.id] ?? "none" : "none"}
+                entrance={motionEnabled ? entrances[cut.id] ?? "none" : "none"}
                 motionDurationMs={motionDurations[cut.id]}
                 motionDelayMs={motionDelays[cut.id]}
                 href={cut.href ?? ""}
@@ -757,6 +771,7 @@ export function LegallyBlondeEditCanvas({
                 onSnapGuide={setSnapGuide}
                 outline={cut.outline}
                 duotone={cut.duotone}
+                frameShape={cut.frameShape}
               />
             );
           })}
@@ -890,6 +905,36 @@ export function LegallyBlondeEditCanvas({
   );
 }
 
+/**
+ * Real scroll-triggered entrance (owner, 2026-12-31: "these stickers should be animated, fly in
+ * while the person scrolls down"). Previously, LAYER_MOTION_OPTIONS' entrance-type presets
+ * (fade/rise/slide/pop/blur-in) only ever played once at mount via a plain CSS class — on a tall
+ * hero, a cutout placed below the fold had already finished its entrance long before a visitor
+ * ever scrolled to it. Fixed generically here with a real IntersectionObserver, "play once"
+ * (mirrors kinetic-text.tsx's own established pattern), and respects prefers-reduced-motion by
+ * treating it as already-entered (shown in its final state, no animation forced on a user who
+ * asked not to see motion).
+ */
+function useLayerEntranceGate(entrance: LayerMotion | undefined) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    const view = node?.ownerDocument.defaultView;
+    if (!node || !view) return;
+    if (!entrance || entrance === "none") { setEntered(true); return; }
+    if (view.matchMedia("(prefers-reduced-motion: reduce)").matches) { setEntered(true); return; }
+    if (typeof view.IntersectionObserver !== "function") { setEntered(true); return; }
+    const observer = new view.IntersectionObserver(
+      (entries) => { if (entries.some((e) => e.isIntersecting)) { setEntered(true); observer.disconnect(); } },
+      { threshold: 0.15 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [entrance]);
+  return { ref, entered };
+}
+
 function CutoutChip({
   editable = true,
   slot,
@@ -909,6 +954,7 @@ function CutoutChip({
   crop = 0,
   baseWidthPct,
   motion,
+  entrance = "none",
   motionDurationMs,
   motionDelayMs,
   href = "",
@@ -944,6 +990,7 @@ function CutoutChip({
   onSnapGuide,
   outline,
   duotone,
+  frameShape,
 }: {
   editable?: boolean;
   slot: EditableCutoutSlot;
@@ -970,6 +1017,9 @@ function CutoutChip({
   crop?: number;
   baseWidthPct: number;
   motion: LayerMotion;
+  /** Real scroll-triggered entrance (gated on IntersectionObserver), additive to the ambient
+   * `motion` loop above — they render as two independently-gated nested layers. */
+  entrance?: LayerMotion;
   /** Builder's per-element inspector already edits these (layerMotionDuration/layerMotionDelay
    * on the saved props) — undefined means "use this motion preset's own CSS default", exactly
    * matching kebu-motion-effects.css's var(--kebu-motion-duration, <preset default>) fallback. */
@@ -1008,11 +1058,13 @@ function CutoutChip({
   onSnapGuide?: (guide: { x: boolean; y: boolean }) => void;
   outline?: OutlineStyle;
   duotone?: DuotoneStyle;
+  frameShape?: "rect" | "torn" | "scallop" | "blob";
 }) {
   const moved = useRef(false);
   const sourceRef = useRef<HTMLDivElement>(null);
   const { filterId: outlineFilterId, defs: outlineDefs } = useSilhouetteOutlineFilter(outline);
   const { filterId: duotoneFilterId, defs: duotoneDefs } = useDuotoneFilter(duotone);
+  const { ref: entranceRef, entered: entranceEntered } = useLayerEntranceGate(entrance);
   const frameRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<HTMLElement | null>(null);
@@ -1198,6 +1250,18 @@ function CutoutChip({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={slot.src} alt="" aria-hidden draggable={false} className={framed ? "invisible absolute h-full w-full" : "invisible block h-auto w-full"} />
       ) : null}
+      <div ref={entranceRef}
+        className={layerMotionClass(entrance, entranceEntered && !pauseMotion && !selected && !titleEditing)}
+        style={{
+          position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none",
+          ...(typeof motionDurationMs === "number" ? { "--kebu-motion-duration": `${motionDurationMs}ms` } : {}),
+          ...(typeof motionDelayMs === "number" ? { "--kebu-motion-delay": `${motionDelayMs}ms` } : {}),
+          // Real rest state before the entrance has actually triggered (scrolled into view) —
+          // matches the entrance preset's own "from" keyframe so there's no visible pop once the
+          // animation class is added later; harmless once entered (the animation's own computed
+          // style, with fill:both, supersedes these for opacity/transform-affecting properties).
+          ...(!entranceEntered ? layerEntranceRestStyle(entrance) : {}),
+        } as React.CSSProperties}>
       <div className={layerMotionClass(motion, !pauseMotion && !selected && !titleEditing)}
         style={{
           position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none",
@@ -1395,7 +1459,7 @@ function CutoutChip({
           <div className="pointer-events-none absolute inset-0" style={combinedCutoutFilterStyle(duotoneFilterId, outlineFilterId)}>
             {duotoneDefs}
             {outlineDefs}
-            <div className="absolute inset-0 overflow-hidden">
+            <div className="absolute inset-0 overflow-hidden" style={{ clipPath: cutoutFrameClip(frameShape) }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={slot.src}
@@ -1407,6 +1471,7 @@ function CutoutChip({
             </div>
           </div>
         )}
+      </div>
       </div>
 
       {/* Shopify-style corner handles — drag with the mouse to make bigger / smaller */}
