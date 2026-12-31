@@ -170,6 +170,14 @@ export function LegallyBlondeEditCanvas({
   const frameFits = (props.layerFrameFit as Record<string, "cover" | "contain" | "fill">) ?? {};
   const crops = (props.layerCrop as Record<string, number>) ?? {};
   const motions = (props.layerMotions as Record<string, LayerMotion>) ?? {};
+  // Builder's per-element inspector already reads/writes these two maps (duration/delay
+  // sliders next to the motion preset picker) — they were previously a real, discovered gap:
+  // saved and editable, but never actually applied to a rendered cutout/slot's ambient motion
+  // (CutoutChip never set the CSS vars the shared layerMotionClass() keyframes read, so the
+  // customer's slider had no visible effect). Fixed below by threading motionDurationMs/
+  // motionDelayMs through to CutoutChip.
+  const motionDurations = (props.layerMotionDuration as Record<string, number>) ?? {};
+  const motionDelays = (props.layerMotionDelay as Record<string, number>) ?? {};
   const layerLinks = (props.layerLinks as Record<string, string>) ?? {};
   const layerZ = (props.layerZIndex as Record<string, number>) ?? {};
   const layerOpacity = (props.layerOpacity as Record<string, number>) ?? {};
@@ -567,6 +575,8 @@ export function LegallyBlondeEditCanvas({
               leftPct={pos.leftPct}
               topPct={pos.topPct}
               motion={motionEnabled ? motions[slot.key] ?? defaultMotion(slot.key) : "none"}
+              motionDurationMs={motionDurations[slot.key]}
+              motionDelayMs={motionDelays[slot.key]}
               href={layerLinks[slot.key] ?? ""}
               scrollTravel={(props.layerScroll as Record<string, { x: number; y: number }> | undefined)?.[slot.key]}
               scrollProgress={parallax ? scrollProgress : 0}
@@ -664,6 +674,8 @@ export function LegallyBlondeEditCanvas({
                 leftPct={pos.leftPct}
                 topPct={pos.topPct}
                 motion={motionEnabled ? motions[cut.id] ?? "none" : "none"}
+                motionDurationMs={motionDurations[cut.id]}
+                motionDelayMs={motionDelays[cut.id]}
                 href={cut.href ?? ""}
                 scrollTravel={(props.layerScroll as Record<string, { x: number; y: number }> | undefined)?.[cut.id]}
                 scrollKey={cut.parallaxRole === "city" ? "macbook" : cut.parallaxRole === "figure" ? "cutoutAccent" : cut.id}
@@ -883,6 +895,8 @@ function CutoutChip({
   crop = 0,
   baseWidthPct,
   motion,
+  motionDurationMs,
+  motionDelayMs,
   href = "",
   scrollKey,
   scrollProgress = 0,
@@ -941,6 +955,11 @@ function CutoutChip({
   crop?: number;
   baseWidthPct: number;
   motion: LayerMotion;
+  /** Builder's per-element inspector already edits these (layerMotionDuration/layerMotionDelay
+   * on the saved props) — undefined means "use this motion preset's own CSS default", exactly
+   * matching kebu-motion-effects.css's var(--kebu-motion-duration, <preset default>) fallback. */
+  motionDurationMs?: number;
+  motionDelayMs?: number;
   href?: string;
   scrollKey?: string;
   scrollProgress?: number;
@@ -1163,7 +1182,11 @@ function CutoutChip({
         <img src={slot.src} alt="" aria-hidden draggable={false} className={framed ? "invisible absolute h-full w-full" : "invisible block h-auto w-full"} />
       ) : null}
       <div className={layerMotionClass(motion, !pauseMotion && !selected && !titleEditing)}
-        style={{ position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none" }}>
+        style={{
+          position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none",
+          ...(typeof motionDurationMs === "number" ? { "--kebu-motion-duration": `${motionDurationMs}ms` } : {}),
+          ...(typeof motionDelayMs === "number" ? { "--kebu-motion-delay": `${motionDelayMs}ms` } : {}),
+        } as React.CSSProperties}>
     <div ref={frameRef} data-kebu-layer={slot.key}
       className={`select-none ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
       style={{ position: titleText === null ? "absolute" : "relative", left: titleText === null ? `${inset}%` : undefined,

@@ -55,4 +55,31 @@ describe("saved collage visitor rendering", () => {
     } }));
     expect(html).not.toContain('href="javascript:');
   });
+
+  it("applies the saved per-layer motion duration/delay, not just the motion preset itself", () => {
+    // Regression: Builder's per-element inspector already saves layerMotionDuration/
+    // layerMotionDelay (duration/delay sliders next to the motion preset picker), but
+    // CutoutChip never actually applied them to the rendered element's animation — the
+    // customer's slider had no visible effect. A built-in slot (cutoutAccent) and a saved
+    // extraCutout (may-city-skyline) both go through CutoutChip, so both are covered.
+    const props = defaultMaylecorKsendrProps();
+    const html = renderToStaticMarkup(createElement(LegallyBlondeHeroLayout, { props: {
+      ...props,
+      layerMotions: { cutoutAccent: "float", "may-city-skyline": "bob" },
+      layerMotionDuration: { cutoutAccent: 1234, "may-city-skyline": 4321 },
+      layerMotionDelay: { cutoutAccent: 56, "may-city-skyline": 78 },
+    } }));
+    expect(html).toContain("--kebu-motion-duration:1234ms");
+    expect(html).toContain("--kebu-motion-delay:56ms");
+    expect(html).toContain("--kebu-motion-duration:4321ms");
+    expect(html).toContain("--kebu-motion-delay:78ms");
+  });
+
+  it("omits the duration/delay custom properties when unset, so the preset's own CSS default still applies", () => {
+    const html = renderToStaticMarkup(createElement(LegallyBlondeHeroLayout, { props: {
+      ...defaultMaylecorKsendrProps(), layerMotions: { cutoutAccent: "float" },
+    } }));
+    expect(html).not.toContain("--kebu-motion-duration");
+    expect(html).not.toContain("--kebu-motion-delay");
+  });
 });
