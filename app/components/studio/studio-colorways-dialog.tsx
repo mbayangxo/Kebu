@@ -42,11 +42,17 @@ export function StudioColorwaysDialog({
   const [target,setTarget] = useState<{page:string; layer:string; src:string}>();
   const image = selectedLayerIds.length === 1
     ? page.layers.find(l => l.id === selectedLayerIds[0] && l.type === "image" && !l.locked) : undefined;
-  if (target) return <CutoutStudio singleOutput upload={upload} src={resolveMediaUrl(target.src)}
+  const prior = image?.id === target?.layer ? image?.editableCutout : undefined;
+  const savedSelection = prior && prior.output === target?.src ? prior : undefined;
+  const original = savedSelection?.original ?? target?.src;
+  if (target && original) return <CutoutStudio singleOutput upload={upload}
+    src={resolveMediaUrl(original)}
+    layerSource={/^https?:\/\//i.test(original) ? original : undefined}
+    savedSelection={savedSelection}
     onClose={() => setTarget(undefined)}
-    onSaved={url => {
+    onSaved={(url, selection) => {
       setTarget(undefined);
-      const next = garmentCutout(doc,target.page,target.layer,target.src,url);
+      const next = garmentCutout(doc,target.page,target.layer,target.src,url,selection);
       if (!next) {
         setNotice("The image changed or the design is full. Your cutout is in Studio uploads.");
         return;

@@ -1,3 +1,4 @@
+import { encodeSelection, decodeSelection } from "@/lib/studio/editable-cutout";
 import { describe, expect, it } from "vitest";
 import { garmentCutout, appendColorwayPages, generateColorwayPages } from "@/lib/studio/colorways";
 import type { CanvasDocument, CanvasLayer, CanvasPage } from "@/lib/studio/canvas-document";
@@ -95,6 +96,20 @@ describe("garment cutout", () => {
     expect(next.pages[1]!.layers[0]).toMatchObject({imageUrl:png,x:10,y:20});
     expect(next.pages[1]!.layers[1]!.fill).toBe("#abcdef");
     expect(next.layers).toEqual(next.pages[1]!.layers);
+  });
+  it("preserves the original and editable mask through a second garment refinement", async () => {
+    const mask = new Uint8Array([0, 127, 255, 20]);
+    const saved = { original: src, output: png, width: 2, height: 2, feather: 3, gzip: await encodeSelection(mask) };
+    const next = garmentCutout(doc([p]), p.id, "l1", src, png, saved)!;
+    const variant = next.pages[1]!;
+    const id = variant.layers[0]!.id;
+    const output = "https://example.com/refined.png";
+    const refined = garmentCutout(next, variant.id, id, png, output, { ...saved, output })!;
+    const reopened = JSON.parse(JSON.stringify(refined)).pages[2].layers[0].editableCutout;
+    expect(reopened).toEqual({ ...saved, output });
+    expect(await decodeSelection(reopened, 2, 2)).toEqual(mask);
+    expect(garmentCutout(next, variant.id, id, png, output, saved)).toBeNull();
+    expect(garmentCutout(next, variant.id, id, png, output)!.pages[2]!.layers[0]!.editableCutout).toBeUndefined();
   });
   it("rejects stale selections, locked layers and full documents", () => {
     expect(garmentCutout(doc([p]),p.id,"l1","changed",png)).toBeNull();

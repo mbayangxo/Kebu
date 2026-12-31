@@ -73,15 +73,18 @@ export function appendColorwayPages(doc: CanvasDocument, newPages: CanvasPage[])
 
 // Keep the approved photograph on its original page. A new page is editable
 // independently and carries the uploaded transparent image into normal exports.
-export function garmentCutout(doc: CanvasDocument, pageId: string, layerId: string, source: string, url: string) {
+export function garmentCutout(doc: CanvasDocument, pageId: string, layerId: string, source: string, url: string, selection?: CanvasLayer["editableCutout"]) {
   if (doc.pages.length >= 20 || !source || !url.trim()) return null;
   const page = doc.pages.find(p => p.id === pageId);
   const index = page?.layers.findIndex(l => l.id === layerId && l.type === "image" &&
     !l.locked && l.imageUrl === source) ?? -1;
   if (index < 0 || !page) return null;
+  const previous = page.layers[index]!.editableCutout;
+  const original = previous?.output === source ? previous.original : source;
+  if (selection && (selection.original !== original || selection.output !== url)) return null;
   const copy = duplicateCanvasPage(doc, pageId);
   if (!copy) return null;
   const variant = copy.doc.pages.find(p => p.id === copy.pageId)!;
-  const layers = variant.layers.map((l,i) => i === index ? {...l,imageUrl:url} : l);
+  const layers = variant.layers.map((l,i) => i === index ? {...l, imageUrl:url, editableCutout:selection} : l);
   return mirrorPageToDocument(copy.doc, {...variant, name:page.name.slice(0,70) + " — Cutout", layers});
 }
