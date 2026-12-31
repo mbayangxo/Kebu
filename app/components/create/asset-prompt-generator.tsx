@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BUILDER_PANEL as BUILDER } from "@/lib/create/builder-panel-appearance";
-import { ASSET_PROMPT_CATEGORIES, type AssetPromptCategory } from "@/lib/create/asset-prompt-gen";
+import { ASSET_PROMPT_CATEGORIES, type AssetPromptCategory } from "@/lib/create/asset-prompt-categories";
 
 const CATEGORY_OPTIONS: { value: AssetPromptCategory; label: string }[] = [
   { value: "editorial_photography", label: "Editorial photography" },
