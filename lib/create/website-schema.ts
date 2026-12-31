@@ -1336,6 +1336,7 @@ export const sectionPropsSchemas = {
             rotate: z.number().min(-45).max(45).optional().default(0),
             zIndex: z.number().int().min(1).max(80).optional().default(12),
             parallaxRole: z.enum(["city", "figure", "none"]).optional().default("none"),
+            /** `outline` (real silhouette-following decorative outline + optional shadow, works for both image cutouts and text) comes from collageTextFields.shape below. */
             ...collageTextFields.shape,
           }),
         )
@@ -1583,10 +1584,10 @@ export const websiteSectionSchema = z
     }
   });
 
-export const websitePageSchema = z.object({
+const websiteDraftPageSchema = z.object({
   slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(60),
   title: z.string().trim().min(1).max(120),
-  sections: z.array(websiteSectionSchema).min(1).max(40),
+  sections: z.array(websiteSectionSchema).max(40),
   /**
    * Phase 3 — Independent device compositions (EXT-WD-002).
    * Shared semantic section data + optional per-device section ordering/visibility.
@@ -1595,11 +1596,19 @@ export const websitePageSchema = z.object({
   deviceLayouts: pageDeviceLayoutsSchema,
 });
 
-export const websiteDefinitionSchema = z.object({
+export const websitePageSchema = websiteDraftPageSchema.extend({
+  sections: websiteDraftPageSchema.shape.sections.min(1),
+});
+
+const websiteDraftDefinitionSchema = z.object({
   schemaVersion: z.literal("website-v1"),
   title: z.string().trim().min(1).max(120),
   theme: themeSchema,
   seo: siteSeoSchema.optional(),
+  pages: z.array(websiteDraftPageSchema).min(1).max(20),
+});
+
+export const websiteDefinitionSchema = websiteDraftDefinitionSchema.extend({
   pages: z.array(websitePageSchema).min(1).max(20),
 });
 
@@ -1618,11 +1627,20 @@ export type ThemeTokens = z.infer<typeof themeSchema>;
 // any template with more than one page — making Publish impossible for them.
 const CHROME_SECTION_IDS = new Set(["kebu-chrome-header", "kebu-chrome-footer"]);
 
-export function validateWebsiteDefinition(input: unknown): {
+export function validateWebsiteDefinition(input: unknown) {
+  return validateWebsite(input, websiteDefinitionSchema);
+}
+
+/** Empty pages are valid only inside an editable draft. */
+export function validateWebsiteDraft(input: unknown) {
+  return validateWebsite(input, websiteDraftDefinitionSchema);
+}
+
+function validateWebsite(input: unknown, schema: typeof websiteDefinitionSchema): {
   ok: true;
   data: WebsiteDefinition;
 } | { ok: false; error: string; issues?: unknown } {
-  const parsed = websiteDefinitionSchema.safeParse(input);
+  const parsed = schema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "Website schema validation failed.", issues: parsed.error.flatten() };
   }

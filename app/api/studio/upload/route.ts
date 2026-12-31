@@ -153,7 +153,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: m.includes("bucket")
-          ? "Media storage is not set up. Apply migration 023 (site-assets)."
+          ? "Media storage is not set up. Apply migration 20261230200000_site_assets_bucket_restore (site-assets)."
           : sanitizeApiError(upErr.message, "Upload failed."),
       },
       { status: 500 },

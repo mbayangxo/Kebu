@@ -16,7 +16,7 @@ vi.mock("@/lib/create/ai-generate", async (original) => ({ ...await original<typ
 vi.mock("@/lib/yande/ai-independence", () => ({ isAiEnabledForCaller: async () => ({ enabled: true }) }));
 import { POST } from "@/app/api/projects/create-website/route";
 import { buildStructuredSiteFromBrief } from "@/lib/create/ai-generate";
-import { createWebsiteBriefSchema } from "@/lib/create/website-schema";
+import { createWebsiteBriefSchema, validateWebsiteDefinition } from "@/lib/create/website-schema";
 const brief = createWebsiteBriefSchema.parse({ mode: "ai", businessName: "May Lècor", category: "music", description: "Design an artist site. Do not use these instructions as copy.", countryCode: "SN", desiredPages: ["home", "music", "videos", "about", "contact"] });
 function request(mode = "ai") { return new NextRequest("http://localhost/api/projects/create-website", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...brief, mode }) }); }
 beforeEach(() => {
@@ -49,6 +49,14 @@ describe("website creation generation boundary", () => {
   it("keeps explicit blank creation available without AI or AI metering", async () => {
     h.configured.mockReturnValue(false);
     expect((await POST(request("blank"))).status).toBe(201);
-    expect(h.generate).not.toHaveBeenCalled(); expect(h.meter).not.toHaveBeenCalled(); expect(h.persist).toHaveBeenCalledOnce();
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.meter).not.toHaveBeenCalled();
+    expect(h.seed).not.toHaveBeenCalled();
+    expect(h.persist).toHaveBeenCalledOnce();
+    const { definition } = h.persist.mock.calls[0][0];
+    expect(definition.pages).toEqual(
+      brief.desiredPages.map((slug) => expect.objectContaining({ slug, sections: [] })),
+    );
+    expect(validateWebsiteDefinition(definition).ok).toBe(false);
   });
 });

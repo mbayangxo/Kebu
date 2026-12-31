@@ -25,7 +25,21 @@ function pageNavLinks(pages: string[]) {
   }));
 }
 
-/** Deterministic structured site from brief — blank mode + AI fallback (always editable schema). */
+export function buildBlankWebsite(brief: CreateWebsiteBrief): WebsiteDefinition {
+  const slugs = [...new Set(["home", ...brief.desiredPages])];
+  return {
+    schemaVersion: "website-v1",
+    title: brief.businessName,
+    theme: themeSchema.parse({}),
+    pages: slugs.map(slug => ({
+      slug,
+      title: slug.charAt(0).toUpperCase() + slug.slice(1),
+      sections: [],
+    })),
+  };
+}
+
+/** Deterministic editable starter used when a populated structure is needed. */
 export function buildStructuredSiteFromBrief(brief: CreateWebsiteBrief): WebsiteDefinition {
   const title = brief.businessName;
   const theme = themeSchema.parse({

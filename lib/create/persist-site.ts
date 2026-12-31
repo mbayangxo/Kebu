@@ -108,6 +108,8 @@ export async function persistWebsiteDefinition(opts: {
       return { ok: false, status: 500, error: "Could not create page.", detail: pageError?.message };
     }
 
+    if (!pageDef.sections.length) continue;
+
     const rows = pageDef.sections.map((section, si) => {
       const schema = sectionPropsSchemas[section.type];
       const props = schema.parse(section.props);

@@ -12,7 +12,7 @@ import {
   buildSnapshotFromDb,
   replaceWebsiteDefinition,
 } from "@/lib/create/persist-site";
-import { validateWebsiteDefinition } from "@/lib/create/website-schema";
+import { validateWebsiteDraft } from "@/lib/create/website-schema";
 import { recordProjectFlow } from "@/lib/platform/flow-events";
 import { assertProjectEditorAccess, dbForProjectAccess } from "@/lib/create/project-access";
 
@@ -107,7 +107,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ error: "Could not confirm the restore. Reload and review your draft before retrying." }, { status: 503 });
     }
   } else {
-    const validated = validateWebsiteDefinition(version.snapshot);
+    const validated = validateWebsiteDraft(version.snapshot);
     if (!validated.ok) {
       return NextResponse.json(
         { error: "Saved version is no longer valid.", detail: validated.error },

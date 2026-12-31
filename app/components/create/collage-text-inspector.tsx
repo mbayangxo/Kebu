@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { COLLAGE_TEXT_FONTS, type CollageText } from "@/lib/create/collage-text";
+import { OutlineStyleInspector } from "./outline-style-inspector";
 
 export function CollageTextInspector({ value, onChange }: { value: unknown; onChange: (layers: CollageText[]) => void }) {
   const layers = (Array.isArray(value) ? value : []) as CollageText[];
@@ -18,6 +19,7 @@ export function CollageTextInspector({ value, onChange }: { value: unknown; onCh
       {([['fontSize','Text size',12,240],['leftPct','Text left (%)',-20,110],['topPct','Text top (%)',-20,110],['widthPct','Text width (%)',4,80],['rotate','Text rotation',-45,45],['outlineWidth','Text outline width',0,12],['zIndex','Text stacking order',1,80]] as const).map(([key,label,min,max]) => <label className="block" key={key}>{label}<input aria-label={label} className="mt-1 w-full rounded border p-2" type="number" min={min} max={max} value={layer[key] ?? (key==='rotate'||key==='outlineWidth'?0:min)} onChange={e => patch({ [key]: Math.max(min, Math.min(max, Number(e.target.value))) })} /></label>)}
       {([['textColor','Text color'],['outlineColor','Text outline color']] as const).map(([key,label]) => <label className="block" key={key}>{label}<input aria-label={label} type="color" value={layer[key] ?? '#ffffff'} onChange={e => patch({ [key]: e.target.value })} /></label>)}
       <label className="block">Alignment<select aria-label="Scene text alignment" value={layer.textAlign ?? 'left'} onChange={e=>patch({textAlign:e.target.value as CollageText['textAlign']})}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+      <OutlineStyleInspector value={layer.outline} onChange={(outline) => patch({ outline })} />
       <button type="button" className="min-h-11 underline" onClick={() => onChange(layers.filter(item => item.id !== layer.id))}>Remove scene text</button>
     </> : <p>No text layers yet.</p>}
   </div></details>;

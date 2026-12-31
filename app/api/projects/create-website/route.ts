@@ -6,7 +6,7 @@ import { assertSameOriginMutation } from "@/lib/admin/assert-admin-cookie";
 import { assertBusinessEditor } from "@/lib/create/business-access";
 import { sanitizeApiError } from "@/lib/sanitize-error";
 import {
-  buildStructuredSiteFromBrief,
+  buildBlankWebsite,
   buildStructuredSiteFromPhotos,
   definitionFromTemplateSlug,
   generateWebsiteWithAi,
@@ -14,7 +14,7 @@ import {
   websiteAiConfigured,
 } from "@/lib/create/ai-generate";
 import { persistWebsiteDefinition } from "@/lib/create/persist-site";
-import { createWebsiteBriefSchema, validateWebsiteDefinition } from "@/lib/create/website-schema";
+import { createWebsiteBriefSchema, validateWebsiteDefinition, validateWebsiteDraft } from "@/lib/create/website-schema";
 import { templateRequiresPurchase, userOwnsTemplate } from "@/lib/billing/subscriptions";
 import { assertOwnerWebsiteLimit } from "@/lib/billing/enforce-limits";
 import { assertAiGenerationAllowance } from "@/lib/billing/ai-metering";
@@ -84,10 +84,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  try {
-    await ensureTemplatesSeeded(supabase);
-  } catch {
-    /* code templates still work via TEMPLATE_SEEDS fallback */
+  if (brief.mode !== "blank") {
+    try {
+      await ensureTemplatesSeeded(supabase);
+    } catch {
+      /* code templates still work via TEMPLATE_SEEDS fallback */
+    }
   }
 
   const subdomain = brief.subdomain || suggestSubdomain(brief.businessName);
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
   let referenceWarnings: string[] | undefined;
 
   if (brief.mode === "blank") {
-    definition = buildStructuredSiteFromBrief(brief);
+    definition = buildBlankWebsite(brief);
   } else if (brief.mode === "photos") {
     const photos = brief.photoUrls ?? [];
     if (photos.length < 1) {
@@ -174,7 +176,9 @@ export async function POST(req: NextRequest) {
   }
 
   applyExperience(definition,brief);
-  const validated = validateWebsiteDefinition(definition);
+  const validated = brief.mode === "blank"
+    ? validateWebsiteDraft(definition)
+    : validateWebsiteDefinition(definition);
   if (!validated.ok) {
     return NextResponse.json({ error: validated.error, issues: validated.issues }, { status: 400 });
   }

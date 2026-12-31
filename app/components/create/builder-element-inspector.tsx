@@ -5,6 +5,8 @@ import { SocialLinksEditor } from "./social-links-editor";
 import type { SocialLink } from "@/lib/create/social-links";
 import type { BuilderElementSelection } from "@/lib/create/builder-selection";
 import { SectionPhotoField } from "@/app/components/create/section-photo-field";
+import { OutlineStyleInspector } from "@/app/components/create/outline-style-inspector";
+import type { OutlineStyle } from "@/lib/create/outline-style";
 import { PanelSection } from "@/app/components/create/builder-panel-section";
 import { GalaxyBadge, GalaxyButton, GalaxyInspectorCard } from "@/app/components/galaxy/editor-primitives";
 import { BUILDER_FONT_OPTIONS, BUILDER_FONT_WEIGHT_OPTIONS } from "@/lib/create/builder-fonts";
@@ -270,6 +272,14 @@ export function BuilderElementInspector({
                     onChange={(url) => {
                       const next = [...extras];
                       next[index] = { ...current, src: url };
+                      onPatch({ extraCutouts: next });
+                    }}
+                  />
+                  <OutlineStyleInspector
+                    value={current.outline as OutlineStyle | undefined}
+                    onChange={(outline) => {
+                      const next = [...extras];
+                      next[index] = { ...current, outline };
                       onPatch({ extraCutouts: next });
                     }}
                   />

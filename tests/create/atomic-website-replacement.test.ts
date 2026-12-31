@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { expect, it } from "vitest";
 
-it("rolls back an invalid replacement and keeps responsive layout on a valid restore", async () => {
+it("rolls back an invalid replacement and restores populated or blank drafts", async () => {
   const db = new PGlite({ extensions: { pgcrypto } });
   const owner = "00000000-0000-4000-8000-000000000001";
   const stranger = "00000000-0000-4000-8000-000000000002";
@@ -31,6 +31,7 @@ it("rolls back an invalid replacement and keeps responsive layout on a valid res
       "20260930010000_kcd_document_storage.sql",
       "20261005065700_projects_seo_and_site_chrome.sql",
       "20261227020000_atomic_website_replacement.sql",
+      "20261230210000_allow_empty_website_drafts.sql",
     ]) await db.exec(readFileSync("supabase/migrations/" + migration, "utf8"));
 
     await db.query("insert into projects (id, owner_id, title) values ($1, $2, 'Original')", [project, owner]);
@@ -57,6 +58,12 @@ it("rolls back an invalid replacement and keeps responsive layout on a valid res
     expect((await db.query("select id, props from project_sections")).rows)
       .toEqual([{ id: section, props: { heading: "Restored" } }]);
     expect((await db.query("select version_number from website_versions")).rows).toEqual([{ version_number: 1 }]);
+    const blankPage = { ...page, deviceLayouts: { mobile: { sectionOrder: [] } }, sections: [] };
+    expect((await restore([blankPage])).rows).toEqual([{ version: 2 }]);
+    expect((await db.query("select slug from project_pages")).rows).toEqual([{ slug: "home" }]);
+    expect((await db.query("select id from project_sections")).rows).toEqual([]);
+    expect((await db.query("select version_number from website_versions order by version_number")).rows)
+      .toEqual([{ version_number: 1 }, { version_number: 2 }]);
   } finally {
     await db.close();
   }
