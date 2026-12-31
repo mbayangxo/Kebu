@@ -195,7 +195,16 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     return (brush / 2) * ((image?.width ?? box.width) / box.width);
   }
   const selection = useRef<AbortController | null>(null);
-  useEffect(() => () => { selection.current?.abort(); }, [image, active]);
+  // A worker may settle long after abort. Release only its own busy state so
+  // replacing the photo or switching subjects never blocks the next edit.
+  function cancelSelection() {
+    const pending = selection.current;
+    if (!pending) return;
+    selection.current = null;
+    pending.abort();
+    setBusy(false);
+  }
+  useEffect(() => cancelSelection, [image, active]);
   async function selectSubject(mode: "portrait" | "point" | "salient", at?: { x: number; y: number }) {
     if (!image || !active || busy || selection.current) return;
     const controller = new AbortController();
@@ -204,6 +213,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     setStatus({ tone: "neutral", text: "Selecting subject…" });
     try {
       const { automaticCutout } = await import("@/lib/create/automatic-cutout");
+      if (controller.signal.aborted) return;
       const result = await automaticCutout(image, mode, controller.signal, at);
       if (controller.signal.aborted) return;
       if (!keptShare(result)) throw new Error("No subject found. Try clicking the object instead.");
@@ -211,10 +221,13 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
       setCheckReport(null);
       setStatus({ tone: "success", text: "Selection ready. Refine with Erase or Restore, or undo." });
     } catch (e) {
-      setStatus({ tone: "error", text: controller.signal.aborted ? "Selection cancelled." : e instanceof Error ? e.message : "Selection failed." });
+      if (selection.current !== controller) return;
+      setStatus({ tone: "error", text: e instanceof Error ? e.message : "Selection failed." });
     } finally {
-      selection.current = null;
-      setBusy(false);
+      if (selection.current === controller) {
+        selection.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -507,7 +520,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
               <p className="text-[11px] text-black/60">Automatic selection sends this photo to Kebu for processing.</p>
               <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("portrait")}>Select portrait</button>
               <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("salient")}>Select main subject</button>
-              {busy && selection.current && <button type="button" onClick={() => selection.current?.abort()}>Cancel selection</button>}
+              {busy && selection.current && <button type="button" onClick={() => { cancelSelection(); setStatus({ tone: "neutral", text: "Selection cancelled." }); }}>Cancel selection</button>}
             </section>
             <fieldset disabled={!image || busy}>
               <legend className="mb-2 font-bold">Tool</legend>

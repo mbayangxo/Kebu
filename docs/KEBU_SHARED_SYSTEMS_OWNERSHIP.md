@@ -13,6 +13,21 @@ This registry exists because of a real failure this session: D56 records two of 
 
 **2026-12-30 integration note (Studio merge):** per the founder's explicit directive to "designate one integration owner" and merge Codex's Studio checkpoint `a88f9dd7` into canonical, **Claude (this round) is the designated integration owner for this specific reconciliation** — merging `work/studio-integration-dec29`/`work/studio-local-verification-dec30` (identical tips) into canonical. This does not transfer standing ownership of any row below away from its track; it only records who resolved the one-time merge conflicts and ran the post-merge verification gates. See the Yandé-gateway and Screenshot-to-Website rows for the one substantive cross-track effect (D65's gateway-dependent half).
 
+## Flagship and Studio handoff · 2026-12-31
+
+This standing assignment supersedes any overlapping implementation assignments below.
+
+- **Claude** is the sole website editor and implementation owner for May Lècor, K-Direction, NDAOAN House, DKLNS and For The Mayjor Good. Claude owns Builder, advanced animation, interactive experiences, 3D, Screenshot to Website and Build It For Me.
+- **Codex** owns Professional Studio, including photography, image generation, segmentation and mask refinement, Creative Director and independent visual review, graphic design, typography, cinematic and video production, advertising, branding and remaining Studio departments. Codex owns the Builder–Studio handoff. Supply originals, editable masks, asset references and review findings to Claude. Coordinate changes to shared interfaces before editing either side.
+
+### Single May Lècor project
+
+Use the existing owner-story project `c11f9749-2d33-46d1-9649-8d762db4ce25` as the sole editable destination. Verify ownership and revision through the customer UI before any authorized edit. Keep hosted writes and deployments frozen. This designation records no change to customer data.
+
+Claude's native Builder workflow (Stage B) owns the project, pages and persistence. Use the independently moving skyline, subject and title from Claude's Stage A motion study (D80) as the motion reference. Codex's `lib/create/maylecor-opening.ts` at `5ac221cc` preserves the full-length portrait, separate matte, paper outline, foreground architecture and decorative layers as a composition reference. Retain the private May-Lecor-Opening-Source.zip separately. Neither study is a second editable site. Never overwrite the existing pages with a fixture or ship local asset paths.
+
+Claude selects approved assets and applies the composition once in Builder. Codex reviews hair and ear edges, title clipping on mobile and the skyline seam against that same saved revision. Reuse D72–D80 evidence and record remaining customer acceptance in the existing ledger. No parallel site work or duplicate verification.
+
 ## Current ownership
 
 | Shared system | Files / directories | Current owner (track) | Status |

@@ -80,6 +80,14 @@ export async function persistWebsiteDefinition(opts: {
     .single();
 
   if (projectError || !project) {
+    // The pre-check above only sees subdomains the caller's own RLS grant exposes
+    // (their own + shared projects), so it can't catch a collision with another
+    // customer's site. The database's global unique index on subdomain still
+    // rejects the insert in that case (and in the narrower same-user race) — map
+    // that back to the same friendly, actionable message instead of a bare 500.
+    if (projectError?.code === "23505" && projectError.message?.includes("subdomain")) {
+      return { ok: false, status: 409, error: "Subdomain already taken. Choose another." };
+    }
     return {
       ok: false,
       status: 500,

@@ -31,6 +31,19 @@ export function useSilhouetteOutlineFilter(style: OutlineStyle | undefined | nul
   if (style.smoothing > 0) {
     prelim.push(<feGaussianBlur key="smooth" in="SourceAlpha" stdDeviation={style.smoothing} result="smoothedAlpha" />);
   }
+  // Harden alpha before deriving the ring: a source image's own anti-aliased/feathered
+  // edge (hair matting, text glyph AA) is a soft gradient, and dilating/subtracting a soft
+  // gradient produces a ring that is itself soft on both boundaries — a halo, not a band.
+  // The decorative ring must read as solid and evenly thick regardless of how soft the
+  // underlying subject's edge is, so ring derivation always works from a near-binary
+  // alpha step (a steep but not fully discrete ramp, to avoid jagged aliasing on curves).
+  // This does not affect SourceGraphic itself — the subject keeps its own natural edge.
+  prelim.push(
+    <feComponentTransfer key="harden" in={alphaSource} result="hardAlpha">
+      <feFuncA type="linear" slope={18} intercept={-8} />
+    </feComponentTransfer>,
+  );
+  const ringAlphaSource = "hardAlpha";
 
   const ringLayers: ReactNode[] = [];
   const ringResultNames: string[] = [];
@@ -39,15 +52,15 @@ export function useSilhouetteOutlineFilter(style: OutlineStyle | undefined | nul
     const ringMask = `ring${i}`;
     const ringColored = `ringColored${i}`;
     if (style.placement === "inside") {
-      prelim.push(<feMorphology key={`erode-${i}`} in={alphaSource} operator="erode" radius={radius} result={morphIn} />);
+      prelim.push(<feMorphology key={`erode-${i}`} in={ringAlphaSource} operator="erode" radius={radius} result={morphIn} />);
       // ring = original alpha - eroded alpha (the band just inside the edge)
-      prelim.push(<feComposite key={`diff-${i}`} in={alphaSource} in2={morphIn} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
+      prelim.push(<feComposite key={`diff-${i}`} in={ringAlphaSource} in2={morphIn} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
     } else {
       // "outside" and "center" both start from a dilate; center is approximated as a thinner outside ring
       const effectiveRadius = style.placement === "center" ? radius / 2 : radius;
-      prelim.push(<feMorphology key={`dilate-${i}`} in={alphaSource} operator="dilate" radius={effectiveRadius} result={morphIn} />);
+      prelim.push(<feMorphology key={`dilate-${i}`} in={ringAlphaSource} operator="dilate" radius={effectiveRadius} result={morphIn} />);
       // ring = dilated alpha - original alpha (the band just outside the edge)
-      prelim.push(<feComposite key={`diff-${i}`} in={morphIn} in2={alphaSource} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
+      prelim.push(<feComposite key={`diff-${i}`} in={morphIn} in2={ringAlphaSource} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
     }
     prelim.push(<feFlood key={`flood-${i}`} floodColor={style.color} result={`flood${i}`} />);
     prelim.push(<feComposite key={`color-${i}`} in={`flood${i}`} in2={ringMask} operator="in" result={ringColored} />);

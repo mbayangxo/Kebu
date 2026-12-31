@@ -12,6 +12,16 @@ import { getParallaxEngine } from "./parallax-engine";
  *
  * Visible SSR content either way: with no JS, a pinned element just renders where its spacer
  * puts it (sticky's default, unanimated position) and a non-pinned one renders in normal flow.
+ *
+ * Non-pinned progress comes from the element's own getBoundingClientRect() changing as the
+ * page scrolls ("while it crosses the viewport" — see parallax-engine.ts's
+ * viewportOffsetProgress). That requires every ancestor between this element and the real
+ * scrolling container to be in NORMAL FLOW. A `position: sticky` (or `fixed`) ancestor that is
+ * currently stuck holds its own rect nearly constant across most of the scroll range, which
+ * freezes every non-pinned child's progress together while it's stuck — confirmed directly by
+ * instrumented trace (scroll 0/300/900/1500 inside a sticky card showed near-zero drift on
+ * every child, not just one). Use `pin.enabled` for a genuinely sticky-feeling element instead
+ * of wrapping it in `position: sticky` yourself.
  */
 export function KcdNativeParallax({ id, parallax, device, runtime, children }: {
   id: string; parallax?: NativeParallax; device: Device; runtime: boolean; children: ReactNode;

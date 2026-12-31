@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SiteImageUpload } from "@/app/components/create/site-image-upload";
 import { SiteMediaUpload } from "@/app/components/create/site-media-upload";
 import { CutoutStudio } from "@/app/components/create/cutout-studio";
+import { AssetPromptGenerator } from "@/app/components/create/asset-prompt-generator";
 import { uploadProjectAsset } from "@/lib/create/upload-project-asset";
 import { resolveClientDataMode } from "@/lib/create/data-mode";
 import { isModelAssetUrl } from "@/lib/create/site-asset-upload";
@@ -62,6 +63,11 @@ export function SiteAssetsPanel({
   const [uploadExpanded, setUploadExpanded] = useState(false);
   /** null = closed; "" = open with no photo yet (choose from device). */
   const [cutoutSource, setCutoutSource] = useState<string | null>(null);
+  const [promptGenOpen, setPromptGenOpen] = useState(false);
+  /** URL of the asset currently being restored, or null when idle — one at a time, matching the
+   * worker's own single-job-at-a-time capacity gate (lib/create/image-upscale-worker-process.ts). */
+  const [restoringUrl, setRestoringUrl] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   /** "site" = this project's own website_assets; "studio" = the shared Kebu Studio library for this project's business/owner. */
   const [source, setSource] = useState<"site" | "studio">("site");
@@ -125,6 +131,39 @@ export function SiteAssetsPanel({
     setUploadExpanded(false);
   }
 
+  /** Real, locally-run 2x photo restore (no paid API) — calls /api/create/image-restore, then
+   * saves the sharper result as a new project asset through the same upload pipeline every other
+   * asset goes through (uploadProjectAsset), never a parallel one. */
+  async function handleRestore(url: string) {
+    setRestoringUrl(url);
+    setRestoreError(null);
+    try {
+      const res = await fetch("/api/create/image-restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRestoreError(typeof data.advice === "string" ? data.advice : typeof data.error === "string" ? data.error : "Could not restore this photo.");
+        return;
+      }
+      const pngBytes = Uint8Array.from(atob(data.imagePngBase64 as string), (c) => c.charCodeAt(0));
+      const file = new File([pngBytes], "restored.png", { type: "image/png" });
+      const uploaded = await uploadProjectAsset(projectId, file, "section", resolveClientDataMode());
+      if (!uploaded.ok) {
+        setRestoreError(uploaded.error);
+        return;
+      }
+      onUploaded(uploaded.url, "image");
+    } catch {
+      setRestoreError("Network error while restoring this photo.");
+    } finally {
+      setRestoringUrl(null);
+    }
+  }
+
   const visible = assets.filter((a) => {
     if (isModelAssetUrl(a.url)) return filter === "all";
     const k = assetMediaKind(a.kind);
@@ -153,7 +192,7 @@ export function SiteAssetsPanel({
         {uploadExpanded ? (
           <div className="px-3 pb-3 pt-2 space-y-2">
             <p className="text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
-              Drag a file onto the page or tap <strong>Add</strong>. Images become editable canvas objects when the current design supports freeform editing.
+              Drag a file onto the page or tap <strong>Add</strong>. Images become editable canvas objects when the current design supports freeform editing. Already generated a photo somewhere else (Midjourney, another AI tool)? Upload it here the same way — it goes through the exact same cutout, outline and layering tools as any other photo.
             </p>
             <SiteImageUpload
               projectId={projectId}
@@ -169,6 +208,14 @@ export function SiteAssetsPanel({
               onClick={() => setCutoutSource("")}
             >
               ✂ Cut out a photo from your device
+            </button>
+            <button
+              type="button"
+              className="w-full rounded-lg border px-3 py-2 text-left text-[10px] font-semibold"
+              style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+              onClick={() => setPromptGenOpen(true)}
+            >
+              ✨ Need a photo you don&apos;t have? Generate a prompt for it
             </button>
             <SiteMediaUpload
               projectId={projectId}
@@ -246,6 +293,8 @@ export function SiteAssetsPanel({
 
       {loading ? <GalaxyStatus tone="neutral">Loading assets…</GalaxyStatus> : null}
       {error ? <GalaxyStatus tone="error">{error}</GalaxyStatus> : null}
+      {restoringUrl ? <GalaxyStatus tone="neutral">Restoring photo — this can take a minute or two…</GalaxyStatus> : null}
+      {restoreError ? <GalaxyStatus tone="error">{restoreError}</GalaxyStatus> : null}
 
       {visible.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
@@ -312,6 +361,18 @@ export function SiteAssetsPanel({
                       onClick={() => setCutoutSource(a.url)}
                     >
                       Cut out
+                    </button>
+                  ) : null}
+                  {kind === "image" ? (
+                    <button
+                      type="button"
+                      aria-label={`Restore ${a.alt || "this photo"}`}
+                      disabled={restoringUrl !== null}
+                      className="rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wider disabled:opacity-50"
+                      style={{ borderColor: BUILDER.border, color: BUILDER.ink }}
+                      onClick={() => void handleRestore(a.url)}
+                    >
+                      {restoringUrl === a.url ? "Restoring…" : "Restore"}
                     </button>
                   ) : null}
                 </div>
@@ -397,6 +458,12 @@ export function SiteAssetsPanel({
             setCutoutSource(null);
             onUploaded(url, "image");
           }}
+        />
+      ) : null}
+      {promptGenOpen ? (
+        <AssetPromptGenerator
+          availablePhotos={assets.filter((a) => a.kind === "image").map((a) => ({ url: a.url, alt: a.alt }))}
+          onClose={() => setPromptGenOpen(false)}
         />
       ) : null}
     </div>

@@ -108,7 +108,7 @@ it("opens the selected garment from Colorways, cancels safely and excludes locke
   expect(screen.queryByRole("button",button)).toBeNull();
 });
 
-it("keeps the last chosen photo when the first photo decodes later", async () => {
+async function withPhotoPicker(run: (pick: (name: string) => void, first: () => void, second: () => void, revoke: ReturnType<typeof vi.fn>) => Promise<void>) {
   const first = Promise.withResolvers<void>();
   const second = Promise.withResolvers<void>();
   const revoke = vi.fn();
@@ -136,18 +136,45 @@ it("keeps the last chosen photo when the first photo decodes later", async () =>
   try {
     render(<CutoutStudio upload={vi.fn()} onSaved={vi.fn()} onClose={vi.fn()} />);
     const fileInput = screen.getByLabelText("Choose a photo to cut out");
-    fireEvent.change(fileInput, { target: { files: [new File([], "first.png", { type: "image/png" })] } });
-    fireEvent.change(fileInput, { target: { files: [new File([], "second.png", { type: "image/png" })] } });
-
-    await act(async () => { second.resolve(); });
-    const canvas = screen.getByLabelText(/cutout canvas/i);
-    expect(canvas).toHaveAttribute("width", "32");
-
-    await act(async () => { first.resolve(); });
-    expect(canvas).toHaveAttribute("width", "32");
-    expect(revoke.mock.calls).toEqual([["blob:second.png"], ["blob:first.png"]]);
+    await run(name => fireEvent.change(fileInput, { target: { files: [new File([], name, { type: "image/png" })] } }),
+      first.resolve, second.resolve, revoke);
   } finally {
     getContext.mockRestore();
     vi.unstubAllGlobals();
+  }
+}
+
+it("keeps the last chosen photo when the first photo decodes later", async () => {
+  await withPhotoPicker(async (pick, first, second, revoke) => {
+    pick("first.png");
+    pick("second.png");
+    await act(async () => { second(); });
+    const canvas = screen.getByLabelText(/cutout canvas/i);
+    expect(canvas).toHaveAttribute("width", "32");
+
+    await act(async () => { first(); });
+    expect(canvas).toHaveAttribute("width", "32");
+    expect(revoke.mock.calls).toEqual([["blob:second.png"], ["blob:first.png"]]);
+  });
+});
+
+it("releases a replacement photo immediately even if cancelled segmentation settles late", async () => {
+  const job = Promise.withResolvers<never>();
+  const select = vi.fn(() => job.promise);
+  vi.doMock("@/lib/create/automatic-cutout", () => ({ automaticCutout: select }));
+  try {
+    await withPhotoPicker(async (pick, first, second) => {
+      pick("first.png");
+      await act(async () => { first(); });
+      fireEvent.click(screen.getByText("Select portrait"));
+      await vi.waitFor(() => expect(select).toHaveBeenCalledOnce());
+      pick("second.png");
+      await act(async () => { second(); });
+      expect(screen.getByText("Select portrait")).toBeEnabled();
+      await act(async () => { job.reject(new Error("obsolete")); });
+      expect(screen.queryByText(/obsolete|Selection cancelled/)).toBeNull();
+    });
+  } finally {
+    vi.doUnmock("@/lib/create/automatic-cutout");
   }
 });
