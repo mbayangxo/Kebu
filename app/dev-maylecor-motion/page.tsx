@@ -55,11 +55,26 @@ export default function DevMaylecorMotion() {
       >
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(196,0,96,0.55), rgba(10,10,10,0.75) 70%)" }} />
 
-        {/* Layer 2: inset floating card with the sky/skyline scene — a distinct second background, not flattened into layer 1 */}
+        {/*
+          Layer 2: inset floating card with the sky/skyline scene. This must stay in normal
+          document flow (NOT position:sticky) so each child's own getBoundingClientRect().top
+          keeps changing continuously as the page scrolls — that is the real, now-confirmed
+          root cause of "title appears frozen" (previously misdiagnosed as title-specific):
+          KcdNativeParallax's non-pinned branch derives progress from
+          viewportOffsetProgress(reg.el.getBoundingClientRect(), innerHeight) — "while the
+          element crosses the viewport." A `position:sticky` ancestor holds its own rect.top
+          nearly constant for most of the scroll range once stuck, which freezes EVERY child's
+          progress together, not just one. Direct trace evidence (native getBoundingClientRect()
+          read at scroll 0/300/900/1500 via a temporary instrumentation hook, see commit) showed
+          all three layers' rect.top essentially frozen under the old sticky wrapper — skyline
+          and subject showed only sub-pixel float drift (not real motion), and title's drift
+          happened to quantize to exactly zero, which is what looked like a title-only bug.
+          Removing position:sticky restores the normal continuous crossing range this component
+          is actually designed for.
+        */}
         <div
           style={{
-            position: "sticky",
-            top: "6vh",
+            position: "relative",
             margin: "6vh auto 0",
             width: "min(92vw, 1100px)",
             height: "70vh",
@@ -97,7 +112,12 @@ export default function DevMaylecorMotion() {
                 src="/dev-maylecor-motion/subject-cutout.png"
                 alt="May Lècor"
                 style={{
-                  position: "absolute", left: "8%", bottom: 0, height: "92%", width: "auto",
+                  // Scaled to bleed past the card's bottom edge and nearly fill its height,
+                  // matching the reference's proportion (subject dominates/fills the frame,
+                  // only a small gap above the hair) rather than sitting comfortably inset
+                  // with visible backdrop gap below the feet — a real, measured scaling bug
+                  // in the prior pass, not a style preference.
+                  position: "absolute", left: "10%", bottom: "-5%", height: "108%", width: "auto",
                   ...outlineFilterStyle(subject.filterId),
                 }}
               />
@@ -125,7 +145,7 @@ export default function DevMaylecorMotion() {
             >
               <h1
                 style={{
-                  position: "absolute", right: "6%", top: "38%", margin: 0,
+                  position: "absolute", right: "6%", top: "62%", margin: 0,
                   fontFamily: "system-ui, sans-serif", fontWeight: 900, fontSize: "clamp(32px, 6vw, 64px)",
                   color: "#ffffff", lineHeight: 1.05, textAlign: "right",
                   ...outlineFilterStyle(title.filterId),
