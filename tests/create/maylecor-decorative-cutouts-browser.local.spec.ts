@@ -49,7 +49,7 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     await page.goto("/qa/builder-appearance");
     const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
     const gold = fixture.getByText("backstage, golden hour");
-    const pink = fixture.getByText("dress rehearsal");
+    const pink = fixture.getByText("today's shade of pink");
     await expect(gold).toBeVisible();
     await expect(pink).toBeVisible();
     for (const caption of [gold, pink]) {
@@ -58,15 +58,23 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     }
   });
 
-  test("each cutout's real silhouette outline filter is actually applied (not just a style with nothing behind it)", async ({ page }) => {
+  test("each cutout's real silhouette outline (and duotone) filter is actually applied (not just a style with nothing behind it)", async ({ page }) => {
     await page.goto("/qa/builder-appearance");
     const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
     for (const src of ["decorative-cutout-gold-portrait.png", "decorative-cutout-pink-portrait.png"]) {
       const img = fixture.locator(`img[src*="${src}"]:not(.invisible)`);
-      const filterRef = await img.evaluate((el) => getComputedStyle(el).filter);
-      const filterId = filterRef.match(/url\("?#([^")]+)"?\)/)?.[1];
-      expect(filterId, `expected a real filter:url(#...) on ${src}, got "${filterRef}"`).toBeTruthy();
-      await expect(page.locator(`filter#${filterId}`)).toHaveCount(1);
+      // Since D82's fix, the combined duotone+outline filter lives on the non-clipping outer
+      // wrapper two levels up (not the <img> itself — see legally-blonde-edit-canvas.tsx's own
+      // comment on why), so a decorative outline can bleed past a tightly-cropped subject.
+      const filterHost = img.locator("xpath=ancestor::div[2]");
+      const filterRef = await filterHost.evaluate((el) => getComputedStyle(el).filter);
+      const filterIds = [...filterRef.matchAll(/url\("?#([^")]+)"?\)/g)].map((m) => m[1]);
+      const outlineId = filterIds.find((id) => id?.startsWith("kebu-outline-"));
+      expect(outlineId, `expected a real outline filter:url(#kebu-outline-...) on ${src}, got "${filterRef}"`).toBeTruthy();
+      await expect(page.locator(`filter#${outlineId}`)).toHaveCount(1);
+      const duotoneId = filterIds.find((id) => id?.startsWith("kebu-duotone-"));
+      expect(duotoneId, `expected a real duotone filter:url(#kebu-duotone-...) on ${src}, got "${filterRef}"`).toBeTruthy();
+      await expect(page.locator(`filter#${duotoneId}`)).toHaveCount(1);
     }
   });
 
@@ -82,9 +90,9 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     const pinkDuration = await pinkMotion.evaluate((el) => getComputedStyle(el).animationDuration);
     const pinkDelay = await pinkMotion.evaluate((el) => getComputedStyle(el).animationDelay);
 
-    expect(goldDuration).toBe("2.6s");
+    expect(goldDuration).toBe("3.2s");
     expect(goldDelay).toBe("0.15s");
-    expect(pinkDuration).toBe("4.1s");
+    expect(pinkDuration).toBe("3.8s");
     expect(pinkDelay).toBe("0.4s");
     // And distinct from each other — this is two independently configured layers, not one
     // shared default leaking across both.
@@ -98,5 +106,48 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     await page.waitForTimeout(2800);
     const late1 = await sampleTransform(goldMotion);
     await waitForTransformChange(goldMotion, late1, 15_000);
+
+    // Real one-directional "lift" (owner, 2026-12-31: "movement is not up and down, just lifting
+    // upward"), not the old oscillating float/bob — the ambient wrapper closest to each image now
+    // carries the "lift" class specifically.
+    const goldClass = await goldMotion.getAttribute("class");
+    const pinkClass = await pinkMotion.getAttribute("class");
+    expect(goldClass).toContain("kebu-object-motion-lift");
+    expect(pinkClass).toContain("kebu-object-motion-lift");
+  });
+
+  test("each cutout has a real non-rectangular artistic frame shape (clip-path), not a flat rectangle", async ({ page }) => {
+    await page.goto("/qa/builder-appearance");
+    const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
+    for (const src of ["decorative-cutout-gold-portrait.png", "decorative-cutout-pink-portrait.png"]) {
+      const img = fixture.locator(`img[src*="${src}"]:not(.invisible)`);
+      const clipBox = img.locator("xpath=ancestor::div[contains(@class,'overflow-hidden')][1]");
+      const clipPath = await clipBox.evaluate((el) => getComputedStyle(el).clipPath);
+      expect(clipPath, `expected a real clip-path shape on ${src}, got "${clipPath}"`).not.toBe("none");
+      expect(clipPath).toContain("polygon(");
+    }
+  });
+
+  test("the real scroll-triggered entrance stays hidden off-screen, then fades/flies in once actually scrolled into view", async ({ page }) => {
+    await page.goto("/qa/builder-appearance");
+    const fixture = page.getByTestId("maylecor-decorative-cutouts-fixture");
+    // This QA page stacks many fixtures vertically; this one starts far below the initial
+    // viewport (confirmed directly: ~19000px from the top on this page) — a real opportunity to
+    // prove the entrance is genuinely scroll-gated, not just "always on" once mounted.
+    const beforeScroll = await fixture.locator('[data-kebu-source="decorative-gold-portrait"] > div').first()
+      .evaluate((el) => getComputedStyle(el).opacity);
+    expect(beforeScroll, "expected the entrance to stay hidden before the fixture is ever scrolled into view").toBe("0");
+
+    await fixture.scrollIntoViewIfNeeded();
+
+    for (const id of ["decorative-gold-portrait", "decorative-pink-portrait"]) {
+      // The entrance wrapper is the direct-child <div> of the per-cutout source element
+      // (data-kebu-source), itself the direct parent of the inner ambient-motion <div> —
+      // a stable structural selector, not a fragile class/style string match.
+      const entranceWrapper = fixture.locator(`[data-kebu-source="${id}"] > div`).first();
+      await expect
+        .poll(async () => entranceWrapper.evaluate((el) => getComputedStyle(el).opacity), { timeout: 10_000 })
+        .toBe("1");
+    }
   });
 });

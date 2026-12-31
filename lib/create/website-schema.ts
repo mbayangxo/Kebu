@@ -3,6 +3,8 @@ import {tracksSchema} from "./scene-tracks";
 import { z } from "zod";
 import { collageVideosSchema } from "./collage-video";
 import { collageTextFields } from "./collage-text";
+import { outlineStyleSchema } from "./outline-style";
+import { duotoneStyleSchema } from "./duotone-style";
 import { creativeWorldSchema } from "./creative-world";
 import { siteSeoSchema, containsUnsafeSiteContent } from "./site-seo";
 import { navLinksArraySchema } from "./maylecor-nav";
@@ -1286,9 +1288,23 @@ export const sectionPropsSchemas = {
     /** Per-device layer scales — tablet/mobile override the desktop layerScales per layer id. */
     layerScalesTablet: z.record(z.string(), z.number().min(0.15).max(3)).optional().default({}),
     layerScalesMobile: z.record(z.string(), z.number().min(0.15).max(3)).optional().default({}),
-    /** Per-layer motion: spin / float / bob / none. */
+    /** Per-layer motion. Kept in sync by hand with `LAYER_MOTION_OPTIONS`
+     * (app/components/create/circular-brand-ring.tsx — a client component this server-safe
+     * schema file cannot import). Found and fixed this round: this enum previously only allowed
+     * `spin`/`float`/`bob`/`none`, four of the eleven presets the real inspector dropdown and
+     * `layerMotionClass` have supported for several rounds (fade/rise/slide-left/slide-right/pop/
+     * blur-in/pulse were all already reachable in the UI but would have failed this schema on
+     * save) — now widened to match reality, plus the new "lift" preset. */
     layerMotions: z
-      .record(z.string(), z.enum(["spin", "float", "bob", "none"]))
+      .record(z.string(), z.enum(["none", "fade", "rise", "slide-left", "slide-right", "pop", "blur-in", "float", "bob", "pulse", "spin", "lift"]))
+      .optional()
+      .default({}),
+    /** Real scroll-triggered entrance, additive and independent of the ambient `layerMotions`
+     * above — a cutout can drift/spin ambiently (layerMotions) AND fly in once the first time
+     * it scrolls into view (layerEntrance), since these render as two separately-gated wrapper
+     * layers. Entrance-only presets (no ambient loops here — use layerMotions for those). */
+    layerEntrance: z
+      .record(z.string(), z.enum(["none", "fade", "rise", "slide-left", "slide-right", "pop", "blur-in"]))
       .optional()
       .default({}),
     /** Click-through links for built-in cutout slots (keyed by prop name, e.g. cutoutLeft). */
@@ -1309,6 +1325,26 @@ export const sectionPropsSchemas = {
     /** Per-layer rotation override in degrees. */
     layerRotation: z
       .record(z.string().trim().min(1).max(40), z.number().min(-180).max(180))
+      .optional()
+      .default({}),
+    /** Real silhouette-following outline/shadow for BUILT-IN cutout slots (cutoutLeft,
+     * cutoutAccent, titleLogo, etc. — the actual hero photo, not just `extraCutouts`). Found this
+     * round: `extraCutouts` already carried their own embedded `outline`/`duotone`/`frameShape`
+     * fields, but the built-in named slots (referenced only by a string key, with no object to
+     * embed a field on) had no equivalent — a real, previously-undiscovered gap, now closed the
+     * same way every other per-slot override already works (layerZIndex/layerOpacity/... above). */
+    layerOutline: z
+      .record(z.string().trim().min(1).max(40), outlineStyleSchema)
+      .optional()
+      .default({}),
+    /** Real duotone photo grading for built-in cutout slots — same gap/fix as `layerOutline`. */
+    layerDuotone: z
+      .record(z.string().trim().min(1).max(40), duotoneStyleSchema)
+      .optional()
+      .default({}),
+    /** Real non-rectangular artistic frame shape for built-in cutout slots — same gap/fix. */
+    layerFrameShape: z
+      .record(z.string().trim().min(1).max(40), z.enum(["rect", "torn", "scallop", "blob"]))
       .optional()
       .default({}),
     /** Layers that remain visible but cannot be moved/resized until unlocked. */

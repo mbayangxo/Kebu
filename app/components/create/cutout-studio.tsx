@@ -66,7 +66,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const [image, setImage] = useState<Loaded | null>(null);
   const [subjects, setSubjects] = useState<ProductSubject[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [history, setHistory] = useState<Record<string, Mask[]>>({});
+  const [history, setHistory] = useState<Record<string, { past: Mask[]; future: Mask[] }>>({});
   const [renaming, setRenaming] = useState(false);
   const [tool, setTool] = useState<Tool>("erase");
   const [brush, setBrush] = useState(24);
@@ -83,7 +83,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const active = subjects.find((s) => s.id === activeId) ?? null;
   const mask = active?.mask ?? null;
   const feather = active?.feather ?? 1;
-  const activeHistory = activeId ? (history[activeId] ?? []) : [];
+  const activeHistory = activeId ? history[activeId] : undefined;
 
   const selection = useRef<AbortController | null>(null);
   // A worker may settle long after abort. Release only its own busy state so
@@ -172,33 +172,54 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     canvas.getContext("2d")?.putImageData(new ImageData(applyMask(image.pixels, soft) as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
   }, [image, mask, feather]);
 
+  const rememberMask = useCallback((id: string, before: Mask) => {
+    setHistory(current => ({
+      ...current,
+      [id]: { past: [...(current[id]?.past ?? []).slice(1 - HISTORY), before], future: [] },
+    }));
+    setCheckReport(null);
+  }, []);
+
   const commit = useCallback((next: Mask) => {
     if (!active) return;
-    const id = active.id;
-    setHistory((h) => ({ ...h, [id]: [...(h[id] ?? []).slice(-(HISTORY - 1)), active.mask] }));
-    setSubjects((ss) => ss.map((s) => (s.id === id ? { ...s, mask: next } : s)));
-  }, [active]);
-  const undo = useCallback(() => {
-    if (!active) return;
-    const id = active.id;
-    const h = history[id] ?? [];
-    if (!h.length) return;
-    const prev = h[h.length - 1];
-    setSubjects((ss) => ss.map((s) => (s.id === id ? { ...s, mask: prev } : s)));
-    setHistory((hh) => ({ ...hh, [id]: h.slice(0, -1) }));
-  }, [active, history]);
-  const undoRef = useRef(undo);
-  useEffect(() => { undoRef.current = undo; }, [undo]);
+    rememberMask(active.id, active.mask);
+    setSubjects(ss => ss.map(s => s.id === active.id ? { ...s, mask: next } : s));
+  }, [active, rememberMask]);
+
+  const moveHistory = useCallback((direction: "past" | "future") => {
+    if (!active || !activeHistory || busy || stroke.current) return;
+    const stack = activeHistory[direction];
+    const next = stack.at(-1);
+    if (!next) return;
+    const reverse = direction === "past" ? "future" : "past";
+    const updated = {
+      ...activeHistory,
+      [direction]: stack.slice(0, -1),
+      [reverse]: [...activeHistory[reverse], active.mask],
+    };
+    setHistory(current => ({ ...current, [active.id]: updated }));
+    setSubjects(ss => ss.map(s => s.id === active.id ? { ...s, mask: next } : s));
+    setCheckReport(null);
+  }, [active, activeHistory, busy]);
+  const historyRef = useRef(moveHistory);
+  useEffect(() => { historyRef.current = moveHistory; }, [moveHistory]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     dialogRef.current?.querySelector<HTMLElement>("button, input")?.focus();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") { e.preventDefault(); onClose(); }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoRef.current(); }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
+          e.target.matches('textarea, input:not([type="range"])'))) return;
+      const key = e.key.toLowerCase();
+      if (key !== "z" && !(e.ctrlKey && key === "y")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      historyRef.current(e.shiftKey || key === "y" ? "future" : "past");
     }
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); previous?.focus?.(); };
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("keydown", onKey, true); previous?.focus?.(); };
   }, [onClose]);
 
   function point(e: ReactPointerEvent<HTMLCanvasElement>) {
@@ -264,7 +285,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     if (!s) return;
     stroke.current = null;
     // The mask already shows the stroke; record the pre-stroke mask for undo.
-    setHistory((h) => ({ ...h, [s.id]: [...(h[s.id] ?? []).slice(-(HISTORY - 1)), s.before] }));
+    rememberMask(s.id, s.before);
   }
 
   function autoRemove() {
@@ -563,7 +584,8 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
             )}
 
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" className={pill(false)} disabled={!activeHistory.length} onClick={undo}>Undo</button>
+              <button type="button" className={pill(false)} disabled={busy || !activeHistory?.past.length} onClick={() => moveHistory("past")}>Undo</button>
+              <button type="button" className={pill(false)} disabled={busy || !activeHistory?.future.length} onClick={() => moveHistory("future")}>Redo</button>
               <button type="button" className={pill(false)} disabled={!mask} onClick={() => mask && commit(invertMask(mask))}>Invert</button>
               <button type="button" className={pill(false)} disabled={!image} onClick={() => image && commit(fullMask(image.width, image.height))}>Reset</button>
               <button type="button" className={pill(false)} disabled={operation === "save" || operation === "batch"} onClick={() => fileRef.current?.click()}>Other photo</button>

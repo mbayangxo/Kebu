@@ -24,7 +24,10 @@ export function useSilhouetteOutlineFilter(style: OutlineStyle | undefined | nul
   if (!outlineIsVisible(style)) return { filterId: "", defs: null };
   const radii = outlineStrokeRadii(style);
   const maxRadius = Math.max(...radii, style.shadow.enabled ? style.shadow.blur + Math.max(Math.abs(style.shadow.offsetX), Math.abs(style.shadow.offsetY)) : 0);
-  const pad = Math.ceil(maxRadius * 1.6 + 8);
+  // Zigzag's feDisplacementMap pushes the morphed edge further out than its own dilate radius —
+  // widen the filter region so the jagged bleed isn't clipped by the filter's own bounding box.
+  const zigzagPad = style.pattern === "zigzag" ? Math.max(maxRadius * 3.2, 14) : 0;
+  const pad = Math.ceil((maxRadius + zigzagPad) * 1.6 + 8);
 
   const alphaSource = style.smoothing > 0 ? "smoothedAlpha" : "SourceAlpha";
   const prelim: ReactNode[] = [];
@@ -45,22 +48,48 @@ export function useSilhouetteOutlineFilter(style: OutlineStyle | undefined | nul
   );
   const ringAlphaSource = "hardAlpha";
 
+  // Zigzag pattern: perturb the morphed (dilated/eroded) edge with a fixed-seed turbulence
+  // displacement before computing the ring, so the ring's outer (or inner) boundary reads as
+  // jagged/torn while the boundary nearest the subject still matches its real silhouette exactly
+  // (ringAlphaSource itself is never displaced). Deterministic — same seed/frequency every
+  // render, not time-based or random-per-paint.
+  const zigzag = style.pattern === "zigzag";
+  if (zigzag) {
+    // Low frequency so the perturbation reads as a handful of large, distinct zigzag/wave teeth
+    // around the silhouette rather than fine, speckled noise (tried first at a much higher
+    // frequency — it produced a stippled/dotted halo, not a readable jagged line; large coarse
+    // waves read far more clearly as an intentional zigzag pattern at typical sticker sizes).
+    prelim.push(<feTurbulence key="zig-noise" type="turbulence" baseFrequency={0.025} numOctaves={1} seed={7} result="zigNoise" />);
+  }
+
   const ringLayers: ReactNode[] = [];
   const ringResultNames: string[] = [];
   radii.forEach((radius, i) => {
     const morphIn = `morph${i}`;
+    const morphEdge = zigzag ? `morphZig${i}` : morphIn;
     const ringMask = `ring${i}`;
     const ringColored = `ringColored${i}`;
+    const morphHard = zigzag ? `morphZigHard${i}` : morphEdge;
     if (style.placement === "inside") {
       prelim.push(<feMorphology key={`erode-${i}`} in={ringAlphaSource} operator="erode" radius={radius} result={morphIn} />);
-      // ring = original alpha - eroded alpha (the band just inside the edge)
-      prelim.push(<feComposite key={`diff-${i}`} in={ringAlphaSource} in2={morphIn} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
+      if (zigzag) {
+        prelim.push(<feDisplacementMap key={`zig-${i}`} in={morphIn} in2="zigNoise" scale={Math.max(14, radius * 3.2)} xChannelSelector="R" yChannelSelector="G" result={morphEdge} />);
+        // feDisplacementMap resamples with bilinear filtering, which re-softens the edge it just
+        // jittered — harden it a second time so the zigzag teeth read as crisp, not a blur/glow.
+        prelim.push(<feComponentTransfer key={`zig-harden-${i}`} in={morphEdge} result={morphHard}><feFuncA type="linear" slope={14} intercept={-6.5} /></feComponentTransfer>);
+      }
+      // ring = original alpha - eroded (and jittered) alpha (the band just inside the edge)
+      prelim.push(<feComposite key={`diff-${i}`} in={ringAlphaSource} in2={morphHard} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
     } else {
       // "outside" and "center" both start from a dilate; center is approximated as a thinner outside ring
       const effectiveRadius = style.placement === "center" ? radius / 2 : radius;
       prelim.push(<feMorphology key={`dilate-${i}`} in={ringAlphaSource} operator="dilate" radius={effectiveRadius} result={morphIn} />);
-      // ring = dilated alpha - original alpha (the band just outside the edge)
-      prelim.push(<feComposite key={`diff-${i}`} in={morphIn} in2={ringAlphaSource} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
+      if (zigzag) {
+        prelim.push(<feDisplacementMap key={`zig-${i}`} in={morphIn} in2="zigNoise" scale={Math.max(14, effectiveRadius * 3.2)} xChannelSelector="R" yChannelSelector="G" result={morphEdge} />);
+        prelim.push(<feComponentTransfer key={`zig-harden-${i}`} in={morphEdge} result={morphHard}><feFuncA type="linear" slope={14} intercept={-6.5} /></feComponentTransfer>);
+      }
+      // ring = dilated (and jittered) alpha - original alpha (the band just outside the edge)
+      prelim.push(<feComposite key={`diff-${i}`} in={morphHard} in2={ringAlphaSource} operator="arithmetic" k1="0" k2="1" k3="-1" k4="0" result={ringMask} />);
     }
     prelim.push(<feFlood key={`flood-${i}`} floodColor={style.color} result={`flood${i}`} />);
     prelim.push(<feComposite key={`color-${i}`} in={`flood${i}`} in2={ringMask} operator="in" result={ringColored} />);

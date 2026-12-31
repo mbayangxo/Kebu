@@ -49,11 +49,39 @@ try {
     assert.equal(await alpha(),255);
     await paint();
     await page.waitForFunction(()=>document.querySelector("canvas")?.getContext("2d").getImageData(80,45,1,1).data[3]===0);
+    const undo = page.getByRole("button", {name:"Undo", exact:true});
+    const redo = page.getByRole("button", {name:"Redo", exact:true});
+    const waitForAlpha = value => page.waitForFunction(expected =>
+      document.querySelector("canvas")?.getContext("2d").getImageData(80,45,1,1).data[3] === expected, value);
+    await undo.click();
+    await waitForAlpha(255);
+    await page.getByRole("button", {name:/Add subject/}).click();
+    assert.equal(await redo.isDisabled(), true);
+    await page.getByRole("button", {name:"Subject 1", exact:true}).click();
+    await redo.click();
+    await waitForAlpha(0);
+    await page.evaluate(() => {
+      window.addEventListener("keydown", event => {
+        if (event.ctrlKey && event.key.toLowerCase() === "z") document.body.dataset.parentUndo = "true";
+      });
+    });
+    await page.keyboard.press("Control+z");
+    await waitForAlpha(255);
+    await page.keyboard.press("Control+Shift+z");
+    assert.equal(await page.locator("body").getAttribute("data-parent-undo"), null);
+    await waitForAlpha(0);
+    await undo.click();
+    await waitForAlpha(255);
+    await paint();
+    await waitForAlpha(0);
+    assert.equal(await redo.isDisabled(), true);
     await page.getByRole("button",{name:"Save cutout",exact:true}).click();
     await page.waitForFunction(()=>sessionStorage.getItem("selection"));
     await page.reload();
     await canvas.waitFor();
     assert.equal(await alpha(),0);
+    assert.equal(await undo.isDisabled(), true);
+    assert.equal(await redo.isDisabled(), true);
     await page.getByRole("button",{name:"Restore",exact:true}).click();
     await paint();
     await page.waitForFunction(()=>document.querySelector("canvas")?.getContext("2d").getImageData(80,45,1,1).data[3]===255);
