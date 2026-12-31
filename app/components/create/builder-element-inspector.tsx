@@ -27,6 +27,7 @@ export function BuilderElementInspector({
   responsiveOverrideActive,
   onResetResponsive,
   onAskAi,
+  aiEnabled = true,
 }: {
   selection: BuilderElementSelection;
   sectionProps: Record<string, unknown>;
@@ -37,6 +38,10 @@ export function BuilderElementInspector({
   responsiveOverrideActive: boolean;
   onResetResponsive: () => void;
   onAskAi: () => void;
+  /** AI Independence (D57/D76/D79): when the project has AI turned off, this
+   * panel must not present a live AI entry point — hide it entirely, not just
+   * refuse the click. Defaults true so existing callers keep today's behavior. */
+  aiEnabled?: boolean;
 }) {
   if (selection.elementId === "socialRail") return <div className="space-y-3 px-3 py-2">
     <GalaxyInspectorCard eyebrow="Selected social rail" title="Social links" meta={<GalaxyBadge>{device}</GalaxyBadge>}>
@@ -765,10 +770,12 @@ export function BuilderElementInspector({
       </PanelSection>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2">
-        <GalaxyButton variant="primary" onClick={onAskAi}>
-          Ask Yande
-        </GalaxyButton>
+      <div className={aiEnabled ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
+        {aiEnabled ? (
+          <GalaxyButton variant="primary" onClick={onAskAi}>
+            Ask Yande
+          </GalaxyButton>
+        ) : null}
         <GalaxyButton onClick={onEditSection}>Edit section</GalaxyButton>
       </div>
     </div>
