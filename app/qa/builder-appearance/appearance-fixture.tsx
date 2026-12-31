@@ -26,6 +26,7 @@ import { SpaceCollisionFixture } from "./space-collision-fixture";
 import { SpacePortalFixture } from "./space-portal-fixture";
 import { SpacePanelFixture } from "./space-panel-fixture";
 import { CanvasTranslatorFixture } from "./canvas-translator-fixture";
+import { GenericCutoutOutlineFixture } from "./generic-cutout-outline-fixture";
 
 /** Development-only fixture using the actual toolbar/store, never customer data. */
 export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean }) {
@@ -79,6 +80,9 @@ export function AppearanceFixture({ phoneFrame = false }: { phoneFrame?: boolean
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <MaylecorDecorativeCutoutsFixture />
+        </div>
+        <div style={{ borderTop: "4px solid #333" }}>
+          <GenericCutoutOutlineFixture />
         </div>
         <div style={{ borderTop: "4px solid #333" }}>
           <MaylecorTornQuoteVideoFixture />

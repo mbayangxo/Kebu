@@ -8,6 +8,7 @@ import {
 } from "@/lib/create/cutout-mask";
 import { exportAllSubjects, exportSubject, newSubject, nextSubjectId, nextSubjectName, subjectSlug, type ProductSubject } from "@/lib/create/product-photo";
 import { checkProductPhotoSubject, checkSubjectOverlaps, mergeProductPhotoReports, type ProductPhotoReport } from "@/lib/create/product-photo-checks";
+import { applyBakedOutline, bakedOutlinePadding, DEFAULT_BAKED_OUTLINE_STYLE, type BakedOutlineStyle } from "@/lib/create/baked-outline";
 
 export type CutoutUpload = (file: File) => Promise<{ ok: true; url: string } | { ok: false; error: string }>;
 type Tool = "point" | "erase" | "keep" | "wand-remove" | "wand-keep";
@@ -75,6 +76,11 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const [busy, setBusy] = useState(false);
   const [checkReport, setCheckReport] = useState<ProductPhotoReport | null>(null);
   const [checkedSubjectId, setCheckedSubjectId] = useState<string | null>(null);
+  // D79: a real, discoverable, portable outline for any cutout saved from here — baked
+  // directly into the exported pixels (see lib/create/baked-outline.ts), since this
+  // panel's output can land anywhere a plain image works, with no shared SVG-filter
+  // rendering surface to hook into generically the way the May Lècor hero's layers do.
+  const [outline, setOutline] = useState<BakedOutlineStyle>(DEFAULT_BAKED_OUTLINE_STYLE);
   const stroke = useRef<{ last: { x: number; y: number }; draft: Mask; before: Mask; id: string } | null>(null);
 
   const active = subjects.find((s) => s.id === activeId) ?? null;
@@ -146,8 +152,12 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     canvas.width = image.width;
     canvas.height = image.height;
     const soft = feather ? featherMask(mask, image.width, image.height, feather) : mask;
-    canvas.getContext("2d")?.putImageData(new ImageData(applyMask(image.pixels, soft) as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
-  }, [image, mask, feather]);
+    const masked = applyMask(image.pixels, soft);
+    // Preview the real outline that will be baked at save time, not just a plain cutout
+    // the customer has to imagine — the whole point of making it discoverable.
+    const withOutline = outline.enabled ? applyBakedOutline(masked, image.width, image.height, outline) : masked;
+    canvas.getContext("2d")?.putImageData(new ImageData(withOutline as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
+  }, [image, mask, feather, outline]);
 
   const commit = useCallback((next: Mask) => {
     if (!active) return;
@@ -313,10 +323,20 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     return upload(new File([blob], `${image?.name ?? "photo"}${suffix}.png`, { type: "image/png" }));
   }
 
+  /** The crop padding must grow with the outline so a wide/zigzag ring isn't clipped
+   *  at the exported image's own edge (same reasoning as the live filter's own
+   *  `zigzagPad` — see baked-outline.ts). */
+  const exportPadding = Math.max(4, bakedOutlinePadding(outline));
+  function bakeIfEnabled<T extends { width: number; height: number; pixels: Uint8ClampedArray }>(exported: T): T {
+    if (!outline.enabled) return exported;
+    return { ...exported, pixels: applyBakedOutline(exported.pixels, exported.width, exported.height, outline) };
+  }
+
   async function save() {
     if (!image || !active) return;
-    const exported = exportSubject(image, active, 4);
-    if (!exported) { setStatus({ tone: "error", text: "Nothing is left to save. Undo or restore part of the photo first." }); return; }
+    const exportedRaw = exportSubject(image, active, exportPadding);
+    if (!exportedRaw) { setStatus({ tone: "error", text: "Nothing is left to save. Undo or restore part of the photo first." }); return; }
+    const exported = bakeIfEnabled(exportedRaw);
     setBusy(true);
     setStatus({ tone: "neutral", text: "Saving cutout to your library…" });
     try {
@@ -377,7 +397,14 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
         const exported = exportedSubjects[i];
         const subjectReport = perSubjectReports[subjects.findIndex(s => s.id === exported.id)];
         if (!subjectReport.ready) { skippedBlocked++; continue; } // never upload a subject with a blocking issue (its mask is effectively empty)
-        const result = await uploadOneSubject(exported, `-${subjectSlug(exported.name)}-cutout`);
+        // Re-crop with outline headroom and bake it in for the actual upload — the quality
+        // check above deliberately ran on the plain (padding-4) crop, since the mechanical
+        // margin/fringe check is about the segmentation itself, not this decorative ring.
+        const subject = subjects.find((s) => s.id === exported.id);
+        const forUpload = outline.enabled && subject
+          ? bakeIfEnabled(exportSubject(image, subject, exportPadding) ?? exported)
+          : exported;
+        const result = await uploadOneSubject(forUpload, `-${subjectSlug(exported.name)}-cutout`);
         if (result.ok) savedUrls.push(result.url); else failed++;
       }
     } catch {
@@ -548,6 +575,49 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
                 ))}
               </div>
             </div>
+
+            {image ? (
+              <section className="border-t border-black/10 pt-3" data-cutout-outline>
+                <label className="mb-1 flex items-center justify-between font-semibold">
+                  <span>Outline</span>
+                  <input
+                    type="checkbox"
+                    aria-label="Add an outline to this cutout"
+                    checked={outline.enabled}
+                    onChange={(e) => setOutline((o) => ({ ...o, enabled: e.target.checked }))}
+                  />
+                </label>
+                <p className="mb-2 text-[10px] text-black/50">
+                  Optional — nothing is added unless you turn this on. Follows the real edge of your cutout, baked into the saved PNG so it works anywhere this photo is used.
+                </p>
+                {outline.enabled ? (
+                  <div className="space-y-2">
+                    <label className="block">
+                      <span className="flex justify-between font-semibold"><span>Thickness</span><span>{outline.width}px</span></span>
+                      <input className="w-full accent-black" type="range" min={1} max={24} value={outline.width}
+                        onChange={(e) => setOutline((o) => ({ ...o, width: +e.target.value }))} />
+                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">Color</span>
+                      <input type="color" aria-label="Outline color" value={outline.color}
+                        className="h-8 w-12 cursor-pointer rounded border border-black/15"
+                        onChange={(e) => setOutline((o) => ({ ...o, color: e.target.value }))} />
+                    </div>
+                    <div>
+                      <p className="mb-1 font-semibold">Pattern</p>
+                      <div className="flex gap-1.5">
+                        {(["solid", "zigzag"] as const).map((p) => (
+                          <button key={p} type="button" aria-pressed={outline.pattern === p} className={pill(outline.pattern === p)}
+                            onClick={() => setOutline((o) => ({ ...o, pattern: p }))}>
+                            {p === "solid" ? "Solid" : "Zigzag"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
 
             {image ? (
               <section className="border-t border-black/10 pt-3" data-product-photo-check>
