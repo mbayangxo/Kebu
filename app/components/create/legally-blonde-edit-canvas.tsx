@@ -5,6 +5,17 @@ import { CollageTextLayer } from "./collage-text-layer";
 import type { CollageText } from "@/lib/create/collage-text";
 import type { OutlineStyle } from "@/lib/create/outline-style";
 import { useSilhouetteOutlineFilter, outlineFilterStyle } from "./silhouette-outline";
+// Real, previously-undiscovered bug (found verifying item 2 of the Stage A open list via a
+// real browser, not assumed): this file builds `layerMotionClass`'s "kebu-object-motion-*"
+// class names (via CutoutChip's `motion` prop) but never imported the stylesheet that defines
+// their @keyframes/animation — only site-renderer.tsx did. Since LegallyBlondeHeroLayout's own
+// comment says "the same saved composition renders in the editor, draft preview and live site"
+// through THIS component, every cutout/slot's ambient motion preset (float/bob/spin/pulse/...)
+// has been completely visually inert end-to-end (editor, preview, and the real published site)
+// — a customer who picks a motion preset sees nothing move, anywhere. Fixed by importing it here
+// too, exactly as site-renderer.tsx already does for its own, separate generic-block use of the
+// same shared classes.
+import "./kebu-motion-effects.css";
 
 /**
  * Shopify-style May Lecor / Legally Blonde canvas.
