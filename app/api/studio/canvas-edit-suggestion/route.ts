@@ -52,9 +52,9 @@ export async function POST(req: Request) {
   if ("error" in auth) return auth.error;
   const { supabase, user } = auth;
 
-  const aiStatus = await isAiEnabledForCaller({ supabase, userId: user.id });
+  const aiStatus = await isAiEnabledForCaller({ supabase, userId: user.id, requireConfirmedPreference: true });
   if (!aiStatus.enabled) {
-    return NextResponse.json({ error: "AI is turned off for your account." }, { status: 403 });
+    return NextResponse.json({ error: "Check your account’s AI setting before requesting a suggestion." }, { status: 403 });
   }
 
   let body: unknown;
