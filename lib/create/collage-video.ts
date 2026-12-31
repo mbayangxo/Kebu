@@ -28,7 +28,10 @@ export const collageVideosSchema = z.array(collageVideoSchema).max(6).refine(ite
 export type CollageVideo = z.infer<typeof collageVideoSchema>;
 export function collageVideoClip(shape: CollageVideo['frameShape']) {
   if(shape==='oval')return 'ellipse(50% 50% at 50% 50%)';
-  if(shape==='torn')return 'polygon(1% 3%,15% 0%,29% 3%,42% 0%,57% 2%,72% 0%,87% 3%,99% 1%,97% 22%,100% 41%,98% 59%,100% 79%,97% 99%,80% 97%,65% 100%,48% 97%,31% 100%,15% 98%,1% 100%,3% 78%,0% 58%,2% 39%,0% 19%)';
+  // Kept byte-for-byte in sync with lib/creative-core/visual-effects.ts's own TORN_PAPER_CLIP_PATH
+  // (that file's own comment explains why it's a separate literal, not a shared import, and the
+  // irregular/non-periodic-notch fix this round applied to both).
+  if(shape==='torn')return 'polygon(0% 2%,9.7% 2.9%,19.4% 1.5%,32.7% 1.1%,48.8% 4.1%,60.2% 0.9%,77.4% 1%,89.9% 4.1%,100% 1.5%,97.8% 15.9%,99.1% 27.6%,99% 46%,97.9% 60.7%,98.6% 75.7%,99.2% 93%,97.4% 100%,86.2% 96.1%,71.1% 98.8%,57.2% 100%,42.5% 97.2%,26.9% 99.9%,17.2% 99.1%,2% 97.4%,0% 99.3%,2.1% 82.2%,0.6% 64.8%,0.9% 48.7%,2.1% 35.5%,0.6% 24.8%,0.5% 14.2%,3% 0%)';
   if(shape==='ticket')return 'polygon(5% 0,95% 0,95% 7%,100% 12%,100% 88%,95% 93%,95% 100%,5% 100%,5% 93%,0 88%,0 12%,5% 7%)';
   return undefined;
 }

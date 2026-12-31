@@ -4,7 +4,20 @@ import { collageVideosSchema } from "@/lib/create/collage-video";
 import { CollageTextLayer } from "./collage-text-layer";
 import type { CollageText } from "@/lib/create/collage-text";
 import type { OutlineStyle } from "@/lib/create/outline-style";
-import { useSilhouetteOutlineFilter, outlineFilterStyle } from "./silhouette-outline";
+import { useSilhouetteOutlineFilter } from "./silhouette-outline";
+import { useDuotoneFilter, combinedCutoutFilterStyle } from "./duotone-filter";
+import type { DuotoneStyle } from "@/lib/create/duotone-style";
+// Real, previously-undiscovered bug (found verifying item 2 of the Stage A open list via a
+// real browser, not assumed): this file builds `layerMotionClass`'s "kebu-object-motion-*"
+// class names (via CutoutChip's `motion` prop) but never imported the stylesheet that defines
+// their @keyframes/animation — only site-renderer.tsx did. Since LegallyBlondeHeroLayout's own
+// comment says "the same saved composition renders in the editor, draft preview and live site"
+// through THIS component, every cutout/slot's ambient motion preset (float/bob/spin/pulse/...)
+// has been completely visually inert end-to-end (editor, preview, and the real published site)
+// — a customer who picks a motion preset sees nothing move, anywhere. Fixed by importing it here
+// too, exactly as site-renderer.tsx already does for its own, separate generic-block use of the
+// same shared classes.
+import "./kebu-motion-effects.css";
 
 /**
  * Shopify-style May Lecor / Legally Blonde canvas.
@@ -170,6 +183,14 @@ export function LegallyBlondeEditCanvas({
   const frameFits = (props.layerFrameFit as Record<string, "cover" | "contain" | "fill">) ?? {};
   const crops = (props.layerCrop as Record<string, number>) ?? {};
   const motions = (props.layerMotions as Record<string, LayerMotion>) ?? {};
+  // Builder's per-element inspector already reads/writes these two maps (duration/delay
+  // sliders next to the motion preset picker) — they were previously a real, discovered gap:
+  // saved and editable, but never actually applied to a rendered cutout/slot's ambient motion
+  // (CutoutChip never set the CSS vars the shared layerMotionClass() keyframes read, so the
+  // customer's slider had no visible effect). Fixed below by threading motionDurationMs/
+  // motionDelayMs through to CutoutChip.
+  const motionDurations = (props.layerMotionDuration as Record<string, number>) ?? {};
+  const motionDelays = (props.layerMotionDelay as Record<string, number>) ?? {};
   const layerLinks = (props.layerLinks as Record<string, string>) ?? {};
   const layerZ = (props.layerZIndex as Record<string, number>) ?? {};
   const layerOpacity = (props.layerOpacity as Record<string, number>) ?? {};
@@ -567,6 +588,8 @@ export function LegallyBlondeEditCanvas({
               leftPct={pos.leftPct}
               topPct={pos.topPct}
               motion={motionEnabled ? motions[slot.key] ?? defaultMotion(slot.key) : "none"}
+              motionDurationMs={motionDurations[slot.key]}
+              motionDelayMs={motionDelays[slot.key]}
               href={layerLinks[slot.key] ?? ""}
               scrollTravel={(props.layerScroll as Record<string, { x: number; y: number }> | undefined)?.[slot.key]}
               scrollProgress={parallax ? scrollProgress : 0}
@@ -664,6 +687,8 @@ export function LegallyBlondeEditCanvas({
                 leftPct={pos.leftPct}
                 topPct={pos.topPct}
                 motion={motionEnabled ? motions[cut.id] ?? "none" : "none"}
+                motionDurationMs={motionDurations[cut.id]}
+                motionDelayMs={motionDelays[cut.id]}
                 href={cut.href ?? ""}
                 scrollTravel={(props.layerScroll as Record<string, { x: number; y: number }> | undefined)?.[cut.id]}
                 scrollKey={cut.parallaxRole === "city" ? "macbook" : cut.parallaxRole === "figure" ? "cutoutAccent" : cut.id}
@@ -731,6 +756,7 @@ export function LegallyBlondeEditCanvas({
                 crop={crops[cut.id] ?? 0}
                 onSnapGuide={setSnapGuide}
                 outline={cut.outline}
+                duotone={cut.duotone}
               />
             );
           })}
@@ -883,6 +909,8 @@ function CutoutChip({
   crop = 0,
   baseWidthPct,
   motion,
+  motionDurationMs,
+  motionDelayMs,
   href = "",
   scrollKey,
   scrollProgress = 0,
@@ -915,6 +943,7 @@ function CutoutChip({
   onHide,
   onSnapGuide,
   outline,
+  duotone,
 }: {
   editable?: boolean;
   slot: EditableCutoutSlot;
@@ -941,6 +970,11 @@ function CutoutChip({
   crop?: number;
   baseWidthPct: number;
   motion: LayerMotion;
+  /** Builder's per-element inspector already edits these (layerMotionDuration/layerMotionDelay
+   * on the saved props) — undefined means "use this motion preset's own CSS default", exactly
+   * matching kebu-motion-effects.css's var(--kebu-motion-duration, <preset default>) fallback. */
+  motionDurationMs?: number;
+  motionDelayMs?: number;
   href?: string;
   scrollKey?: string;
   scrollProgress?: number;
@@ -973,10 +1007,12 @@ function CutoutChip({
   onHide?: () => void;
   onSnapGuide?: (guide: { x: boolean; y: boolean }) => void;
   outline?: OutlineStyle;
+  duotone?: DuotoneStyle;
 }) {
   const moved = useRef(false);
   const sourceRef = useRef<HTMLDivElement>(null);
   const { filterId: outlineFilterId, defs: outlineDefs } = useSilhouetteOutlineFilter(outline);
+  const { filterId: duotoneFilterId, defs: duotoneDefs } = useDuotoneFilter(duotone);
   const frameRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<HTMLElement | null>(null);
@@ -1163,7 +1199,11 @@ function CutoutChip({
         <img src={slot.src} alt="" aria-hidden draggable={false} className={framed ? "invisible absolute h-full w-full" : "invisible block h-auto w-full"} />
       ) : null}
       <div className={layerMotionClass(motion, !pauseMotion && !selected && !titleEditing)}
-        style={{ position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none" }}>
+        style={{
+          position: titleText === null ? "absolute" : "relative", inset: titleText === null ? 0 : undefined, pointerEvents: "none",
+          ...(typeof motionDurationMs === "number" ? { "--kebu-motion-duration": `${motionDurationMs}ms` } : {}),
+          ...(typeof motionDelayMs === "number" ? { "--kebu-motion-delay": `${motionDelayMs}ms` } : {}),
+        } as React.CSSProperties}>
     <div ref={frameRef} data-kebu-layer={slot.key}
       className={`select-none ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
       style={{ position: titleText === null ? "absolute" : "relative", left: titleText === null ? `${inset}%` : undefined,
@@ -1343,13 +1383,14 @@ function CutoutChip({
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {duotoneDefs}
             {outlineDefs}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slot.src}
               alt={slot.label}
               className="pointer-events-none absolute max-w-none select-none"
-              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...outlineFilterStyle(outlineFilterId) }}
+              style={{ width: `${100 / fraction}%`, height: `${100 / fraction}%`, left: `${-inset / fraction}%`, top: `${-inset / fraction}%`, objectFit: framed ? frameFit : undefined, transform: !framed && heightScale !== 1 ? `scaleY(${heightScale})` : undefined, transformOrigin: "center", ...combinedCutoutFilterStyle(duotoneFilterId, outlineFilterId) }}
               draggable={false}
             />
           </div>
