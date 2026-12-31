@@ -21,6 +21,13 @@ export function MayStory({definition,base,logo,name,photo}:{definition?:WebsiteD
  <div aria-hidden="true" className="ms-glints">{Array.from({length:19},(_,i)=><i key={i} style={{left:(i*37%98)+"%",top:(i*17%92)+"%",animationDelay:-i*.36+"s",fontSize:16+i%4*9}}>✦</i>)}</div>
  <div className="may-city" aria-hidden="true">{Array.from({length:44},(_,i)=><i key={i} style={{height:(24+i*47%75)+"%"}}/>)}</div>
  <div aria-hidden="true" className="ms-stripes"/>
+ {/* Owner (2026-12-31): "look at Elle, she has a picture, a background of her two faces... and
+     then behind that, she has the photo of her" — a soft duotone echo of the same real photo,
+     mirrored and set back, behind the crisp foreground cutout. Same photo, no second asset
+     needed; the duotone uses this page's own established pink palette (ms-halo/ms-petals), not a
+     clashing new color, and stays static — no oscillating motion, matching the owner's "lifting
+     only" rule. */}
+ <img className="may-person-echo" aria-hidden="true" src={mayStoryFigure(photo)} alt=""/>
  <img className="may-person" src={mayStoryFigure(photo)} alt=""/>
  <div aria-hidden="true" className="ms-sticker"><img src="/templates/maylecor/may-portrait-cutout.png" alt="" loading="lazy" decoding="async"/></div>
  <div aria-hidden="true" className="ms-flock"><Flamingo/><Flamingo/></div>
