@@ -178,3 +178,18 @@ it("releases a replacement photo immediately even if cancelled segmentation sett
     vi.doUnmock("@/lib/create/automatic-cutout");
   }
 });
+
+it("prevents saving the previous photo while its replacement opens", async () => {
+  await withPhotoPicker(async (pick, first, second) => {
+    pick("first.png");
+    await act(async () => { first(); });
+    const save = screen.getByRole("button", { name: "Save cutout" });
+    expect(save).toBeEnabled();
+    pick("second.png");
+    expect(save).toBeDisabled();
+    expect(screen.getByText("Select portrait")).toBeDisabled();
+    await act(async () => { second(); });
+    expect(save).toBeEnabled();
+    expect(screen.getByLabelText(/cutout canvas/i)).toHaveAttribute("width", "32");
+  });
+});

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { outlineStyleSchema, type OutlineStyle } from "./outline-style";
+import { duotoneStyleSchema, type DuotoneStyle } from "./duotone-style";
 
 /** Text lives in the existing extraCutouts collection and uses the same save authority. */
 export const collageTextFields = z.object({
@@ -13,11 +14,14 @@ export const collageTextFields = z.object({
   outlineWidth: z.number().min(0).max(12).optional(),
   /** The real outline/shadow capability — inner/outer/center placement, multiple strokes, smoothing, shadow. */
   outline: outlineStyleSchema.optional(),
+  /** Real two-color photo grading (Behance reference's duotone collage look). Image-only — a
+   * renderer must simply skip this for a `kind:"text"` entry; see duotone-style.ts. */
+  duotone: duotoneStyleSchema.optional(),
   textAlign: z.enum(["left", "center", "right"]).optional(),
 });
 export type CollageText = z.infer<typeof collageTextFields> & {
   id: string; src: string; topPct: number; leftPct: number; widthPct: number;
-  alt?: string; href?: string; rotate?: number; zIndex?: number; outline?: OutlineStyle;
+  alt?: string; href?: string; rotate?: number; zIndex?: number; outline?: OutlineStyle; duotone?: DuotoneStyle;
 };
 export const COLLAGE_TEXT_FONTS = {
   editorial: "Steelfish, 'Arial Narrow', Impact, sans-serif",

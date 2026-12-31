@@ -73,7 +73,9 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const [tolerance, setTolerance] = useState(18);
   const [backdrop, setBackdrop] = useState<Backdrop>("checker");
   const [status, setStatus] = useState<{ tone: "neutral" | "error" | "success"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [operation, setOperation] = useState<"select" | "save" | "batch" | null>(null);
+  const busy = opening || operation !== null;
   const [checkReport, setCheckReport] = useState<ProductPhotoReport | null>(null);
   const [checkedSubjectId, setCheckedSubjectId] = useState<string | null>(null);
   const stroke = useRef<{ last: { x: number; y: number }; draft: Mask; before: Mask; id: string } | null>(null);
@@ -83,8 +85,21 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
   const feather = active?.feather ?? 1;
   const activeHistory = activeId ? (history[activeId] ?? []) : [];
 
+  const selection = useRef<AbortController | null>(null);
+  // A worker may settle long after abort. Release only its own busy state so
+  // replacing the photo or switching subjects never blocks the next edit.
+  const cancelSelection = useCallback(() => {
+    const pending = selection.current;
+    if (!pending) return;
+    selection.current = null;
+    pending.abort();
+    setOperation(null);
+  }, []);
+
   const decode = useCallback(async (source: string, name: string, revoke?: string) => {
     const loadId = ++photoLoadId.current;
+    cancelSelection();
+    setOpening(true);
     const isCurrentPhoto = () => loadId === photoLoadId.current;
     setStatus({ tone: "neutral", text: "Opening photo…" });
     try {
@@ -134,9 +149,10 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
       if (!isCurrentPhoto()) return;
       setStatus({ tone: "error", text: "This photo couldn't be opened. Try a JPG, PNG or WebP file." });
     } finally {
+      if (isCurrentPhoto()) setOpening(false);
       if (revoke) URL.revokeObjectURL(revoke);
     }
-  }, [savedSelection]);
+  }, [savedSelection, cancelSelection]);
 
   useEffect(() => {
     if (!src) return;
@@ -194,22 +210,12 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     const box = e.currentTarget.getBoundingClientRect();
     return (brush / 2) * ((image?.width ?? box.width) / box.width);
   }
-  const selection = useRef<AbortController | null>(null);
-  // A worker may settle long after abort. Release only its own busy state so
-  // replacing the photo or switching subjects never blocks the next edit.
-  function cancelSelection() {
-    const pending = selection.current;
-    if (!pending) return;
-    selection.current = null;
-    pending.abort();
-    setBusy(false);
-  }
-  useEffect(() => cancelSelection, [image, active]);
+  useEffect(() => cancelSelection, [image, active, cancelSelection]);
   async function selectSubject(mode: "portrait" | "point" | "salient", at?: { x: number; y: number }) {
     if (!image || !active || busy || selection.current) return;
     const controller = new AbortController();
     selection.current = controller;
-    setBusy(true);
+    setOperation("select");
     setStatus({ tone: "neutral", text: "Selecting subject…" });
     try {
       const { automaticCutout } = await import("@/lib/create/automatic-cutout");
@@ -226,7 +232,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     } finally {
       if (selection.current === controller) {
         selection.current = null;
-        setBusy(false);
+        setOperation(null);
       }
     }
   }
@@ -337,7 +343,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     if (!image || !active) return;
     const exported = exportSubject(image, active, 4);
     if (!exported) { setStatus({ tone: "error", text: "Nothing is left to save. Undo or restore part of the photo first." }); return; }
-    setBusy(true);
+    setOperation("save");
     setStatus({ tone: "neutral", text: "Saving cutout to your library…" });
     try {
       const suffix = subjects.length > 1 ? `-${subjectSlug(active.name)}-cutout` : "-cutout";
@@ -353,7 +359,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     } catch {
       setStatus({ tone: "error", text: "The cutout couldn't be saved. Your edits are still here, so try again." });
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
@@ -384,7 +390,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
       if (!proceed) return;
     }
 
-    setBusy(true);
+    setOperation("batch");
     setStatus({ tone: "neutral", text: `Saving ${exportedSubjects.length} cutouts to your library…` });
     // Every upload happens — and every one of *our own* state updates lands —
     // before any `onSaved` callback fires. Some hosts (the site assets panel,
@@ -403,7 +409,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
     } catch {
       failed++;
     }
-    setBusy(false);
+    setOperation(null);
     setStatus(
       failed === 0 && skippedBlocked === 0
         ? { tone: "success", text: `${savedUrls.length} cutouts saved to your library.` }
@@ -431,7 +437,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
           <div className="flex items-center gap-2">
             <button type="button" className={pill(false)} onClick={onClose}>Cancel</button>
             <button type="button" className={pill(true)} disabled={!image || busy} onClick={() => void save()}>
-              {busy ? "Saving…" : "Save cutout"}
+              {operation === "save" ? "Saving…" : "Save cutout"}
             </button>
           </div>
         </header>
@@ -520,7 +526,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
               <p className="text-[11px] text-black/60">Automatic selection sends this photo to Kebu for processing.</p>
               <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("portrait")}>Select portrait</button>
               <button type="button" className={pill(false)} disabled={!image || busy} onClick={() => selectSubject("salient")}>Select main subject</button>
-              {busy && selection.current && <button type="button" onClick={() => { cancelSelection(); setStatus({ tone: "neutral", text: "Selection cancelled." }); }}>Cancel selection</button>}
+              {operation === "select" && <button type="button" onClick={() => { cancelSelection(); setStatus({ tone: "neutral", text: "Selection cancelled." }); }}>Cancel selection</button>}
             </section>
             <fieldset disabled={!image || busy}>
               <legend className="mb-2 font-bold">Tool</legend>
@@ -552,11 +558,15 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
               />
             </label>
 
+            {layerSource && image && !image.fromLayer && (
+              <p className="text-xs">Saving a device photo exports a PNG. To reopen its mask later, add the original as a Studio layer first.</p>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className={pill(false)} disabled={!activeHistory.length} onClick={undo}>Undo</button>
               <button type="button" className={pill(false)} disabled={!mask} onClick={() => mask && commit(invertMask(mask))}>Invert</button>
               <button type="button" className={pill(false)} disabled={!image} onClick={() => image && commit(fullMask(image.width, image.height))}>Reset</button>
-              <button type="button" className={pill(false)} onClick={() => fileRef.current?.click()}>Other photo</button>
+              <button type="button" className={pill(false)} disabled={operation === "save" || operation === "batch"} onClick={() => fileRef.current?.click()}>Other photo</button>
             </div>
 
             <div>
@@ -580,7 +590,7 @@ export function CutoutStudio({ src, upload, onSaved, onClose, singleOutput = fal
                 <p className="text-[10px] text-black/45">A deterministic check for mechanical defects (size, margin, leftover fringe). Never changes anything itself.</p>
                 {!singleOutput && subjects.length > 1 ? (
                   <button type="button" disabled={busy} className={`${pill(false)} mt-2 w-full`} onClick={() => void batchExportAll()}>
-                    {busy ? "Exporting…" : `Batch export all ${subjects.length} subjects`}
+                    {operation === "batch" ? "Exporting…" : `Batch export all ${subjects.length} subjects`}
                   </button>
                 ) : null}
                 {checkReport ? (

@@ -209,6 +209,9 @@ type Project = {
   business_id?: string | null;
   seo?: SiteSeo | Record<string, unknown> | null;
   document_schema_version?: string | null;
+  /** Project-level AI Independence toggle (D57). Column may be absent on older
+   * rows — undefined/null must read as enabled, never as a silent AI-off. */
+  ai_enabled?: boolean | null;
 };
 
 export default function ProjectEditorPage() {
@@ -295,6 +298,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [editPageId, setEditPageId] = useState("");
   const [publishState, setPublishState] = useState<PublishState | null>(null);
   const operationEditing = renderPath === "kcd" && project?.document_schema_version === "kcd-1";
+  // AI Independence (D57/D76/D79): a project with ai_enabled explicitly false must not
+  // present any live AI entry point — not just refuse the request once clicked. A missing
+  // column/undefined value reads as enabled (matches lib/account/user-profile.ts's convention).
+  const projectAiEnabled = project?.ai_enabled !== false;
   const operations = useKcdBuilder(projectId, (rows) => {
     setSections(rows.sections);
     setPages(rows.pages);
@@ -2722,6 +2729,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                         setYandeOpen(true);
                         setYandeDialOpen(false);
                       }}
+                      aiEnabled={projectAiEnabled}
                       onPatch={(patch) =>
                         applyDeviceAwarePatch(
                           updateProps,
@@ -5848,7 +5856,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
         )}
 
         {/* Dial backdrop — captures click-outside to dismiss speed-dial */}
-        {yandeDialOpen && !yandeOpen ? (
+        {projectAiEnabled && yandeDialOpen && !yandeOpen ? (
           <div
             className="absolute inset-0 z-20"
             onClick={() => setYandeDialOpen(false)}
@@ -5856,7 +5864,11 @@ function ProjectEditor({ projectId }: { projectId: string }) {
           />
         ) : null}
 
-        {/* Yande FAB + speed-dial — bottom-right; on mobile lift above MobileActionBar */}
+        {/* Yande FAB + speed-dial — bottom-right; on mobile lift above MobileActionBar.
+            AI Independence (D57/D76/D79): a project with ai_enabled=false must not present
+            this live AI entry point at all — not render it disabled, not refuse on click,
+            just not show it. Kebu stays a fully capable manual editor with AI off. */}
+        {projectAiEnabled ? (
         <BuilderPanelScope><div
           className="absolute right-5 z-30 flex flex-col items-end gap-2"
           style={{
@@ -5936,9 +5948,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
         </div>
 
         </BuilderPanelScope>
+        ) : null}
 
         {/* Yande right-side panel — absolute on sm+, Sheet on xs (phone) */}
-        {yandeOpen && bp !== "xs" ? (
+        {projectAiEnabled && yandeOpen && bp !== "xs" ? (
           <>
             {/* click-outside backdrop (transparent) */}
             <div
