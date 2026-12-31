@@ -167,18 +167,23 @@ describe.skipIf(!hasFfmpeg)("Studio real server-side video render", () => {
       const result = await renderCompositionToVideoFile(c, { outputDir: dir, outputName: "camera", resolveSource: async () => ({ path }) });
       if (!result.ok) throw new Error(result.error);
       expect(result.warnings).toEqual([]);
-      const red = (at: string, x: number, y: number) => {
-        const data = spawnSync(FFMPEG_PATH, ["-ss", at, "-i", result.outputPath, "-frames:v", "1",
-          "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
-        expect(data.status).toBe(0);
-        return data.stdout[0];
-      };
-      expect(red("0", 20, 120)).toBeLessThan(40);
-      expect(red("0.5", 20, 120)).toBeGreaterThan(200);
-      expect(red("1", 20, 120)).toBeLessThan(40);
-      expect(red("1", 160, 20)).toBeGreaterThan(200);
-      expect(red("1.7", 160, 120)).toBeGreaterThan(95);
-      expect(red("1.7", 160, 120)).toBeLessThan(165);
+      // Decode the four exact sample frames once. Several assertions share a frame.
+      const times = [0, 0.5, 1, 1.7];
+      const select = times.map(time => `eq(n,${Math.round(time * c.frameRate)})`).join("+");
+      const frameBytes = 320 * 240 * 3;
+      const data = spawnSync(FFMPEG_PATH, ["-v", "error", "-i", result.outputPath,
+        "-vf", `select='${select}'`, "-vsync", "0", "-frames:v", String(times.length),
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], { maxBuffer: frameBytes * (times.length + 1) });
+      expect(data.status, data.stderr.toString()).toBe(0);
+      expect(data.stdout.length).toBe(frameBytes * times.length);
+      const red = (at: number, x: number, y: number) =>
+        data.stdout[times.indexOf(at) * frameBytes + (y * 320 + x) * 3];
+      expect(red(0, 20, 120)).toBeLessThan(40);
+      expect(red(0.5, 20, 120)).toBeGreaterThan(200);
+      expect(red(1, 20, 120)).toBeLessThan(40);
+      expect(red(1, 160, 20)).toBeGreaterThan(200);
+      expect(red(1.7, 160, 120)).toBeGreaterThan(95);
+      expect(red(1.7, 160, 120)).toBeLessThan(165);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
