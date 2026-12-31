@@ -915,23 +915,47 @@ export function LegallyBlondeEditCanvas({
  * treating it as already-entered (shown in its final state, no animation forced on a user who
  * asked not to see motion).
  */
+// Whether a layer should just be shown in its final state immediately, with no observer needed
+// at all: no real entrance preset configured, or (client-side only) the visitor prefers reduced
+// motion, or this environment has no IntersectionObserver. Pure/derivable from inputs alone —
+// deliberately NOT decided inside an effect (an effect calling setState synchronously/
+// unconditionally on these same checks is exactly the "calling setState directly within an
+// effect" pattern the react-hooks/set-state-in-effect rule flags; this computes the same
+// decision during render instead, which the rule has no objection to).
+function entranceAlreadySatisfied(entrance: LayerMotion | undefined): boolean {
+  if (!entrance || entrance === "none") return true;
+  if (typeof window === "undefined") return true; // SSR: resolved for real on the client below
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+  if (typeof window.IntersectionObserver !== "function") return true;
+  return false;
+}
+
 function useLayerEntranceGate(entrance: LayerMotion | undefined) {
   const ref = useRef<HTMLDivElement>(null);
-  const [entered, setEntered] = useState(false);
+  // Lazy initializer — runs once at mount, not an effect, so this is the normal React way to
+  // derive initial state from props/browser checks without calling setState from inside an
+  // effect body.
+  const [entered, setEntered] = useState(() => entranceAlreadySatisfied(entrance));
   useEffect(() => {
+    // Nothing to observe when the current render already reflects the final state. Known,
+    // narrow limitation (not a correctness issue for a published site, where `entrance` is fixed
+    // at load): if a layer's entrance preset is changed live in the Builder editor while that
+    // layer is both off-screen and mid-entrance, this won't retroactively flip it to "entered" —
+    // it resolves on the next real intersection check (e.g. the next scroll). Reading `entered`
+    // (not `entrance`) as the effect's own dependency keeps this entirely out of the "unconditional
+    // setState at the top of an effect" pattern — the only setEntered call left is inside the
+    // observer's own callback, fired in response to a real browser intersection event.
+    if (entered) return;
     const node = ref.current;
     const view = node?.ownerDocument.defaultView;
     if (!node || !view) return;
-    if (!entrance || entrance === "none") { setEntered(true); return; }
-    if (view.matchMedia("(prefers-reduced-motion: reduce)").matches) { setEntered(true); return; }
-    if (typeof view.IntersectionObserver !== "function") { setEntered(true); return; }
     const observer = new view.IntersectionObserver(
       (entries) => { if (entries.some((e) => e.isIntersecting)) { setEntered(true); observer.disconnect(); } },
       { threshold: 0.15 },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [entrance]);
+  }, [entered]);
   return { ref, entered };
 }
 
