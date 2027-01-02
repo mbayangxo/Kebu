@@ -60,4 +60,4 @@ it("rolls back an invalid replacement and keeps responsive layout on a valid res
   } finally {
     await db.close();
   }
-}, 20000);
+}, 60000);

@@ -1,12 +1,15 @@
 import { expect, it } from "vitest";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
+const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 it.each([390, 820])("places a library image on the editable collage by touch at %ipx", async width => {
-  const executablePath = process.env.KEBU_CHROMIUM_EXECUTABLE_PATH ??
-    await (await import("@sparticuz/chromium")).default.executablePath();
+  const executablePath = process.env.KEBU_CHROMIUM_EXECUTABLE_PATH
+    ?? (process.platform === "darwin" && existsSync(MAC_CHROME) ? MAC_CHROME : undefined)
+    ?? await (await import("@sparticuz/chromium")).default.executablePath();
   const server = await createServer({
     configFile: false, resolve: { alias: { "next/font/google": resolve("tests/shims/next-font-google.ts"), "@": resolve(".") } },
     define: { "process.env.NODE_ENV": '"development"' },

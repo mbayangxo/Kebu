@@ -922,20 +922,19 @@ export function LegallyBlondeEditCanvas({
 // unconditionally on these same checks is exactly the "calling setState directly within an
 // effect" pattern the react-hooks/set-state-in-effect rule flags; this computes the same
 // decision during render instead, which the rule has no objection to).
-function entranceAlreadySatisfied(entrance: LayerMotion | undefined): boolean {
-  if (!entrance || entrance === "none") return true;
-  if (typeof window === "undefined") return true; // SSR: resolved for real on the client below
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
-  if (typeof window.IntersectionObserver !== "function") return true;
-  return false;
+function entranceNeedsObserver(entrance: LayerMotion | undefined): boolean {
+  return Boolean(entrance && entrance !== "none");
 }
 
 function useLayerEntranceGate(entrance: LayerMotion | undefined) {
   const ref = useRef<HTMLDivElement>(null);
-  // Lazy initializer — runs once at mount, not an effect, so this is the normal React way to
-  // derive initial state from props/browser checks without calling setState from inside an
-  // effect body.
-  const [entered, setEntered] = useState(() => entranceAlreadySatisfied(entrance));
+  // Start hidden whenever an entrance is configured. The previous initializer treated
+  // SSR (`window` undefined) as already-entered so the server HTML would show the
+  // final state. Hydration then reused that server state on the client, so the
+  // observer never started and off-screen cutouts played their entrance at load.
+  // Server and client must agree on the hidden rest state; reduced-motion and
+  // missing IntersectionObserver are resolved after mount.
+  const [entered, setEntered] = useState(() => !entranceNeedsObserver(entrance));
   useEffect(() => {
     // Nothing to observe when the current render already reflects the final state. Known,
     // narrow limitation (not a correctness issue for a published site, where `entrance` is fixed
@@ -943,12 +942,15 @@ function useLayerEntranceGate(entrance: LayerMotion | undefined) {
     // layer is both off-screen and mid-entrance, this won't retroactively flip it to "entered" —
     // it resolves on the next real intersection check (e.g. the next scroll). Reading `entered`
     // (not `entrance`) as the effect's own dependency keeps this entirely out of the "unconditional
-    // setState at the top of an effect" pattern — the only setEntered call left is inside the
-    // observer's own callback, fired in response to a real browser intersection event.
+    // setState at the top of an effect" pattern.
     if (entered) return;
     const node = ref.current;
     const view = node?.ownerDocument.defaultView;
     if (!node || !view) return;
+    if (view.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof view.IntersectionObserver !== "function") {
+      setEntered(true);
+      return;
+    }
     // Real bug found and fixed here, not assumed: starting the observer in the very same tick the
     // effect runs could catch a transient, not-yet-stable initial layout (this page's own scroll
     // height is itself derived from scroll-driven parallax math and asset loading) and misreport

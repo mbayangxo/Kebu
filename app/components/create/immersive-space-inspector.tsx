@@ -12,8 +12,12 @@ import {
   type ImmersiveSpace,
   type MaterialKey,
   type ObjectKeyframe,
+  type SpaceAnnex,
+  type SpaceCharacter,
   type SpaceObject,
 } from "@/lib/create/immersive-space";
+import { annexStopCamera } from "@/lib/create/space-rooms";
+import { HOME_WORLD_ID, MAX_CONNECTED_WORLDS } from "@/lib/create/space-worlds";
 import { SpaceInteractionEditor } from "@/app/components/create/space-interaction-editor";
 import { SpaceLibraryPanel } from "@/app/components/create/space-library-panel";
 import { readSpaceDraft, saveSpaceDraft, type ProductDraftScope } from "@/lib/studio/product-draft";
@@ -333,6 +337,76 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
         </>}
         {num("Length (m)", space.shell.length, 3, 40, 0.5, (length) => commit({ ...space, shell: { ...space.shell, length } }))}
         {num("Width (m)", space.shell.width, 2, 30, 0.1, (width) => commit({ ...space, shell: { ...space.shell, width } }))}
+      </fieldset>
+
+      {space.shell.kind === "box" ? (
+      <fieldset className="space-y-2 rounded border p-2">
+        <legend>Adjoining rooms</legend>
+        <p className="opacity-70">Add a connected room through a doorway. A visitor can walk from one room into the next.</p>
+        {(space.annexes ?? []).map((annex, n) => {
+          const set = (patch: Partial<SpaceAnnex>) => commit({ ...space, annexes: (space.annexes ?? []).map((a, k) => (k === n ? { ...a, ...patch } : a)) });
+          return (
+            <div key={annex.id} className="space-y-1 rounded border p-2">
+              <label className="block">Name<input className={field} aria-label={`${annex.id} name`} maxLength={60} value={annex.name} onChange={(e) => set({ name: e.target.value || " " })} /></label>
+              <label className="block">Wall<select className={field} aria-label={`${annex.id} wall`} value={annex.attach} onChange={(e) => set({ attach: e.target.value as SpaceAnnex["attach"] })}>
+                <option value="north">Front wall</option>
+                <option value="south">Back wall</option>
+                <option value="west">Left wall</option>
+                <option value="east">Right wall</option>
+              </select></label>
+              {num(`${annex.id} length`, annex.length, 3, 24, 0.5, (length) => set({ length }))}
+              {num(`${annex.id} width`, annex.width, 2, 20, 0.1, (width) => set({ width }))}
+              {num(`${annex.id} doorway width`, annex.doorwayWidth, 0.8, 4, 0.1, (doorwayWidth) => set({ doorwayWidth }))}
+              <button type="button" className="rounded border px-2 py-1" disabled={space.stops.length >= 12} onClick={() => {
+                let k = space.stops.length + 1;
+                while (space.stops.some((s) => s.id === `chapter-${k}`)) k++;
+                commit({
+                  ...space,
+                  stops: [...space.stops, { id: `chapter-${k}`, title: annex.name.slice(0, 40), heading: annex.name.slice(0, 80), body: "", camera: annexStopCamera(space.shell, annex) }],
+                });
+              }}>Add chapter in this room</button>
+              <button type="button" className="rounded border px-2 py-1" onClick={() => commit({ ...space, annexes: (space.annexes ?? []).filter((_, k) => k !== n) })}>Remove room</button>
+            </div>
+          );
+        })}
+        <button type="button" className="rounded border px-2 py-1" disabled={(space.annexes ?? []).length >= 4} onClick={() => {
+          const list = space.annexes ?? [];
+          const used = new Set(list.map((a) => a.attach));
+          const wall = (["north", "south", "west", "east"] as const).find((w) => !used.has(w));
+          if (!wall) return;
+          let k = list.length + 1;
+          while (list.some((a) => a.id === `room-${k}`) || space.objects.some((o) => o.id === `room-${k}`) || (space.characters ?? []).some((c) => c.id === `room-${k}`)) k++;
+          const span = wall === "north" || wall === "south" ? space.shell.width : space.shell.length;
+          commit({
+            ...space,
+            annexes: [...list, { id: `room-${k}`, name: `Room ${k}`, attach: wall, length: 6, width: Math.min(6, span), height: space.shell.height, doorwayWidth: 1.4, doorwayHeight: 2.2 }],
+          });
+        }}>Add adjoining room</button>
+      </fieldset>
+      ) : null}
+
+      <fieldset className="space-y-2 rounded border p-2">
+        <legend>Connected spaces</legend>
+        <p className="opacity-70">Save another room on this space. A visitor can enter it, then return with “{HOME_WORLD_ID}”.</p>
+        {Object.entries(space.worlds ?? {}).map(([id, world]) => (
+          <div key={id} className="flex items-center justify-between gap-2 rounded border p-2">
+            <span>{world.name} · {id}</span>
+            <button type="button" className="rounded border px-2 py-1" onClick={() => {
+              const next = { ...(space.worlds ?? {}) };
+              delete next[id];
+              commit({ ...space, worlds: Object.keys(next).length ? next : undefined });
+            }}>Remove space</button>
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(SPACE_PRESETS) as (keyof typeof SPACE_PRESETS)[]).map((preset) => (
+            <button key={preset} type="button" className="rounded border px-2 py-1" disabled={Object.keys(space.worlds ?? {}).length >= MAX_CONNECTED_WORLDS || Boolean(space.worlds?.[preset])} onClick={() => {
+              const { worlds: _unusedWorlds, ...saved } = SPACE_PRESETS[preset]();
+              void _unusedWorlds;
+              commit({ ...space, worlds: { ...(space.worlds ?? {}), [preset]: saved } });
+            }}>Add {PRESET_LABEL[preset]}</button>
+          ))}
+        </div>
       </fieldset>
 
       <fieldset className="space-y-2 rounded border p-2">
@@ -724,6 +798,53 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
             commit({ ...space, objects: [...space.objects, { id: `model-${k}`, type: "model", modelUrl: url, position: [0, 0, 0], rotationY: 0, scale: 1 }] });
             e.currentTarget.value = "";
           }} /></label>
+      </fieldset>
+
+      <fieldset className="space-y-2 rounded border p-2">
+        <legend>People</legend>
+        <p className="opacity-70">A visitor can click a person in the room, or use Talk in the text view, and hear their lines.</p>
+        {(space.characters ?? []).map((character, n) => {
+          const set = (patch: Partial<SpaceCharacter>) => commit({ ...space, characters: (space.characters ?? []).map((c, k) => (k === n ? { ...c, ...patch } : c)) });
+          return (
+            <div key={character.id} className="space-y-1 rounded border p-2">
+              <label className="block">Name<input className={field} aria-label={`${character.id} name`} maxLength={60} value={character.name} onChange={(e) => set({ name: e.target.value || " " })} /></label>
+              <div className="grid grid-cols-3 gap-1">
+                {(["x", "y", "z"] as const).map((axis, a) => (
+                  <label key={axis}>{axis}<input className={field} type="number" step={0.1} aria-label={`${character.id} ${axis}`} value={character.position[a]}
+                    onChange={(e) => { const p = [...character.position] as SpaceCharacter["position"]; p[a] = Number(e.target.value) || 0; set({ position: p }); }} /></label>
+                ))}
+              </div>
+              <label className="block">Turn (°)<input className={field} type="number" step={15} aria-label={`${character.id} turn`} value={character.rotationY}
+                onChange={(e) => set({ rotationY: Number(e.target.value) || 0 })} /></label>
+              <label className="block">Clothes<input className={field} type="color" aria-label={`${character.id} colour`} value={character.color}
+                onChange={(e) => set({ color: e.target.value })} /></label>
+              {character.lines.map((line, li) => (
+                <label key={line.id} className="block">Line {li + 1}
+                  <textarea className={field} aria-label={`${character.id} line ${li + 1}`} maxLength={280} value={line.text}
+                    onChange={(e) => set({ lines: character.lines.map((item, k) => (k === li ? { ...item, text: e.target.value || " " } : item)) })} />
+                </label>
+              ))}
+              <div className="flex flex-wrap gap-1">
+                <button type="button" className="rounded border px-2 py-1" disabled={character.lines.length >= 12} onClick={() => {
+                  let k = character.lines.length + 1;
+                  while (character.lines.some((line) => line.id === `line-${k}`)) k++;
+                  set({ lines: [...character.lines, { id: `line-${k}`, text: "…" }] });
+                }}>Add line</button>
+                <button type="button" className="rounded border px-2 py-1" disabled={character.lines.length <= 1} onClick={() => set({ lines: character.lines.slice(0, -1) })}>Remove last line</button>
+                <button type="button" className="rounded border px-2 py-1" onClick={() => commit(pruneSpace({ ...space, characters: (space.characters ?? []).filter((_, k) => k !== n) }))}>Remove person</button>
+              </div>
+            </div>
+          );
+        })}
+        <button type="button" className="rounded border px-2 py-1" disabled={(space.characters ?? []).length >= 12} onClick={() => {
+          const list = space.characters ?? [];
+          let k = list.length + 1;
+          while (list.some((c) => c.id === `person-${k}`) || space.objects.some((o) => o.id === `person-${k}`)) k++;
+          commit({
+            ...space,
+            characters: [...list, { id: `person-${k}`, name: `Person ${k}`, position: [0, 0, 1.5], rotationY: 180, color: "#c4a574", lines: [{ id: "line-1", text: "Hello." }] }],
+          });
+        }}>Add person</button>
       </fieldset>
 
       <SpaceInteractionEditor space={space} commit={commit} field={field} />

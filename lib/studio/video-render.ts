@@ -61,6 +61,7 @@ import { mp4ClipFilters } from "./video-color";
  */
 import { isGraphic, writeGraphic } from "./video-shape";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -155,6 +156,33 @@ async function probe(ffprobePath: string, filePath: string): Promise<ProbeInfo> 
     height: video?.height ?? 0,
     durationSec: Number.isFinite(durationSec) ? durationSec : null,
   };
+}
+
+/**
+ * Bundled ffmpeg drawtext needs a real font file on hosts where Fontconfig has
+ * no default config (this Mac reports "Cannot load default config file" and
+ * then "Cannot find a valid font for the family Sans"). Prefer an explicit
+ * override, then a known system sans, and only fall back to family lookup.
+ */
+export function resolveDrawtextFontFile(): string | null {
+  const candidates = [
+    process.env.KEBU_DRAWTEXT_FONT?.trim(),
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+  ];
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function drawtextFontArg(): string {
+  const fontFile = resolveDrawtextFontFile();
+  if (!fontFile) return "";
+  return `:fontfile='${fontFile.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/:/g, "\\:")}'`;
 }
 
 /** Escape a string for safe use inside an ffmpeg drawtext `text=` argument. */
@@ -504,7 +532,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
       const align = layer.textAlign === "center" ? `x=(${x})-(text_w/2)` : layer.textAlign === "right" ? `x=(${x})-text_w` : `x=${x}`;
       const label = nextLabel();
       filterParts.push(
-        `${current}drawtext=text='${text}':${align}:y=${y}:fontsize=${fontSize}:fontcolor=${color}@${clamp(clip.opacity, 0, 1)}:enable='${enable}'[${label}]`,
+        `${current}drawtext=text='${text}'${drawtextFontArg()}:${align}:y=${y}:fontsize=${fontSize}:fontcolor=${color}@${clamp(clip.opacity, 0, 1)}:enable='${enable}'[${label}]`,
       );
       current = `[${label}]`;
       continue;
@@ -516,7 +544,7 @@ async function renderTimeline(composition: StudioComposition, opts: RenderOption
       const text = escapeDrawtext(clip.captionText.slice(0, 500));
       const label = nextLabel();
       filterParts.push(
-        `${current}drawtext=text='${text}':x=(w-text_w)/2:y=h-${size + 60}:fontsize=${size}:fontcolor=white:box=1:boxcolor=black@0.72:boxborderw=14:enable='${enable}'[${label}]`,
+        `${current}drawtext=text='${text}'${drawtextFontArg()}:x=(w-text_w)/2:y=h-${size + 60}:fontsize=${size}:fontcolor=white:box=1:boxcolor=black@0.72:boxborderw=14:enable='${enable}'[${label}]`,
       );
       current = `[${label}]`;
       continue;

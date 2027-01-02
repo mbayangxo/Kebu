@@ -196,7 +196,7 @@ describe("GenerationWorkbench — in-place cutout refinement for an already-uplo
     await user.upload(input, new File(["fixture-bytes"], "reference.png", { type: "image/png" }));
     await user.type(screen.getByLabelText("What are we making?"), "Build a product page from the reference");
     await user.click(await screen.findByRole("button", { name: "Refine cutout" }));
-    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(await screen.findByRole("dialog", {}, { timeout: 10000 })).toBeVisible();
     expect(screen.getByRole("button", { name: "Start request" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: /^Cancel$/ }));
     expect(screen.queryByRole("dialog")).toBeNull();

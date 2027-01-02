@@ -2,7 +2,7 @@
  * Real local-browser gate for the generic (non-May) Cutout Studio outline capability
  * (D79's real finding, closed this round). Same approach as
  * verify-maylecor-decorative-cutouts-local-ui.mjs: starts `next dev` against the actual
- * working checkout (the fixture at /qa/builder-appearance is synthetic/in-memory, so no
+ * working checkout (the fixture at /qa/generic-cutout-outline is synthetic/in-memory, so no
  * PGlite database and no temporary source copy), runs
  * tests/create/generic-cutout-outline-browser.local.spec.ts with a real Chromium, and
  * fails loudly if the server or the browser gate did not pass. No remote credentials, no
@@ -48,7 +48,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 try {
   writeFileSync(
     temporaryConfig,
-    `import {defineConfig} from "playwright/test"; export default defineConfig({testDir:${JSON.stringify(join(sourceRoot, "tests/create"))},testMatch:"generic-cutout-outline-browser.local.spec.ts",timeout:60000,maxFailures:1,workers:1,retries:0,reporter:[["list"],["json",{outputFile:${JSON.stringify(join(output, "results.json"))}}]],outputDir:${JSON.stringify(join(output, "traces"))},use:{baseURL:${JSON.stringify(`http://127.0.0.1:${port}`)},actionTimeout:10000,launchOptions:{executablePath:${JSON.stringify(executablePath)},args:["--no-sandbox","--disable-gpu","--disable-dev-shm-usage"]}}});`,
+    `import {defineConfig} from "playwright/test"; export default defineConfig({testDir:${JSON.stringify(join(sourceRoot, "tests/create"))},testMatch:"generic-cutout-outline-browser.local.spec.ts",timeout:90000,maxFailures:1,workers:1,retries:0,reporter:[["list"],["json",{outputFile:${JSON.stringify(join(output, "results.json"))}}]],outputDir:${JSON.stringify(join(output, "traces"))},use:{baseURL:${JSON.stringify(`http://127.0.0.1:${port}`)},actionTimeout:20000,launchOptions:{executablePath:${JSON.stringify(executablePath)},args:["--no-sandbox","--disable-gpu","--disable-dev-shm-usage"]}}});`,
   );
   log = createWriteStream(join(output, "server.log"));
   server = spawn(process.execPath, [join(sourceRoot, "node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", String(port)], { cwd: sourceRoot, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -63,7 +63,7 @@ try {
   const code = await new Promise((done, fail) => { tests.on("exit", done); tests.on("error", fail); });
   const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
   console.log("GENERIC_CUTOUT_OUTLINE_UI_RESULT", JSON.stringify(report.stats));
-  if (code !== 0 || report.stats.unexpected > 0 || report.stats.expected < 1) throw Error("Generic cutout outline browser gate did not pass");
+  if (code !== 0 || report.stats.unexpected > 0 || report.stats.expected < 3) throw Error("Generic cutout outline browser gate did not pass");
   if (interrupted) throw Error("Generic cutout outline browser gate interrupted");
   process.exitCode = 0;
 } finally {

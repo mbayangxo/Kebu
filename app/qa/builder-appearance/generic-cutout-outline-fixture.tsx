@@ -17,8 +17,10 @@ import { CutoutStudio } from "@/app/components/create/cutout-studio";
  * into an <img> so a real test (or a human) can inspect the saved pixels directly,
  * the same discipline already used by other QA fixtures in this folder.
  */
-export function GenericCutoutOutlineFixture() {
-  const [open, setOpen] = useState(true);
+export function GenericCutoutOutlineFixture({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+  // Closed by default: Cutout Studio is a full-screen modal. Opening it on the
+  // stacked appearance QA page covers every other fixture and stalls scroll.
+  const [open, setOpen] = useState(initiallyOpen);
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
 
   return (

@@ -94,6 +94,12 @@ export const themeSchema = z.object({
   /** Body text size. */
   bodySize: z.enum(["sm", "md", "lg"]).optional(),
   letterSpacing: z.enum(["tight", "normal", "wide"]).optional(),
+  /** Desktop column count for the reusable site grid. Tablet/mobile derive from this. */
+  gridColumns: z.union([z.literal(8), z.literal(12), z.literal(16)]).optional(),
+  /** Gap between grid columns. Omitted values follow section spacing. */
+  gridGutter: z.enum(["tight", "normal", "loose"]).optional(),
+  /** Modular type-scale ratio used for caption → display roles. */
+  typeRatio: z.enum(["compact", "balanced", "dramatic"]).optional(),
   /** Corner radius feel for cards and buttons. */
   radius: z.enum(["sharp", "soft", "round"]).optional(),
   /**

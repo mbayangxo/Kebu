@@ -1,6 +1,7 @@
 import { readableTextOn } from "./color-contrast";
 import type { ThemeTokens } from "./website-schema";
 import { cssFontStack } from "./site-theme-fonts";
+import { layoutScaleToCssVars } from "./site-layout-scale";
 
 const TYPO = { headingScale: "md" as const, bodySize: "md" as const, letterSpacing: "normal" as const };
 
@@ -297,6 +298,7 @@ export function themeToCssVars(theme: ThemeTokens): Record<string, string> {
     ["--kebu-body-size" as string]: bodySize,
     ["--kebu-tracking" as string]: tracking,
     ["--kebu-button-style" as string]: theme.buttonStyle ?? "solid",
+    ...layoutScaleToCssVars(theme),
   };
 }
 

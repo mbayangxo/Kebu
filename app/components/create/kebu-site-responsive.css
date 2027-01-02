@@ -119,10 +119,24 @@
 
 /* Named Aesthetics: spacing, type, and cards follow persisted theme tokens */
 .kebu-site {
+  --kebu-grid-columns-active: var(--kebu-grid-columns-mobile, 4);
   font-family: var(--kebu-font-body, system-ui), system-ui, sans-serif;
-  font-size: var(--kebu-body-size, 1rem);
+  font-size: var(--kebu-type-body, var(--kebu-body-size, 1rem));
+  line-height: var(--kebu-leading-body, 1.6);
   letter-spacing: var(--kebu-tracking, 0);
   color: var(--kebu-text, #0a0a0a);
+}
+
+@media (min-width: 768px) {
+  .kebu-site {
+    --kebu-grid-columns-active: var(--kebu-grid-columns-tablet, 8);
+  }
+}
+
+@media (min-width: 1024px) {
+  .kebu-site {
+    --kebu-grid-columns-active: var(--kebu-grid-columns, 12);
+  }
 }
 
 .kebu-site .kebu-section {
@@ -131,17 +145,104 @@
 
 .kebu-site h1,
 .kebu-site h2,
+.kebu-site h3,
 .kebu-site .kebu-display {
   font-family: var(--kebu-font-display, Fraunces), Georgia, serif;
   letter-spacing: var(--kebu-tracking, 0);
 }
 
-.kebu-site h1 {
-  font-size: calc(2.25rem * var(--kebu-heading-scale, 1));
+.kebu-site h1,
+.kebu-site .kebu-type-h1 {
+  font-size: var(--kebu-type-h1, calc(2.25rem * var(--kebu-heading-scale, 1)));
+  line-height: var(--kebu-leading-h1, 1.15);
 }
 
-.kebu-site h2 {
-  font-size: calc(1.5rem * var(--kebu-heading-scale, 1));
+.kebu-site h2,
+.kebu-site .kebu-type-h2 {
+  font-size: var(--kebu-type-h2, calc(1.5rem * var(--kebu-heading-scale, 1)));
+  line-height: var(--kebu-leading-h2, 1.2);
+}
+
+.kebu-site h3,
+.kebu-site .kebu-type-h3 {
+  font-size: var(--kebu-type-h3, calc(1.25rem * var(--kebu-heading-scale, 1)));
+  line-height: var(--kebu-leading-h3, 1.3);
+}
+
+.kebu-site .kebu-display,
+.kebu-site .kebu-type-display {
+  font-size: var(--kebu-type-display, calc(2.75rem * var(--kebu-heading-scale, 1)));
+  line-height: var(--kebu-leading-display, 1.05);
+}
+
+.kebu-site .kebu-type-lead {
+  font-size: var(--kebu-type-lead, 1.25rem);
+  line-height: var(--kebu-leading-lead, 1.5);
+}
+
+.kebu-site .kebu-type-caption,
+.kebu-site .kebu-caption {
+  font-size: var(--kebu-type-caption, 0.8rem);
+  line-height: var(--kebu-leading-caption, 1.4);
+}
+
+.kebu-site .kebu-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--kebu-grid-columns-active, 4), minmax(0, 1fr));
+  gap: var(--kebu-grid-gutter, var(--kebu-space-5, 1.5rem));
+  width: min(
+    calc(100% - 2 * var(--kebu-grid-margin, var(--kebu-space-5, 1.5rem))),
+    var(--kebu-content-max, 64rem)
+  );
+  margin-inline: auto;
+}
+
+.kebu-site .kebu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kebu-stack-gap, var(--kebu-space-4, 1rem));
+}
+
+.kebu-site .kebu-span-full { grid-column: 1 / -1; }
+.kebu-site .kebu-span-1 { grid-column: span 1; }
+.kebu-site .kebu-span-2 { grid-column: span 2; }
+.kebu-site .kebu-span-3 { grid-column: span 3; }
+.kebu-site .kebu-span-4 { grid-column: span 4; }
+.kebu-site .kebu-span-5 { grid-column: span 5; }
+.kebu-site .kebu-span-6 { grid-column: span 6; }
+.kebu-site .kebu-span-7 { grid-column: span 7; }
+.kebu-site .kebu-span-8 { grid-column: span 8; }
+.kebu-site .kebu-span-9 { grid-column: span 9; }
+.kebu-site .kebu-span-10 { grid-column: span 10; }
+.kebu-site .kebu-span-11 { grid-column: span 11; }
+.kebu-site .kebu-span-12 { grid-column: span 12; }
+.kebu-site .kebu-span-13 { grid-column: span 13; }
+.kebu-site .kebu-span-14 { grid-column: span 14; }
+.kebu-site .kebu-span-15 { grid-column: span 15; }
+.kebu-site .kebu-span-16 { grid-column: span 16; }
+
+@media (max-width: 767px) {
+  .kebu-site .kebu-span-5,
+  .kebu-site .kebu-span-6,
+  .kebu-site .kebu-span-7,
+  .kebu-site .kebu-span-8,
+  .kebu-site .kebu-span-9,
+  .kebu-site .kebu-span-10,
+  .kebu-site .kebu-span-11,
+  .kebu-site .kebu-span-12,
+  .kebu-site .kebu-span-13,
+  .kebu-site .kebu-span-14,
+  .kebu-site .kebu-span-15,
+  .kebu-site .kebu-span-16 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .kebu-site .kebu-span-3,
+  .kebu-site .kebu-span-4 {
+    grid-column: span 4;
+  }
 }
 
 .kebu-site .kebu-card {

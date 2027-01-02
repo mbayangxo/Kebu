@@ -382,12 +382,12 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         const shell = space.shell;
         if (mode === "walk") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceWalkCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt);
+          s.pose = advanceWalkCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt, space.annexes ?? []);
           s.spawnExempt = updateSpawnExemptions(s.pose.position, collidableObstaclesRef.current, s.spawnExempt);
           if (input.forward || input.strafe) moving = true;
         } else if (mode === "fly") {
           const input = navInputRef.current ?? { forward: 0, strafe: 0, rise: 0 };
-          s.pose = advanceFlyCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt);
+          s.pose = advanceFlyCamera(s.pose, input, dt, shell, undefined, collidableObstaclesRef.current, s.spawnExempt, space.annexes ?? []);
           s.spawnExempt = updateSpawnExemptions(s.pose.position, collidableObstaclesRef.current, s.spawnExempt);
           if (input.forward || input.strafe || input.rise) moving = true;
         } else {
@@ -465,7 +465,7 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [ready, reducedMotion, space.stops, space.shell]);
+  }, [ready, reducedMotion, space.stops, space.shell, space.annexes]);
 
   useImperativeHandle(ref, () => ({
     async exportGlb() {

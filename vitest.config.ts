@@ -1,5 +1,10 @@
 import { defineConfig } from "vitest/config";
+import os from "node:os";
 import path from "node:path";
+
+const boundedWorkers = process.env.KEBU_TEST_MAX_WORKERS
+  ? Number(process.env.KEBU_TEST_MAX_WORKERS)
+  : Math.max(1, Math.min(4, os.cpus().length - 2, os.totalmem() <= 16 * 1024 ** 3 ? 2 : 4));
 
 export default defineConfig({
   test: {
@@ -20,6 +25,8 @@ export default defineConfig({
     // in a suite that already runs for minutes.
     testTimeout: 20000,
     hookTimeout: 20000,
+    maxWorkers: boundedWorkers,
+    fileParallelism: boundedWorkers > 1,
     // Extends `expect` with DOM matchers (toHaveAttribute, toBeInTheDocument, ...)
     // for the .test.tsx files below; a no-op import for every plain .test.ts file
     // that never touches a DOM node.

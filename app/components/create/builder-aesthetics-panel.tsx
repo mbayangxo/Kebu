@@ -232,6 +232,18 @@ export function BuilderAestheticsPanel({
           onChange={(contentWidth) => onThemeChange({ contentWidth })}
         />
         <ChoiceRow
+          label="Grid columns"
+          value={String(theme.gridColumns ?? 12)}
+          options={["8", "12", "16"] as const}
+          onChange={(gridColumns) => onThemeChange({ gridColumns: Number(gridColumns) as 8 | 12 | 16 })}
+        />
+        <ChoiceRow
+          label="Grid gutter"
+          value={theme.gridGutter ?? (theme.spacing === "compact" ? "tight" : theme.spacing === "airy" ? "loose" : "normal")}
+          options={["tight", "normal", "loose"] as const}
+          onChange={(gridGutter) => onThemeChange({ gridGutter })}
+        />
+        <ChoiceRow
           label="Corners"
           value={theme.radius ?? "soft"}
           options={["sharp", "soft", "round"] as const}

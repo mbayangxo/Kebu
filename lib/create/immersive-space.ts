@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
 import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREEN_OBJECT_TYPES, type Interactivity } from "./space-interactions";
+import { ANNEX_WALLS, annexWallSpan, clampConnectedMove, type SpaceAnnex } from "./space-rooms";
+
+export type { SpaceAnnex };
 
 /**
  * KEBU immersive space — an editable, JSON-serialisable description of a 3D
@@ -455,7 +458,44 @@ export type SpaceStop = z.infer<typeof spaceStopSchema>;
 
 const stillUrl = z.string().max(600).refine((u) => u.startsWith("https://") || (u.startsWith("/") && !u.startsWith("//")), "Use an https:// or /path image link.");
 
-export const immersiveSpaceSchema = z.object({
+const characterId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/i);
+
+/** One spoken line. Rendered as text, never as HTML. */
+export const dialogueLineSchema = z.object({
+  id: characterId,
+  text: z.string().min(1).max(280),
+});
+
+/**
+ * A person standing in the room. Clicking them starts their dialogue.
+ * Procedural figure only — no downloaded character mesh is required.
+ */
+export const spaceCharacterSchema = z.object({
+  id: characterId,
+  name: z.string().min(1).max(60),
+  position: vec3,
+  rotationY: z.number().finite().default(0),
+  color: hex.default("#c4a574"),
+  lines: z.array(dialogueLineSchema).min(1).max(12),
+});
+export type SpaceCharacter = z.infer<typeof spaceCharacterSchema>;
+
+/**
+ * An adjoining room on a box shell. Optional so older saved spaces stay valid.
+ * Aircraft fuselages cannot take annexes — a curved tube has no flat wall to cut.
+ */
+export const spaceAnnexSchema = z.object({
+  id: characterId,
+  name: z.string().min(1).max(60),
+  attach: z.enum(ANNEX_WALLS),
+  length: z.number().min(3).max(24),
+  width: z.number().min(2).max(20),
+  height: z.number().min(1.8).max(8),
+  doorwayWidth: z.number().min(0.8).max(4).default(1.4),
+  doorwayHeight: z.number().min(1.8).max(4).default(2.2),
+});
+
+const immersiveSpaceCoreObject = z.object({
   version: z.literal(1),
   name: z.string().min(1).max(80),
   shell: z.object({
@@ -485,8 +525,26 @@ export const immersiveSpaceSchema = z.object({
    * visitors who get the lightweight view (no 3D, Data Saver, slow devices).
    */
   stills: z.record(z.string().max(40), z.object({ landscape: stillUrl.optional(), portrait: stillUrl.optional() })).optional(),
+  /** People a visitor can talk to. Absent on older saved spaces. */
+  characters: z.array(spaceCharacterSchema).max(12).optional(),
+  /** Adjoining rooms connected by a doorway. Absent on older saved spaces. */
+  annexes: z.array(spaceAnnexSchema).max(4).optional(),
 }).merge(interactivityFieldsSchema.partial());
-export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchema>;
+
+/** A space without nested connected worlds — used for each saved world. */
+export const immersiveSpaceCoreSchema = immersiveSpaceCoreObject;
+export type ImmersiveSpaceCore = z.infer<typeof immersiveSpaceCoreSchema>;
+
+/**
+ * A saved space may carry other complete spaces a visitor can enter.
+ * Worlds cannot nest further worlds. Absent on older saved spaces.
+ */
+export const immersiveSpaceSchemaWithWorlds = immersiveSpaceCoreSchema.extend({
+  worlds: z.record(characterId, immersiveSpaceCoreSchema).optional(),
+});
+/** Saved-space schema, including optional connected worlds. */
+export const immersiveSpaceSchema = immersiveSpaceSchemaWithWorlds;
+export type ImmersiveSpace = z.infer<typeof immersiveSpaceSchemaWithWorlds>;
 
 export type Vec3 = [number, number, number];
 
@@ -573,14 +631,35 @@ export function expandSpace(space: ImmersiveSpace): SpaceObject[] {
   return out;
 }
 
+function nestedWorldsIn(input: unknown): boolean {
+  return Boolean(input && typeof input === "object" && "worlds" in input && (input as { worlds?: unknown }).worlds && typeof (input as { worlds?: unknown }).worlds === "object" && Object.keys((input as { worlds: object }).worlds).length);
+}
+
 /** Validate and report the first problem in plain words (Studio shows it next to the field). */
 export function parseImmersiveSpace(input: unknown): { ok: true; space: ImmersiveSpace } | { ok: false; error: string } {
-  const parsed = immersiveSpaceSchema.safeParse(input);
+  const parsed = immersiveSpaceSchemaWithWorlds.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return { ok: false, error: `${issue?.path.join(".") || "space"}: ${issue?.message ?? "invalid"}` };
   }
   const space = parsed.data;
+  const core = validateSpaceCore(space);
+  if (!core.ok) return core;
+  const worlds = space.worlds ?? {};
+  const worldIds = Object.keys(worlds);
+  if (worldIds.length > 6) return { ok: false, error: "worlds: use up to six connected spaces" };
+  if (input && typeof input === "object" && "worlds" in input && (input as { worlds?: unknown }).worlds && typeof (input as { worlds?: unknown }).worlds === "object") {
+    for (const [id, world] of Object.entries((input as { worlds: Record<string, unknown> }).worlds)) {
+      if (id === "home") return { ok: false, error: "worlds.home: home is reserved for this space" };
+      if (nestedWorldsIn(world)) return { ok: false, error: `worlds.${id}: a connected space cannot contain further connected spaces` };
+      const nested = parseImmersiveSpace(world);
+      if (!nested.ok) return { ok: false, error: `worlds.${id}: ${nested.error}` };
+    }
+  }
+  return { ok: true, space };
+}
+
+function validateSpaceCore(space: ImmersiveSpaceCore): { ok: true } | { ok: false; error: string } {
   for (const key of MATERIAL_KEYS) if (!space.materials[key]) return { ok: false, error: `materials.${key}: missing` };
   const objects = expandSpace(space);
   const ids = new Set(objects.map((o) => o.id));
@@ -605,9 +684,33 @@ export function parseImmersiveSpace(input: unknown): { ok: true; space: Immersiv
     if (s.hotspot && !ids.has(s.hotspot.objectId)) return { ok: false, error: `stops.${s.id}: hotspot points at "${s.hotspot.objectId}", which is not in the space` };
   }
   if (new Set(space.stops.map((s) => s.id)).size !== space.stops.length) return { ok: false, error: "stops: ids must be unique" };
+  const characters = space.characters ?? [];
+  if (new Set(characters.map((c) => c.id)).size !== characters.length) return { ok: false, error: "characters: ids must be unique" };
+  for (const character of characters) {
+    if (ids.has(character.id)) return { ok: false, error: `characters.${character.id}: that name is already used by an object` };
+    if (new Set(character.lines.map((line) => line.id)).size !== character.lines.length) {
+      return { ok: false, error: `characters.${character.id}: line ids must be unique` };
+    }
+  }
+  const annexes = space.annexes ?? [];
+  if (annexes.length && space.shell.kind !== "box") return { ok: false, error: "annexes: adjoining rooms need a box-shaped space" };
+  if (new Set(annexes.map((a) => a.id)).size !== annexes.length) return { ok: false, error: "annexes: ids must be unique" };
+  if (new Set(annexes.map((a) => a.attach)).size !== annexes.length) return { ok: false, error: "annexes: only one adjoining room per wall" };
+  for (const annex of annexes) {
+    if (ids.has(annex.id) || characters.some((c) => c.id === annex.id)) {
+      return { ok: false, error: `annexes.${annex.id}: that name is already used` };
+    }
+    const span = annexWallSpan(space.shell, annex.attach);
+    const annexSpan = annex.attach === "north" || annex.attach === "south" ? annex.width : annex.length;
+    if (annexSpan > span + 1e-6) return { ok: false, error: `annexes.${annex.id}: the adjoining room is wider than the wall it joins` };
+    if (annex.doorwayWidth > annexSpan - 0.4) return { ok: false, error: `annexes.${annex.id}: the doorway is too wide for that room` };
+    if (annex.doorwayHeight > Math.min(space.shell.height, annex.height) - 0.1) {
+      return { ok: false, error: `annexes.${annex.id}: the doorway is taller than the rooms` };
+    }
+  }
   const issues = lintInteractivity(interactivityOf(space), interactivityContext(space));
   if (issues.length) return { ok: false, error: issues[0]! };
-  return { ok: true, space };
+  return { ok: true };
 }
 
 export function interactivityOf(space: ImmersiveSpace): Interactivity {
@@ -617,8 +720,9 @@ export function interactivityOf(space: ImmersiveSpace): Interactivity {
 /** What rules may point at in this space: objects, objects with a screen, chapters. */
 export function interactivityContext(space: ImmersiveSpace) {
   const objects = expandSpace(space);
+  const characterIds = (space.characters ?? []).map((c) => c.id);
   return {
-    objectIds: new Set(objects.map((o) => o.id)),
+    objectIds: new Set([...objects.map((o) => o.id), ...characterIds]),
     screenObjectIds: new Set(objects.filter((o) => (SCREEN_OBJECT_TYPES as readonly string[]).includes(o.type)).map((o) => o.id)),
     stopIds: new Set(space.stops.map((st) => st.id)),
   };
@@ -939,7 +1043,7 @@ export function updateSpawnExemptions(position: Vec3, obstacles: SolidObstacle[]
  * `initialSpawnExemptions`'s own doc comment — carries real obstacle ids
  * this call must never push against, however deep the overlap.
  */
-export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS): CameraPose {
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dz = pose.target[2] - pz;
   const flat = Math.hypot(dx, dz) || 1;
@@ -951,7 +1055,9 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
   const magnitude = Math.min(1, Math.hypot(input.forward, input.strafe));
   const moveX = rawLen > 0 ? (rawX / rawLen) * magnitude : 0, moveZ = rawLen > 0 ? (rawZ / rawLen) * magnitude : 0;
   const distance = speed * Math.max(0, dtSeconds);
-  const shellClamped = clampToShell([px + moveX * distance, py, pz + moveZ * distance], shell);
+  const next = [px + moveX * distance, py, pz + moveZ * distance] as Vec3;
+  const from: Vec3 = [px, py, pz];
+  const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
   const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
   const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
@@ -964,7 +1070,7 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
  * room's own shell, then (when `obstacles` is given) pushed back out of any
  * real furniture — see `advanceWalkCamera`'s own doc comment, `exempt` included.
  */
-export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS): CameraPose {
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
   const dist3 = Math.hypot(dx, dy, dz) || 1;
@@ -977,7 +1083,9 @@ export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, d
     (forwardY * input.forward + input.rise) * distance,
     (forwardZ * input.forward + rightZ * input.strafe) * distance,
   ];
-  const shellClamped = clampToShell([px + delta[0], py + delta[1], pz + delta[2]], shell);
+  const next: Vec3 = [px + delta[0], py + delta[1], pz + delta[2]];
+  const from: Vec3 = [px, py, pz];
+  const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
   const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
   const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };

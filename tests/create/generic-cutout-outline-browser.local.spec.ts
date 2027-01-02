@@ -28,26 +28,37 @@ async function setRange(locator: import("playwright/test").Locator, value: numbe
   }, value);
 }
 
+/** The outline checkbox lives in Cutout Studio's scrollable aside and starts
+ *  below a 720px Playwright viewport. Scroll it into the studio, then click. */
+async function enableOutline(dialog: import("playwright/test").Locator) {
+  const checkbox = dialog.locator('input[type="checkbox"][aria-label="Add an outline to this cutout"]');
+  await checkbox.scrollIntoViewIfNeeded();
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+}
+
 test.describe("Generic Cutout Studio — baked outline, real browser (D79)", () => {
   test("the outline control is off by default; its sub-controls only appear once enabled", async ({ page }) => {
-    await page.goto("/qa/builder-appearance");
-    const dialog = page.locator('[data-cutout-studio]').first();
+    await page.goto("/qa/generic-cutout-outline");
+    const fixture = page.getByTestId("generic-cutout-outline-fixture");
+    const dialog = fixture.locator("[data-cutout-studio]");
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator("canvas")).toBeVisible({ timeout: 15000 });
+    // Cutout Studio only mounts its canvas after the source PNG decodes.
+    await expect(dialog.locator("canvas")).toBeVisible({ timeout: 30000 });
     const checkbox = dialog.locator('input[type="checkbox"][aria-label="Add an outline to this cutout"]');
     await expect(checkbox).not.toBeChecked();
     await expect(dialog.locator('input[type="color"][aria-label="Outline color"]')).toHaveCount(0);
-    await checkbox.check();
+    await enableOutline(dialog);
     await expect(dialog.locator('input[type="color"][aria-label="Outline color"]')).toBeVisible();
     await expect(dialog.getByText("Solid")).toBeVisible();
     await expect(dialog.getByText("Zigzag")).toBeVisible();
   });
 
   test("enabling the outline actually repaints the live preview canvas with the chosen color at the subject's edge", async ({ page }) => {
-    await page.goto("/qa/builder-appearance");
-    const dialog = page.locator('[data-cutout-studio]').first();
+    await page.goto("/qa/generic-cutout-outline");
+    const dialog = page.getByTestId("generic-cutout-outline-fixture").locator("[data-cutout-studio]");
     const canvas = dialog.locator("canvas");
-    await expect(canvas).toBeVisible({ timeout: 15000 });
+    await expect(canvas).toBeVisible({ timeout: 30000 });
 
     const before = await canvas.evaluate((el: HTMLCanvasElement) => {
       const ctx = el.getContext("2d")!;
@@ -58,7 +69,7 @@ test.describe("Generic Cutout Studio — baked outline, real browser (D79)", () 
     });
     expect(before[3]).toBe(0); // fully transparent before any outline is enabled
 
-    await dialog.locator('input[type="checkbox"][aria-label="Add an outline to this cutout"]').check();
+    await enableOutline(dialog);
     await setRange(dialog.locator('label:has-text("Thickness") input[type="range"]'), 18);
     await dialog.locator('input[type="color"][aria-label="Outline color"]').evaluate((el: HTMLInputElement) => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
@@ -79,12 +90,12 @@ test.describe("Generic Cutout Studio — baked outline, real browser (D79)", () 
   });
 
   test("saving with the outline enabled produces a PNG whose own pixels carry the outline color at the edge", async ({ page }) => {
-    await page.goto("/qa/builder-appearance");
+    await page.goto("/qa/generic-cutout-outline");
     const fixture = page.getByTestId("generic-cutout-outline-fixture");
-    const dialog = page.locator('[data-cutout-studio]').first();
-    await expect(dialog.locator("canvas")).toBeVisible({ timeout: 15000 });
+    const dialog = fixture.locator("[data-cutout-studio]");
+    await expect(dialog.locator("canvas")).toBeVisible({ timeout: 30000 });
 
-    await dialog.locator('input[type="checkbox"][aria-label="Add an outline to this cutout"]').check();
+    await enableOutline(dialog);
     await dialog.locator('input[type="color"][aria-label="Outline color"]').evaluate((el: HTMLInputElement) => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
       setter.call(el, "#0000ff");

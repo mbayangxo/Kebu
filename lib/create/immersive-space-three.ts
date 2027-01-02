@@ -22,11 +22,14 @@ import {
   vertexGroupKey,
   type ImmersiveSpace,
   type MaterialKey,
+  type SpaceAnnex,
+  type SpaceCharacter,
   type SpaceMaterial,
   type SpaceObject,
   type TimeOfDay,
   type Vec3,
 } from "@/lib/create/immersive-space";
+import { annexOrigin } from "@/lib/create/space-rooms";
 import { dropHeight } from "@/lib/create/space-physics";
 
 type T = typeof Three;
@@ -620,11 +623,10 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = H;
     root.add(ceiling);
-    const walls: [number, number, number, number, number][] = [
-      [W, H, 0, -L / 2, 0], [W, H, 0, L / 2, Math.PI], [L, H, -W / 2, 0, Math.PI / 2], [L, H, W / 2, 0, -Math.PI / 2],
-    ];
-    walls.forEach(([w, h, x, z, ry], i) => {
-      const wm = mesh(keep(new THREE.PlaneGeometry(w, h)), material("shell"), `wall-${i + 1}`, false);
+    const annexes = space.annexes ?? [];
+    const wallAnnex = (attach: SpaceAnnex["attach"]) => annexes.find((a) => a.attach === attach);
+    const addSolidWall = (w: number, h: number, x: number, z: number, ry: number, id: string) => {
+      const wm = mesh(keep(new THREE.PlaneGeometry(w, h)), material("shell"), id, false);
       wm.position.set(x, h / 2, z);
       wm.rotation.y = ry;
       root.add(wm);
@@ -633,7 +635,62 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       skirting.rotation.y = ry;
       skirting.translateZ(0.011);
       root.add(skirting);
-    });
+    };
+    const addDoorWall = (span: number, h: number, x: number, z: number, ry: number, id: string, doorW: number, doorH: number) => {
+      const side = Math.max(0.05, (span - doorW) / 2);
+      const left = mesh(keep(new THREE.PlaneGeometry(side, h)), material("shell"), id, false);
+      left.position.set(x, h / 2, z);
+      left.rotation.y = ry;
+      left.translateX(-(doorW / 2 + side / 2));
+      root.add(left);
+      const right = mesh(keep(new THREE.PlaneGeometry(side, h)), material("shell"), id, false);
+      right.position.set(x, h / 2, z);
+      right.rotation.y = ry;
+      right.translateX(doorW / 2 + side / 2);
+      root.add(right);
+      const lintelH = Math.max(0.05, h - doorH);
+      const lintel = mesh(keep(new THREE.PlaneGeometry(doorW, lintelH)), material("shell"), id, false);
+      lintel.position.set(x, doorH + lintelH / 2, z);
+      lintel.rotation.y = ry;
+      root.add(lintel);
+    };
+    const walls: { span: number; x: number; z: number; ry: number; attach: SpaceAnnex["attach"]; id: string }[] = [
+      { span: W, x: 0, z: -L / 2, ry: 0, attach: "north", id: "wall-1" },
+      { span: W, x: 0, z: L / 2, ry: Math.PI, attach: "south", id: "wall-2" },
+      { span: L, x: -W / 2, z: 0, ry: Math.PI / 2, attach: "west", id: "wall-3" },
+      { span: L, x: W / 2, z: 0, ry: -Math.PI / 2, attach: "east", id: "wall-4" },
+    ];
+    for (const wall of walls) {
+      const annex = wallAnnex(wall.attach);
+      if (annex) addDoorWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id, annex.doorwayWidth, Math.min(annex.doorwayHeight, H - 0.05));
+      else addSolidWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id);
+    }
+    for (const annex of annexes) {
+      const [ox, , oz] = annexOrigin(space.shell, annex);
+      const aL = annex.length, aW = annex.width, aH = annex.height;
+      const floorA = mesh(keep(new THREE.PlaneGeometry(aW, aL)), material("floor", [aW / 2, aL / 2]), `${annex.id}-floor`, false);
+      floorA.rotation.x = -Math.PI / 2;
+      floorA.position.set(ox, 0.001, oz);
+      root.add(floorA);
+      const ceilA = mesh(keep(new THREE.PlaneGeometry(aW, aL)), material("accent"), `${annex.id}-ceiling`, false);
+      ceilA.rotation.x = Math.PI / 2;
+      ceilA.position.set(ox, aH, oz);
+      root.add(ceilA);
+      const annexWalls: { span: number; x: number; z: number; ry: number; facing: SpaceAnnex["attach"] }[] = [
+        { span: aW, x: ox, z: oz - aL / 2, ry: 0, facing: "north" },
+        { span: aW, x: ox, z: oz + aL / 2, ry: Math.PI, facing: "south" },
+        { span: aL, x: ox - aW / 2, z: oz, ry: Math.PI / 2, facing: "west" },
+        { span: aL, x: ox + aW / 2, z: oz, ry: -Math.PI / 2, facing: "east" },
+      ];
+      const joinFacing: Record<SpaceAnnex["attach"], SpaceAnnex["attach"]> = { north: "south", south: "north", east: "west", west: "east" };
+      for (const wall of annexWalls) {
+        if (wall.facing === joinFacing[annex.attach]) continue;
+        addSolidWall(wall.span, aH, wall.x, wall.z, wall.ry, `${annex.id}-wall`);
+      }
+      const lamp = new THREE.PointLight(space.materials.light!.color, space.lighting.interior * 1.6, Math.max(aW, aL) * 1.6, 1.4);
+      lamp.position.set(ox, aH * 0.62, oz);
+      root.add(lamp);
+    }
   }
 
   /*
@@ -689,6 +746,26 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
       }),
     );
   }
+
+  const addCharacter = (character: SpaceCharacter) => {
+    const g = new THREE.Group();
+    g.name = character.id;
+    g.userData.objectId = character.id;
+    g.position.set(...character.position);
+    g.rotation.y = ((character.rotationY ?? 0) * Math.PI) / 180;
+    const cloth = keep(new THREE.MeshStandardMaterial({ color: character.color, roughness: 0.62, metalness: 0.04 }));
+    const skin = keep(new THREE.MeshStandardMaterial({ color: "#e0b089", roughness: 0.55, metalness: 0 }));
+    const body = mesh(keep(new THREE.CylinderGeometry(0.22, 0.26, 1.05, 16)), cloth, character.id);
+    body.position.set(0, 0.58, 0);
+    g.add(body);
+    const head = mesh(keep(new THREE.SphereGeometry(0.16, 16, 12)), skin, character.id);
+    head.position.set(0, 1.28, 0);
+    g.add(head);
+    root.add(g);
+    groups.set(character.id, { g, base: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y } });
+    anchors.set(character.id, new THREE.Vector3(character.position[0], character.position[1] + 1.1, character.position[2]));
+    anchors.set(`${character.id}@origin`, new THREE.Vector3(...character.position));
+  };
 
   /* fixtures */
   const addFixture = (o: SpaceObject) => {
@@ -1114,6 +1191,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     else dropTargets.push(g);
   };
   for (const o of objects) addFixture(o);
+  for (const character of space.characters ?? []) addCharacter(character);
   // Stable base positions for hotspots that use an offset from the object origin.
   for (const o of objects) anchors.set(`${o.id}@origin`, new THREE.Vector3(...o.position));
 

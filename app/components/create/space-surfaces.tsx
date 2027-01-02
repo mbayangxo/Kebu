@@ -203,6 +203,9 @@ export function useSpaceRuntime(space: ImmersiveSpace, opts: {
       if (!objectId) return;
       send({ type: "event", event: { type: "hover", target: objectId } });
     },
-    interactiveIds: [...new Set(inter.interactions.flatMap((r) => (r.trigger.type === "click" ? [r.trigger.target] : [])).flatMap((t) => [t, ...inter.surfaces.filter((s) => s.id === t).map((s) => s.objectId)]))],
+    interactiveIds: [...new Set([
+      ...inter.interactions.flatMap((r) => (r.trigger.type === "click" ? [r.trigger.target] : [])).flatMap((t) => [t, ...inter.surfaces.filter((s) => s.id === t).map((s) => s.objectId)]),
+      ...(space.characters ?? []).map((c) => c.id),
+    ])],
   };
 }

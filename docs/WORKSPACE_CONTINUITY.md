@@ -1,5 +1,9 @@
 # Durable Kebu development checkpoints
 
+## January 1 — workspace health
+
+Run `npm run workspace:health` before large installs, builds, or full suites. Use `npm run workspace:health:clean-caches` only for reproducible `.next` and leftover test temps. Do not retire a worktree that has unique commits, uncommitted source, or no matching pushed branch. `npm run workspace:deps` reuses an existing `node_modules` instead of duplicating `npm ci`. Disk at the January 1 checkpoint: 34.07GB available, 93% used; seven worktrees preserved; today’s work uncommitted. Disk exhaustion is not permanently resolved. January 2: D34 characters/dialogue, adjoining rooms, published visitor walk/fly/orbit, and connected saved worlds are on the shared immersive-space engine. Production deployment remains frozen.
+
 ## Reproduce the disposable development gates
 
 Start integration work on `work/studio-integration-dec29` in `mbayangxo/Kebu` and run `npm run workspace:check` before editing. Codex owns this shared integration branch. If standard Git HTTPS works, use a regular clone. If the executor uses a trusted proxy CA, set `KEBU_GIT_CA_FILE` to its readable certificate bundle. In Codex that bundle may be exported as `CODEX_PROXY_CERT`.

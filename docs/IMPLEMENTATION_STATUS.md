@@ -1,5 +1,67 @@
 # Kebu — Implementation Status
 
+## January 1 — Checkpoint after workspace-health and layout-grid work
+
+This checkpoint measures the latest uncommitted tree on `work/kebu-final-cursor-jan1` at `9be2e2b1`. Historical `npm run ci` from earlier today is not treated as verification of this tree. Production deployment stays frozen. No hosted writes.
+
+**Disk exhaustion is not permanently resolved.** Start of the D60 pass: 30.84GB available, 94% used on the 466GB data volume. After inactive `.next` and leftover test-temp cleanup: 34.49GB available. After the current production build: `df` 34Gi available, health JSON 34.07GB available, 93% used. Seven worktrees remain, all preserved. Current checkout `.next` is 672MB; this checkout’s `node_modules` is 1.8GB; `~/.npm` is 9.2GB. Duplicated `node_modules` across worktrees, the npm cache, and Cursor `state.vscdb` were left in place. Stopping temporary Next diagnosis servers freed CPU and memory; it did not prove disk recurrence is gone.
+
+Safeguards now on the existing health tool: `--require-free-gb` before `local:setup`, `build`, `test`, and `ci`; `--clean-caches` only for reproducible `.next` and leftover test temps; `--acquire-test-lock` / `--release-test-lock` that exit without walking worktrees; never retire the current checkout, a dirty tree, or an unpushed branch; `npm run workspace:deps` skips `npm ci` when `node_modules` is already present; Vitest capped at 2 workers. `tests/engineering/workspace-health.test.ts` 4/4 after the lock-test race was repaired.
+
+**Today’s work is not committed.** `npm run workspace:check`: `dirty=true`, `durable=false`, ahead/behind 0 versus canonical. HEAD remains `9be2e2b1`.
+
+**Authenticated layout save and reopen were not exercised.** Docker is absent or not running, the Supabase CLI is absent, `.env.local` is absent, and nothing is listening on 54321. Port 5432 is the machine’s personal Postgres, not a Kebu stack. `npm run local:setup` is Linux x86-64 only.
+
+**Latest applicable gates on this tree:** `npm run migration:check` OK, 288 unique timestamped canonical migrations. `npm run typecheck` 0 errors. ESLint on the changed files: 0 errors, 14 pre-existing warnings. Targeted rerun of health, layout-scale, persist-site, registry, atomic replacement, generation-workbench, video-render, and photo-placement: 78/78. `/qa/layout-scale` browser gate: 6/6, including Products and Gallery on `.kebu-layout-grid`. `npm run build` exited 0. Full `npm run ci` was not re-run after these repairs.
+
+**CI accounting.** Historical `npm run ci` reported 9560 passed, 6 failed, 903 skipped. Those six failures were six tests: generation-workbench, registry 46-vs-47, atomic 20s timeout, photo-placement at 390px and 820px, and video-render. Two isolated reruns left four remaining tests, which is three remaining files if photo-placement is counted once. All six were later root-caused and repaired. A later full suite with `KEBU_LOCAL_PGLITE_ROOT` set reported 10225 passed, 1 failed, 248 skipped. The one failure was the new lock test checking the suite lock after acquire; that race is fixed. The 248 skips classify as: native Postgres / `DATABASE_URL` / disposable cluster 181; hosted QA 24; local Supabase/PostgREST 19; browser Chromium env 16; segmentation model flag 6; explicit provider flags 2. Historical 903 skips were mostly PGlite tests excluded because `KEBU_LOCAL_PGLITE_ROOT` was unset.
+
+The December 31 standalone May Lècor website source is still missing. Features, Testimonials, Products, and Gallery now render on the reusable grid.
+
+## January 2 — D34 characters and dialogue
+
+Reusable characters and spoken lines now live on the shared immersive-space document. A visitor can click a person in the 3D room, or use Talk in the text view, and advance bounded dialogue. Lines render as text. Older spaces without `characters` still parse. `/qa/space-dialogue` Chromium gate: 2/2. Unit tests: 6/6. `tsc --noEmit` 0 errors. Flagship sites were not given characters. Authenticated save/reload remains blocked. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 2 — D34 adjoining rooms
+
+A box-shaped space can now carry up to four adjoining rooms, one per wall, each with a doorway. The renderer cuts the shared wall and draws the extra room. Walk and fly clamp through the doorway and refuse a solid wall. The inspector can add, edit, and remove those rooms. Older spaces without `annexes` still parse. `/qa/space-rooms` Chromium gate: 2/2, including a walk through the doorway and a blocked walk beside it. Unit tests: 6/6. `tsc --noEmit` 0 errors. Flagship sites were not rewritten. Annex physics still uses the main shell. Authenticated save/reload remains blocked. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 2 — D34 visitor walk on SpaceSection
+
+A published `SpaceSection` now offers Walk. The visitor can hold Forward/Back/Left/Right, or use WASD and arrow keys, and Chapters returns to authored stops. `/qa/space-walk` Chromium gate: 2/2, including a walk through the kitchen doorway. Dialogue on the same section still passes `/qa/space-dialogue` 2/2. The form/document gate now runs on isolated `/qa/space-panel` and passed 2/2 after the stacked appearance page left the panel canvas unready. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 2 — D34 visitor orbit on SpaceSection
+
+A published `SpaceSection` now offers Orbit. The visitor can hold Orbit left/right, Tilt up/down, Closer and Farther, or use arrow keys, Q/E and +/-. The camera rotates around the current chapter target. `/qa/space-orbit` Chromium gate: 3/3, including a rotation that keeps distance from the pivot and a Closer zoom. Walk/fly 3/3 and connected worlds 2/2 still pass. `tsc --noEmit` 0 errors. D34 stays open: flagship sites were not rewritten, annex physics still uses the main shell, authenticated save/reload remains blocked, and the December 31 May source is still missing. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 2 — D34 connected rooms and saved worlds
+
+A published `SpaceSection` can now open another complete space saved on the same document, then return home. Visitors get Enter/Return controls in 3D and in the text view. Portal rules aimed at a saved world id also switch the live space. An adjoining room can have its own chapter camera, and a visitor can walk back through the doorway. Annexes and worlds survive JSON round-trip and the gallery section save boundary. `/qa/space-worlds` Chromium gate: 2/2. `/qa/space-rooms` 3/3, including walk-back. Walk/fly 3/3, dialogue 2/2 and panel 2/2 still pass. `tsc --noEmit` 0 errors. Authenticated database save/reload remains blocked. Flagship sites were not rewritten. D34 stays open. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 2 — D34 visitor fly on SpaceSection
+
+A published `SpaceSection` now also offers Fly, with Rise and Descend. `/qa/space-walk` Chromium gate: 3/3, including Fly then Rise. Dialogue 2/2 and panel 2/2 still pass on the same section. Orbit remains stage-only. D34 stays open: flagship sites were not rewritten, annex physics still uses the main shell, authenticated save/reload remains blocked, and the December 31 May source is still missing. Production deployment stays frozen. Today’s work is still uncommitted.
+
+## January 1 — Workspace health, D60, and layout-grid adoption
+
+Disk at the start of this pass: 30.84GB available, 94% used on a 466GB volume. Seven KEBU worktrees were present. None were retired: every checkout still holds unique unmerged commits, uncommitted source, or both. Cursor then cleaned only reproducible `.next` caches in inactive worktrees and leftover local UI temp directories. After cleanup: 34.49GB available. Current checkout `.next`, all `node_modules`, databases, env files, evidence folders, and unique source were left in place.
+
+`npm run workspace:health` remains the health command. It now reports `.next` size, refuses to retire the current checkout or any dirty/unpushed tree, and can `--require-free-gb`, `--clean-caches`, and hold a full-suite lock. `npm test`, `npm run build`, `npm run ci`, and `npm run local:setup` now check free disk first. `npm run workspace:deps` skips `npm ci` when this checkout already has `node_modules`. Vitest is capped at 2 workers on this 16GB machine.
+
+Generic Features and Testimonials sections now render on `.kebu-layout-grid`. Later in the same day Products and Gallery joined that grid; the current `/qa/layout-scale` browser gate is 6/6. The December 31 standalone May Lècor website source was not found on this machine, in public GitHub repos for `mbayangxo`, or in local Claude project folders. That benchmark remains blocked on the missing source. Local Docker/Supabase are still absent, so authenticated theme save/reload is still open. Production deployment stays frozen.
+
+## January 1 — Cursor D79/D84 re-verification and layout scale
+
+Cursor resumed on `work/kebu-final-cursor-jan1` at `9be2e2b1`. Production deployment remains frozen. No hosted writes.
+
+Independently re-verified D79: cross-customer subdomain collisions still map Postgres `23505` to HTTP 409, now with a dedicated persist-site unit test.
+
+Independently re-verified D84 and repaired two real defects found in that pass. The generic Cutout Studio outline gate now runs on isolated `/qa/generic-cutout-outline` (3/3). The stacked appearance fixture no longer opens Cutout Studio over every other QA surface. The scroll-triggered entrance was still firing at load because SSR marked the layer already-entered and hydration kept that state; off-screen cutouts now stay hidden until they actually enter the viewport. Decorative-cutouts browser gate: 8/8. Home hero echo confirmed on `/create/demo/may-home-fixture` at desktop and 390px.
+
+The reusable grid, spacing, and type-scale system is in `lib/create/site-layout-scale.ts`, theme schema, CSS variables, SiteRenderer, and Builder controls. Authenticated save/reload of the new theme tokens was not exercised: this checkout has no local Supabase.
+
+Historical `npm run ci` on an earlier tree passed migration hygiene, typecheck, and lint (0 errors). The test gate reported 9560 passed, 6 failed, 903 skipped. Those six failures and the later repairs are accounted in the checkpoint section above. Production build succeeded.
+
 ## December 29 — Studio and canonical reconciliation
 
 Codex owns `work/studio-integration-dec29`, the repository handoff for Claude and Codex. The branch joins verified Studio `55c3934b` with canonical `89bbde19`. The fetched canonical tip had 36 commits absent from Studio and the integration resolved 15 conflicting files. Canonical promotion stays gated.

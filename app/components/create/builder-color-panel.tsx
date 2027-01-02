@@ -339,6 +339,30 @@ export function BuilderTypographyPanel({
         </div>
       </div>
       <div>
+        <p className="text-[10px] font-semibold text-black/55 mb-1.5">Type scale</p>
+        <div className="flex gap-1">
+          {(["compact", "balanced", "dramatic"] as const).map((id) => {
+            const on = (theme.typeRatio ?? "balanced") === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onThemeChange({ typeRatio: id })}
+                className="flex-1 rounded-lg py-2 text-[10px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#FF6A00]"
+                style={{
+                  background: on ? BUILDER.ink : BUILDER.surfaceMuted,
+                  color: on ? "#fff" : BUILDER.ink,
+                  border: `1px solid ${BUILDER.border}`,
+                }}
+                aria-pressed={on}
+              >
+                {id}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div>
         <p className="text-[10px] font-semibold text-black/55 mb-1.5">Letter spacing</p>
         <div className="flex gap-1">
           {(["tight", "normal", "wide"] as const).map((id) => {

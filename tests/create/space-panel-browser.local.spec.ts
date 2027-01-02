@@ -35,9 +35,8 @@ async function clickCounter(page: Page) {
 
 test.describe("Form + generated document on a 3D screen — real browser (ledger D34)", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/qa/builder-appearance");
-    await page.waitForTimeout(1500); // same settle-time lesson as every other *-browser.local.spec.ts here
-    await expect(page.locator('[data-testid="space-stage"][data-ready="true"]').first()).toBeVisible({ timeout: 30_000 });
+    await page.goto("/qa/space-panel");
+    await expect(page.locator('[data-testid="space-stage"][data-ready="true"]')).toBeVisible({ timeout: 30_000 });
   });
 
   test("clicking the counter opens a real form; submitting it shows a genuinely per-visitor generated document", async ({ page }) => {

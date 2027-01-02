@@ -10,6 +10,7 @@ import {
   atempoChain,
   FFMPEG_PATH,
   FFPROBE_PATH,
+  resolveDrawtextFontFile,
 } from "@/lib/studio/video-render";
 import { emptyStudioComposition, newCompositionId, type CompositionClip } from "@/lib/studio/composition";
 
@@ -1018,6 +1019,11 @@ describe.skipIf(!hasFfmpeg)("server MP4 is honest about motion it does not rende
 describe("escapeDrawtext / atempoChain (pure helpers)", () => {
   test("escapes ffmpeg drawtext metacharacters", () => {
     expect(escapeDrawtext("50% off: today's deal")).toBe("50\\% off\\: today’s deal");
+  });
+  test("resolves a real drawtext font file when the host has one", () => {
+    const font = resolveDrawtextFontFile();
+    expect(font).toBeTruthy();
+    expect(font).toMatch(/\.(ttf|otf|ttc)$/i);
   });
   test("chains atempo stages to cover speeds outside the single-filter 0.5-2.0 range", () => {
     expect(atempoChain(1)).toBe("atempo=1.0000");

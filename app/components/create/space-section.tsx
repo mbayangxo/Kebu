@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   parseImmersiveSpace,
   SPACE_PRESETS,
+  type FreeNavigationInput,
   type ImmersiveSpace,
   type TimeOfDay,
   type Vec3,
@@ -12,6 +13,8 @@ import {
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
 import { useSpaceRuntime } from "@/app/components/create/space-surfaces";
 import { SpaceRenderPanel } from "@/app/components/create/space-render-panel";
+import { advanceDialogue, currentDialogueLine, startDialogue, type DialogueState } from "@/lib/create/space-dialogue";
+import { connectedDestinations, enterConnectedWorld, resolveConnectedWorld } from "@/lib/create/space-worlds";
 import "./space-section.css";
 
 const ImmersiveSpaceStage = dynamic(
@@ -61,6 +64,7 @@ export function SpaceSection({
   onPortal,
   onPanel,
   panel,
+  showPose,
 }: {
   value: unknown;
   preset?: string;
@@ -70,12 +74,11 @@ export function SpaceSection({
   /** Builder preview: lets the author save the current camera to a stop. */
   editor?: { onPatch: (patch: { space: ImmersiveSpace }) => void; projectId?: string } | null;
   /**
-   * A visitor reached a real portal to another saved space (ledger D34's
-   * `enter-portal` action). This component never resolves `spaceId` to an
-   * actual environment itself — that is the embedding site's own
-   * identity/content decision, the same way it never performs an
-   * `open-link` navigation itself. Omit it and a portal rule is
-   * schema-valid but does nothing visible here.
+   * A visitor reached a portal to another saved space (ledger D34's
+   * `enter-portal` action). When this document carries `worlds`, the
+   * section opens that saved space itself, and `home` returns here.
+   * A host may still listen. An unknown id with no host listener does
+   * nothing visible.
    */
   onPortal?: (spaceId: string, stopId?: string) => void;
   /**
@@ -95,6 +98,8 @@ export function SpaceSection({
    * K-Direction's ticket counter, it is the primitive underneath it.
    */
   panel?: { label: string; content: React.ReactNode; onDismiss: () => void } | null;
+  /** Development QA only: expose the live camera pose for a browser gate. */
+  showPose?: boolean;
 }) {
   const resolved = useMemo(() => resolveSectionSpace(value, preset, items), [value, preset, items]);
   const [stop, setStop] = useState(0);
@@ -126,7 +131,7 @@ export function SpaceSection({
       </section>
     );
   }
-  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} onPortal={onPortal} onPanel={onPanel} panel={panel} mode={mode} setMode={setMode} reduced={reduced}
+  return <SpaceSectionBody base={resolved.space} heading={heading} editor={editor} onPortal={onPortal} onPanel={onPanel} panel={panel} showPose={showPose} mode={mode} setMode={setMode} reduced={reduced}
     stop={stop} setStop={setStop} look={look} setLook={setLook} time={time} setTime={setTime} saved={saved} setSaved={setSaved} host={host} />;
 }
 
@@ -135,16 +140,26 @@ type BodyProps = {
   onPortal?: (spaceId: string, stopId?: string) => void;
   onPanel?: (panelId: string) => void;
   panel?: { label: string; content: React.ReactNode; onDismiss: () => void } | null;
+  showPose?: boolean;
   mode: "3d" | "list" | "pending"; setMode: (m: "3d" | "list") => void; reduced: boolean;
   stop: number; setStop: (n: number) => void; look: { x: number; y: number }; setLook: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   time: TimeOfDay | null; setTime: (t: TimeOfDay) => void; saved: string | null; setSaved: (s: string) => void;
   host: React.RefObject<HTMLElement | null>;
 };
 
-function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
+const ZERO_NAV: FreeNavigationInput = { forward: 0, strafe: 0, rise: 0 };
+const ZERO_ORBIT = { yawDelta: 0, pitchDelta: 0, zoom: 0 };
+
+function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, showPose, mode, setMode, reduced, stop, setStop, look, setLook, time, setTime, saved, setSaved, host }: BodyProps) {
   const api = useRef<SpaceStageHandle>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const [scroll, setScroll] = useState(0);
+  const [navMode, setNavMode] = useState<"chapters" | "walk" | "fly" | "orbit">("chapters");
+  const [navInput, setNavInput] = useState<FreeNavigationInput>(ZERO_NAV);
+  const [orbitInput, setOrbitInput] = useState(ZERO_ORBIT);
+  const [poseText, setPoseText] = useState("");
+  const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
+  const keys = useRef(new Set<string>());
   useEffect(() => {
     // Section scroll progress 0..1 (drives scroll timelines, scroll-synced video and scroll triggers).
     let frame = 0;
@@ -162,20 +177,101 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
     window.addEventListener("resize", queue);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
   }, [host]);
-  const space: ImmersiveSpace = time && time !== base.time ? { ...base, time } : base;
+  const rooted: ImmersiveSpace = time && time !== base.time ? { ...base, time } : base;
+  const space: ImmersiveSpace = resolveConnectedWorld(rooted, activeWorldId);
   const i = Math.min(stop, space.stops.length - 1);
   const current = space.stops[i]!;
   const go = (n: number) => {
     setStop(Math.max(0, Math.min(space.stops.length - 1, n)));
     setLook({ x: 0, y: 0 });
   };
-  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go, onPortal, onPanel });
+  const destinations = connectedDestinations(rooted, activeWorldId);
+  const openWorld = (spaceId: string, stopId?: string) => {
+    const next = enterConnectedWorld(rooted, spaceId, stopId);
+    if (next) {
+      setActiveWorldId(next.worldId);
+      setStop(next.stop);
+      setLook({ x: 0, y: 0 });
+      setDialogue(null);
+      setNavMode("chapters");
+      setNavInput(ZERO_NAV);
+      setOrbitInput(ZERO_ORBIT);
+      keys.current.clear();
+    }
+    onPortal?.(spaceId, stopId);
+  };
+  const runtime = useSpaceRuntime(space, { reducedMotion: reduced, stop: i, scroll, onChapter: go, onPortal: openWorld, onPanel });
+  const patchActive = (nextActive: ImmersiveSpace) => {
+    if (!editor) return;
+    if (!activeWorldId) editor.onPatch({ space: { ...nextActive, worlds: base.worlds } });
+    else editor.onPatch({ space: { ...base, worlds: { ...base.worlds, [activeWorldId]: nextActive } } });
+  };
   const activeTime = time ?? base.time;
+  const characters = space.characters ?? [];
+  const [dialogue, setDialogue] = useState<DialogueState | null>(null);
+  const speaking = characters.find((c) => c.id === dialogue?.characterId);
+  const spoken = currentDialogueLine(speaking, dialogue);
+  const talkTo = (characterId: string) => {
+    if (characters.some((c) => c.id === characterId)) setDialogue(startDialogue(characterId));
+  };
+  const applyKeys = () => {
+    const held = keys.current;
+    if (navMode === "orbit") {
+      setOrbitInput({
+        yawDelta: (held.has("arrowright") || held.has("e") ? 1 : 0) + (held.has("arrowleft") || held.has("q") ? -1 : 0),
+        pitchDelta: (held.has("arrowup") ? 1 : 0) + (held.has("arrowdown") ? -1 : 0),
+        zoom: (held.has("=") || held.has("+") ? 1 : 0) + (held.has("-") || held.has("_") ? -1 : 0),
+      });
+      return;
+    }
+    setNavInput({
+      forward: (held.has("w") || held.has("arrowup") ? 1 : 0) + (held.has("s") || held.has("arrowdown") ? -1 : 0),
+      strafe: (held.has("d") || held.has("arrowright") ? 1 : 0) + (held.has("a") || held.has("arrowleft") ? -1 : 0),
+      rise: navMode === "fly" ? (held.has("r") || held.has("pageup") ? 1 : 0) + (held.has("f") || held.has("pagedown") ? -1 : 0) : 0,
+    });
+  };
+  useEffect(() => {
+    if (!showPose) return;
+    const id = window.setInterval(() => {
+      const pose = api.current?.currentPose();
+      setPoseText(pose ? JSON.stringify({ position: pose.position.map((v) => Math.round(v * 1000) / 1000), target: pose.target.map((v) => Math.round(v * 1000) / 1000) }) : "");
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [showPose]);
+  const hold = (axis: keyof FreeNavigationInput, value: number) => ({
+    onPointerDown: () => setNavInput((n) => ({ ...n, [axis]: value })),
+    onPointerUp: () => setNavInput((n) => ({ ...n, [axis]: 0 })),
+    onPointerLeave: () => setNavInput((n) => ({ ...n, [axis]: 0 })),
+  });
+  const holdOrbit = (axis: keyof typeof ZERO_ORBIT, value: number) => ({
+    onPointerDown: () => setOrbitInput((n) => ({ ...n, [axis]: value })),
+    onPointerUp: () => setOrbitInput((n) => ({ ...n, [axis]: 0 })),
+    onPointerLeave: () => setOrbitInput((n) => ({ ...n, [axis]: 0 })),
+  });
+  const enterNav = (mode: "chapters" | "walk" | "fly" | "orbit") => {
+    setNavMode(mode);
+    setNavInput(ZERO_NAV);
+    setOrbitInput(ZERO_ORBIT);
+    keys.current.clear();
+  };
+  const nextLine = () => {
+    if (!dialogue || !speaking) return;
+    setDialogue(advanceDialogue(dialogue, speaking.lines.length));
+  };
 
   if (mode === "list") {
     return (
-      <section ref={host} className="kebu-space-section" data-state="list" aria-label={heading || space.name}>
+      <section ref={host} className="kebu-space-section" data-state="list" data-active-world={activeWorldId ?? "home"} aria-label={heading || space.name}>
         {heading ? <h2 className="kebu-space-title">{heading}</h2> : null}
+        {destinations.length ? (
+          <nav className="kebu-space-worlds" aria-label="Connected spaces">
+            {destinations.map((dest) => (
+              <button key={dest.id} type="button" data-testid={`space-enter-${dest.id}`} onClick={() => openWorld(dest.id)}>
+                {dest.id === "home" ? `Return to ${dest.name}` : `Enter ${dest.name}`}
+              </button>
+            ))}
+          </nav>
+        ) : null}
         <ol className="kebu-space-list">
           {space.stops.map((s) => (
             <li key={s.id}>
@@ -186,6 +282,23 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
             </li>
           ))}
         </ol>
+        {(space.annexes ?? []).length ? (
+          <ul className="kebu-space-annexes" aria-label="Adjoining rooms">
+            {(space.annexes ?? []).map((annex) => (
+              <li key={annex.id}>{annex.name}</li>
+            ))}
+          </ul>
+        ) : null}
+        {characters.length ? (
+          <ul className="kebu-space-characters" aria-label="People in this space">
+            {characters.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => talkTo(c.id)}>Talk to {c.name}</button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {speaking && spoken ? <SpaceDialogueBox name={speaking.name} text={spoken.text} last={!advanceDialogue(dialogue!, speaking.lines.length)} onNext={nextLine} onDismiss={() => setDialogue(null)} /> : null}
         {panel ? <SpaceOverlayPanel key="space-overlay" label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
       </section>
     );
@@ -196,12 +309,25 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
       ref={host}
       className="kebu-space-section"
       data-state={mode}
+      data-active-world={activeWorldId ?? "home"}
       aria-roledescription="3D space"
       aria-label={heading || space.name}
       // Clicking the scene focuses the space, so keyboard rules and arrow keys work without tabbing in.
       tabIndex={-1}
       onKeyDown={(e) => {
         if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+        if (navMode === "walk" || navMode === "fly" || navMode === "orbit") {
+          const key = e.key.toLowerCase();
+          const moveKeys = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
+          const flyKeys = navMode === "fly" ? ["r", "f", "pageup", "pagedown"] : [];
+          const orbitKeys = navMode === "orbit" ? ["q", "e", "=", "+", "-", "_"] : [];
+          if ([...moveKeys, ...flyKeys, ...orbitKeys].includes(key)) {
+            keys.current.add(key);
+            applyKeys();
+            e.preventDefault();
+            return;
+          }
+        }
         const step = 0.25;
         if (e.key === "ArrowLeft") setLook((l) => ({ ...l, x: Math.max(-1, l.x - step) }));
         else if (e.key === "ArrowRight") setLook((l) => ({ ...l, x: Math.min(1, l.x + step) }));
@@ -209,6 +335,11 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
         else if (e.key === "ArrowDown") setLook((l) => ({ ...l, y: Math.min(1, l.y + step) }));
         else { if (e.key.length === 1 || /^F\d+$/.test(e.key)) runtime.onKey(e.key); return; }
         e.preventDefault();
+      }}
+      onKeyUp={(e) => {
+        if (navMode !== "walk" && navMode !== "fly" && navMode !== "orbit") return;
+        keys.current.delete(e.key.toLowerCase());
+        applyKeys();
       }}
     >
       <div
@@ -246,9 +377,15 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
             label={`${space.name} in 3D, ${current.title} view`}
             screens={runtime.screens}
             poses={runtime.poses}
-            onObjectClick={runtime.onObjectClick}
+            onObjectClick={(id) => {
+              runtime.onObjectClick(id);
+              talkTo(id);
+            }}
             onObjectHover={runtime.onObjectHover}
             interactiveIds={runtime.interactiveIds}
+            navigationMode={navMode}
+            navInput={navInput}
+            orbitInput={orbitInput}
           />
         ) : null}
       </div>
@@ -261,8 +398,46 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
         >
           {activeTime === "day" ? "Day" : activeTime === "sunset" ? "Sunset" : "Night"}
         </button>
+        <button type="button" aria-pressed={navMode === "walk"} onClick={() => enterNav("walk")}>Walk</button>
+        <button type="button" aria-pressed={navMode === "fly"} onClick={() => enterNav("fly")}>Fly</button>
+        <button type="button" aria-pressed={navMode === "orbit"} onClick={() => enterNav("orbit")}>Orbit</button>
+        {navMode !== "chapters" ? <button type="button" onClick={() => enterNav("chapters")}>Chapters</button> : null}
         <button type="button" onClick={() => setMode("list")}>Text view</button>
       </div>
+      {destinations.length ? (
+        <nav className="kebu-space-worlds" aria-label="Connected spaces">
+          {destinations.map((dest) => (
+            <button key={dest.id} type="button" data-testid={`space-enter-${dest.id}`} onClick={() => openWorld(dest.id)}>
+              {dest.id === "home" ? `Return to ${dest.name}` : `Enter ${dest.name}`}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+      {navMode === "walk" || navMode === "fly" ? (
+        <div className="kebu-space-walk" role="group" aria-label={navMode === "fly" ? "Fly" : "Walk"}>
+          <button type="button" data-testid="space-walk-forward" {...hold("forward", 1)}>Forward</button>
+          <button type="button" data-testid="space-walk-back" {...hold("forward", -1)}>Back</button>
+          <button type="button" data-testid="space-walk-left" {...hold("strafe", -1)}>Left</button>
+          <button type="button" data-testid="space-walk-right" {...hold("strafe", 1)}>Right</button>
+          {navMode === "fly" ? (
+            <>
+              <button type="button" data-testid="space-fly-rise" {...hold("rise", 1)}>Rise</button>
+              <button type="button" data-testid="space-fly-descend" {...hold("rise", -1)}>Descend</button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {navMode === "orbit" ? (
+        <div className="kebu-space-walk" role="group" aria-label="Orbit">
+          <button type="button" data-testid="space-orbit-left" {...holdOrbit("yawDelta", -1)}>Orbit left</button>
+          <button type="button" data-testid="space-orbit-right" {...holdOrbit("yawDelta", 1)}>Orbit right</button>
+          <button type="button" data-testid="space-orbit-up" {...holdOrbit("pitchDelta", 1)}>Tilt up</button>
+          <button type="button" data-testid="space-orbit-down" {...holdOrbit("pitchDelta", -1)}>Tilt down</button>
+          <button type="button" data-testid="space-orbit-in" {...holdOrbit("zoom", 1)}>Closer</button>
+          <button type="button" data-testid="space-orbit-out" {...holdOrbit("zoom", -1)}>Farther</button>
+        </div>
+      ) : null}
+      {showPose ? <pre data-testid="space-section-pose" className="kebu-space-pose">{poseText}</pre> : null}
       <div className="kebu-space-console">
         <div key={current.id} aria-live="polite">
           <h3>{current.heading}</h3>
@@ -292,7 +467,7 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
                   target: pose.target.map(r) as Vec3,
                   fov: r(pose.fov),
                 };
-                editor.onPatch({ space: { ...base, stops: base.stops.map((s, n) => (n === i ? { ...s, camera } : s)) } });
+                patchActive({ ...space, stops: space.stops.map((s, n) => (n === i ? { ...s, camera } : s)) });
                 setLook({ x: 0, y: 0 });
                 setSaved(current.title);
               }}
@@ -300,10 +475,11 @@ function SpaceSectionBody({ base, heading, editor, onPortal, onPanel, panel, mod
               Use this view for “{current.title}”
             </button>
             {saved ? <small role="status">Saved the camera for “{saved}”.</small> : <small>Drag or use arrow keys to frame the shot first.</small>}
-            {mode === "3d" ? <SpaceRenderPanel api={api} space={space} currentStop={i} projectId={editor.projectId} onPatch={(next) => editor.onPatch({ space: { ...base, stills: next.stills } })} /> : null}
+            {mode === "3d" ? <SpaceRenderPanel api={api} space={space} currentStop={i} projectId={editor.projectId} onPatch={(next) => patchActive({ ...space, stills: next.stills })} /> : null}
           </div>
         ) : null}
       </div>
+      {speaking && spoken ? <SpaceDialogueBox name={speaking.name} text={spoken.text} last={!advanceDialogue(dialogue!, speaking.lines.length)} onNext={nextLine} onDismiss={() => setDialogue(null)} /> : null}
       {panel ? <SpaceOverlayPanel key="space-overlay" label={panel.label} onDismiss={panel.onDismiss}>{panel.content}</SpaceOverlayPanel> : null}
     </section>
   );
@@ -332,6 +508,20 @@ export function SpaceOverlayPanel({ label, onDismiss, children }: { label: strin
       >
         <button type="button" className="kebu-space-panel-close" aria-label={`Close ${label}`} onClick={onDismiss}>×</button>
         {children}
+      </div>
+    </div>
+  );
+}
+
+/** Spoken lines from a character in the space. Text only — never HTML. */
+function SpaceDialogueBox({ name, text, last, onNext, onDismiss }: { name: string; text: string; last: boolean; onNext: () => void; onDismiss: () => void }) {
+  return (
+    <div className="kebu-space-dialogue" role="dialog" aria-modal="true" aria-label={`${name} is speaking`} data-testid="space-dialogue">
+      <p className="kebu-space-dialogue-name">{name}</p>
+      <p className="kebu-space-dialogue-text">{text}</p>
+      <div className="kebu-space-dialogue-actions">
+        {last ? <button type="button" onClick={onDismiss}>Close</button> : <button type="button" onClick={onNext}>Next</button>}
+        <button type="button" onClick={onDismiss}>Leave</button>
       </div>
     </div>
   );

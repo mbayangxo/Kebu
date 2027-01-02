@@ -59,6 +59,17 @@ try {
     server.stdout.on("data", (bytes) => { if (bytes.toString().includes("Ready")) { clearTimeout(timer); done(); } });
     server.on("exit", (code) => fail(Error("Server exited " + code)));
   });
+  const pageUrl = `http://127.0.0.1:${port}/qa/space-panel`;
+  const warmupDeadline = Date.now() + 60000;
+  let warmed = false;
+  while (Date.now() < warmupDeadline) {
+    try {
+      const res = await fetch(pageUrl);
+      if (res.ok) { warmed = true; break; }
+    } catch { /* server still compiling the QA route */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!warmed) throw Error("Panel QA page did not become ready");
   tests = spawn(process.execPath, [join(sourceRoot, "node_modules/playwright/cli.js"), "test", "--config", temporaryConfig], { cwd: sourceRoot, env, stdio: "inherit" });
   const code = await new Promise((done, fail) => { tests.on("exit", done); tests.on("error", fail); });
   const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));

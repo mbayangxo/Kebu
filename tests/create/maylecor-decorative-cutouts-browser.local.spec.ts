@@ -159,17 +159,32 @@ test.describe("May Lècor — decorative photo cutouts with captions, real brows
     // This QA page stacks many fixtures vertically; this one starts far below the initial
     // viewport (confirmed directly: ~19000px from the top on this page) — a real opportunity to
     // prove the entrance is genuinely scroll-gated, not just "always on" once mounted.
-    const beforeScroll = await fixture.locator('[data-kebu-source="decorative-gold-portrait"] > div').first()
-      .evaluate((el) => getComputedStyle(el).opacity);
+    const entrance = fixture.locator('[data-kebu-source="decorative-gold-portrait"] > div').first();
+    // Read after hydration and the entrance delay, not on the first paint. A rise
+    // animation that incorrectly starts at load also begins at opacity 0, so an
+    // immediate read can pass even when the entrance is not actually scroll-gated.
+    await expect
+      .poll(async () => entrance.evaluate((el) => getComputedStyle(el).opacity), { timeout: 5_000 })
+      .toBe("0");
+    await page.waitForTimeout(800);
+    const beforeScroll = await entrance.evaluate((el) => getComputedStyle(el).opacity);
     expect(beforeScroll, "expected the entrance to stay hidden before the fixture is ever scrolled into view").toBe("0");
 
-    await fixture.scrollIntoViewIfNeeded();
-
+    // The fixture is taller than the viewport. Scrolling the section itself only
+    // brings its nearest edge into view, which can leave the cutouts off-screen.
+    // Scroll each cutout so the entrance observer actually sees it.
     for (const id of ["decorative-gold-portrait", "decorative-pink-portrait"]) {
       // The entrance wrapper is the direct-child <div> of the per-cutout source element
       // (data-kebu-source), itself the direct parent of the inner ambient-motion <div> —
       // a stable structural selector, not a fragile class/style string match.
-      const entranceWrapper = fixture.locator(`[data-kebu-source="${id}"] > div`).first();
+      const source = fixture.locator(`[data-kebu-source="${id}"]`);
+      await source.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
+      // Yield two frames so the entrance observer can start and see the cutout.
+      // Polling immediately can race the observer's own double-rAF delay.
+      await page.evaluate(() => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }));
+      const entranceWrapper = source.locator(":scope > div").first();
       await expect
         .poll(async () => entranceWrapper.evaluate((el) => getComputedStyle(el).opacity), { timeout: 10_000 })
         .toBe("1");

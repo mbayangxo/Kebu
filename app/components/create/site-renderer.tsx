@@ -90,6 +90,7 @@ import { initScrollEntrances, ENTRANCE_MOTION } from "./kebu-scroll-entrance";
 import { KEBU_SITE_ROOT_CLASS } from "@/lib/create/site-responsive";
 import { Z_LAYERS } from "@/app/components/create/kebu-z-layers";
 import { themeToCssVars } from "@/lib/create/site-aesthetics";
+import { layoutFeaturedSpanClass, layoutItemSpanClass } from "@/lib/create/site-layout-scale";
 import { dataModeSiteClass, preferSystemFonts, type DataMode } from "@/lib/create/data-mode";
 import { definitionHasShop } from "@/lib/create/site-shop";
 import { labelForSectionType } from "@/lib/create/builder-section-catalog";
@@ -1491,7 +1492,7 @@ const LegacySectionView = memo(function LegacySectionView({
                   className={
                     moodboard
                       ? "mays-world-moodboard"
-                      : "grid sm:grid-cols-3 gap-6"
+                      : "kebu-layout-grid"
                   }
                 >
                   {items.map((item, itemIdx) => {
@@ -1586,7 +1587,7 @@ const LegacySectionView = memo(function LegacySectionView({
                     );
                     const tileClass = moodboard
                       ? `mays-world-moodboard__tile mays-world-moodboard__tile--${(itemIdx % 6) + 1}`
-                      : "rounded-2xl p-6";
+                      : `rounded-2xl p-6 ${layoutItemSpanClass(theme, 3)}`;
                     const tileStyle = moodboard ? undefined : {
                       background: theme.surface || (theme.background === "#0A0A0A" || theme.background === "#0D0D0D" ? "#161616" : "#fff"),
                       border: "1px solid rgba(0,0,0,0.07)",
@@ -1626,11 +1627,11 @@ const LegacySectionView = memo(function LegacySectionView({
                 >
                   {p.heading || "What clients say"}
                 </h2>
-                <div className={`grid gap-5 ${items.length > 2 ? "sm:grid-cols-2 lg:grid-cols-3" : items.length === 2 ? "sm:grid-cols-2" : ""}`}>
+                <div className="kebu-layout-grid">
                   {items.map((item, i) => (
                     <blockquote
                       key={`${item.name}-${i}`}
-                      className="relative rounded-2xl p-7 overflow-hidden"
+                      className={`relative rounded-2xl p-7 overflow-hidden ${layoutItemSpanClass(theme, items.length > 2 ? 3 : items.length === 2 ? 2 : 1)}`}
                       style={{
                         background: theme.surface || (theme.background === "#0A0A0A" ? "#1A1A1A" : "#fff"),
                         border: `1px solid ${accentColor}1A`,
@@ -1754,20 +1755,8 @@ const LegacySectionView = memo(function LegacySectionView({
             const layout = p.layout ?? "grid";
             const columns = p.columns ?? 3;
             const items = p.items ?? [];
-            const gridClass =
-              layout === "list"
-                ? "flex flex-col gap-4"
-                : layout === "grid-dense"
-                  ? columns === 2
-                    ? "grid gap-4 sm:grid-cols-2"
-                    : columns === 4
-                      ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-                      : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 auto-rows-fr"
-                  : columns === 2
-                    ? "grid gap-6 sm:grid-cols-2"
-                    : columns === 4
-                      ? "grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
-                      : "grid gap-6 sm:grid-cols-2 lg:grid-cols-3";
+            const itemColumns = (columns === 2 || columns === 4 ? columns : 3) as 2 | 3 | 4;
+            const gridClass = layout === "list" ? "kebu-stack" : "kebu-layout-grid";
             const featuredFirst = layout === "featured" && items.length > 0;
             const renderItem = (
               item: (typeof items)[number],
@@ -1781,8 +1770,8 @@ const LegacySectionView = memo(function LegacySectionView({
                 <article
                   key={`${item.productId ?? item.name}`}
                   className={`kebu-card overflow-hidden ${motionExpressive ? "kebu-hover-zoom" : ""} ${
-                    isList ? "flex flex-col sm:flex-row gap-0" : ""
-                  } ${isFeatured ? "sm:col-span-2 lg:col-span-2" : ""}`}
+                    isList ? "flex flex-col sm:flex-row gap-0" : isFeatured ? layoutFeaturedSpanClass(theme, itemColumns) : layoutItemSpanClass(theme, itemColumns)
+                  }`}
                 >
                   {item.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -2238,7 +2227,7 @@ const LegacySectionView = memo(function LegacySectionView({
                   <p className="text-xs opacity-60">
                     Photo slots — upload in Media, then drop onto a slot or set the image URL in Content.
                   </p>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="kebu-layout-grid">
                     {rawItems.map((item, i) =>
                       item.src ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -2246,12 +2235,12 @@ const LegacySectionView = memo(function LegacySectionView({
                           key={`g-${i}`}
                           src={item.src}
                           alt={item.alt || ""}
-                          className="rounded-xl w-full object-cover aspect-square"
+                          className={`rounded-xl w-full object-cover aspect-square ${layoutItemSpanClass(theme, 3)}`}
                         />
                       ) : (
                         <div
                           key={`g-empty-${i}`}
-                          className="flex aspect-square items-center justify-center rounded-xl border border-dashed border-black/25 bg-black/[0.03] text-center text-[11px] opacity-60"
+                          className={`flex aspect-square items-center justify-center rounded-xl border border-dashed border-black/25 bg-black/[0.03] text-center text-[11px] opacity-60 ${layoutItemSpanClass(theme, 3)}`}
                         >
                           Empty slot {i + 1}
                           <br />
@@ -2279,12 +2268,7 @@ const LegacySectionView = memo(function LegacySectionView({
             }
             const featured = layout === "featured" && items.length > 1;
             const rest = featured ? items.slice(1) : items;
-            const colClass =
-              columns === 1
-                ? ""
-                : columns === 2
-                  ? "sm:grid-cols-2"
-                  : "sm:grid-cols-2 lg:grid-cols-3";
+            const galleryColumns = (columns === 1 || columns === 2 ? columns : 3) as 1 | 2 | 3;
             return wrap(
               <section key={key} id={anchor} className="px-5 py-8 max-w-5xl mx-auto scroll-mt-20 space-y-4">
                 {p.heading ? (
@@ -2300,14 +2284,14 @@ const LegacySectionView = memo(function LegacySectionView({
                     className="w-full rounded-2xl object-cover max-h-[28rem]"
                   />
                 ) : null}
-                <div className={`grid gap-3 ${colClass}`}>
+                <div className="kebu-layout-grid">
                   {rest.map((item, i) => (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       key={`${item.src}-${i}`}
                       src={item.src}
                       alt={item.alt || ""}
-                      className="rounded-xl w-full object-cover aspect-square"
+                      className={`rounded-xl w-full object-cover aspect-square ${layoutItemSpanClass(theme, galleryColumns)}`}
                     />
                   ))}
                 </div>

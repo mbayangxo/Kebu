@@ -54,12 +54,17 @@
  *   node scripts/workspace-health-check.mjs --retire --force-active   # also touch worktrees that look active
  *   node scripts/workspace-health-check.mjs --active-window-minutes=30
  *   node scripts/workspace-health-check.mjs --json               # machine-readable report
+ *   node scripts/workspace-health-check.mjs --require-free-gb=3  # fail fast if disk is too low
+ *   node scripts/workspace-health-check.mjs --clean-caches       # remove reproducible .next / leftover test temps
+ *   node scripts/workspace-health-check.mjs --acquire-test-lock  # refuse a second concurrent full suite
+ *   node scripts/workspace-health-check.mjs --release-test-lock
  *   npm run workspace:health            # same as the first form
  *   npm run workspace:health:retire     # same as --retire
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync, readFileSync, unlinkSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { resolve, join } from "node:path";
 
 const CANONICAL_BRANCH = "work/kebu-creative-integration-candidate";
 
@@ -69,6 +74,14 @@ const forceActive = args.includes("--force-active");
 const asJson = args.includes("--json");
 const windowArg = args.find((a) => a.startsWith("--active-window-minutes="));
 const ACTIVE_WINDOW_MINUTES = windowArg ? Number(windowArg.split("=")[1]) : 120;
+const requireFreeArg = args.find((a) => a.startsWith("--require-free-gb="));
+const REQUIRE_FREE_GB = requireFreeArg ? Number(requireFreeArg.split("=")[1]) : null;
+const cleanCaches = args.includes("--clean-caches");
+const acquireTestLock = args.includes("--acquire-test-lock");
+const releaseTestLock = args.includes("--release-test-lock");
+const TEST_LOCK_PATH = join(tmpdir(), "kebu-full-suite.lock");
+const WARN_FREE_GB = 8;
+const BLOCK_FREE_GB = 2;
 
 function log(line) { if (!asJson) console.log(line); }
 function warn(line) { if (!asJson) console.warn(`WARNING: ${line}`); else console.warn(`WARNING: ${line}`); }
@@ -117,6 +130,52 @@ try {
   };
 } catch { warn("Could not read `df` output for the repo's mount."); }
 
+function availGb() {
+  return dfReport ? dfReport.availKb / (1024 * 1024) : null;
+}
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+if (releaseTestLock) {
+  try {
+    const current = JSON.parse(readFileSync(TEST_LOCK_PATH, "utf8"));
+    if (current.pid === process.pid || current.pid === process.ppid || !pidAlive(current.pid)) unlinkSync(TEST_LOCK_PATH);
+  } catch { /* no lock to release */ }
+  process.exit(0);
+}
+
+if (acquireTestLock) {
+  try {
+    const current = JSON.parse(readFileSync(TEST_LOCK_PATH, "utf8"));
+    if (pidAlive(current.pid) && current.pid !== process.pid && current.pid !== process.ppid) {
+      console.error(`Another Kebu test suite is already running (pid ${current.pid}, started ${current.startedAt}). Wait for it to finish instead of starting a second full run.`);
+      process.exit(1);
+    }
+  } catch { /* stale or missing lock */ }
+  writeFileSync(TEST_LOCK_PATH, JSON.stringify({ pid: process.ppid, startedAt: new Date().toISOString() }));
+  // Acquiring the suite lock must not walk every worktree. That full report
+  // belongs to `npm run workspace:health`, not to the start of `npm test`.
+  if (!asJson && !cleanCaches && !doRetire && REQUIRE_FREE_GB == null) process.exit(0);
+}
+
+if (REQUIRE_FREE_GB != null) {
+  const free = availGb();
+  if (free == null) {
+    console.error("Could not read free disk space; refusing to start a large install, build, or test run.");
+    process.exit(1);
+  }
+  if (free < REQUIRE_FREE_GB) {
+    console.error(`Only ${free.toFixed(2)}GB free; this command needs at least ${REQUIRE_FREE_GB}GB. Run npm run workspace:health, then npm run workspace:health:clean-caches if the report shows reproducible caches.`);
+    process.exit(1);
+  }
+  if (!asJson && !cleanCaches && !doRetire && args.every((a) => a.startsWith("--require-free-gb=") || a === "--acquire-test-lock")) {
+    process.exit(0);
+  }
+}
+
 // --- 3. Enumerate worktrees -----------------------------------------------------------------
 const porcelain = git(["worktree", "list", "--porcelain"]);
 const blocks = porcelain.split("\n\n").filter(Boolean);
@@ -160,6 +219,7 @@ for (const wt of worktrees) {
 
   wt.totalKb = duKb(wt.path);
   wt.nodeModulesKb = duKb(resolve(wt.path, "node_modules"));
+  wt.nextCacheKb = duKb(resolve(wt.path, ".next"));
 
   wt.mergedIntoCanonical = canonicalReachable
     ? (() => { try { git(["merge-base", "--is-ancestor", wt.head, canonicalRef]); return true; } catch { return false; } })()
@@ -190,12 +250,17 @@ for (const wt of worktrees) {
     wt.branchAheadOfOrigin = upstreamExists ? Number(upstreamAhead) : null;
   }
 
+  const isCurrent = resolve(wt.path) === resolve(repoRoot);
+  wt.isCurrent = isCurrent;
   if (wt.isMain) wt.recommendation = "preserve — main worktree, never retired by this tool";
+  else if (isCurrent) wt.recommendation = "preserve — this is the checkout the health check is running from";
   else if (wt.locked) wt.recommendation = `preserve — explicitly locked (${wt.lockReason || "no reason given"})`;
+  else if (wt.uncommittedDiff) wt.recommendation = "preserve — uncommitted source must stay in place; this tool never stashes-and-removes a dirty tree";
   else if (wt.mergedIntoCanonical === null) wt.recommendation = "preserve — could not verify merge status against canonical (no network/ref); never guessed";
   else if (!wt.mergedIntoCanonical) wt.recommendation = "preserve — branch not yet merged into canonical; this is real unmerged work";
+  else if (wt.branch && wt.branchPushed !== true) wt.recommendation = "preserve — branch is not fully pushed to origin; GitHub does not yet hold this work";
   else if (wt.looksActive && !forceActive) wt.recommendation = `preserve — looks active (HEAD changed ${wt.minutesSinceHeadChange}m ago, inside the ${ACTIVE_WINDOW_MINUTES}m window); pass --force-active to override after confirming by hand that no agent is using it`;
-  else wt.recommendation = wt.uncommittedDiff ? "eligible for retirement — has uncommitted changes, will be stashed (never discarded) before removal" : "eligible for retirement — clean and fully merged";
+  else wt.recommendation = "eligible for retirement — clean, fully merged, and fully pushed";
 }
 
 // --- 4. npm cache investigation ---------------------------------------------------------------
@@ -205,9 +270,13 @@ try {
   npmCachePath = sh("npm", ["config", "get", "cache"]);
   npmCacheKb = duKb(npmCachePath);
 } catch { warn("Could not read npm's configured cache path."); }
+const homeNpmCache = resolve(homedir(), ".npm");
+const homeNpmCacheKb = existsSync(homeNpmCache) ? duKb(homeNpmCache) : null;
+const worktreeNodeModulesKb = worktrees.reduce((sum, w) => sum + (w.nodeModulesKb || 0), 0);
+const worktreeNextKb = worktrees.reduce((sum, w) => sum + (w.nextCacheKb || 0), 0);
 
 // --- 5. Report ---------------------------------------------------------------------------
-const retirable = worktrees.filter((w) => !w.bare && w.exists && !w.prunable && !w.isMain && !w.locked && w.mergedIntoCanonical);
+const retirable = worktrees.filter((w) => !w.bare && w.exists && !w.prunable && !w.isMain && !w.isCurrent && !w.locked && !w.uncommittedDiff && w.mergedIntoCanonical && w.branchPushed === true);
 const reclaimableIfAllMergedRetiredKb = retirable.reduce((sum, w) => sum + (w.totalKb || 0), 0);
 const eligibleNow = retirable.filter((w) => !w.looksActive || forceActive);
 const eligibleNowKb = eligibleNow.reduce((sum, w) => sum + (w.totalKb || 0), 0);
@@ -216,6 +285,9 @@ if (!asJson) {
   log("=== Kebu workspace health check (D60) ===\n");
   if (dfReport) {
     log(`Disk: ${dfReport.mountedOn} — ${fmtGb(dfReport.usedKb)} used / ${fmtGb(dfReport.totalKb)} total (${dfReport.usePercent} used), ${fmtGb(dfReport.availKb)} available.\n`);
+    const free = availGb();
+    if (free != null && free < BLOCK_FREE_GB) log(`DISK BLOCK: under ${BLOCK_FREE_GB}GB free. Do not start npm ci, next build, or the full test suite.\n`);
+    else if (free != null && free < WARN_FREE_GB) log(`DISK WARNING: under ${WARN_FREE_GB}GB free. Clean reproducible caches before large installs or suites.\n`);
   }
   log(`Canonical branch for merge checks: ${CANONICAL_BRANCH} (${canonicalReachable ? "reachable" : "NOT reachable — classification skipped"})\n`);
   log("Worktrees:");
@@ -224,7 +296,7 @@ if (!asJson) {
     log(`  - ${wt.path}`);
     if (!wt.exists || wt.prunable) { log(`      ${wt.skipReason}`); continue; }
     log(`      branch: ${wt.branch || (wt.detached ? `detached @ ${wt.head.slice(0, 8)}` : "unknown")}`);
-    log(`      size: total ${fmtGb(wt.totalKb)}${wt.nodeModulesKb != null ? ` (node_modules: ${fmtGb(wt.nodeModulesKb)})` : ""}`);
+    log(`      size: total ${fmtGb(wt.totalKb)}${wt.nodeModulesKb != null ? ` (node_modules: ${fmtGb(wt.nodeModulesKb)})` : ""}${wt.nextCacheKb != null ? ` (.next: ${fmtGb(wt.nextCacheKb)})` : ""}`);
     log(`      merged into canonical: ${wt.mergedIntoCanonical === null ? "unknown (unverifiable)" : wt.mergedIntoCanonical}`);
     log(`      uncommitted diff: ${wt.uncommittedDiff}${wt.uncommittedDiff ? ` (${wt.uncommittedFileCount} path(s))` : ""}`);
     log(`      looks active: ${wt.looksActive} ${wt.minutesSinceHeadChange != null ? `(HEAD changed ${wt.minutesSinceHeadChange}m ago)` : "(unknown)"}`);
@@ -235,7 +307,12 @@ if (!asJson) {
   log(`Reclaimable if every fully-merged worktree were retired: ${fmtGb(reclaimableIfAllMergedRetiredKb)} across ${retirable.length} worktree(s).`);
   log(`Reclaimable THIS RUN (excluding ones that look active, unless --force-active): ${fmtGb(eligibleNowKb)} across ${eligibleNow.length} worktree(s).`);
   log("");
+  log(`Worktree node_modules total: ${fmtGb(worktreeNodeModulesKb)} across ${worktrees.filter((w) => w.nodeModulesKb).length} checkout(s).`);
+  log(`Worktree .next total: ${fmtGb(worktreeNextKb)}. These caches are reproducible.`);
   log(`npm cache: ${npmCachePath || "unknown"} — ${fmtGb(npmCacheKb)}.`);
+  if (homeNpmCacheKb != null) log(`Home npm cache (~/.npm): ${fmtGb(homeNpmCacheKb)}.`);
+  log("Dependency reuse: if this checkout already has node_modules matching package-lock.json, do not run a fresh npm ci.");
+  log("Worktree lifecycle: never retire a worktree with unique unmerged commits, uncommitted source, or a live agent. Retire only with --retire after this report.");
   log("  Finding: the cache is a single shared path (confirmed via `npm config get cache`, which");
   log("  resolves the same way from every worktree) — downloaded package tarballs ARE reused");
   log("  across worktree installs. That does NOT reduce the disk this tool is trying to reclaim:");
@@ -273,7 +350,50 @@ if (!asJson) {
   log("");
 }
 
-// --- 6. Retire (only with --retire) --------------------------------------------------------
+// --- 6. Clean reproducible caches (only with --clean-caches) --------------------------------
+const cleaned = [];
+if (cleanCaches) {
+  log("--- Cleaning reproducible caches ---\n");
+  for (const wt of worktrees) {
+    if (wt.bare || !wt.exists || wt.prunable) continue;
+    if (wt.isCurrent || (wt.looksActive && !forceActive)) {
+      log(`  ${wt.path}: skipped .next cleanup — ${wt.isCurrent ? "current checkout" : "looks active"}`);
+      continue;
+    }
+    const nextDir = resolve(wt.path, ".next");
+    if (!existsSync(nextDir)) continue;
+    const before = wt.nextCacheKb;
+    try {
+      rmSync(nextDir, { recursive: true, force: true });
+      cleaned.push({ path: nextDir, freedKb: before || 0 });
+      log(`  ${nextDir}: removed (freed ${fmtGb(before)}).`);
+    } catch (error) {
+      log(`  ${nextDir}: SKIPPED — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const tmpRoots = [tmpdir(), "/tmp"];
+  for (const root of tmpRoots) {
+    if (!existsSync(root)) continue;
+    for (const name of readdirSync(root)) {
+      if (!/^(kebu-|playwright-artifacts-|playwright_chromiumdev_profile-)/.test(name)) continue;
+      const full = join(root, name);
+      try {
+        const st = statSync(full);
+        if (!st.isDirectory()) continue;
+        const ageMs = Date.now() - st.mtimeMs;
+        if (ageMs < 30 * 60 * 1000) continue;
+        rmSync(full, { recursive: true, force: true });
+        cleaned.push({ path: full, freedKb: 0 });
+        log(`  ${full}: removed leftover test temp`);
+      } catch (error) {
+        log(`  ${full}: SKIPPED — ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+  log(`Cleaned ${cleaned.length} reproducible path(s). Source, databases, env files, and node_modules were left untouched.\n`);
+}
+
+// --- 7. Retire (only with --retire) --------------------------------------------------------
 const retiredLog = [];
 if (doRetire) {
   log("--- Retiring eligible worktrees ---\n");
@@ -320,6 +440,10 @@ if (asJson) {
     eligibleNowKb,
     npmCachePath,
     npmCacheKb,
+    homeNpmCacheKb,
+    worktreeNodeModulesKb,
+    worktreeNextKb,
+    cleaned: cleanCaches ? cleaned : null,
     retired: doRetire ? retiredLog : null,
   }, null, 2));
 }
