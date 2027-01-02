@@ -7,7 +7,10 @@ on:
     branches: [main, "work/kebu-completion-audit-oct13"]
 
 env:
-  NODE_VERSION: "20"
+  # Current lockfile engines require Node 22+: undici@8 (jsdom) needs >=22.19
+  # with zlib zstd, and @supabase/supabase-js needs native WebSocket (Node 22+).
+  # Node 20 makes registration verification return 503 and fails Vitest forks.
+  NODE_VERSION: "24"
 
 jobs:
   # ─── Gate 1-4: typecheck → lint → unit tests → build ─────────────────────
@@ -15,7 +18,7 @@ jobs:
     name: Required gates
     runs-on: ubuntu-latest
     env:
-      # Full-repository tsc exceeds Node 20's default ~2 GiB heap. Match the
+      # Full-repository tsc exceeds the default ~2 GiB heap. Match the
       # existing generation/Studio/platform gates without skipping any checks.
       NODE_OPTIONS: "--max-old-space-size=6144"
     steps:
