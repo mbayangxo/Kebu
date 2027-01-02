@@ -14,7 +14,7 @@ The owner directed that KEBU engineering run on remote Linux infrastructure and 
 
 Existing infrastructure that can be reused without a new machine: GitHub Actions `ubuntu-latest` CI; the approved Linux x86-64 disposable runtime (`npm run local:setup`); the Docker-based `npm run setup:local-dev` path. Previous Claude/Codex work ran in ephemeral Linux sandboxes with Docker, not on a persistent owner-controlled host. This Mac has no `~/.ssh` config, no reachable European QA host, and no cloud CLI. TAKK sites are not provisioned. Hosted Kebu-QA `skqnxyaeimvbyrmdfzvk` still does not resolve. Production Supabase resolves and must not be used for testing.
 
-No persistent remote Linux development host is currently reachable. Provisioning a new billable machine requires owner approval. Further D34 implementation stays paused until that remote environment is verified. Production deployment stays frozen.
+No persistent remote Linux development host is currently reachable. The owner selected Cursor Cloud Agents as the remote execution path and authorized committing and pushing `work/kebu-final-cursor-jan1`. Documentation commit `34629372` is local. `git push -u origin HEAD` failed because this environment cannot read GitHub HTTPS credentials and no SSH key is present. Further D34 implementation stays paused until the branch is on GitHub and a Cloud Agent run is verified. Production deployment stays frozen.
 
 ## January 1 — Checkpoint after workspace-health and layout-grid work
 
