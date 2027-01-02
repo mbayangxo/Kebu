@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## January 2 — Model collision and multi-obstacle walk
+
+Imported models now block walk and fly. Until a mesh loads, collision uses the same 0.4 m placeholder the renderer draws. After load, collision uses the measured footprint times the object's scale. One collision call resolves every overlapping obstacle. A step that would still clip through a gap narrower than the visitor is refused. `/qa/space-model-collision` stopped a visitor before the imported model's centre. Collision unit tests 34/34. Furniture collision browser 3/3. Walk/fly browser 3/3. `tsc --noEmit` 0 errors.
+
+Paid JOKO ticketing was not started. Complimentary registration stays the unpaid path. A live JOKO charge or a new subscription was not authorized. Production deployment stays frozen.
+
+Restart of the disposable stack does not depend on this VM remaining alive. A later Linux x86-64 machine runs `npm run local:setup` into a fresh `KEBU_LOCAL_RUNTIME_DIR`, creates a new disposable workdir, generates new local secrets, and starts Postgres, GoTrue, Storage, PostgREST, Next, and the local gateway on the documented loopback ports. Those steps are in `docs/KEBU_LOCAL_DEV_SETUP.md`.
+
 ## January 2 — Authenticated persistence, annex physics, and flagship integration
 
 The approved Linux disposable runtime remained at `KEBU_LOCAL_RUNTIME_DIR=/home/ubuntu/.kebu-local-runtime`, with Bubblewrap and an empty `/nix`. Auth, PostgREST, Storage, and Postgres stayed on the disposable loopback stack. Production Supabase was not used. Restart on this VM still needs that runtime directory, Bubblewrap, `/nix`, the disposable database and local JWT files, a live Storage parent process, Next, and the local gateway. Those secrets stay outside the repository. Cloud VMs remain ephemeral.
@@ -10,7 +18,7 @@ Annex physics now uses connected rooms. `buildPhysicsWorld` keeps the old infini
 
 K-Direction’s cabin and NDAOAN’s screening room now share the same Walk/Fly/Orbit controls as `SpaceSection`. Default remains chapter navigation. Cabin chrome, boarding pass, Lite view, television channels, power, and reservation stay in place. The flight home can carry an optional saved cabin `space`. `e2e-kd-cabin` 12/12, `e2e-television-room` 5/5, flight-home 3/3. Walk/Fly/Orbit opened on both flagship fixtures, then Chapters returned. `/qa/space-walk` 3/3, `/qa/space-orbit` 3/3, `/qa/space-worlds` 2/2. `tsc --noEmit` 0 errors. Targeted unit tests 71/71. ESLint on the touched files: 0 errors.
 
-D34 stays open for the still-named gaps: `"model"` imports remain uncollidable, one obstacle is resolved per collision call, and paid JOKO ticketing was not attempted. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+Model collision and multi-obstacle resolution are recorded above. D34 stays open for paid JOKO ticketing, which was not attempted. The schema shell is still only `fuselage` or `box`; a dedicated outdoor or building shell was not added. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
 
 ## January 2 — Checkpoint, requirement reconciliation, and local Supabase restore
 

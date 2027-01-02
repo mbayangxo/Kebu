@@ -265,7 +265,20 @@ result by running the commands above — not by rediscovering any of the gotchas
 
 ## Approved disposable runtime without Docker
 
-The January 2 Cloud VM used the approved Linux x86-64 runtime from `npm run local:setup`, not Docker. Set `KEBU_LOCAL_RUNTIME_DIR` to the writable cache that already holds PostgreSQL, GoTrue, PostgREST, Storage, and Chromium. Bubblewrap user namespaces and `/nix` must be available. Keep Storage’s parent process alive. Point the app at the local gateway, not production. Local JWT files and database passwords stay outside the checkout. `docs/WORKSPACE_CONTINUITY.md` records the restart ingredients. This path does not replace the Docker `setup-local-dev` instructions above.
+This path does not use Docker and does not depend on any one VM staying alive. On a Linux x86-64 machine with Node, Python, Bubblewrap user namespaces, and `/nix`:
+
+1. Check out the branch and set `KEBU_LOCAL_RUNTIME_DIR` to a writable cache with several GiB free. A new machine starts with an empty cache.
+2. Run `npm run local:setup`. That installs the pinned PostgreSQL, GoTrue, PostgREST, Storage, Chromium, and offline models into `KEBU_LOCAL_RUNTIME_DIR`.
+3. Create a private workdir outside the checkout. Generate a new database password and a new JWT secret there. Do not reuse secrets from a previous VM, and do not commit them.
+4. Initialise Postgres with `$KEBU_LOCAL_RUNTIME_DIR/bin/initdb` and start it on `127.0.0.1:55492` with `$KEBU_LOCAL_RUNTIME_DIR/bin/pg_ctl`.
+5. Start GoTrue from `$KEBU_LOCAL_RUNTIME_DIR/auth` on port 39001, with the database URL and the new JWT secret.
+6. Start Storage with `$KEBU_LOCAL_RUNTIME_DIR/bin/storage` on port 39005, file backend, same JWT secret. Keep that parent process alive. If the parent exits, Storage stops even when Postgres and Auth are still up.
+7. Apply every `supabase/migrations/*.sql` file in timestamp order, plus the Realtime schema files under `$KEBU_LOCAL_RUNTIME_DIR/realtime`.
+8. Start `$KEBU_LOCAL_RUNTIME_DIR/postgrest/postgrest` on port 39002 as the `authenticator` role.
+9. Mint local anon and service-role JWTs from the disposable secret. Point Next at `http://127.0.0.1:39003` and listen on port 39004. Start the gateway with `localSupabaseGateway(true, true)` from `scripts/room-browser-local.mjs`.
+10. Confirm Auth `/health`, Storage `/status`, the gateway `/login`, and Next `/login` on those loopback ports.
+
+Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. This path does not replace the Docker `setup-local-dev` instructions above.
 
 ## What is still genuinely manual / not covered by `setup-local-dev.mjs`
 

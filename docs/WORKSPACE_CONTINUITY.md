@@ -2,9 +2,11 @@
 
 ## January 2 — disposable runtime restart
 
-On the verified Linux Cloud VM, reuse `KEBU_LOCAL_RUNTIME_DIR=/home/ubuntu/.kebu-local-runtime`. Keep `/usr/bin/bwrap` and `/nix` available. Postgres, GoTrue, PostgREST, and Storage listen on the disposable loopback ports already used by that stack. Storage must keep a live parent process; a dead parent stops Storage even if Auth and Postgres survive. Next and the local gateway front Auth, REST, Storage, and the app. Mint local anon and service JWTs from the disposable secret; do not commit those files or any `.env`. Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. A later session can restart this stack on the same VM if the runtime directory and disposable workdir remain. The VM itself is ephemeral.
+A Cloud VM is ephemeral. Do not depend on one machine's runtime directory, process ids, or previously minted JWT files. On a new Linux x86-64 machine, install the pinned runtime with `npm run local:setup` and a fresh writable `KEBU_LOCAL_RUNTIME_DIR`. Bubblewrap and `/nix` must be available. Create a new private workdir, generate a new database password and JWT secret, and start Postgres, GoTrue, Storage, and PostgREST from that runtime. Apply `supabase/migrations`. Mint anon and service tokens locally and keep them out of git. Start Next and `localSupabaseGateway(true, true)`. Storage must keep a live parent process. Loopback ports: Postgres 55492, Auth 39001, REST 39002, Storage 39005, gateway 39003, Next 39004. Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. The full restart sequence is in `docs/KEBU_LOCAL_DEV_SETUP.md`.
 
-Authenticated layout-scale and D34 save/reload, annex-room physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. Production deployment stays frozen.
+If the same VM is still running, the existing runtime directory and disposable workdir can be reused, but that is a convenience, not the recovery path.
+
+Model collision, multi-obstacle walk, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. Production deployment stays frozen.
 
 ## January 1 — workspace health
 

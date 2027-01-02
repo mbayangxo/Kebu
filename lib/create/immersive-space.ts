@@ -830,9 +830,16 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
  *      its own `size ?? [2, 0.5, 0.4]` fallback for both the visible mesh
  *      and here, so the two always agree.
  *
+ *   3. An imported `"model"`. The renderer (`immersive-space-three.ts`)
+ *      floor-anchors the loaded mesh and scales it by `scale` (default 1).
+ *      `collidableObstaclesOf` uses that measured footprint when the caller
+ *      supplies it, keyed by `modelUrl`. Until the mesh has loaded, or if
+ *      it fails to load, the renderer draws a 0.4m placeholder box and this
+ *      function uses that same box — never the unused author `size`, which
+ *      the renderer ignores for models.
+ *
  * Deliberately still out of scope, named rather than silently assumed
- * solid: `"model"` imports (real footprint only three.js computes),
- * `"plane"`/`"arch"` (no well-defined solid shape), and the remaining
+ * solid: `"plane"`/`"arch"` (no well-defined solid shape), and the remaining
  * built-in fixtures that are either not real floor obstacles at a
  * visitor's height (`"window"`, `"door"`, `"pendant"` hangs near the
  * ceiling, `"phone"`/`"laptop"` sit on a table rather than the floor) or
@@ -848,6 +855,11 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
  * before either piece shipped.
  */
 export type SolidObstacle = { id: string; kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
+
+/** Measured model bounds from the loaded mesh, before the object's own `scale`. */
+export type ModelCollisionFootprint = { min: Vec3; max: Vec3 };
+
+const MODEL_PLACEHOLDER_SIZE: Vec3 = [0.4, 0.4, 0.4];
 
 /**
  * Real default footprints for built-in furniture fixtures with no author
@@ -878,7 +890,7 @@ const DEFAULT_FIXTURE_FOOTPRINT: Partial<Record<SpaceObject["type"], { kind: "bo
 };
 
 /** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope (see `SolidObstacle`'s own doc comment for the two real sources and what's deliberately still excluded). */
-export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
+export function collidableObstaclesOf(space: ImmersiveSpace, modelFootprints: ReadonlyMap<string, ModelCollisionFootprint> = new Map()): SolidObstacle[] {
   const out: SolidObstacle[] = [];
   for (const o of expandSpace(space)) {
     if ((o.type === "box" || o.type === "cylinder" || o.type === "sphere") && o.size) {
@@ -887,6 +899,19 @@ export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
     }
     if (o.type === "shelf") {
       out.push({ id: o.id, kind: "box", position: o.position, rotationY: o.rotationY, size: o.size ?? [2, 0.5, 0.4] });
+      continue;
+    }
+    if (o.type === "model") {
+      const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+      const measured = o.modelUrl ? modelFootprints.get(o.modelUrl) : undefined;
+      const size: Vec3 = measured
+        ? [
+            Math.max(0.04, (measured.max[0] - measured.min[0]) * scale),
+            Math.max(0.04, (measured.max[1] - measured.min[1]) * scale),
+            Math.max(0.04, (measured.max[2] - measured.min[2]) * scale),
+          ]
+        : MODEL_PLACEHOLDER_SIZE;
+      out.push({ id: o.id, kind: "box", position: o.position, rotationY: o.rotationY, size });
       continue;
     }
     const builtin = DEFAULT_FIXTURE_FOOTPRINT[o.type];
@@ -964,20 +989,42 @@ const NO_EXEMPTIONS: ReadonlySet<string> = new Set();
  * already inside a real obstacle is handled correctly by construction for
  * ANY future preset or user-authored room, not by hand-checking this
  * preset's own coordinates. Resolves at most ONE non-exempt obstacle per
- * call, deliberately — a visitor wedged between two obstacles at once (a
- * gap narrower than `radius * 2`) is a real authoring concern for whoever
- * placed the furniture that close together, not something to paper over by
- * resolving several pushes in one frame, which can make a tight gap
- * oscillate rather than simply (and correctly) block entry.
+ * call used to leave a second overlap unresolved, so a visitor could clip
+ * between two obstacles closer together than twice the visitor radius.
+ * This now pushes out of every non-exempt overlap, repeating until the
+ * position is clear or a short pass limit is reached. Walk and fly then
+ * refuse a step that is still overlapping, so a gap too narrow to enter
+ * blocks instead of oscillating the visitor through it.
  */
 export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35, exempt: ReadonlySet<string> = NO_EXEMPTIONS): Vec3 {
+  let current = position;
+  for (let pass = 0; pass < 8; pass++) {
+    let pushed = false;
+    for (const obstacle of obstacles) {
+      if (exempt.has(obstacle.id)) continue;
+      const push = obstaclePush(current, obstacle, radius);
+      if (!push) continue;
+      current = [current[0] + push[0], current[1], current[2] + push[1]];
+      pushed = true;
+    }
+    if (!pushed) return current;
+  }
+  return current;
+}
+
+/** True when `position` still overlaps a non-exempt obstacle. */
+export function overlapsCollidableObstacle(position: Vec3, obstacles: SolidObstacle[], radius = 0.35, exempt: ReadonlySet<string> = NO_EXEMPTIONS): boolean {
   for (const obstacle of obstacles) {
     if (exempt.has(obstacle.id)) continue;
-    const push = obstaclePush(position, obstacle, radius);
-    if (!push) continue;
-    return [position[0] + push[0], position[1], position[2] + push[1]];
+    if (obstaclePush(position, obstacle, radius)) return true;
   }
-  return position;
+  return false;
+}
+
+function settleCollisionMove(from: Vec3, proposed: Vec3, obstacles: SolidObstacle[], exempt: ReadonlySet<string>): Vec3 {
+  const resolved = resolveObjectCollision(proposed, obstacles, undefined, exempt);
+  if (overlapsCollidableObstacle(resolved, obstacles, undefined, exempt) && !overlapsCollidableObstacle(from, obstacles, undefined, exempt)) return from;
+  return resolved;
 }
 
 /**
@@ -1058,7 +1105,7 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
   const next = [px + moveX * distance, py, pz + moveZ * distance] as Vec3;
   const from: Vec3 = [px, py, pz];
   const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
+  const nextPosition = obstacles.length ? settleCollisionMove(from, shellClamped, obstacles, exempt) : shellClamped;
   const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
 }
@@ -1086,7 +1133,7 @@ export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, d
   const next: Vec3 = [px + delta[0], py + delta[1], pz + delta[2]];
   const from: Vec3 = [px, py, pz];
   const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
+  const nextPosition = obstacles.length ? settleCollisionMove(from, shellClamped, obstacles, exempt) : shellClamped;
   const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
 }

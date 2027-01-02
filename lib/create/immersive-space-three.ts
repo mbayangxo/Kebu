@@ -75,6 +75,8 @@ export type BuiltSpace = {
   dispose: () => void;
   /** Non-fatal problems (e.g. an imported model that failed to load) — the space still renders. */
   warnings: string[];
+  /** Loaded model bounds, keyed by modelUrl, for walk/fly collision. Failed loads are absent so collision uses the same 0.4m placeholder the renderer draws. */
+  modelFootprints: Map<string, PlainFootprint>;
 };
 
 /**
@@ -1364,10 +1366,15 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
   let last = 0;
   let lastMixerSeconds = 0;
   let lastPhysicsSeconds = 0;
+  const modelFootprints = new Map<string, PlainFootprint>();
+  for (const [url, entry] of modelCache) {
+    if (entry) modelFootprints.set(url, { min: [entry.footprint.min.x, entry.footprint.min.y, entry.footprint.min.z], max: [entry.footprint.max.x, entry.footprint.max.y, entry.footprint.max.z] });
+  }
   return {
     root,
     anchors,
     warnings,
+    modelFootprints,
     screenIds: [...screens.keys()],
     screenCorners(objectId) {
       const sc = screens.get(objectId);

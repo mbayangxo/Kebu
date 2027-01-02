@@ -1,6 +1,8 @@
 # Kebu completion registry
 
-**January 2 persistence and remaining D34.** Authenticated layout-scale and D34 save/reload, fresh session, and cross-customer isolation passed on the local disposable stack. Annex physics now encloses connected rooms. K-Direction and NDAOAN keep their own chrome and now offer the shared Walk/Fly/Orbit controls. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--authenticated-persistence-annex-physics-and-flagship-integration). D34 stays open for the still-named model-collision and paid-ticketing gaps. Production deployment stays frozen.
+**January 2 model collision.** Imported models now block walk and fly, and one collision call resolves every overlapping obstacle. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--model-collision-and-multi-obstacle-walk). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. A dedicated outdoor or building shell is still absent. Production deployment stays frozen.
+
+**January 2 persistence and remaining D34.** Authenticated layout-scale and D34 save/reload, fresh session, and cross-customer isolation passed on the local disposable stack. Annex physics now encloses connected rooms. K-Direction and NDAOAN keep their own chrome and now offer the shared Walk/Fly/Orbit controls. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--authenticated-persistence-annex-physics-and-flagship-integration). Production deployment stays frozen.
 
 **January 2 Cursor checkpoint.** Layout-scale, workspace-health and D34 immersive-space work is committed locally as `997a0005` and has not been pushed. January 2 permanent product requirements are recorded in the existing registers and ledger D87. Local Supabase restore stopped because Docker is not installed; authenticated save/reload was not run. D34 stays open. Production deployment stays frozen.
 

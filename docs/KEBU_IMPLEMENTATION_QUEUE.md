@@ -1,6 +1,6 @@
 # Kebu — authoritative implementation queue
 
-**January 2 persistence and remaining D34.** Authenticated layout-scale and D34 save/reload passed on the local disposable stack. Annex physics and flagship Walk/Fly/Orbit composition are recorded in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for the still-named model-collision and paid-ticketing gaps. Production deployment stays frozen.
+**January 2 model collision and remaining D34.** Imported models now collide, and walk resolves every overlapping obstacle. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. A dedicated outdoor or building shell was not added. Production deployment stays frozen.
 
 **Dec 26 recovery update.** The disjoint-history diagnosis below is superseded for the branches reconciled in 6d53254f. The nine first-parent commits after 79c87afe through ba8e5b48 are included via 213f3e27. Other parents include 2058bd32, d331b080, a30085da, 86ec8e9a and 1e0e14f9. Keep the integration candidate authoritative. Review the staged reconciliation before promoting it, then verify D18 and D22 authenticated reopen, D19 component parity and D46 full-editor persistence. The focused 229 tests passed with local PostgreSQL, PGlite and Chromium. Separate Studio import and touch checks passed. This does not certify hosted QA, live AI, complete migration replay or any flagship site.
 
