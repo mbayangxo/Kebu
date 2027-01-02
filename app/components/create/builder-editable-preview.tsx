@@ -69,7 +69,7 @@ export function BuilderEditablePreview({
   return (
     <div
       ref={rootRef}
-      className={canvasFill ? "relative min-h-full w-full bg-[#EEEDEA]" : "relative min-h-full bg-[#EEEDEA]"}
+      className={canvasFill ? "relative min-h-full w-full shrink-0 bg-[#EEEDEA]" : "relative min-h-full shrink-0 bg-[#EEEDEA]"}
       onDragOver={(e) => {
         if (!onAssetDrop) return;
         if (
