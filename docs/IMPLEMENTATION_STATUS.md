@@ -1,5 +1,23 @@
 # Kebu — Implementation Status
 
+## January 2 — queue #20 cinematic page transitions in the Builder Pages panel
+
+Queue #19 unpaid D34 is certified. The next authoritative queue item is #20, Advanced animation. This slice wires the existing native page-transition control into the production Builder Pages panel. It does not start a new package, repeat D34, start paid JOKO, or buy a Remotion license.
+
+A native `kcd-1` page can set fade, slide, or dissolve, with a duration from 100 to 2000 ms. The change goes through `updatePage`. SQL `kcd__apply` previously wrote only the page title and slug, so the client predicted a layout-version bump that the database never made, and the editor reported a version conflict. Migration `20270102190000_kcd_page_transition_persist.sql` validates the transition, stores it in `project_pages.kcd_unknown`, clears it when the editor chooses None, and bumps the page layout version. The migration was applied only to the disposable loopback database. Production was not used.
+
+Evidence on the disposable stack at `http://127.0.0.1:39003`: the Pages panel showed Fade and 400 ms, reload kept that value, publish completed, and a logged-out visitor page included `meta[name="view-transition"]` with content `same-origin`. Unit tests for the panel and the transition schema passed 15/15. Native Postgres page tests passed 5/5, including persist, clear, invalid kind, and a later rename that keeps the saved transition. Local `npm run ci` with `NODE_OPTIONS=--max-old-space-size=6144`: migration hygiene 289, typecheck, lint 0 errors / 442 warnings, 9574 tests passed, 940 skipped, production build exit 0. An earlier CI run failed because fixture `git commit` calls inherited the environment's intermittent SSH signing stall and crossed the 20-second test timeout; those fixture repos now disable signing. A separate build retry after a typecheck heap exhaustion also passed.
+
+Queue #20 stays in progress. Remotion live render stays deferred on ledger D67 until a paid Automators license and `@remotion/renderer` are authorized. Deeper per-character kinetic timing stays on D58 and needs an owner decision. A unified Builder timeline remains the owner design question already named in the completion registry. Paid JOKO stays deferred. Production deployment stays frozen.
+
+## January 2 — unpaid D34 certified after PR 35
+
+The authorized unpaid D34 scope is certified on `work/kebu-final-cursor-jan1`. PR 35 merged as `fe00f3acecdea4b4c27969d112b7b558ac262a63`. The PR head before merge was `ad56c2b0264267d189af41a5823d35a4d2f026e6`. Required gates and local-pipeline passed on that head after the Node 24 base merge. Vercel failed only because the account deployment is blocked. Nothing was deployed.
+
+Certified unpaid scope: rooms, buildings, outdoor plots, and connected worlds; scene hierarchy and imported objects; materials, lighting, and atmosphere; walk, fly, orbit, and chapter navigation; portals; characters and dialogue; complimentary forms and personalized documents; mixed media and the text fallback; imported-model collision; and authenticated save, fresh-session reload, and cross-customer isolation on the disposable stack. K-Direction and NDAOAN identity were kept.
+
+Paid JOKO ticketing remains in the deferred ledger and was not started. Yandé access to the immersive-space primitives remains D32. Build It For Me `spacePreset` stays on the later Build It For Me queue. Production stays frozen.
+
 ## January 2 — D34 reconciliation, persistence re-check, and table-contact walk
 
 HEAD on `work/kebu-persistence-d34` was `8fef0383`. That commit already contains outdoor and building shells: schema kinds `outdoor` and `building`, courtyard and small-building presets, renderer, physics, inspector, `/qa/space-grounds`, and the grounds tests. Those shells were not reimplemented.

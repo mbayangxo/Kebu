@@ -5,6 +5,8 @@ import { BUILDER } from "@/lib/create/builder-ui";
 import { confirmedPage, confirmedPageOrder, isValidPageSlug, normalizePageSlug } from "@/lib/create/builder-pages";
 import { GalaxyPanelHeader } from "@/app/components/galaxy/editor-primitives";
 import { enqueueSyncNav, flushOfflineQueue } from "@/lib/create/offline-queue";
+import { KcdPageTransitionControls } from "@/app/components/create/kcd/page-transition-controls";
+import type { KcdPage, PageTransition } from "@/lib/creative-core";
 
 export type BuilderPageRow = {
   id: string;
@@ -25,6 +27,7 @@ export function BuilderPagesPanel({
   onPagesChange,
   onError,
   pageOperations,
+  pageTransition,
 }: {
   pageOperations?: {
     add: (title: string, slug: string) => Promise<string>;
@@ -42,6 +45,12 @@ export function BuilderPagesPanel({
   /** Optimistic local ordering: page movement must never blank/reload the whole Builder. */
   onPagesChange: (pages: BuilderPageRow[]) => void;
   onError: (message: string | null) => void;
+  /** Native-document page transition for the page currently being edited. Omit on legacy drafts. */
+  pageTransition?: {
+    page: KcdPage;
+    disabled?: boolean;
+    submit: (label: string, pageTransition: PageTransition | null) => void | Promise<void>;
+  };
 }) {
   const [newTitle, setNewTitle] = useState("");
   const [adding, setAdding] = useState(false);
@@ -423,6 +432,20 @@ export function BuilderPagesPanel({
           );
         })}
       </ul>
+      {pageTransition ? (
+        <div className="px-3 py-3" style={{ borderTop: `1px solid ${BUILDER.border}` }}>
+          <p className="mb-2 text-[10px] leading-relaxed" style={{ color: BUILDER.muted }}>
+            This transition belongs to {pageTransition.page.title}. Visitors see it when they move to or from this page.
+          </p>
+          <fieldset disabled={working || pageTransition.disabled} className="min-w-0 border-0 p-0 disabled:opacity-50">
+            <KcdPageTransitionControls
+              key={pageTransition.page.id}
+              page={pageTransition.page}
+              submit={(label, next) => { void Promise.resolve(pageTransition.submit(label, next)).catch((error) => onError(error instanceof Error ? error.message : "Could not save the page transition.")); }}
+            />
+          </fieldset>
+        </div>
+      ) : null}
     </div>
   );
 }

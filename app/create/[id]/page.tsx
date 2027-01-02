@@ -17,7 +17,7 @@ import { kcdPreviewUpdate } from "@/lib/create/kcd-preview-update";
 import { buildIndex, isSpatialLocked, type KcdDocument } from "@/lib/creative-core";
 import { builderNodeMoveOperations, primitiveDefinition, primitiveGeometryOperations, primitiveDuplicateOperation, primitivePropertyOperations } from "@/lib/create/kcd-primitive-operations";
 import { reconcilePageNavigation } from "@/lib/create/kcd-page-navigation";
-import type { NodeId, PageId } from "@/lib/creative-core";
+import type { NodeId, PageId, PageTransition } from "@/lib/creative-core";
 import { previewDefinitionUpdate } from "@/lib/create/preview-definition-update";
 import { documentToRows, type LegacySectionType } from "@/lib/create/kcd-adapter";
 import { BuilderStudioChrome, BuilderStudioRail, type BuilderStudioTab } from "@/app/components/create/builder-studio-chrome";
@@ -2114,6 +2114,15 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                     remove: (pageId) => operations.submit("Remove page", [{ op: "removePage", pageId: pageId as PageId }]),
                     reorder: operations.reorderPages,
                   } : undefined}
+                  pageTransition={operationEditing && operations.document && editPageId ? (() => {
+                    const page = operations.document.pages.find((candidate) => candidate.id === editPageId);
+                    if (!page) return undefined;
+                    return {
+                      page,
+                      disabled: operations.pending || operations.status !== "idle",
+                      submit: (label: string, pageTransition: PageTransition | null) => operations.submit(label, [{ op: "updatePage", pageId: page.id, pageTransition }]),
+                    };
+                  })() : undefined}
                   onRefresh={async () => { await load(); }}
                   onPagesChange={setPages}
                   onError={setError}

@@ -17,6 +17,7 @@ function fixture() {
   git("init", "-b", baseline);
   git("config", "user.name", "Continuity test");
   git("config", "user.email", "test@example.invalid");
+  git("config", "commit.gpgsign", "false");
   git("commit", "--allow-empty", "-m", "baseline");
   git("clone", "--bare", ".", "remote.git");
   git("remote", "add", "origin", path.join(root, "remote.git"));

@@ -13,9 +13,8 @@ const field = "w-full rounded-lg border px-2.5 py-2 text-[12px]";
  * the browser's own cross-document View Transition, opted into with a `<meta>` tag the published
  * page already renders when a transition other than "none" is set (see page-transition-head.tsx).
  * Reusable: mount wherever a page is selected with a submit callback, same shape as
- * `KcdParallaxControls`/`KcdMotionControls` — this session mounts it in the QA page-settings
- * fixture; production page-settings panel integration is a separate wiring step (see this
- * session's report).
+ * `KcdParallaxControls`/`KcdMotionControls`. The production Builder Pages panel mounts it
+ * for the page currently being edited.
  */
 export function KcdPageTransitionControls({ page, submit }: { page: KcdPage; submit: (label: string, pageTransition: PageTransition | null) => void }) {
   const parsed = pageTransitionSchema.safeParse(page.pageTransition);

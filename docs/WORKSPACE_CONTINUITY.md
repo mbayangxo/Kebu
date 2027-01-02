@@ -6,7 +6,7 @@ A Cloud VM is ephemeral. Do not depend on one machine's runtime directory, proce
 
 If the same VM is still running, the existing runtime directory and disposable workdir can be reused, but that is a convenience, not the recovery path.
 
-Model collision, multi-obstacle walk, outdoor and building shells, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. January 2 reconciliation re-verified those shells at `8fef0383`, re-ran persistence, and repaired a restaurant-table contact walk freeze. Production deployment stays frozen.
+Model collision, multi-obstacle walk, outdoor and building shells, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. January 2 reconciliation re-verified those shells at `8fef0383`, re-ran persistence, and repaired a restaurant-table contact walk freeze. PR 35 merged that unpaid D34 work into `work/kebu-final-cursor-jan1` as `fe00f3ac`. Queue #20 then started with production Builder page transitions. Remotion live render stays deferred until a paid license is authorized. Paid JOKO stays deferred. Production deployment stays frozen.
 
 ## January 1 — workspace health
 
