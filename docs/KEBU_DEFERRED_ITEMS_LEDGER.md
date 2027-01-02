@@ -1,5 +1,7 @@
 # Kebu — deferred items ledger
 
+**January 2.** Paid JOKO ticketing stays deferred after the unpaid D34 certification. Queue #20 started with unpaid Builder page transitions. Remotion live render stays on D67 until the owner authorizes the paid license and `@remotion/renderer`. Nothing in this note authorizes spending, production migration, or deployment.
+
 **Purpose:** per the owner's explicit instruction, "every deferred item must remain individually tracked with its dependency, completion criteria and return point." A batch being accepted as a real, evidenced slice does **not** mean everything named in its original spec is done — this ledger is where the gap between "slice accepted" and "spec fully closed" lives, so nothing named in an owner directive quietly disappears once an agent reports progress and moves on.
 
 **Rule this ledger enforces, retroactively applied:** `docs/KEBU_IMPLEMENTATION_QUEUE.md` marks a batch "DONE" only when every item in its own spec is closed (built, tested, or explicitly and permanently out of scope by the owner's own decision — never just "deferred for now"). A batch with any row below still open stays "IN PROGRESS" in the queue, however many real slices have already landed. Three queue rows were corrected from "completed" back to "in progress" when this ledger was created, because they had only a first/foundation slice accepted: Film Creative Direction (queue #6), Professional Content and Creative Production (queue #6), and Product & Fashion Studio (queue #6).

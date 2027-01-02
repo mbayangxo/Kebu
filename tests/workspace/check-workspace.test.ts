@@ -15,6 +15,7 @@ function repository() {
   git(root, "init", "--initial-branch", branch, work);
   git(work, "config", "user.name", "Local fixture");
   git(work, "config", "user.email", "fixture@example.test");
+  git(work, "config", "commit.gpgsign", "false");
   writeFileSync(join(work, "base.txt"), "Remote base\n");
   git(work, "add", "base.txt"); git(work, "commit", "-m", "Remote fixture base");
   // All transport is between temporary local repositories. Never push or contact GitHub.

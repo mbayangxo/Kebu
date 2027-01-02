@@ -28,7 +28,7 @@ Make every editing surface feel like one coherent Kebu product while preserving 
 
 | Surface | Operations | Persistence |
 |---|---|---|
-| Pages | create, select, rename, URL, hierarchy, reorder, delete | Existing pages API + Supabase |
+| Pages | create, select, rename, URL, hierarchy, reorder, delete, native page transition | Existing pages API + Supabase; native `updatePage` for the transition |
 | Layers | select, arrange, hide/show, lock/unlock | Existing section patch/autosave path |
 | Assets | upload, filter, reuse, drag to canvas | Existing assets APIs + storage |
 | Layout | spacing, dimensions, margins, overflow, visibility | Existing section patch/autosave path |

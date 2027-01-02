@@ -11,6 +11,7 @@ describe.skipIf(SKIP_DB)("S5 page authority [PostgreSQL / QA]", { timeout: 120_0
     db = await createKcdDb();
     await db.pool.query(migration("20261002033337_kcd_responsive_state_ops.sql"));
     await db.pool.query(migration("20261003023326_kcd_page_lifecycle_ops.sql"));
+    await db.pool.query(migration("20270102190000_kcd_page_transition_persist.sql"));
   }, 180_000);
   afterAll(async () => dropKcdDb(db), 60_000);
   async function document(projectId: string) {
@@ -45,6 +46,23 @@ describe.skipIf(SKIP_DB)("S5 page authority [PostgreSQL / QA]", { timeout: 120_0
     await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(doc, [{ op: "setProp", id, path: "heading", value: "Newer content" }]));
     expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, deletion)).toMatchObject({ status: "conflicted" });
     expect((await document(s.projectId)).nodes[id].props.heading).toBe("Newer content");
+  });
+  it("persists and clears a page transition in the page unknown bag", async () => {
+    const s = await seedProject(db.pool, { kcd: true }); const doc = await document(s.projectId);
+    const pageId = doc.pages[0].id;
+    const transition = { version: 1, kind: "fade" as const, durationMs: 400 };
+    expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(doc, [{ op: "updatePage", pageId, pageTransition: transition }]))).toMatchObject({ status: "committed", versions: { [pageId]: doc.pages[0].layoutVersion + 1 } });
+    expect((await document(s.projectId)).pages[0].pageTransition).toEqual(transition);
+    const saved = await document(s.projectId);
+    expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(saved, [{ op: "updatePage", pageId, pageTransition: null }]))).toMatchObject({ status: "committed" });
+    expect((await document(s.projectId)).pages[0].pageTransition).toBeUndefined();
+    const cleared = await document(s.projectId);
+    expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(cleared, [{ op: "updatePage", pageId, pageTransition: { version: 1, kind: "spin", durationMs: 400 } }]))).toMatchObject({ status: "rejected" });
+    const restored = await document(s.projectId);
+    expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(restored, [{ op: "updatePage", pageId, pageTransition: transition }]))).toMatchObject({ status: "committed" });
+    const named = await document(s.projectId);
+    expect(await applyAsOwner(db.pool, s.ownerId, s.projectId, tx(named, [{ op: "updatePage", pageId, title: "Home renamed", slug: named.pages[0].slug }]))).toMatchObject({ status: "committed" });
+    expect((await document(s.projectId)).pages[0]).toMatchObject({ title: "Home renamed", pageTransition: transition });
   });
   it("preserves owner-only authority and denies anonymous page writes", async () => {
     const s = await seedProject(db.pool, { kcd: true }); const doc = await document(s.projectId);
