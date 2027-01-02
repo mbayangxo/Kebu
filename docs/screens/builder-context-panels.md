@@ -30,7 +30,7 @@ Make every editing surface feel like one coherent Kebu product while preserving 
 |---|---|---|
 | Pages | create, select, rename, URL, hierarchy, reorder, delete, native page transition | Existing pages API + Supabase; native `updatePage` for the transition |
 | Layers | select, arrange, hide/show, lock/unlock | Existing section patch/autosave path |
-| Assets | upload, filter, reuse, drag to canvas | Existing assets APIs + storage |
+| Assets | upload, filter, reuse, drag to canvas, Place on canvas on a desktop collage | Existing assets APIs + storage; cutout coordinates save with the section |
 | Layout | spacing, dimensions, margins, overflow, visibility | Existing section patch/autosave path |
 | Motion | preset, duration, delay | Existing `builderMotion` section state |
 | Element inspector | content, media, geometry, stacking, opacity, rotation, responsive reset | Existing device-aware section patch path |

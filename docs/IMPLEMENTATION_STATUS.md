@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## January 2 — queue #21 scrolled collage photo placement
+
+PR 38 merged queue #20 into `work/kebu-final-cursor-jan1` as `8bccb1f9`. Queue #21, Builder core completion, continued from that updated branch. The unpaid gap still named by the queue and ledger D46 was full-editor persistence for placing a library photo on a free-positioning collage. The gesture was already tap to arm and tap to place. On the production desktop canvas, the placement overlay stayed only as tall as the visible canvas frame. After the editor scrolled to a collage below the first screen, a tap missed the overlay and the photo was not placed.
+
+`BuilderEditablePreview` now keeps its root from shrinking below the page height, so the placement overlay covers the scrolled canvas. A blank site with a cutout collage was opened on the disposable stack at `http://127.0.0.1:39003`. A library photo was placed on the scrolled collage, the editor showed Draft saved, and reload kept both the earlier default cutout and the placed cutout at the tapped coordinates. The phone preview still rendered the same draft. Fixture touch tests passed 3/3, including a scrolled collage. The scrolled fixture failed before the shrink fix, with the overlay height equal to the short frame. The authenticated editor spec passed. Local `npm run ci` with `NODE_OPTIONS=--max-old-space-size=6144` passed: migration hygiene 289, typecheck, lint 0 errors / 442 warnings, 10101 tests passed, 414 skipped, production build exit 0. Production was not used.
+
+Queue #21 stays in progress. Phone and tablet placement stay on queue #22, because Place on canvas is mounted only on the desktop direct canvas. Queue #20 remains in progress. Remotion, D58, the unified Builder timeline, and paid JOKO were not started. Production deployment stays frozen.
+
 ## January 2 — queue #20 cinematic page transitions in the Builder Pages panel
 
 Queue #19 unpaid D34 is certified. The next authoritative queue item is #20, Advanced animation. This slice wires the existing native page-transition control into the production Builder Pages panel. It does not start a new package, repeat D34, start paid JOKO, or buy a Remotion license.

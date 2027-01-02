@@ -18,9 +18,23 @@ function Fixture() {
     pages: [{ slug: "home", title: "Home", sections: [{ id: "kd-home", type: "kdirection-home", props }] }],
   });
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  const tall = new URLSearchParams(window.location.search).get("tall") === "1";
   return <>
     {!url && <SiteAssetsPanel projectId="demo" onPlacePhoto={setUrl} />}
-    <BuilderEditablePreview definition={result.data} pageSlug="home" canvasFill
+    {tall ? <div id="photo-placement-scroll" style={{ height: 520, overflowY: "auto", display: "flex" }}>
+      <div style={{ flex: "1 1 0%", minHeight: "100%", display: "flex", flexDirection: "column" }}>
+        <div style={{ height: 1400, flexShrink: 0 }} aria-hidden="true" />
+        <BuilderEditablePreview definition={result.data} pageSlug="home" canvasFill
+          editor={{ selectedSectionId: null, onSelectSection() {}, onPatchSection() {}, onMoveFreeTextBlock() {} }}
+          placement={url ? { cancel: () => setUrl(""), place(id, drop) {
+            const plan = planMediaAssetApply({ url, kind: "image" }, { pageId: "home", selectedSectionId: id, drop,
+              sections: [{ id: "kd-home", page_id: "home", section_type: "kdirection-home", props }] });
+            if (plan.action !== "collage") throw new Error("Expected collage");
+            setPhotos(plan.photos);
+            setUrl("");
+          } } : undefined} />
+      </div>
+    </div> : <BuilderEditablePreview definition={result.data} pageSlug="home" canvasFill
       editor={{ selectedSectionId: null, onSelectSection() {}, onPatchSection() {}, onMoveFreeTextBlock() {} }}
       placement={url ? { cancel: () => setUrl(""), place(id, drop) {
         const plan = planMediaAssetApply({ url, kind: "image" }, { pageId: "home", selectedSectionId: id, drop,
@@ -28,7 +42,7 @@ function Fixture() {
         if (plan.action !== "collage") throw new Error("Expected collage");
         setPhotos(plan.photos);
         setUrl("");
-      } } : undefined} />
+      } } : undefined} />}
     <output data-testid="placed-photos">{JSON.stringify(photos)}</output>
   </>;
 }
