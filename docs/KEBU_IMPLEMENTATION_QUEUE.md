@@ -1,5 +1,11 @@
 # Kebu — authoritative implementation queue
 
+**January 2 D34 reconciliation.** Shells already in `8fef0383` were re-verified. Persistence and integrated regression passed after a table-contact walk fix. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. The existing engineering queue was not started. Production deployment stays frozen.
+
+**January 2 outdoor and building shells.** D34 and §5.1 require buildings and outdoor environments, and no record defers them outside D34. The schema now accepts `outdoor` and `building`. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. Production deployment stays frozen.
+
+**January 2 model collision and remaining D34.** Imported models now collide, and walk resolves every overlapping obstacle. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. Production deployment stays frozen.
+
 **Dec 26 recovery update.** The disjoint-history diagnosis below is superseded for the branches reconciled in 6d53254f. The nine first-parent commits after 79c87afe through ba8e5b48 are included via 213f3e27. Other parents include 2058bd32, d331b080, a30085da, 86ec8e9a and 1e0e14f9. Keep the integration candidate authoritative. Review the staged reconciliation before promoting it, then verify D18 and D22 authenticated reopen, D19 component parity and D46 full-editor persistence. The focused 229 tests passed with local PostgreSQL, PGlite and Chromium. Separate Studio import and touch checks passed. This does not certify hosted QA, live AI, complete migration replay or any flagship site.
 
 **Purpose:** one ordered list of every requirement batch the owner has submitted, in submission order, so nothing is lost, replaced, or indefinitely postponed. This is the queue; it is not itself a specification — each row links to the document that holds the actual requirements and to `docs/KEBU_COMPLETION_REGISTRY.md` for implementation evidence.

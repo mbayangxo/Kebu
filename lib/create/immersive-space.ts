@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { easeProgress, normalizeEasing } from "@/lib/create/motion-core";
 import { interactivityFieldsSchema, lintInteractivity, pruneInteractivity, SCREEN_OBJECT_TYPES, type Interactivity } from "./space-interactions";
-import { ANNEX_WALLS, annexWallSpan, clampConnectedMove, type SpaceAnnex } from "./space-rooms";
+import { ANNEX_WALLS, annexWallSpan, clampBuildingMove, clampConnectedMove, type SpaceAnnex } from "./space-rooms";
 
 export type { SpaceAnnex };
 
@@ -499,7 +499,7 @@ const immersiveSpaceCoreObject = z.object({
   version: z.literal(1),
   name: z.string().min(1).max(80),
   shell: z.object({
-    kind: z.enum(["fuselage", "box"]),
+    kind: z.enum(["fuselage", "box", "building", "outdoor"]),
     length: z.number().min(3).max(40),
     width: z.number().min(2).max(30),
     height: z.number().min(1.8).max(8),
@@ -693,7 +693,12 @@ function validateSpaceCore(space: ImmersiveSpaceCore): { ok: true } | { ok: fals
     }
   }
   const annexes = space.annexes ?? [];
-  if (annexes.length && space.shell.kind !== "box") return { ok: false, error: "annexes: adjoining rooms need a box-shaped space" };
+  if (annexes.length && space.shell.kind !== "box" && space.shell.kind !== "building") {
+    return { ok: false, error: "annexes: adjoining rooms need a box or a building" };
+  }
+  if (space.shell.kind === "building" && annexes.some((annex) => annex.attach === "north")) {
+    return { ok: false, error: "annexes: a building's front wall is the door outside, not an adjoining room" };
+  }
   if (new Set(annexes.map((a) => a.id)).size !== annexes.length) return { ok: false, error: "annexes: ids must be unique" };
   if (new Set(annexes.map((a) => a.attach)).size !== annexes.length) return { ok: false, error: "annexes: only one adjoining room per wall" };
   for (const annex of annexes) {
@@ -830,9 +835,16 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
  *      its own `size ?? [2, 0.5, 0.4]` fallback for both the visible mesh
  *      and here, so the two always agree.
  *
+ *   3. An imported `"model"`. The renderer (`immersive-space-three.ts`)
+ *      floor-anchors the loaded mesh and scales it by `scale` (default 1).
+ *      `collidableObstaclesOf` uses that measured footprint when the caller
+ *      supplies it, keyed by `modelUrl`. Until the mesh has loaded, or if
+ *      it fails to load, the renderer draws a 0.4m placeholder box and this
+ *      function uses that same box — never the unused author `size`, which
+ *      the renderer ignores for models.
+ *
  * Deliberately still out of scope, named rather than silently assumed
- * solid: `"model"` imports (real footprint only three.js computes),
- * `"plane"`/`"arch"` (no well-defined solid shape), and the remaining
+ * solid: `"plane"`/`"arch"` (no well-defined solid shape), and the remaining
  * built-in fixtures that are either not real floor obstacles at a
  * visitor's height (`"window"`, `"door"`, `"pendant"` hangs near the
  * ceiling, `"phone"`/`"laptop"` sit on a table rather than the floor) or
@@ -848,6 +860,11 @@ export function clampToShell(position: Vec3, shell: { length: number; width: num
  * before either piece shipped.
  */
 export type SolidObstacle = { id: string; kind: "box" | "cylinder" | "sphere"; position: Vec3; rotationY: number; size: Vec3 };
+
+/** Measured model bounds from the loaded mesh, before the object's own `scale`. */
+export type ModelCollisionFootprint = { min: Vec3; max: Vec3 };
+
+const MODEL_PLACEHOLDER_SIZE: Vec3 = [0.4, 0.4, 0.4];
 
 /**
  * Real default footprints for built-in furniture fixtures with no author
@@ -878,7 +895,7 @@ const DEFAULT_FIXTURE_FOOTPRINT: Partial<Record<SpaceObject["type"], { kind: "bo
 };
 
 /** Real collidable obstacles for a space: the real, already-built object list (`expandSpace` — procedural furniture plus custom objects), filtered to this module's documented collision scope (see `SolidObstacle`'s own doc comment for the two real sources and what's deliberately still excluded). */
-export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
+export function collidableObstaclesOf(space: ImmersiveSpace, modelFootprints: ReadonlyMap<string, ModelCollisionFootprint> = new Map()): SolidObstacle[] {
   const out: SolidObstacle[] = [];
   for (const o of expandSpace(space)) {
     if ((o.type === "box" || o.type === "cylinder" || o.type === "sphere") && o.size) {
@@ -887,6 +904,19 @@ export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
     }
     if (o.type === "shelf") {
       out.push({ id: o.id, kind: "box", position: o.position, rotationY: o.rotationY, size: o.size ?? [2, 0.5, 0.4] });
+      continue;
+    }
+    if (o.type === "model") {
+      const scale = Number.isFinite(o.scale) && (o.scale ?? 0) > 0 ? o.scale! : 1;
+      const measured = o.modelUrl ? modelFootprints.get(o.modelUrl) : undefined;
+      const size: Vec3 = measured
+        ? [
+            Math.max(0.04, (measured.max[0] - measured.min[0]) * scale),
+            Math.max(0.04, (measured.max[1] - measured.min[1]) * scale),
+            Math.max(0.04, (measured.max[2] - measured.min[2]) * scale),
+          ]
+        : MODEL_PLACEHOLDER_SIZE;
+      out.push({ id: o.id, kind: "box", position: o.position, rotationY: o.rotationY, size });
       continue;
     }
     const builtin = DEFAULT_FIXTURE_FOOTPRINT[o.type];
@@ -910,6 +940,9 @@ export function collidableObstaclesOf(space: ImmersiveSpace): SolidObstacle[] {
  * world-axis-aligned footprint; `cylinder`/`sphere` are rotationally
  * symmetric around Y and need no such transform.
  */
+/** Contact rounding: a resolved pose can land a few ulps inside the documented clearance and must not count as still overlapping. */
+const CONTACT_EPS = 1e-6;
+
 function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): [number, number] | null {
   const dx = position[0] - obstacle.position[0];
   const dz = position[2] - obstacle.position[2];
@@ -917,7 +950,7 @@ function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): 
     const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
     const minDist = obstacleRadius + radius;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0 && dist < minDist) {
+    if (dist > 0 && dist < minDist - CONTACT_EPS) {
       const push = minDist - dist;
       return [(dx / dist) * push, (dz / dist) * push];
     }
@@ -933,7 +966,7 @@ function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): 
   const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
   const insideX = localX - clampedX, insideZ = localZ - clampedZ;
   const insideDist = Math.hypot(insideX, insideZ);
-  if (insideDist >= radius) return null;
+  if (insideDist >= radius - CONTACT_EPS) return null;
   let normX: number, normZ: number, push: number;
   if (insideDist > 1e-6) {
     normX = insideX / insideDist;
@@ -964,20 +997,42 @@ const NO_EXEMPTIONS: ReadonlySet<string> = new Set();
  * already inside a real obstacle is handled correctly by construction for
  * ANY future preset or user-authored room, not by hand-checking this
  * preset's own coordinates. Resolves at most ONE non-exempt obstacle per
- * call, deliberately — a visitor wedged between two obstacles at once (a
- * gap narrower than `radius * 2`) is a real authoring concern for whoever
- * placed the furniture that close together, not something to paper over by
- * resolving several pushes in one frame, which can make a tight gap
- * oscillate rather than simply (and correctly) block entry.
+ * call used to leave a second overlap unresolved, so a visitor could clip
+ * between two obstacles closer together than twice the visitor radius.
+ * This now pushes out of every non-exempt overlap, repeating until the
+ * position is clear or a short pass limit is reached. Walk and fly then
+ * refuse a step that is still overlapping, so a gap too narrow to enter
+ * blocks instead of oscillating the visitor through it.
  */
 export function resolveObjectCollision(position: Vec3, obstacles: SolidObstacle[], radius = 0.35, exempt: ReadonlySet<string> = NO_EXEMPTIONS): Vec3 {
+  let current = position;
+  for (let pass = 0; pass < 8; pass++) {
+    let pushed = false;
+    for (const obstacle of obstacles) {
+      if (exempt.has(obstacle.id)) continue;
+      const push = obstaclePush(current, obstacle, radius);
+      if (!push) continue;
+      current = [current[0] + push[0], current[1], current[2] + push[1]];
+      pushed = true;
+    }
+    if (!pushed) return current;
+  }
+  return current;
+}
+
+/** True when `position` still overlaps a non-exempt obstacle. */
+export function overlapsCollidableObstacle(position: Vec3, obstacles: SolidObstacle[], radius = 0.35, exempt: ReadonlySet<string> = NO_EXEMPTIONS): boolean {
   for (const obstacle of obstacles) {
     if (exempt.has(obstacle.id)) continue;
-    const push = obstaclePush(position, obstacle, radius);
-    if (!push) continue;
-    return [position[0] + push[0], position[1], position[2] + push[1]];
+    if (obstaclePush(position, obstacle, radius)) return true;
   }
-  return position;
+  return false;
+}
+
+function settleCollisionMove(from: Vec3, proposed: Vec3, obstacles: SolidObstacle[], exempt: ReadonlySet<string>): Vec3 {
+  const resolved = resolveObjectCollision(proposed, obstacles, undefined, exempt);
+  if (overlapsCollidableObstacle(resolved, obstacles, undefined, exempt) && !overlapsCollidableObstacle(from, obstacles, undefined, exempt)) return from;
+  return resolved;
 }
 
 /**
@@ -1043,7 +1098,7 @@ export function updateSpawnExemptions(position: Vec3, obstacles: SolidObstacle[]
  * `initialSpawnExemptions`'s own doc comment — carries real obstacle ids
  * this call must never push against, however deep the overlap.
  */
-export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 1.6, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
+export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number; kind?: string }, speed = 1.6, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dz = pose.target[2] - pz;
   const flat = Math.hypot(dx, dz) || 1;
@@ -1057,8 +1112,8 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
   const distance = speed * Math.max(0, dtSeconds);
   const next = [px + moveX * distance, py, pz + moveZ * distance] as Vec3;
   const from: Vec3 = [px, py, pz];
-  const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
+  const shellClamped = shell.kind === "building" ? clampBuildingMove(from, next, shell, annexes) : annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
+  const nextPosition = obstacles.length ? settleCollisionMove(from, shellClamped, obstacles, exempt) : shellClamped;
   const delta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + delta[0], pose.target[1] + delta[1], pose.target[2] + delta[2]] };
 }
@@ -1070,7 +1125,7 @@ export function advanceWalkCamera(pose: CameraPose, input: FreeNavigationInput, 
  * room's own shell, then (when `obstacles` is given) pushed back out of any
  * real furniture — see `advanceWalkCamera`'s own doc comment, `exempt` included.
  */
-export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number }, speed = 2.2, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
+export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, dtSeconds: number, shell: { length: number; width: number; height: number; kind?: string }, speed = 2.2, obstacles: SolidObstacle[] = [], exempt: ReadonlySet<string> = NO_EXEMPTIONS, annexes: readonly SpaceAnnex[] = []): CameraPose {
   const [px, py, pz] = pose.position;
   const dx = pose.target[0] - px, dy = pose.target[1] - py, dz = pose.target[2] - pz;
   const dist3 = Math.hypot(dx, dy, dz) || 1;
@@ -1085,8 +1140,8 @@ export function advanceFlyCamera(pose: CameraPose, input: FreeNavigationInput, d
   ];
   const next: Vec3 = [px + delta[0], py + delta[1], pz + delta[2]];
   const from: Vec3 = [px, py, pz];
-  const shellClamped = annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
-  const nextPosition = obstacles.length ? resolveObjectCollision(shellClamped, obstacles, undefined, exempt) : shellClamped;
+  const shellClamped = shell.kind === "building" ? clampBuildingMove(from, next, shell, annexes) : annexes.length ? clampConnectedMove(from, next, shell, annexes) : clampToShell(next, shell);
+  const nextPosition = obstacles.length ? settleCollisionMove(from, shellClamped, obstacles, exempt) : shellClamped;
   const actualDelta: Vec3 = [nextPosition[0] - px, nextPosition[1] - py, nextPosition[2] - pz];
   return { ...pose, position: nextPosition, target: [pose.target[0] + actualDelta[0], pose.target[1] + actualDelta[1], pose.target[2] + actualDelta[2]] };
 }
@@ -1343,7 +1398,63 @@ export function mediaGallery(): ImmersiveSpace {
   };
 }
 
-export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom, gallery: mediaGallery } as const;
+/** Open ground with sky, no walls. A visitor can walk the plot and fly up to the shell height. */
+export function courtyardPlot(): ImmersiveSpace {
+  return {
+    version: 1,
+    name: "Courtyard",
+    shell: { kind: "outdoor", length: 24, width: 18, height: 8 },
+    materials: {
+      shell: { color: "#d7c4a3", roughness: 0.9, metalness: 0, pattern: "none" },
+      trim: { color: "#6b5a45", roughness: 0.7, metalness: 0, pattern: "none" },
+      floor: { color: "#c4b49a", roughness: 0.85, metalness: 0, pattern: "none" },
+      upholstery: { color: "#3f5c4a", roughness: 0.7, metalness: 0, pattern: "none" },
+      accent: { color: "#efe6d6", roughness: 0.8, metalness: 0, pattern: "none" },
+      wood: { color: "#6a4630", roughness: 0.45, metalness: 0, pattern: "grain" },
+      metal: { color: "#c8c2b6", roughness: 0.3, metalness: 0.8, pattern: "none" },
+      light: { color: "#ffe2b0", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 0.2, daylight: 1.4, exposure: 1.05 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "bench", type: "box", position: [4.2, 0, -2], rotationY: 0, size: [2.2, 0.45, 0.5], material: "wood", label: "Bench" },
+    ],
+    stops: [
+      { id: "yard", title: "Courtyard", heading: "Outside", body: "Walk the open ground. There are no walls.", camera: { position: [0, 1.6, 6], target: [0, 1.4, -4], fov: 58 } },
+    ],
+  };
+}
+
+/** A small building with a front door onto an outdoor apron. */
+export function smallBuilding(): ImmersiveSpace {
+  return {
+    version: 1,
+    name: "Small building",
+    shell: { kind: "building", length: 10, width: 8, height: 3.4 },
+    materials: {
+      shell: { color: "#e4d3bc", roughness: 0.82, metalness: 0, pattern: "panel" },
+      trim: { color: "#3d4a40", roughness: 0.55, metalness: 0, pattern: "none" },
+      floor: { color: "#b7a48c", roughness: 0.65, metalness: 0, pattern: "terrazzo" },
+      upholstery: { color: "#8c4030", roughness: 0.6, metalness: 0, pattern: "none" },
+      accent: { color: "#f4efe6", roughness: 0.7, metalness: 0, pattern: "none" },
+      wood: { color: "#6b442c", roughness: 0.4, metalness: 0, pattern: "grain" },
+      metal: { color: "#d0cbc2", roughness: 0.25, metalness: 0.85, pattern: "none" },
+      light: { color: "#ffe6c2", roughness: 1, metalness: 0, pattern: "none" },
+    },
+    time: "day",
+    lighting: { interior: 1, daylight: 1.1, exposure: 1.05 },
+    layout: { kind: "room", tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false },
+    objects: [
+      { id: "table", type: "table", position: [2.6, 0, 0.4], rotationY: 0, label: "Table" },
+    ],
+    stops: [
+      { id: "inside", title: "Inside", heading: "The room", body: "The front door opens onto the courtyard.", camera: { position: [0, 1.6, 2.2], target: [0, 1.4, -6], fov: 55 } },
+    ],
+  };
+}
+
+export const SPACE_PRESETS = { aircraft: kdirectionAircraft, restaurant: restaurantRoom, screening: screeningRoom, gallery: mediaGallery, courtyard: courtyardPlot, building: smallBuilding } as const;
 
 /**
  * CSS matrix3d that maps a w×h element onto a projected quad (TL, TR, BR, BL

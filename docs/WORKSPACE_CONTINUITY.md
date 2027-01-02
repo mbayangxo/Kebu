@@ -1,5 +1,13 @@
 # Durable Kebu development checkpoints
 
+## January 2 — disposable runtime restart
+
+A Cloud VM is ephemeral. Do not depend on one machine's runtime directory, process ids, or previously minted JWT files. On a new Linux x86-64 machine, install the pinned runtime with `npm run local:setup` and a fresh writable `KEBU_LOCAL_RUNTIME_DIR`. Bubblewrap and `/nix` must be available. Create a new private workdir, generate a new database password and JWT secret, and start Postgres, GoTrue, Storage, and PostgREST from that runtime. Apply `supabase/migrations`. Mint anon and service tokens locally and keep them out of git. Start Next and `localSupabaseGateway(true, true)`. Storage must keep a live parent process. Loopback ports: Postgres 55492, Auth 39001, REST 39002, Storage 39005, gateway 39003, Next 39004. Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. The full restart sequence is in `docs/KEBU_LOCAL_DEV_SETUP.md`.
+
+If the same VM is still running, the existing runtime directory and disposable workdir can be reused, but that is a convenience, not the recovery path.
+
+Model collision, multi-obstacle walk, outdoor and building shells, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. January 2 reconciliation re-verified those shells at `8fef0383`, re-ran persistence, and repaired a restaurant-table contact walk freeze. Production deployment stays frozen.
+
 ## January 1 — workspace health
 
 Run `npm run workspace:health` before large installs, builds, or full suites. Use `npm run workspace:health:clean-caches` only for reproducible `.next` and leftover test temps. Do not retire a worktree that has unique commits, uncommitted source, or no matching pushed branch. `npm run workspace:deps` reuses an existing `node_modules` instead of duplicating `npm ci`. Disk at the January 1 checkpoint: 34.07GB available, 93% used; seven worktrees preserved. Disk exhaustion is not permanently resolved. January 2: D34 characters/dialogue, adjoining rooms, published visitor walk/fly/orbit, and connected saved worlds are on the shared immersive-space engine. That work is checkpointed locally as `997a0005` and has not been pushed. January 2 permanent product requirements are recorded in the existing registers. Local Supabase remains blocked because Docker is not installed on this Mac. The owner then directed engineering onto remote Linux infrastructure and forbade installing Docker Desktop on this Mac. Checkpoint `997a0005` and uncommitted docs are preserved in `~/.kebu-preserve/997a0005/`. No persistent remote development host is currently reachable. Production deployment remains frozen.

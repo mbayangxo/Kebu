@@ -48,7 +48,7 @@ const MATERIAL_LABEL: Record<MaterialKey, string> = {
   shell: "Walls", trim: "Trim", floor: "Floor", upholstery: "Upholstery", accent: "Accent fabric",
   wood: "Wood", metal: "Metal", light: "Light colour",
 };
-const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard" };
+const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = { aircraft: "Private aircraft cabin", restaurant: "Restaurant dining room", screening: "Screening room with vintage TV", gallery: "Media gallery · cinema, phone, laptop, frames, billboard", courtyard: "Open courtyard", building: "Small building with a front courtyard" };
 
 /** Every easing curve the shared motion core offers for an object keyframe, plain-language labelled. */
 const EASING_LABEL: Record<ObjectKeyframe["easing"], string> = {
@@ -317,6 +317,25 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
         </select>
       </label>
       <label className="block">Name<input className={field} aria-label="Space name" maxLength={80} value={space.name} onChange={(e) => commit({ ...space, name: e.target.value || " " })} /></label>
+      <label className="block">Environment
+        <select className={field} aria-label="Environment" value={space.shell.kind} onChange={(e) => {
+          const kind = e.target.value as ImmersiveSpace["shell"]["kind"];
+          const annexes = kind === "building"
+            ? (space.annexes ?? []).filter((annex) => annex.attach !== "north")
+            : kind === "box" ? space.annexes : undefined;
+          const layout = kind === "fuselage"
+            ? (space.layout.kind === "aircraft" ? space.layout : { kind: "aircraft" as const, rows: 2, rowPitch: 1.4, windowsPerSide: 4, facing: "aft" as const, consoles: true, door: true })
+            : (space.layout.kind === "room" ? space.layout : { kind: "room" as const, tableRows: 0, tableCols: 0, chairsPerTable: 0, pendants: false, windowsOnBackWall: 0, counter: false });
+          commit({ ...space, shell: { ...space.shell, kind }, layout, annexes: annexes?.length ? annexes : undefined });
+        }}>
+          <option value="box">Room</option>
+          <option value="building">Building</option>
+          <option value="outdoor">Outdoor</option>
+          <option value="fuselage">Aircraft cabin</option>
+        </select>
+      </label>
+      {space.shell.kind === "building" ? <p className="opacity-70">The front wall opens onto an outdoor courtyard. A visitor can walk out and come back in.</p> : null}
+      {space.shell.kind === "outdoor" ? <p className="opacity-70">Open ground with sky. Walk the plot. There are no walls.</p> : null}
 
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Layout</legend>
@@ -335,21 +354,21 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
           <label className="flex items-center gap-2"><input type="checkbox" checked={layout.pendants} onChange={(e) => setLayout({ pendants: e.target.checked })} />Pendant lights</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={layout.counter} onChange={(e) => setLayout({ counter: e.target.checked })} />Counter</label>
         </>}
-        {num("Length (m)", space.shell.length, 3, 40, 0.5, (length) => commit({ ...space, shell: { ...space.shell, length } }))}
-        {num("Width (m)", space.shell.width, 2, 30, 0.1, (width) => commit({ ...space, shell: { ...space.shell, width } }))}
+        {num(space.shell.kind === "outdoor" ? "Plot length (m)" : "Length (m)", space.shell.length, 3, 40, 0.5, (length) => commit({ ...space, shell: { ...space.shell, length } }))}
+        {num(space.shell.kind === "outdoor" ? "Plot width (m)" : "Width (m)", space.shell.width, 2, 30, 0.1, (width) => commit({ ...space, shell: { ...space.shell, width } }))}
       </fieldset>
 
-      {space.shell.kind === "box" ? (
+      {space.shell.kind === "box" || space.shell.kind === "building" ? (
       <fieldset className="space-y-2 rounded border p-2">
         <legend>Adjoining rooms</legend>
-        <p className="opacity-70">Add a connected room through a doorway. A visitor can walk from one room into the next.</p>
+        <p className="opacity-70">{space.shell.kind === "building" ? "Add a connected room on the back or a side wall. The front wall stays the door to the courtyard." : "Add a connected room through a doorway. A visitor can walk from one room into the next."}</p>
         {(space.annexes ?? []).map((annex, n) => {
           const set = (patch: Partial<SpaceAnnex>) => commit({ ...space, annexes: (space.annexes ?? []).map((a, k) => (k === n ? { ...a, ...patch } : a)) });
           return (
             <div key={annex.id} className="space-y-1 rounded border p-2">
               <label className="block">Name<input className={field} aria-label={`${annex.id} name`} maxLength={60} value={annex.name} onChange={(e) => set({ name: e.target.value || " " })} /></label>
               <label className="block">Wall<select className={field} aria-label={`${annex.id} wall`} value={annex.attach} onChange={(e) => set({ attach: e.target.value as SpaceAnnex["attach"] })}>
-                <option value="north">Front wall</option>
+                {space.shell.kind === "building" ? null : <option value="north">Front wall</option>}
                 <option value="south">Back wall</option>
                 <option value="west">Left wall</option>
                 <option value="east">Right wall</option>
@@ -372,7 +391,8 @@ export function ImmersiveSpaceInspector({ value, onChange, projectId, scope }: {
         <button type="button" className="rounded border px-2 py-1" disabled={(space.annexes ?? []).length >= 4} onClick={() => {
           const list = space.annexes ?? [];
           const used = new Set(list.map((a) => a.attach));
-          const wall = (["north", "south", "west", "east"] as const).find((w) => !used.has(w));
+          const walls: SpaceAnnex["attach"][] = space.shell.kind === "building" ? ["south", "west", "east"] : ["north", "south", "west", "east"];
+          const wall = walls.find((w) => !used.has(w));
           if (!wall) return;
           let k = list.length + 1;
           while (list.some((a) => a.id === `room-${k}`) || space.objects.some((o) => o.id === `room-${k}`) || (space.characters ?? []).some((c) => c.id === `room-${k}`)) k++;

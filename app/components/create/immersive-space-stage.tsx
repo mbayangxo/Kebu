@@ -16,6 +16,7 @@ import {
   type CameraPose,
   type FreeNavigationInput,
   type ImmersiveSpace,
+  type ModelCollisionFootprint,
   type Vec3,
 } from "@/lib/create/immersive-space";
 import type { BuiltSpace } from "@/lib/create/immersive-space-three";
@@ -220,10 +221,27 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
   // an edit that changes `space.objects` without also changing `space.shell`/`space.stops`
   // (the loop's real re-subscribe triggers) is still picked up on the very next frame, not
   // silently stale until something else happens to re-run that effect.
+  const [modelFootprints, setModelFootprints] = useState<ReadonlyMap<string, ModelCollisionFootprint>>(() => new Map());
   // eslint-disable-next-line react-hooks/exhaustive-deps -- spaceKey is the real, already-established content-equality key for `space` throughout this component (see the identical pattern above).
-  const collidableObstacles = useMemo(() => collidableObstaclesOf(space), [spaceKey]);
+  const collidableObstacles = useMemo(() => collidableObstaclesOf(space, modelFootprints), [spaceKey, modelFootprints]);
   const collidableObstaclesRef = useRef(collidableObstacles);
   collidableObstaclesRef.current = collidableObstacles;
+  const previousObstacles = useRef(collidableObstacles);
+  // A model that finishes loading can grow past the 0.4m placeholder and
+  // newly overlap a visitor who was already standing there. Exempt only
+  // that newly grown overlap, the same rule as spawn, so the visitor can
+  // walk clear instead of being trapped by the larger footprint.
+  useEffect(() => {
+    const before = previousObstacles.current;
+    previousObstacles.current = collidableObstacles;
+    const pose = state.current.pose;
+    if (!pose || (navigationMode !== "walk" && navigationMode !== "fly")) return;
+    const overlappedBefore = initialSpawnExemptions(pose.position, before);
+    const overlappedNow = initialSpawnExemptions(pose.position, collidableObstacles);
+    const fresh = [...overlappedNow].filter((id) => !overlappedBefore.has(id));
+    if (!fresh.length) return;
+    state.current.spawnExempt = new Set([...state.current.spawnExempt, ...fresh]);
+  }, [collidableObstacles, navigationMode]);
 
   // Build (and rebuild when the spec changes — Studio edits stream in here).
   useEffect(() => {
@@ -273,9 +291,11 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         // must not be silently invisible to whoever is debugging it.
         for (const w of built.warnings) console.warn("[immersive-space]", w);
         rt.built = built;
+        setModelFootprints(built.modelFootprints);
         rt.scene.add(built.root);
         rt.renderer.shadowMap.needsUpdate = true;
-        rt.scene.background = new THREE.Color(parsedSpace.time === "night" ? "#060b1c" : "#0b1430");
+        const openSky = parsedSpace.shell.kind === "outdoor" || parsedSpace.shell.kind === "building";
+        rt.scene.background = new THREE.Color(openSky ? (parsedSpace.time === "night" ? "#0b1224" : parsedSpace.time === "sunset" ? "#e7a27a" : "#8fb7d8") : parsedSpace.time === "night" ? "#060b1c" : "#0b1430");
         rt.scene.environmentIntensity = parsedSpace.time === "night" ? 0.3 : parsedSpace.time === "sunset" ? 0.7 : 1;
         rt.renderer.toneMappingExposure = parsedSpace.lighting.exposure * (parsedSpace.time === "night" ? 0.72 : parsedSpace.time === "sunset" ? 0.92 : 1);
         runtime.current = rt;
@@ -728,6 +748,7 @@ async function renderStillImpl(req: StillRequest): Promise<StillResult | null> {
       ref={host}
       className="kebu-space-stage"
       data-ready={ready ? "true" : "false"}
+      data-shell={space.shell.kind}
       data-testid="space-stage"
       onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }}
       onPointerMove={move}

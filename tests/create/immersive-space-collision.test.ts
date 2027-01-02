@@ -4,7 +4,9 @@ import {
   advanceWalkCamera,
   collidableObstaclesOf,
   initialSpawnExemptions,
+  overlapsCollidableObstacle,
   resolveObjectCollision,
+  restaurantRoom,
   updateSpawnExemptions,
   type CameraPose,
   type ImmersiveSpace,
@@ -63,7 +65,7 @@ describe("collidableObstaclesOf — the real, documented collision scope (box/cy
     expect(obstacles.find((o) => o.kind === "box")?.size).toEqual([1, 1, 1]);
   });
 
-  it("excludes types with no well-defined floor footprint even with a size present (model, plane, arch — and wall-mounted/ceiling fixtures this module's height-agnostic math would get wrong)", () => {
+  it("excludes types with no well-defined floor footprint even with a size present (plane, arch — and wall-mounted/ceiling fixtures this module's height-agnostic math would get wrong)", () => {
     const space: ImmersiveSpace = {
       ...baseSpace,
       objects: [
@@ -72,10 +74,25 @@ describe("collidableObstaclesOf — the real, documented collision scope (box/cy
         { id: "art", type: "frame", position: [0, 0, 0], rotationY: 0, size: [0.8, 1, 0.04] },
         { id: "sign", type: "billboard", position: [1, 0, 1], rotationY: 0, size: [3, 1.7, 0.2] },
         { id: "light", type: "pendant", position: [2, 0, 2], rotationY: 0 },
-        { id: "vehicle", type: "model", position: [3, 0, 3], rotationY: 0, modelUrl: "https://example.com/x.glb" },
       ],
     };
     expect(collidableObstaclesOf(space)).toEqual([]);
+  });
+
+  it("gives an unloaded imported model the same 0.4m placeholder the renderer draws, and the measured footprint times scale once the mesh is known", () => {
+    const space: ImmersiveSpace = {
+      ...baseSpace,
+      objects: [
+        { id: "vehicle", type: "model", position: [3, 0, 3], rotationY: 0, modelUrl: "https://example.com/x.glb", scale: 2, size: [9, 9, 9] },
+      ],
+    };
+    expect(collidableObstaclesOf(space)).toEqual([
+      { id: "vehicle", kind: "box", position: [3, 0, 3], rotationY: 0, size: [0.4, 0.4, 0.4] },
+    ]);
+    const footprints = new Map([["https://example.com/x.glb", { min: [-1, 0, -0.5] as [number, number, number], max: [1, 2, 0.5] as [number, number, number] }]]);
+    expect(collidableObstaclesOf(space, footprints)).toEqual([
+      { id: "vehicle", kind: "box", position: [3, 0, 3], rotationY: 0, size: [4, 4, 2] },
+    ]);
   });
 
   it("includes the room's own real procedural furniture (expandSpace), not just custom objects — the real built-in table/chair fixtures get their own real default footprint even though they carry no author `size`", () => {
@@ -302,12 +319,20 @@ describe("resolveObjectCollision — cylinder/sphere obstacles", () => {
   });
 });
 
-describe("resolveObjectCollision — multiple obstacles and the one-resolution-per-call contract", () => {
+describe("resolveObjectCollision — multiple obstacles", () => {
   it("resolves against whichever obstacle the visitor is actually inside, leaving a non-colliding position alone", () => {
     const near: SolidObstacle = { id: "near", kind: "box", position: [0, 0, 0], rotationY: 0, size: [1, 2, 1] };
     const far: SolidObstacle = { id: "far", kind: "box", position: [20, 0, 20], rotationY: 0, size: [1, 2, 1] };
     const result = resolveObjectCollision([0.6, 1, 0], [far, near], 0.35);
     expect(result[0]).toBeCloseTo(0.85, 4); // resolved against `near`, the one actually overlapped
+  });
+
+  it("pushes out of every overlapping obstacle in one call", () => {
+    const left: SolidObstacle = { id: "left", kind: "box", position: [-0.4, 0, 0], rotationY: 0, size: [1, 2, 2] };
+    const right: SolidObstacle = { id: "right", kind: "box", position: [0.4, 0, 0], rotationY: 0, size: [1, 2, 2] };
+    const result = resolveObjectCollision([0, 1, 0], [left, right], 0.35);
+    expect(overlapsCollidableObstacle(result, [left, right], 0.35)).toBe(false);
+    expect(result).not.toEqual([0, 1, 0]);
   });
 
   it("is a true no-op (identity) when no obstacle is overlapped at all", () => {
@@ -324,6 +349,31 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
     const withDefault = advanceWalkCamera(pose, { ...zero, forward: 1 }, 1, openShell, 1.6);
     const withEmpty = advanceWalkCamera(pose, { ...zero, forward: 1 }, 1, openShell, 1.6, []);
     expect(withDefault).toEqual(withEmpty);
+  });
+
+  it("walking cannot clip through a gap narrower than the visitor", () => {
+    const left: SolidObstacle = { id: "left", kind: "box", position: [-0.6, 0, 0], rotationY: 0, size: [1, 2, 1] };
+    const right: SolidObstacle = { id: "right", kind: "box", position: [0.6, 0, 0], rotationY: 0, size: [1, 2, 1] };
+    // Inner faces at x=-0.1 and x=0.1: a 0.2m gap, narrower than 2 * 0.35.
+    let pose = facingPose([0, 1, -2], [0, 1, 1]);
+    for (let i = 0; i < 40; i++) pose = advanceWalkCamera(pose, { ...zero, forward: 1 }, 0.1, openShell, 1.6, [left, right]);
+    expect(pose.position[2]).toBeLessThan(-0.5);
+  });
+
+  it("walking passes through a gap wider than the visitor", () => {
+    const left: SolidObstacle = { id: "left", kind: "box", position: [-1.3, 0, 0], rotationY: 0, size: [1, 2, 1] };
+    const right: SolidObstacle = { id: "right", kind: "box", position: [1.3, 0, 0], rotationY: 0, size: [1, 2, 1] };
+    let pose = facingPose([0, 1, -2], [0, 1, 1]);
+    for (let i = 0; i < 40; i++) pose = advanceWalkCamera(pose, { ...zero, forward: 1 }, 0.1, openShell, 1.6, [left, right]);
+    expect(pose.position[2]).toBeGreaterThan(0.6);
+  });
+
+  it("walking stops at an imported model instead of passing through it", () => {
+    const model: SolidObstacle = { id: "vehicle", kind: "box", position: [0, 0, 3], rotationY: 0, size: [2, 1.5, 2] };
+    let pose = facingPose([0, 1, 0], [0, 1, 1]);
+    for (let i = 0; i < 50; i++) pose = advanceWalkCamera(pose, { ...zero, forward: 1 }, 0.1, openShell, 1.6, [model]);
+    expect(pose.position[2]).toBeLessThanOrEqual(1.65 + 1e-6);
+    expect(pose.position[2]).toBeGreaterThan(1.0);
   });
 
   it("walking stops at a real obstacle instead of passing through it", () => {
@@ -344,6 +394,22 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
     let current = pose;
     for (let i = 0; i < 50; i++) current = advanceFlyCamera(current, { ...zero, forward: 1 }, 0.1, openShell, 2.2, [box]);
     expect(current.position[2]).toBeLessThanOrEqual(1.65 + 1e-6);
+  });
+
+  it("restaurant stop-0 can walk the last centimetres up to the dining table", () => {
+    const space = restaurantRoom();
+    const obstacles = collidableObstaclesOf(space);
+    const start = space.stops[0]!.camera;
+    let pose: CameraPose = { position: [...start.position] as [number, number, number], target: [...start.target] as [number, number, number], fov: start.fov };
+    let exempt = initialSpawnExemptions(pose.position, obstacles);
+    const beforeZ = pose.position[2];
+    for (let i = 0; i < 20; i++) {
+      pose = advanceWalkCamera(pose, { ...zero, forward: 1 }, 0.05, space.shell, 1.6, obstacles, exempt, space.annexes ?? []);
+      exempt = updateSpawnExemptions(pose.position, obstacles, exempt);
+    }
+    expect(beforeZ - pose.position[2]).toBeGreaterThan(0.01);
+    expect(beforeZ - pose.position[2]).toBeLessThan(0.15);
+    expect(pose.position[2]).toBeGreaterThan(5.34);
   });
 
   it("walking around an obstacle (strafing past it) is never blocked once genuinely clear of it", () => {

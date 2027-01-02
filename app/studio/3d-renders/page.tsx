@@ -25,6 +25,8 @@ const PRESET_LABEL: Record<keyof typeof SPACE_PRESETS, string> = {
   restaurant: "Restaurant dining room",
   screening: "Screening room with vintage TV",
   gallery: "Media gallery",
+  courtyard: "Open courtyard",
+  building: "Small building with a front courtyard",
 };
 
 const fieldStyle = { borderColor: KEBU.borders.default };

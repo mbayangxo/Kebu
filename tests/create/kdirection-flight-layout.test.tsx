@@ -78,6 +78,16 @@ describe("K-Direction's real live home — the Airlines/KD001/boarding-pass/cabi
     expect(result.ok).toBe(true);
   });
 
+  it("the schema keeps an optional saved cabin space on the flight object", () => {
+    const space = { version: 1, name: "Saved cabin" };
+    const result = websiteWithKdHome({ ...defaultKdirectionFlightHomeProps(), flight: { ...defaultKdirectionFlightHomeProps().flight, space } });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const home = result.data.pages[0]!.sections[0]!.props as { flight: { space?: unknown } };
+      expect(home.flight.space).toEqual(space);
+    }
+  });
+
   it("the schema still accepts an ordinary classic project unchanged (no regression for existing K-Direction projects)", () => {
     const result = websiteWithKdHome(defaultKdirectionHomeProps());
     expect(result.ok).toBe(true);

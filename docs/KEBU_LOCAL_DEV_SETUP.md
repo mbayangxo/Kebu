@@ -263,6 +263,25 @@ This is the acceptance bar this doc is held to: a later session (Claude or Codex
 this repository checked out, with Docker and the Supabase CLI installed, can reach the same
 result by running the commands above — not by rediscovering any of the gotchas above by hand.
 
+## Approved disposable runtime without Docker
+
+This path does not use Docker and does not depend on any one VM staying alive. On a Linux x86-64 machine with Node, Python, Bubblewrap user namespaces, and `/nix`:
+
+1. Check out the branch and set `KEBU_LOCAL_RUNTIME_DIR` to a writable cache with several GiB free. A new machine starts with an empty cache.
+2. Run `npm run local:setup`. That installs the pinned PostgreSQL, GoTrue, PostgREST, Storage, Chromium, and offline models into `KEBU_LOCAL_RUNTIME_DIR`.
+3. Create a private workdir outside the checkout. Generate a new database password and a new JWT secret there. Do not reuse secrets from a previous VM, and do not commit them.
+4. Initialise Postgres with `$KEBU_LOCAL_RUNTIME_DIR/bin/initdb` and start it on `127.0.0.1:55492` with `$KEBU_LOCAL_RUNTIME_DIR/bin/pg_ctl`.
+5. Start GoTrue from `$KEBU_LOCAL_RUNTIME_DIR/auth` on port 39001, with the database URL and the new JWT secret.
+6. Start Storage with `$KEBU_LOCAL_RUNTIME_DIR/bin/storage` on port 39005, file backend, same JWT secret. Keep that parent process alive. If the parent exits, Storage stops even when Postgres and Auth are still up.
+7. Apply every `supabase/migrations/*.sql` file in timestamp order, plus the Realtime schema files under `$KEBU_LOCAL_RUNTIME_DIR/realtime`.
+8. Start `$KEBU_LOCAL_RUNTIME_DIR/postgrest/postgrest` on port 39002 as the `authenticator` role.
+9. Mint local anon and service-role JWTs from the disposable secret. Point Next at `http://127.0.0.1:39003` and listen on port 39004. Start the gateway with `localSupabaseGateway(true, true)` from `scripts/room-browser-local.mjs`.
+10. Confirm Auth `/health`, Storage `/status`, the gateway `/login`, and Next `/login` on those loopback ports.
+
+Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. This path does not replace the Docker `setup-local-dev` instructions above.
+
+Outdoor and building browser proof uses the same Next server: `KEBU_E2E_BASE_URL=http://localhost:39004 npx playwright test --config=playwright.local.config.ts tests/create/space-grounds-browser.local.spec.ts`. Use `localhost`, not `127.0.0.1`. Flagship cabin and screening-room gates use the same base URL. If those fixtures are checked while the Next server is busy, the 5-second served check can skip the suite; re-run them alone.
+
 ## What is still genuinely manual / not covered by `setup-local-dev.mjs`
 
 - Installing Docker, the Supabase CLI, Playwright's browsers, and (for `.db.test.ts` files) a

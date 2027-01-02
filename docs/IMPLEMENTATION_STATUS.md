@@ -1,5 +1,43 @@
 # Kebu — Implementation Status
 
+## January 2 — D34 reconciliation, persistence re-check, and table-contact walk
+
+HEAD on `work/kebu-persistence-d34` was `8fef0383`. That commit already contains outdoor and building shells: schema kinds `outdoor` and `building`, courtyard and small-building presets, renderer, physics, inspector, `/qa/space-grounds`, and the grounds tests. Those shells were not reimplemented.
+
+Conflicting reports were re-run against that commit on the local disposable stack. Grounds browser 4/4 and adjoining-room browser 3/3 passed. Authenticated layout-scale and D34 save/reload, a fresh session, and cross-customer isolation passed again. Project `664fd8cf-da88-4cd3-8f81-4f5a927d8b78`. Outdoor and building shells also saved and reloaded in a fresh session on project `2a712397-4e22-4e87-b37f-31de53d7b240`.
+
+Integrated regression then found a real walk freeze: `restaurantRoom()` stop 0 sits 0.05 m short of its dining table. A resolved contact pose could land a few ulps inside the 0.85 m clearance, so the next overlap check refused the step and the visitor stayed put. Contact tests now treat that rounding as clear. The restaurant walk unit case and free-navigation browser 4/4 passed after the fix.
+
+Re-verified after the fix: D34 local browser suites 32/32, cabin 12/12, television room 5/5, flight home 3/3. Local `npm run ci`: typecheck, lint 0 errors / 442 warnings, 10097 tests passed, 413 skipped, production build exit 0. Paid JOKO ticketing stays in the deferred ledger and was not started. The registration CI repair stays on its own branch. Production deployment stays frozen. The disposable stack was left running.
+
+## January 2 — Outdoor and building shells
+
+Ledger D34 and `docs/product/KEBU-UNIVERSAL-INTERACTIVE-EXPERIENCE-ENGINE.md` §5.1 require rooms, buildings, outdoor environments, and connected worlds. No record treats the outdoor or building shell as later work outside D34. The immersive-space schema now accepts `outdoor` and `building` in addition to `fuselage` and `box`. An outdoor space is open ground under sky, bounded by the plot. A building keeps enclosed rooms, opens the front wall onto an outdoor apron, and can still join adjoining rooms on the other walls. Older fuselage and box spaces still parse. The inspector can switch environment and start from the courtyard or small-building presets.
+
+`/qa/space-grounds` 4/4 in Chromium: outdoor walk reached the plot edge and stopped, a building visitor walked out the front door and back, a visitor beside the door stayed inside, and published courtyard Walk moved while Text view kept the chapter. Unit tests for the new shells and physics passed. Cabin 3D day/sunset/night rebuild still passed. Adjoining-room browser tests 3/3. `tsc --noEmit` 0 errors.
+
+Paid JOKO ticketing was not started. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+
+## January 2 — Model collision and multi-obstacle walk
+
+Imported models now block walk and fly. Until a mesh loads, collision uses the same 0.4 m placeholder the renderer draws. After load, collision uses the measured footprint times the object's scale. One collision call resolves every overlapping obstacle. A step that would still clip through a gap narrower than the visitor is refused. `/qa/space-model-collision` stopped a visitor before the imported model's centre. Collision unit tests 34/34. Furniture collision browser 3/3. Walk/fly browser 3/3. `tsc --noEmit` 0 errors.
+
+Paid JOKO ticketing was not started. Complimentary registration stays the unpaid path. A live JOKO charge or a new subscription was not authorized. Production deployment stays frozen.
+
+Restart of the disposable stack does not depend on this VM remaining alive. A later Linux x86-64 machine runs `npm run local:setup` into a fresh `KEBU_LOCAL_RUNTIME_DIR`, creates a new disposable workdir, generates new local secrets, and starts Postgres, GoTrue, Storage, PostgREST, Next, and the local gateway on the documented loopback ports. Those steps are in `docs/KEBU_LOCAL_DEV_SETUP.md`.
+
+## January 2 — Authenticated persistence, annex physics, and flagship integration
+
+The approved Linux disposable runtime remained at `KEBU_LOCAL_RUNTIME_DIR=/home/ubuntu/.kebu-local-runtime`, with Bubblewrap and an empty `/nix`. Auth, PostgREST, Storage, and Postgres stayed on the disposable loopback stack. Production Supabase was not used. Restart on this VM still needs that runtime directory, Bubblewrap, `/nix`, the disposable database and local JWT files, a live Storage parent process, Next, and the local gateway. Those secrets stay outside the repository. Cloud VMs remain ephemeral.
+
+Authenticated persistence ran on that local stack only. Customer A signed up, saved grid/spacing/typography tokens, reloaded, signed in again, and still saw the saved tokens. The same project saved a D34 immersive space through the operations path. Customer B received 404 on the owner project, and owner data was unchanged. Project `6d03139d-b886-4170-815d-a76963a3f21f`, space section `609f2160-0a9b-4be3-8d34-c636d43b885f`.
+
+Annex physics now uses connected rooms. `buildPhysicsWorld` keeps the old infinite main-shell planes when a space has no annexes. With annexes it builds finite walls, doorway gaps, and each annex floor-to-ceiling box. Unit tests: annex settle, far-wall stop, doorway pass, and solid-wall block, plus the earlier single-room physics tests, 12/12. `/qa/space-rooms` 3/3 on the already-running Next server.
+
+K-Direction’s cabin and NDAOAN’s screening room now share the same Walk/Fly/Orbit controls as `SpaceSection`. Default remains chapter navigation. Cabin chrome, boarding pass, Lite view, television channels, power, and reservation stay in place. The flight home can carry an optional saved cabin `space`. `e2e-kd-cabin` 12/12, `e2e-television-room` 5/5, flight-home 3/3. Walk/Fly/Orbit opened on both flagship fixtures, then Chapters returned. `/qa/space-walk` 3/3, `/qa/space-orbit` 3/3, `/qa/space-worlds` 2/2. `tsc --noEmit` 0 errors. Targeted unit tests 71/71. ESLint on the touched files: 0 errors.
+
+Model collision and multi-obstacle resolution are recorded above. D34 stays open for paid JOKO ticketing, which was not attempted. The outdoor and building shells are recorded above. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+
 ## January 2 — Checkpoint, requirement reconciliation, and local Supabase restore
 
 Current work was checkpointed locally as `997a0005` on `work/kebu-final-cursor-jan1`. The commit was not pushed. Production deployment stays frozen. No hosted writes.

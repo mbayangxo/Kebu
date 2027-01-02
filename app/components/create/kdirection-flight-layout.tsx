@@ -40,6 +40,8 @@ export type KdirectionFlightProps = {
   footerTagline: string;
   footerLinkLabel: string;
   footerLinkHref: string;
+  /** Optional saved immersive-space document for the cabin. Invalid or missing values keep the default KD001 aircraft. */
+  space?: unknown;
 };
 
 type KdEditor = {
@@ -221,7 +223,7 @@ export function KdirectionFlightLayout({
               />
             </i>
           </h1>
-          <Cabin />
+          <Cabin space={props.space} />
         </section>
         <section id="ticket">
           <small>

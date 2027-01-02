@@ -6,6 +6,7 @@ import { screeningRoom, type ImmersiveSpace } from "@/lib/create/immersive-space
 import { canUseWebGL } from "@/app/components/create/immersive-space-stage";
 import { InteractiveGallery } from "@/app/components/create/interactive-gallery";
 import { resolveSectionSpace, SpaceOverlayPanel } from "@/app/components/create/space-section";
+import { SpaceVisitorNavPads, SpaceVisitorNavTools, useSpaceVisitorNav } from "@/app/components/create/space-visitor-nav";
 import { ScreeningReservation, ScreeningPassDownload, screeningEventKey } from "@/app/components/create/screening-reservation";
 import { RegistrationPassQR } from "@/app/components/create/registration-pass-qr";
 import { registrationConfirmationCode, registrationSeat, type RegistrationValues } from "@/lib/create/space-registration";
@@ -54,6 +55,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
   const digits = useRef<{ value: string; timer: number }>({ value: "", timer: 0 });
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
   const tuneTimer = useRef(0);
+  const { navMode, navInput, orbitInput, enterNav, hold, holdOrbit, handleKeyDown, handleKeyUp } = useSpaceVisitorNav();
 
   useEffect(() => {
     const mq = matchMedia("(prefers-reduced-motion: reduce)");
@@ -101,8 +103,10 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
       data-power={on ? "on" : "off"}
       aria-roledescription="3D screening room"
       aria-label={heading || "Screening room"}
+      onKeyUp={handleKeyUp}
       onKeyDown={(e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("video, input, select, textarea")) return;
+        if (handleKeyDown(e)) return;
         if (/^[0-9]$/.test(e.key)) {
           // Type a channel number like a remote: digits within a second combine.
           const d = digits.current;
@@ -145,6 +149,9 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
             reducedMotion={reduced}
             onSelectStop={(i) => (i === stop ? advance(1) : (setStop(i), setLook({ x: 0, y: 0 })))}
             onFail={() => setMode("flat")}
+            navigationMode={navMode}
+            navInput={navInput}
+            orbitInput={orbitInput}
             label={`Screening room in 3D. The television shows channel ${n + 1}: ${current.alt ?? ""}`}
             screen={tv ? {
               objectId: tv,
@@ -167,9 +174,11 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
           />
         ) : null}
       </div>
+      <SpaceVisitorNavPads navMode={navMode} hold={hold} holdOrbit={holdOrbit} />
       {heading ? <h2 className="kebu-space-title">{heading}</h2> : null}
       <div className="kebu-space-tools">
         <button type="button" aria-pressed={on} onClick={() => { stopFilm(); setOn((v) => !v); }}>{on ? "Power off" : "Power on"}</button>
+        <SpaceVisitorNavTools navMode={navMode} enterNav={enterNav} />
         <button type="button" onClick={() => { stopFilm(); setMode("flat"); }}>Flat view</button>
         {on ? <button type="button" onClick={() => { setReservedFilm(current.alt || `Channel ${n + 1}`); setReserving(true); }}>Reserve a seat for this screening</button> : null}
       </div>
@@ -198,7 +207,7 @@ export function TelevisionRoom({ channels, heading, space: spaceValue }: { chann
         </div>
         <nav aria-label="Camera">
           {space.stops.map((s, i) => (
-            <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => { setStop(i); setLook({ x: 0, y: 0 }); }}>{s.title}</button>
+            <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => { enterNav("chapters"); setStop(i); setLook({ x: 0, y: 0 }); }}>{s.title}</button>
           ))}
         </nav>
         <details className="kebu-tv-guide">
