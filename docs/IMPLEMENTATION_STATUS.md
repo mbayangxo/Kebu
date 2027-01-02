@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## January 2 — unpaid D34 certified after PR 35
+
+The authorized unpaid D34 scope is certified on `work/kebu-final-cursor-jan1`. PR 35 merged as `fe00f3acecdea4b4c27969d112b7b558ac262a63`. The PR head before merge was `ad56c2b0264267d189af41a5823d35a4d2f026e6`. Required gates and local-pipeline passed on that head after the Node 24 base merge. Vercel failed only because the account deployment is blocked. Nothing was deployed.
+
+Certified unpaid scope: rooms, buildings, outdoor plots, and connected worlds; scene hierarchy and imported objects; materials, lighting, and atmosphere; walk, fly, orbit, and chapter navigation; portals; characters and dialogue; complimentary forms and personalized documents; mixed media and the text fallback; imported-model collision; and authenticated save, fresh-session reload, and cross-customer isolation on the disposable stack. K-Direction and NDAOAN identity were kept.
+
+Paid JOKO ticketing remains in the deferred ledger and was not started. Yandé access to the immersive-space primitives remains D32. Build It For Me `spacePreset` stays on the later Build It For Me queue. Production stays frozen.
+
 ## January 2 — D34 reconciliation, persistence re-check, and table-contact walk
 
 HEAD on `work/kebu-persistence-d34` was `8fef0383`. That commit already contains outdoor and building shells: schema kinds `outdoor` and `building`, courtyard and small-building presets, renderer, physics, inspector, `/qa/space-grounds`, and the grounds tests. Those shells were not reimplemented.
