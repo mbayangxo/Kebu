@@ -263,6 +263,10 @@ This is the acceptance bar this doc is held to: a later session (Claude or Codex
 this repository checked out, with Docker and the Supabase CLI installed, can reach the same
 result by running the commands above — not by rediscovering any of the gotchas above by hand.
 
+## Approved disposable runtime without Docker
+
+The January 2 Cloud VM used the approved Linux x86-64 runtime from `npm run local:setup`, not Docker. Set `KEBU_LOCAL_RUNTIME_DIR` to the writable cache that already holds PostgreSQL, GoTrue, PostgREST, Storage, and Chromium. Bubblewrap user namespaces and `/nix` must be available. Keep Storage’s parent process alive. Point the app at the local gateway, not production. Local JWT files and database passwords stay outside the checkout. `docs/WORKSPACE_CONTINUITY.md` records the restart ingredients. This path does not replace the Docker `setup-local-dev` instructions above.
+
 ## What is still genuinely manual / not covered by `setup-local-dev.mjs`
 
 - Installing Docker, the Supabase CLI, Playwright's browsers, and (for `.db.test.ts` files) a

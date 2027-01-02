@@ -2,13 +2,15 @@
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { interactivityOf, kdirectionAircraft, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
+import { interactivityOf, kdirectionAircraft, parseImmersiveSpace, type ImmersiveSpace, type TimeOfDay } from "@/lib/create/immersive-space";
 import { dispatch, initialRuntime, type Effect } from "@/lib/create/space-interactions";
 import { canUseWebGL, type SpaceStageHandle } from "@/app/components/create/immersive-space-stage";
+import { SpaceVisitorNavPads, SpaceVisitorNavTools, useSpaceVisitorNav } from "@/app/components/create/space-visitor-nav";
 import { BoardingRegistration, PassDownload } from "./boarding-registration";
 import { registrationConfirmationCode, registrationSeat, type RegistrationValues } from "@/lib/create/space-registration";
 import STILLS from "@/lib/create/kdirection-cabin-stills.json";
 import "./cabin.css";
+import "./space-section.css";
 
 const ImmersiveSpaceStage = dynamic(
   () => import("@/app/components/create/immersive-space-stage").then((m) => m.ImmersiveSpaceStage),
@@ -95,13 +97,20 @@ function prefersLite(): boolean {
   return Boolean(c?.saveData) || !canUseWebGL();
 }
 
-export function Cabin() {
+function resolveCabinSpace(value: unknown): ImmersiveSpace {
+  if (value == null) return kdirectionAircraft();
+  const parsed = parseImmersiveSpace(value);
+  return parsed.ok ? parsed.space : kdirectionAircraft();
+}
+
+export function Cabin({ space: spaceValue }: { space?: unknown } = {}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stageApi = useRef<SpaceStageHandle>(null);
   const [aboard, setAboard] = useState(false);
   const [view, setView] = useState<View>("3d");
   const [time, setTime] = useState<TimeOfDay>("day");
-  const [baseSpace] = useState<ImmersiveSpace>(() => kdirectionAircraft());
+  const [baseSpace] = useState<ImmersiveSpace>(() => resolveCabinSpace(spaceValue));
+  const { navMode, navInput, orbitInput, enterNav, hold, holdOrbit, handleKeyDown, handleKeyUp } = useSpaceVisitorNav();
   const space = useMemo<ImmersiveSpace>(() => ({
     ...baseSpace,
     time,
@@ -135,7 +144,9 @@ export function Cabin() {
   const [panelId, setPanelId] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationValues | null>(null);
   const drag = useRef<{ x: number; y: number; look: { x: number; y: number } } | null>(null);
-  const current = STOPS[stop]!;
+  const stops = space.stops.length ? space.stops : STOPS;
+  const current = stops[Math.min(stop, stops.length - 1)] ?? STOPS[0]!;
+  const liteOk = space.stops.length === STOPS.length && space.stops.every((s, i) => s.id === STOPS[i]!.id);
   const still = cabinStill(stage, stop);
   const cam = cabinCamera(stage, { x: 0.5, y: 0.5, zoom: 1 }, look, { w: still.width, h: still.height });
 
@@ -162,6 +173,7 @@ export function Cabin() {
   }, [reduced]);
 
   function go(i: number) {
+    enterNav("chapters");
     setStop(i);
     setLook({ x: 0, y: 0 });
     const stopId = space.stops[i]?.id;
@@ -184,15 +196,17 @@ export function Cabin() {
     <>
       <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => {
         go(0);
-        if (prefersLite()) setView("photo");
+        if (prefersLite() && liteOk) setView("photo");
         dialog.current?.showModal();
         setAboard(true);
         requestAnimationFrame(measure);
       }}>Enter the cabin　↗</button>
       <dialog className="kd-cabin kd-cabin-3d" ref={dialog} aria-label="Explore the K Direction cabin" data-stop={current.id} data-view={view}
         onClose={() => { setAboard(false); setPanelId(null); setRegistration(null); trigger.current?.focus(); }}
+        onKeyUp={handleKeyUp}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
+          if (view === "3d" && handleKeyDown(e)) return;
           const step = 0.25;
           if (e.key === "ArrowLeft") setLook((l) => ({ ...l, x: Math.max(-1, l.x - step) }));
           else if (e.key === "ArrowRight") setLook((l) => ({ ...l, x: Math.min(1, l.x + step) }));
@@ -233,8 +247,11 @@ export function Cabin() {
               look={look}
               reducedMotion={reduced}
               onSelectStop={go}
-              onFail={() => setView("photo")}
+              onFail={() => { if (liteOk) setView("photo"); }}
               label={`K Direction aircraft cabin in 3D, ${current.title.toLowerCase()} view, ${time}`}
+              navigationMode={navMode}
+              navInput={navInput}
+              orbitInput={orbitInput}
             />
           ) : (
           <div className="kd-world" style={worldStyle} data-testid="kd-world">
@@ -257,7 +274,8 @@ export function Cabin() {
           </div>
           )}
         </div>
-        <div className="kd-cabin-progress" aria-hidden="true">{STOPS.map((s, i) => <span key={s.id} data-active={i === stop} />)}</div>
+        {view === "3d" ? <SpaceVisitorNavPads navMode={navMode} hold={hold} holdOrbit={holdOrbit} /> : null}
+        <div className="kd-cabin-progress" aria-hidden="true">{stops.map((s, i) => <span key={s.id} data-active={i === stop} />)}</div>
         <div className="kd-row">
           <strong>K ↗　 DIRECTION　 /　 KD001</strong>
           <div className="kd-row-tools">
@@ -267,10 +285,13 @@ export function Cabin() {
                 {time === "day" ? "Day" : time === "sunset" ? "Sunset" : "Night"}
               </button>
             ) : null}
+            {view === "3d" ? <SpaceVisitorNavTools navMode={navMode} enterNav={enterNav} /> : null}
+            {liteOk ? (
             <button type="button" className="kd-viewmode" aria-pressed={view === "photo"}
               onClick={() => { setView((v) => (v === "3d" ? "photo" : "3d")); requestAnimationFrame(measure); }}>
               {view === "3d" ? "Lite view" : "3D view"}
             </button>
+            ) : null}
             <button type="button" onClick={() => dialog.current?.close()}>Exit ✕</button>
           </div>
         </div>
@@ -281,10 +302,10 @@ export function Cabin() {
           </div>
           <div className="kd-cabin-controls">
             <button type="button" disabled={stop === 0} onClick={() => go(Math.max(0, stop - 1))}>← Previous</button>
-            <span>0{stop + 1} / 0{STOPS.length}</span>
-            <button type="button" disabled={stop === STOPS.length - 1} onClick={() => go(Math.min(STOPS.length - 1, stop + 1))}>Next →</button>
+            <span>0{stop + 1} / 0{stops.length}</span>
+            <button type="button" disabled={stop === stops.length - 1} onClick={() => go(Math.min(stops.length - 1, stop + 1))}>Next →</button>
           </div>
-          <nav aria-label="Cabin destinations">{STOPS.map((s, i) => <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => go(i)}>{s.title}</button>)}</nav>
+          <nav aria-label="Cabin destinations">{stops.map((s, i) => <button key={s.id} type="button" aria-pressed={i === stop} onClick={() => go(i)}>{s.title}</button>)}</nav>
           <p className="kd-hint">{view === "3d" ? "Drag, tilt or use the arrow keys to look around. Tap a glowing marker to fly there." : "Lite view: stills rendered from our 3D aircraft. Drag, tilt or use the arrow keys."}</p>
         </div>
         {panelId === "boarding-pass" ? (

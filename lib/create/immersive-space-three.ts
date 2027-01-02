@@ -122,11 +122,17 @@ export type PlainFootprint = { min: [number, number, number]; max: [number, numb
  * NOT matched exactly, a documented scope limit, not a silently pretended
  * one — but every shell is still fully enclosed by its own outer
  * length/width/height, so nothing falls through a wall or the floor.
+ *
+ * When `annexes` are present the infinite main-room walls would also block
+ * the doorway and enclose nothing of the adjoining room, so those planes
+ * are replaced with finite walls that match the visual doorway and the
+ * annex's own floor-to-ceiling box.
  */
 export function buildPhysicsWorld(
   shell: { length: number; width: number; height: number },
   objects: { id: string; type: SpaceObject["type"]; position: Vec3; size?: Vec3; scale?: number; modelUrl?: string; physics: NonNullable<SpaceObject["physics"]> }[],
   footprints: Map<string, PlainFootprint> = new Map(),
+  annexes: readonly SpaceAnnex[] = [],
 ): { world: CANNON.World; bodies: Map<string, CANNON.Body> } {
   const { length: L, width: W, height: H } = shell;
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
@@ -147,12 +153,77 @@ export function buildPhysicsWorld(
     body.position.set(x, y, z);
     world.addBody(body);
   };
+  const addStaticBox = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
+    const body = new CANNON.Body({ mass: 0 });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(0.02, hx), Math.max(0.02, hy), Math.max(0.02, hz))));
+    body.material = world.defaultMaterial;
+    body.position.set(x, y, z);
+    world.addBody(body);
+  };
   addStaticPlane(0, 0, 0, -Math.PI / 2, 0); // floor, normal +y
-  addStaticPlane(0, H, 0, Math.PI / 2, 0); // ceiling, normal -y
-  addStaticPlane(0, H / 2, -L / 2, 0, 0); // back wall (z = -L/2), normal +z
-  addStaticPlane(0, H / 2, L / 2, 0, Math.PI); // front wall (z = +L/2), normal -z
-  addStaticPlane(-W / 2, H / 2, 0, 0, Math.PI / 2); // left wall (x = -W/2), normal +x
-  addStaticPlane(W / 2, H / 2, 0, 0, -Math.PI / 2); // right wall (x = +W/2), normal -x
+  if (!annexes.length) {
+    addStaticPlane(0, H, 0, Math.PI / 2, 0); // ceiling, normal -y
+    addStaticPlane(0, H / 2, -L / 2, 0, 0); // back wall (z = -L/2), normal +z
+    addStaticPlane(0, H / 2, L / 2, 0, Math.PI); // front wall (z = +L/2), normal -z
+    addStaticPlane(-W / 2, H / 2, 0, 0, Math.PI / 2); // left wall (x = -W/2), normal +x
+    addStaticPlane(W / 2, H / 2, 0, 0, -Math.PI / 2); // right wall (x = +W/2), normal -x
+  } else {
+    const T = 0.1;
+    const addWallX = (span: number, height: number, x: number, z: number) => {
+      addStaticBox(span / 2, height / 2, T / 2, x, height / 2, z);
+    };
+    const addWallZ = (span: number, height: number, x: number, z: number) => {
+      addStaticBox(T / 2, height / 2, span / 2, x, height / 2, z);
+    };
+    const addDoorWallX = (span: number, height: number, x: number, z: number, doorW: number, doorH: number) => {
+      const side = Math.max(0.05, (span - doorW) / 2);
+      addWallX(side, height, x - (doorW / 2 + side / 2), z);
+      addWallX(side, height, x + (doorW / 2 + side / 2), z);
+      const lintelH = Math.max(0.05, height - doorH);
+      addStaticBox(doorW / 2, lintelH / 2, T / 2, x, doorH + lintelH / 2, z);
+    };
+    const addDoorWallZ = (span: number, height: number, x: number, z: number, doorW: number, doorH: number) => {
+      const side = Math.max(0.05, (span - doorW) / 2);
+      addWallZ(side, height, x, z - (doorW / 2 + side / 2));
+      addWallZ(side, height, x, z + (doorW / 2 + side / 2));
+      const lintelH = Math.max(0.05, height - doorH);
+      addStaticBox(T / 2, lintelH / 2, doorW / 2, x, doorH + lintelH / 2, z);
+    };
+    addStaticBox(W / 2, T / 2, L / 2, 0, H + T / 2, 0);
+    const wallAnnex = (attach: SpaceAnnex["attach"]) => annexes.find((a) => a.attach === attach);
+    const walls: { span: number; x: number; z: number; axis: "x" | "z"; attach: SpaceAnnex["attach"] }[] = [
+      { span: W, x: 0, z: -L / 2 - T / 2, axis: "x", attach: "north" },
+      { span: W, x: 0, z: L / 2 + T / 2, axis: "x", attach: "south" },
+      { span: L, x: -W / 2 - T / 2, z: 0, axis: "z", attach: "west" },
+      { span: L, x: W / 2 + T / 2, z: 0, axis: "z", attach: "east" },
+    ];
+    for (const wall of walls) {
+      const annex = wallAnnex(wall.attach);
+      if (annex) {
+        const doorH = Math.min(annex.doorwayHeight, H - 0.05, annex.height - 0.05);
+        if (wall.axis === "x") addDoorWallX(wall.span, H, wall.x, wall.z, annex.doorwayWidth, doorH);
+        else addDoorWallZ(wall.span, H, wall.x, wall.z, annex.doorwayWidth, doorH);
+      } else if (wall.axis === "x") addWallX(wall.span, H, wall.x, wall.z);
+      else addWallZ(wall.span, H, wall.x, wall.z);
+    }
+    const joinFacing: Record<SpaceAnnex["attach"], SpaceAnnex["attach"]> = { north: "south", south: "north", east: "west", west: "east" };
+    for (const annex of annexes) {
+      const [ox, , oz] = annexOrigin(shell, annex);
+      const aL = annex.length, aW = annex.width, aH = annex.height;
+      addStaticBox(aW / 2, T / 2, aL / 2, ox, aH + T / 2, oz);
+      const annexWalls: { span: number; x: number; z: number; axis: "x" | "z"; facing: SpaceAnnex["attach"] }[] = [
+        { span: aW, x: ox, z: oz - aL / 2 - T / 2, axis: "x", facing: "north" },
+        { span: aW, x: ox, z: oz + aL / 2 + T / 2, axis: "x", facing: "south" },
+        { span: aL, x: ox - aW / 2 - T / 2, z: oz, axis: "z", facing: "west" },
+        { span: aL, x: ox + aW / 2 + T / 2, z: oz, axis: "z", facing: "east" },
+      ];
+      for (const wall of annexWalls) {
+        if (wall.facing === joinFacing[annex.attach]) continue;
+        if (wall.axis === "x") addWallX(wall.span, aH, wall.x, wall.z);
+        else addWallZ(wall.span, aH, wall.x, wall.z);
+      }
+    }
+  }
 
   const bodies = new Map<string, CANNON.Body>();
   for (const o of objects) {
@@ -1227,7 +1298,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     for (const [url, entry] of modelCache) {
       if (entry) footprints.set(url, { min: [entry.footprint.min.x, entry.footprint.min.y, entry.footprint.min.z], max: [entry.footprint.max.x, entry.footprint.max.y, entry.footprint.max.z] });
     }
-    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints);
+    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints, space.annexes ?? []);
     physicsWorld = built.world;
     physicsBodies = built.bodies;
   }

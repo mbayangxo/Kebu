@@ -149,3 +149,83 @@ describe("buildPhysicsWorld", () => {
     expect(() => buildPhysicsWorld(ROOM, [body({ mass: 1 }, { type: "pendant", position: [0, 2, 0] })])).not.toThrow();
   });
 });
+
+const ANNEX_ROOM = { length: 12, width: 8, height: 3.2 };
+const KITCHEN = {
+  id: "kitchen",
+  name: "Kitchen",
+  attach: "north" as const,
+  length: 6,
+  width: 6,
+  height: 3.2,
+  doorwayWidth: 1.4,
+  doorwayHeight: 2.2,
+};
+
+describe("buildPhysicsWorld adjoining rooms", () => {
+  it("settles a dropped box on the annex floor and keeps it inside that room", () => {
+    const { world, bodies } = buildPhysicsWorld(
+      ANNEX_ROOM,
+      [body({ mass: 1 }, { position: [0, 2, -9], size: [0.4, 0.4, 0.4] })],
+      new Map(),
+      [KITCHEN],
+    );
+    stepN(world, 300);
+    const b = bodies.get("obj-1")!;
+    expect(b.position.y).toBeGreaterThan(-0.02);
+    expect(b.position.y).toBeLessThan(0.05);
+    expect(b.position.z).toBeLessThan(-6.2);
+    expect(b.position.z).toBeGreaterThan(-11.8);
+    expect(Math.abs(b.position.x)).toBeLessThan(2.8);
+  });
+
+  it("stops a box driven at the annex far wall instead of letting it leave the building", () => {
+    const { world, bodies } = buildPhysicsWorld(
+      ANNEX_ROOM,
+      [body({ mass: 1, friction: 0 }, { position: [0, 0.3, -9], size: [0.4, 0.4, 0.4] })],
+      new Map(),
+      [KITCHEN],
+    );
+    stepN(world, 80);
+    const far = bodies.get("obj-1")!;
+    for (let i = 0; i < 180; i++) {
+      far.wakeUp();
+      far.velocity.set(0, 0, -4);
+      world.step(1 / 60);
+    }
+    expect(far.position.z).toBeLessThan(-10.5);
+    expect(far.position.z).toBeGreaterThan(-12);
+  });
+
+  it("lets a box pass through the doorway and keeps a box beside the doorway in the main room", () => {
+    const through = buildPhysicsWorld(
+      ANNEX_ROOM,
+      [body({ mass: 1, friction: 0 }, { position: [0, 0.3, -5.4], size: [0.3, 0.3, 0.3] })],
+      new Map(),
+      [KITCHEN],
+    );
+    stepN(through.world, 40);
+    const passer = through.bodies.get("obj-1")!;
+    for (let i = 0; i < 120; i++) {
+      passer.wakeUp();
+      passer.velocity.set(0, 0, -3);
+      through.world.step(1 / 60);
+    }
+    expect(passer.position.z).toBeLessThan(-6.3);
+
+    const blocked = buildPhysicsWorld(
+      ANNEX_ROOM,
+      [body({ mass: 1, friction: 0 }, { id: "side", position: [2.4, 0.3, -5.4], size: [0.3, 0.3, 0.3] })],
+      new Map(),
+      [KITCHEN],
+    );
+    stepN(blocked.world, 40);
+    const sider = blocked.bodies.get("side")!;
+    for (let i = 0; i < 120; i++) {
+      sider.wakeUp();
+      sider.velocity.set(0, 0, -3);
+      blocked.world.step(1 / 60);
+    }
+    expect(sider.position.z).toBeGreaterThan(-6.05);
+  });
+});

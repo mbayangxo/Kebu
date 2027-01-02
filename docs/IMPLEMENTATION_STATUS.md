@@ -1,5 +1,17 @@
 # Kebu — Implementation Status
 
+## January 2 — Authenticated persistence, annex physics, and flagship integration
+
+The approved Linux disposable runtime remained at `KEBU_LOCAL_RUNTIME_DIR=/home/ubuntu/.kebu-local-runtime`, with Bubblewrap and an empty `/nix`. Auth, PostgREST, Storage, and Postgres stayed on the disposable loopback stack. Production Supabase was not used. Restart on this VM still needs that runtime directory, Bubblewrap, `/nix`, the disposable database and local JWT files, a live Storage parent process, Next, and the local gateway. Those secrets stay outside the repository. Cloud VMs remain ephemeral.
+
+Authenticated persistence ran on that local stack only. Customer A signed up, saved grid/spacing/typography tokens, reloaded, signed in again, and still saw the saved tokens. The same project saved a D34 immersive space through the operations path. Customer B received 404 on the owner project, and owner data was unchanged. Project `6d03139d-b886-4170-815d-a76963a3f21f`, space section `609f2160-0a9b-4be3-8d34-c636d43b885f`.
+
+Annex physics now uses connected rooms. `buildPhysicsWorld` keeps the old infinite main-shell planes when a space has no annexes. With annexes it builds finite walls, doorway gaps, and each annex floor-to-ceiling box. Unit tests: annex settle, far-wall stop, doorway pass, and solid-wall block, plus the earlier single-room physics tests, 12/12. `/qa/space-rooms` 3/3 on the already-running Next server.
+
+K-Direction’s cabin and NDAOAN’s screening room now share the same Walk/Fly/Orbit controls as `SpaceSection`. Default remains chapter navigation. Cabin chrome, boarding pass, Lite view, television channels, power, and reservation stay in place. The flight home can carry an optional saved cabin `space`. `e2e-kd-cabin` 12/12, `e2e-television-room` 5/5, flight-home 3/3. Walk/Fly/Orbit opened on both flagship fixtures, then Chapters returned. `/qa/space-walk` 3/3, `/qa/space-orbit` 3/3, `/qa/space-worlds` 2/2. `tsc --noEmit` 0 errors. Targeted unit tests 71/71. ESLint on the touched files: 0 errors.
+
+D34 stays open for the still-named gaps: `"model"` imports remain uncollidable, one obstacle is resolved per collision call, and paid JOKO ticketing was not attempted. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+
 ## January 2 — Checkpoint, requirement reconciliation, and local Supabase restore
 
 Current work was checkpointed locally as `997a0005` on `work/kebu-final-cursor-jan1`. The commit was not pushed. Production deployment stays frozen. No hosted writes.

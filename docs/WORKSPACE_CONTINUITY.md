@@ -1,5 +1,11 @@
 # Durable Kebu development checkpoints
 
+## January 2 — disposable runtime restart
+
+On the verified Linux Cloud VM, reuse `KEBU_LOCAL_RUNTIME_DIR=/home/ubuntu/.kebu-local-runtime`. Keep `/usr/bin/bwrap` and `/nix` available. Postgres, GoTrue, PostgREST, and Storage listen on the disposable loopback ports already used by that stack. Storage must keep a live parent process; a dead parent stops Storage even if Auth and Postgres survive. Next and the local gateway front Auth, REST, Storage, and the app. Mint local anon and service JWTs from the disposable secret; do not commit those files or any `.env`. Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. A later session can restart this stack on the same VM if the runtime directory and disposable workdir remain. The VM itself is ephemeral.
+
+Authenticated layout-scale and D34 save/reload, annex-room physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. Production deployment stays frozen.
+
 ## January 1 — workspace health
 
 Run `npm run workspace:health` before large installs, builds, or full suites. Use `npm run workspace:health:clean-caches` only for reproducible `.next` and leftover test temps. Do not retire a worktree that has unique commits, uncommitted source, or no matching pushed branch. `npm run workspace:deps` reuses an existing `node_modules` instead of duplicating `npm ci`. Disk at the January 1 checkpoint: 34.07GB available, 93% used; seven worktrees preserved. Disk exhaustion is not permanently resolved. January 2: D34 characters/dialogue, adjoining rooms, published visitor walk/fly/orbit, and connected saved worlds are on the shared immersive-space engine. That work is checkpointed locally as `997a0005` and has not been pushed. January 2 permanent product requirements are recorded in the existing registers. Local Supabase remains blocked because Docker is not installed on this Mac. The owner then directed engineering onto remote Linux infrastructure and forbade installing Docker Desktop on this Mac. Checkpoint `997a0005` and uncommitted docs are preserved in `~/.kebu-preserve/997a0005/`. No persistent remote development host is currently reachable. Production deployment remains frozen.

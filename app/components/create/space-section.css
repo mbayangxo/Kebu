@@ -6,7 +6,7 @@
 .kebu-space-viewport:active{cursor:grabbing}
 .kebu-space-section[data-state="3d"]::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#020919b0,#0000 20%,#0000 45%,#020919e6 96%)}
 .kebu-space-title{grid-row:1;margin:0;font-size:clamp(14px,1.4vw,16px);letter-spacing:.16em;text-transform:uppercase;font-weight:700;text-shadow:0 1px 12px #0008}
-.kebu-space-tools{position:absolute;top:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);display:flex;gap:8px}
+.kebu-space-tools{position:absolute;top:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:min(100% - 32px,520px)}
 .kebu-space-console{grid-row:3;max-width:620px}
 .kebu-space-console h3{margin:0;font:italic 400 clamp(34px,6vw,72px)/1 Georgia,serif;letter-spacing:-.03em;text-shadow:0 2px 24px #0009}
 .kebu-space-console p{margin:10px 0 14px;max-width:440px;line-height:1.45;text-shadow:0 1px 10px #000a}

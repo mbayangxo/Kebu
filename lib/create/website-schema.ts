@@ -1462,6 +1462,8 @@ export const sectionPropsSchemas = {
         footerTagline: z.string().trim().max(80).default("Independent record label"),
         footerLinkLabel: z.string().trim().max(60).default("Artist news →"),
         footerLinkHref: safeHref.default("https://www.maylecor.com/updates"),
+        /** Saved cabin space. Parsed at render time; invalid values fall back to the default aircraft. */
+        space: z.unknown().optional(),
       })
       .optional(),
     brandLine1: z.string().trim().max(12).default("K"),
