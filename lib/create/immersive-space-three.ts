@@ -29,7 +29,7 @@ import {
   type TimeOfDay,
   type Vec3,
 } from "@/lib/create/immersive-space";
-import { annexOrigin } from "@/lib/create/space-rooms";
+import { annexOrigin, BUILDING_APRON_DEPTH, BUILDING_DOOR_HEIGHT, BUILDING_DOOR_WIDTH } from "@/lib/create/space-rooms";
 import { dropHeight } from "@/lib/create/space-physics";
 
 type T = typeof Three;
@@ -135,6 +135,7 @@ export function buildPhysicsWorld(
   objects: { id: string; type: SpaceObject["type"]; position: Vec3; size?: Vec3; scale?: number; modelUrl?: string; physics: NonNullable<SpaceObject["physics"]> }[],
   footprints: Map<string, PlainFootprint> = new Map(),
   annexes: readonly SpaceAnnex[] = [],
+  kind: "fuselage" | "box" | "building" | "outdoor" = "box",
 ): { world: CANNON.World; bodies: Map<string, CANNON.Body> } {
   const { length: L, width: W, height: H } = shell;
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
@@ -163,7 +164,75 @@ export function buildPhysicsWorld(
     world.addBody(body);
   };
   addStaticPlane(0, 0, 0, -Math.PI / 2, 0); // floor, normal +y
-  if (!annexes.length) {
+  if (kind === "outdoor") {
+    addStaticPlane(0, H, 0, Math.PI / 2, 0);
+    addStaticPlane(0, H / 2, -L / 2, 0, 0);
+    addStaticPlane(0, H / 2, L / 2, 0, Math.PI);
+    addStaticPlane(-W / 2, H / 2, 0, 0, Math.PI / 2);
+    addStaticPlane(W / 2, H / 2, 0, 0, -Math.PI / 2);
+  } else if (kind === "building") {
+    const T = 0.1;
+    const addWallX = (span: number, height: number, x: number, z: number) => {
+      addStaticBox(span / 2, height / 2, T / 2, x, height / 2, z);
+    };
+    const addWallZ = (span: number, height: number, x: number, z: number) => {
+      addStaticBox(T / 2, height / 2, span / 2, x, height / 2, z);
+    };
+    const addDoorWallX = (span: number, height: number, x: number, z: number, doorW: number, doorH: number) => {
+      const side = Math.max(0.05, (span - doorW) / 2);
+      addWallX(side, height, x - (doorW / 2 + side / 2), z);
+      addWallX(side, height, x + (doorW / 2 + side / 2), z);
+      const lintelH = Math.max(0.05, height - doorH);
+      addStaticBox(doorW / 2, lintelH / 2, T / 2, x, doorH + lintelH / 2, z);
+    };
+    const addDoorWallZ = (span: number, height: number, x: number, z: number, doorW: number, doorH: number) => {
+      const side = Math.max(0.05, (span - doorW) / 2);
+      addWallZ(side, height, x, z - (doorW / 2 + side / 2));
+      addWallZ(side, height, x, z + (doorW / 2 + side / 2));
+      const lintelH = Math.max(0.05, height - doorH);
+      addStaticBox(T / 2, lintelH / 2, doorW / 2, x, doorH + lintelH / 2, z);
+    };
+    addStaticBox(W / 2, T / 2, L / 2, 0, H + T / 2, 0);
+    const wallAnnex = (attach: SpaceAnnex["attach"]) => annexes.find((a) => a.attach === attach);
+    const doorH = Math.min(BUILDING_DOOR_HEIGHT, H - 0.05);
+    addDoorWallX(W, H, 0, -L / 2 - T / 2, BUILDING_DOOR_WIDTH, doorH);
+    const walls: { span: number; x: number; z: number; axis: "x" | "z"; attach: SpaceAnnex["attach"] }[] = [
+      { span: W, x: 0, z: L / 2 + T / 2, axis: "x", attach: "south" },
+      { span: L, x: -W / 2 - T / 2, z: 0, axis: "z", attach: "west" },
+      { span: L, x: W / 2 + T / 2, z: 0, axis: "z", attach: "east" },
+    ];
+    for (const wall of walls) {
+      const annex = wallAnnex(wall.attach);
+      if (annex) {
+        const annexDoor = Math.min(annex.doorwayHeight, H - 0.05, annex.height - 0.05);
+        if (wall.axis === "x") addDoorWallX(wall.span, H, wall.x, wall.z, annex.doorwayWidth, annexDoor);
+        else addDoorWallZ(wall.span, H, wall.x, wall.z, annex.doorwayWidth, annexDoor);
+      } else if (wall.axis === "x") addWallX(wall.span, H, wall.x, wall.z);
+      else addWallZ(wall.span, H, wall.x, wall.z);
+    }
+    const apronZ = -L / 2 - BUILDING_APRON_DEPTH / 2;
+    addWallX(W, H, 0, -L / 2 - BUILDING_APRON_DEPTH - T / 2);
+    addWallZ(BUILDING_APRON_DEPTH, H, -W / 2 - T / 2, apronZ);
+    addWallZ(BUILDING_APRON_DEPTH, H, W / 2 + T / 2, apronZ);
+    const joinFacing: Record<SpaceAnnex["attach"], SpaceAnnex["attach"]> = { north: "south", south: "north", east: "west", west: "east" };
+    for (const annex of annexes) {
+      if (annex.attach === "north") continue;
+      const [ox, , oz] = annexOrigin(shell, annex);
+      const aL = annex.length, aW = annex.width, aH = annex.height;
+      addStaticBox(aW / 2, T / 2, aL / 2, ox, aH + T / 2, oz);
+      const annexWalls: { span: number; x: number; z: number; axis: "x" | "z"; facing: SpaceAnnex["attach"] }[] = [
+        { span: aW, x: ox, z: oz - aL / 2 - T / 2, axis: "x", facing: "north" },
+        { span: aW, x: ox, z: oz + aL / 2 + T / 2, axis: "x", facing: "south" },
+        { span: aL, x: ox - aW / 2 - T / 2, z: oz, axis: "z", facing: "west" },
+        { span: aL, x: ox + aW / 2 + T / 2, z: oz, axis: "z", facing: "east" },
+      ];
+      for (const wall of annexWalls) {
+        if (wall.facing === joinFacing[annex.attach]) continue;
+        if (wall.axis === "x") addWallX(wall.span, aH, wall.x, wall.z);
+        else addWallZ(wall.span, aH, wall.x, wall.z);
+      }
+    }
+  } else if (!annexes.length) {
     addStaticPlane(0, H, 0, Math.PI / 2, 0); // ceiling, normal -y
     addStaticPlane(0, H / 2, -L / 2, 0, 0); // back wall (z = -L/2), normal +z
     addStaticPlane(0, H / 2, L / 2, 0, Math.PI); // front wall (z = +L/2), normal -z
@@ -688,6 +757,25 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     back.rotation.y = Math.PI;
     back.position.z = L / 2 - 0.001;
     root.add(back);
+  } else if (space.shell.kind === "outdoor") {
+    const ground = mesh(keep(new THREE.PlaneGeometry(W, L)), material("floor", [W / 2, L / 2]), "floor", false);
+    ground.rotation.x = -Math.PI / 2;
+    root.add(ground);
+    const curbH = 0.28;
+    const curb = (w: number, d: number, x: number, z: number) => {
+      const lip = mesh(box(w, curbH, d, 0.02), material("trim"), "plot-edge", false);
+      lip.position.set(x, curbH / 2, z);
+      root.add(lip);
+    };
+    curb(W, 0.12, 0, -L / 2);
+    curb(W, 0.12, 0, L / 2);
+    curb(0.12, L, -W / 2, 0);
+    curb(0.12, L, W / 2, 0);
+    const outdoorSky = keep(skyMat.clone());
+    outdoorSky.side = THREE.BackSide;
+    const dome = mesh(keep(new THREE.SphereGeometry(Math.min(90, Math.max(L, W) + 28), 32, 20)), outdoorSky, "sky", false);
+    dome.castShadow = false;
+    root.add(dome);
   } else {
     const floor = mesh(keep(new THREE.PlaneGeometry(W, L)), material("floor", [W / 2, L / 2]), "floor", false);
     floor.rotation.x = -Math.PI / 2;
@@ -697,9 +785,17 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     ceiling.position.y = H;
     root.add(ceiling);
     const annexes = space.annexes ?? [];
+    const building = space.shell.kind === "building";
     const wallAnnex = (attach: SpaceAnnex["attach"]) => annexes.find((a) => a.attach === attach);
+    const wallMaterial = () => {
+      const base = material("shell");
+      if (!building) return base;
+      const sided = keep(base.clone());
+      sided.side = THREE.DoubleSide;
+      return sided;
+    };
     const addSolidWall = (w: number, h: number, x: number, z: number, ry: number, id: string) => {
-      const wm = mesh(keep(new THREE.PlaneGeometry(w, h)), material("shell"), id, false);
+      const wm = mesh(keep(new THREE.PlaneGeometry(w, h)), wallMaterial(), id, false);
       wm.position.set(x, h / 2, z);
       wm.rotation.y = ry;
       root.add(wm);
@@ -711,18 +807,18 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     };
     const addDoorWall = (span: number, h: number, x: number, z: number, ry: number, id: string, doorW: number, doorH: number) => {
       const side = Math.max(0.05, (span - doorW) / 2);
-      const left = mesh(keep(new THREE.PlaneGeometry(side, h)), material("shell"), id, false);
+      const left = mesh(keep(new THREE.PlaneGeometry(side, h)), wallMaterial(), id, false);
       left.position.set(x, h / 2, z);
       left.rotation.y = ry;
       left.translateX(-(doorW / 2 + side / 2));
       root.add(left);
-      const right = mesh(keep(new THREE.PlaneGeometry(side, h)), material("shell"), id, false);
+      const right = mesh(keep(new THREE.PlaneGeometry(side, h)), wallMaterial(), id, false);
       right.position.set(x, h / 2, z);
       right.rotation.y = ry;
       right.translateX(doorW / 2 + side / 2);
       root.add(right);
       const lintelH = Math.max(0.05, h - doorH);
-      const lintel = mesh(keep(new THREE.PlaneGeometry(doorW, lintelH)), material("shell"), id, false);
+      const lintel = mesh(keep(new THREE.PlaneGeometry(doorW, lintelH)), wallMaterial(), id, false);
       lintel.position.set(x, doorH + lintelH / 2, z);
       lintel.rotation.y = ry;
       root.add(lintel);
@@ -735,8 +831,25 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     ];
     for (const wall of walls) {
       const annex = wallAnnex(wall.attach);
-      if (annex) addDoorWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id, annex.doorwayWidth, Math.min(annex.doorwayHeight, H - 0.05));
+      if (building && wall.attach === "north") {
+        addDoorWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id, BUILDING_DOOR_WIDTH, Math.min(BUILDING_DOOR_HEIGHT, H - 0.05));
+      } else if (annex) addDoorWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id, annex.doorwayWidth, Math.min(annex.doorwayHeight, H - 0.05));
       else addSolidWall(wall.span, H, wall.x, wall.z, wall.ry, wall.id);
+    }
+    if (building) {
+      const apronZ = -L / 2 - BUILDING_APRON_DEPTH / 2;
+      const apron = mesh(keep(new THREE.PlaneGeometry(W, BUILDING_APRON_DEPTH)), material("floor", [W / 2, BUILDING_APRON_DEPTH / 2]), "apron", false);
+      apron.rotation.x = -Math.PI / 2;
+      apron.position.set(0, 0.012, apronZ);
+      root.add(apron);
+      const roof = mesh(box(W + 0.3, 0.16, L + 0.3, 0.02), material("trim"), "roof", false);
+      roof.position.set(0, H + 0.1, 0);
+      root.add(roof);
+      const buildingSky = keep(skyMat.clone());
+      buildingSky.side = THREE.BackSide;
+      const dome = mesh(keep(new THREE.SphereGeometry(Math.min(90, Math.max(L, W) + BUILDING_APRON_DEPTH + 28), 32, 20)), buildingSky, "sky", false);
+      dome.castShadow = false;
+      root.add(dome);
     }
     for (const annex of annexes) {
       const [ox, , oz] = annexOrigin(space.shell, annex);
@@ -1300,7 +1413,7 @@ export async function buildSpace(THREE: T, space: ImmersiveSpace, opts: { motion
     for (const [url, entry] of modelCache) {
       if (entry) footprints.set(url, { min: [entry.footprint.min.x, entry.footprint.min.y, entry.footprint.min.z], max: [entry.footprint.max.x, entry.footprint.max.y, entry.footprint.max.z] });
     }
-    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints, space.annexes ?? []);
+    const built = buildPhysicsWorld({ length: L, width: W, height: H }, physicsObjects.map((o) => ({ id: o.id, type: o.type, position: o.position, size: o.size, scale: o.scale, modelUrl: o.modelUrl, physics: o.physics! })), footprints, space.annexes ?? [], space.shell.kind);
     physicsWorld = built.world;
     physicsBodies = built.bodies;
   }

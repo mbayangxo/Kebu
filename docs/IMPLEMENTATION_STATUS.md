@@ -1,5 +1,13 @@
 # Kebu — Implementation Status
 
+## January 2 — Outdoor and building shells
+
+Ledger D34 and `docs/product/KEBU-UNIVERSAL-INTERACTIVE-EXPERIENCE-ENGINE.md` §5.1 require rooms, buildings, outdoor environments, and connected worlds. No record treats the outdoor or building shell as later work outside D34. The immersive-space schema now accepts `outdoor` and `building` in addition to `fuselage` and `box`. An outdoor space is open ground under sky, bounded by the plot. A building keeps enclosed rooms, opens the front wall onto an outdoor apron, and can still join adjoining rooms on the other walls. Older fuselage and box spaces still parse. The inspector can switch environment and start from the courtyard or small-building presets.
+
+`/qa/space-grounds` 4/4 in Chromium: outdoor walk reached the plot edge and stopped, a building visitor walked out the front door and back, a visitor beside the door stayed inside, and published courtyard Walk moved while Text view kept the chapter. Unit tests for the new shells and physics passed. Cabin 3D day/sunset/night rebuild still passed. Adjoining-room browser tests 3/3. `tsc --noEmit` 0 errors.
+
+Paid JOKO ticketing was not started. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+
 ## January 2 — Model collision and multi-obstacle walk
 
 Imported models now block walk and fly. Until a mesh loads, collision uses the same 0.4 m placeholder the renderer draws. After load, collision uses the measured footprint times the object's scale. One collision call resolves every overlapping obstacle. A step that would still clip through a gap narrower than the visitor is refused. `/qa/space-model-collision` stopped a visitor before the imported model's centre. Collision unit tests 34/34. Furniture collision browser 3/3. Walk/fly browser 3/3. `tsc --noEmit` 0 errors.
@@ -18,7 +26,7 @@ Annex physics now uses connected rooms. `buildPhysicsWorld` keeps the old infini
 
 K-Direction’s cabin and NDAOAN’s screening room now share the same Walk/Fly/Orbit controls as `SpaceSection`. Default remains chapter navigation. Cabin chrome, boarding pass, Lite view, television channels, power, and reservation stay in place. The flight home can carry an optional saved cabin `space`. `e2e-kd-cabin` 12/12, `e2e-television-room` 5/5, flight-home 3/3. Walk/Fly/Orbit opened on both flagship fixtures, then Chapters returned. `/qa/space-walk` 3/3, `/qa/space-orbit` 3/3, `/qa/space-worlds` 2/2. `tsc --noEmit` 0 errors. Targeted unit tests 71/71. ESLint on the touched files: 0 errors.
 
-Model collision and multi-obstacle resolution are recorded above. D34 stays open for paid JOKO ticketing, which was not attempted. The schema shell is still only `fuselage` or `box`; a dedicated outdoor or building shell was not added. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
+Model collision and multi-obstacle resolution are recorded above. D34 stays open for paid JOKO ticketing, which was not attempted. The outdoor and building shells are recorded above. Production deployment stays frozen. This work is on `work/kebu-persistence-d34`.
 
 ## January 2 — Checkpoint, requirement reconciliation, and local Supabase restore
 

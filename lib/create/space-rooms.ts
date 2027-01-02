@@ -21,10 +21,15 @@ export type SpaceAnnex = {
   doorwayHeight: number;
 };
 
-export type RoomShell = { length: number; width: number; height: number };
+export type RoomShell = { length: number; width: number; height: number; kind?: string };
 export type Vec3 = [number, number, number];
 
 const DEFAULT_MARGIN = 0.3;
+
+/** Outdoor apron in front of a building, in metres. The front wall opens onto it. */
+export const BUILDING_APRON_DEPTH = 8;
+export const BUILDING_DOOR_WIDTH = 1.6;
+export const BUILDING_DOOR_HEIGHT = 2.2;
 
 /** A chapter camera standing just inside an adjoining room, looking toward its far wall. */
 export function annexStopCamera(shell: RoomShell, annex: Pick<SpaceAnnex, "attach" | "length" | "width" | "height">): { position: Vec3; target: Vec3; fov: number } {
@@ -171,6 +176,109 @@ function regionOf(position: Vec3, shell: RoomShell, annexes: readonly SpaceAnnex
     if (insideAnnex(position, shell, annex, margin)) return annex.id;
   }
   return "main";
+}
+
+function buildingDoorHalf(): number {
+  return Math.max(0.2, BUILDING_DOOR_WIDTH / 2 - 0.08);
+}
+
+/** True when the visitor is in the building's front doorway. */
+export function inBuildingDoorway(position: Vec3, shell: RoomShell, margin = DEFAULT_MARGIN): boolean {
+  const half = buildingDoorHalf();
+  const yOk = inRange(position[1], margin, Math.max(margin, Math.min(shell.height, BUILDING_DOOR_HEIGHT) - margin));
+  if (!yOk) return false;
+  const halfL = shell.length / 2;
+  const pad = margin + 0.08;
+  return Math.abs(position[0]) <= half && inRange(position[2], -halfL - pad, -halfL + pad);
+}
+
+function insideApron(position: Vec3, shell: RoomShell, margin: number): boolean {
+  const halfW = Math.max(0, shell.width / 2 - margin);
+  const halfL = shell.length / 2;
+  return inRange(position[0], -halfW, halfW) && inRange(position[2], -halfL - BUILDING_APRON_DEPTH + margin, -halfL + 1e-6);
+}
+
+function clampBuildingDoorway(position: Vec3, shell: RoomShell, margin: number): Vec3 {
+  const half = buildingDoorHalf();
+  const halfL = shell.length / 2;
+  const pad = margin + 0.08;
+  const height = Math.min(shell.height, BUILDING_DOOR_HEIGHT);
+  return [
+    Math.max(-half, Math.min(half, position[0])),
+    clampY(position[1], height, margin),
+    Math.max(-halfL - pad, Math.min(-halfL + pad, position[2])),
+  ];
+}
+
+function clampApron(position: Vec3, shell: RoomShell, margin: number): Vec3 {
+  const halfW = Math.max(0, shell.width / 2 - margin);
+  const halfL = shell.length / 2;
+  return clampBox(position, -halfW, halfW, -halfL - BUILDING_APRON_DEPTH + margin, -halfL, shell.height, margin);
+}
+
+function crossesOutsideBuildingDoor(from: Vec3, to: Vec3, shell: RoomShell): boolean {
+  const half = buildingDoorHalf();
+  const wall = -shell.length / 2;
+  if ((from[2] - wall) * (to[2] - wall) > 0) return false;
+  const span = to[2] - from[2];
+  if (Math.abs(span) < 1e-9) return Math.abs(from[0]) > half || from[1] > BUILDING_DOOR_HEIGHT - DEFAULT_MARGIN;
+  const t = (wall - from[2]) / span;
+  const x = from[0] + (to[0] - from[0]) * t;
+  const y = from[1] + (to[1] - from[1]) * t;
+  return Math.abs(x) > half || y > BUILDING_DOOR_HEIGHT - DEFAULT_MARGIN;
+}
+
+/**
+ * Clamp into a building, its front doorway, the outdoor apron, or an adjoining room.
+ * Adjoining rooms on a building do not use the front wall; that wall is the door outside.
+ */
+export function clampToBuilding(position: Vec3, shell: RoomShell, annexes: readonly SpaceAnnex[] = [], margin = DEFAULT_MARGIN): Vec3 {
+  if (inBuildingDoorway(position, shell, margin)) return clampBuildingDoorway(position, shell, margin);
+  for (const annex of annexes) {
+    if (annex.attach === "north") continue;
+    if (inAnnexDoorway(position, shell, annex, margin)) return clampDoorway(position, shell, annex, margin);
+  }
+  if (insideMain(position, shell, margin)) {
+    return [position[0], clampY(position[1], shell.height, margin), position[2]];
+  }
+  for (const annex of annexes) {
+    if (annex.attach === "north") continue;
+    if (insideAnnex(position, shell, annex, margin)) {
+      const b = annexBounds(shell, annex, margin);
+      return clampBox(position, b.minX, b.maxX, b.minZ, b.maxZ, annex.height, margin);
+    }
+  }
+  if (insideApron(position, shell, margin)) return clampApron(position, shell, margin);
+  if (position[2] < -shell.length / 2) return clampApron(position, shell, margin);
+  return clampBox(
+    position,
+    -(shell.width / 2 - margin),
+    shell.width / 2 - margin,
+    -(shell.length / 2 - margin),
+    shell.length / 2 - margin,
+    shell.height,
+    margin,
+  );
+}
+
+/** Move inside a building without walking through a solid wall or skipping the front door. */
+export function clampBuildingMove(from: Vec3, to: Vec3, shell: RoomShell, annexes: readonly SpaceAnnex[] = [], margin = DEFAULT_MARGIN): Vec3 {
+  if (crossesOutsideBuildingDoor(from, to, shell)) {
+    if (from[2] < -shell.length / 2) return clampApron(to, shell, margin);
+    return clampToConnectedSpace(to, shell, annexes.filter((a) => a.attach !== "north"), margin);
+  }
+  for (const annex of annexes) {
+    if (annex.attach === "north") continue;
+    if (crossesOutsideDoorway(from, to, shell, annex)) {
+      const stay = regionOf(from, shell, annexes, margin);
+      if (stay === annex.id) {
+        const b = annexBounds(shell, annex, margin);
+        return clampBox(to, b.minX, b.maxX, b.minZ, b.maxZ, annex.height, margin);
+      }
+      return clampToBuilding(to, shell, [], margin);
+    }
+  }
+  return clampToBuilding(to, shell, annexes, margin);
 }
 
 function crossesOutsideDoorway(from: Vec3, to: Vec3, shell: RoomShell, annex: SpaceAnnex): boolean {

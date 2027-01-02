@@ -294,7 +294,8 @@ export const ImmersiveSpaceStage = forwardRef<SpaceStageHandle, {
         setModelFootprints(built.modelFootprints);
         rt.scene.add(built.root);
         rt.renderer.shadowMap.needsUpdate = true;
-        rt.scene.background = new THREE.Color(parsedSpace.time === "night" ? "#060b1c" : "#0b1430");
+        const openSky = parsedSpace.shell.kind === "outdoor" || parsedSpace.shell.kind === "building";
+        rt.scene.background = new THREE.Color(openSky ? (parsedSpace.time === "night" ? "#0b1224" : parsedSpace.time === "sunset" ? "#e7a27a" : "#8fb7d8") : parsedSpace.time === "night" ? "#060b1c" : "#0b1430");
         rt.scene.environmentIntensity = parsedSpace.time === "night" ? 0.3 : parsedSpace.time === "sunset" ? 0.7 : 1;
         rt.renderer.toneMappingExposure = parsedSpace.lighting.exposure * (parsedSpace.time === "night" ? 0.72 : parsedSpace.time === "sunset" ? 0.92 : 1);
         runtime.current = rt;
@@ -747,6 +748,7 @@ async function renderStillImpl(req: StillRequest): Promise<StillResult | null> {
       ref={host}
       className="kebu-space-stage"
       data-ready={ready ? "true" : "false"}
+      data-shell={space.shell.kind}
       data-testid="space-stage"
       onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }}
       onPointerMove={move}

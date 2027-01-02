@@ -280,6 +280,8 @@ This path does not use Docker and does not depend on any one VM staying alive. O
 
 Production Supabase `tnygqgcqlnlsmjpygrca` must not be used. This path does not replace the Docker `setup-local-dev` instructions above.
 
+Outdoor and building browser proof uses the same Next server: `KEBU_E2E_BASE_URL=http://localhost:39004 npx playwright test --config=playwright.local.config.ts tests/create/space-grounds-browser.local.spec.ts`. Use `localhost`, not `127.0.0.1`.
+
 ## What is still genuinely manual / not covered by `setup-local-dev.mjs`
 
 - Installing Docker, the Supabase CLI, Playwright's browsers, and (for `.db.test.ts` files) a

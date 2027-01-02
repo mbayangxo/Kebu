@@ -229,3 +229,45 @@ describe("buildPhysicsWorld adjoining rooms", () => {
     expect(sider.position.z).toBeGreaterThan(-6.05);
   });
 });
+
+describe("buildPhysicsWorld outdoor and building", () => {
+  it("settles a dropped box on outdoor ground and stops it at the plot edge", () => {
+    const plot = { length: 16, width: 12, height: 8 };
+    const { world, bodies } = buildPhysicsWorld(plot, [body({ mass: 1, friction: 0 }, { position: [0, 2, 0], size: [0.4, 0.4, 0.4] })], new Map(), [], "outdoor");
+    stepN(world, 300);
+    const dropped = bodies.get("obj-1")!;
+    expect(dropped.position.y).toBeGreaterThan(-0.02);
+    expect(dropped.position.y).toBeLessThan(0.05);
+    for (let i = 0; i < 180; i++) {
+      dropped.wakeUp();
+      dropped.velocity.set(0, 0, -4);
+      world.step(1 / 60);
+    }
+    expect(dropped.position.z).toBeGreaterThan(-8.2);
+    expect(dropped.position.z).toBeLessThan(-6);
+  });
+
+  it("lets a box leave a building through the front door and keeps a box beside the door inside", () => {
+    const hall = { length: 10, width: 8, height: 3.4 };
+    const through = buildPhysicsWorld(hall, [body({ mass: 1, friction: 0 }, { position: [0, 0.3, -4.2], size: [0.3, 0.3, 0.3] })], new Map(), [], "building");
+    stepN(through.world, 40);
+    const passer = through.bodies.get("obj-1")!;
+    for (let i = 0; i < 140; i++) {
+      passer.wakeUp();
+      passer.velocity.set(0, 0, -3);
+      through.world.step(1 / 60);
+    }
+    expect(passer.position.z).toBeLessThan(-5.4);
+
+    const blocked = buildPhysicsWorld(hall, [body({ mass: 1, friction: 0 }, { id: "side", position: [2.4, 0.3, -4.2], size: [0.3, 0.3, 0.3] })], new Map(), [], "building");
+    stepN(blocked.world, 40);
+    const sider = blocked.bodies.get("side")!;
+    for (let i = 0; i < 140; i++) {
+      sider.wakeUp();
+      sider.velocity.set(0, 0, -3);
+      blocked.world.step(1 / 60);
+    }
+    expect(sider.position.z).toBeGreaterThan(-5.05);
+  });
+});
+

@@ -1,6 +1,8 @@
 # Kebu completion registry
 
-**January 2 model collision.** Imported models now block walk and fly, and one collision call resolves every overlapping obstacle. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--model-collision-and-multi-obstacle-walk). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. A dedicated outdoor or building shell is still absent. Production deployment stays frozen.
+**January 2 outdoor and building shells.** D34 requires buildings and outdoor environments. The schema now accepts `outdoor` and `building`, and a visitor can walk an open plot or leave a building through its front door. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--outdoor-and-building-shells). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. Production deployment stays frozen.
+
+**January 2 model collision.** Imported models now block walk and fly, and one collision call resolves every overlapping obstacle. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--model-collision-and-multi-obstacle-walk). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. Production deployment stays frozen.
 
 **January 2 persistence and remaining D34.** Authenticated layout-scale and D34 save/reload, fresh session, and cross-customer isolation passed on the local disposable stack. Annex physics now encloses connected rooms. K-Direction and NDAOAN keep their own chrome and now offer the shared Walk/Fly/Orbit controls. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--authenticated-persistence-annex-physics-and-flagship-integration). Production deployment stays frozen.
 
