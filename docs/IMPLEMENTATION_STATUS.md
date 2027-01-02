@@ -1,5 +1,21 @@
 # Kebu — Implementation Status
 
+## January 2 — Checkpoint, requirement reconciliation, and local Supabase restore
+
+Current work was checkpointed locally as `997a0005` on `work/kebu-final-cursor-jan1`. The commit was not pushed. Production deployment stays frozen. No hosted writes.
+
+The eight January 2 permanent product requirements were reconciled once into the existing registers: `docs/product/PRODUCT_RULES.md`, `docs/ALKEBULAN-MASTER-REGISTER.md`, queue #27, the Studio/Yandé/Architect specs, and ledger D87. Genuine source gaps, not invented: Engineering and Technology Innovation specification; fuller Architect source beyond the December 30 directives; December 31 standalone May Lècor source (D86); a dedicated Build It For Me orchestration-API contract.
+
+Local Supabase restore: disk 35.23GB available. Existing config and migrations were left in place. Supabase CLI `3.8.0` is at `~/.local/bin/supabase`. `npm run setup:local-dev` failed because Docker is not installed. Authenticated layout-scale and D34 save/reload were not run.
+
+## January 2 — Remote Linux development investigation
+
+The owner directed that KEBU engineering run on remote Linux infrastructure and that Docker Desktop must not be installed on this Mac. Checkpoint `997a0005` and the uncommitted January 2 documentation edits are preserved in `~/.kebu-preserve/997a0005/` as a verified git bundle plus patch. The branch `work/kebu-final-cursor-jan1` is still unpushed.
+
+Existing infrastructure that can be reused without a new machine: GitHub Actions `ubuntu-latest` CI; the approved Linux x86-64 disposable runtime (`npm run local:setup`); the Docker-based `npm run setup:local-dev` path. Previous Claude/Codex work ran in ephemeral Linux sandboxes with Docker, not on a persistent owner-controlled host. This Mac has no `~/.ssh` config, no reachable European QA host, and no cloud CLI. TAKK sites are not provisioned. Hosted Kebu-QA `skqnxyaeimvbyrmdfzvk` still does not resolve. Production Supabase resolves and must not be used for testing.
+
+No persistent remote Linux development host is currently reachable. Provisioning a new billable machine requires owner approval. Further D34 implementation stays paused until that remote environment is verified. Production deployment stays frozen.
+
 ## January 1 — Checkpoint after workspace-health and layout-grid work
 
 This checkpoint measures the latest uncommitted tree on `work/kebu-final-cursor-jan1` at `9be2e2b1`. Historical `npm run ci` from earlier today is not treated as verification of this tree. Production deployment stays frozen. No hosted writes.
@@ -32,7 +48,7 @@ A published `SpaceSection` now offers Walk. The visitor can hold Forward/Back/Le
 
 ## January 2 — D34 visitor orbit on SpaceSection
 
-A published `SpaceSection` now offers Orbit. The visitor can hold Orbit left/right, Tilt up/down, Closer and Farther, or use arrow keys, Q/E and +/-. The camera rotates around the current chapter target. `/qa/space-orbit` Chromium gate: 3/3, including a rotation that keeps distance from the pivot and a Closer zoom. Walk/fly 3/3 and connected worlds 2/2 still pass. `tsc --noEmit` 0 errors. D34 stays open: flagship sites were not rewritten, annex physics still uses the main shell, authenticated save/reload remains blocked, and the December 31 May source is still missing. Production deployment stays frozen. Today’s work is still uncommitted.
+A published `SpaceSection` now offers Orbit. The visitor can hold Orbit left/right, Tilt up/down, Closer and Farther, or use arrow keys, Q/E and +/-. The camera rotates around the current chapter target. `/qa/space-orbit` Chromium gate: 3/3, including a rotation that keeps distance from the pivot and a Closer zoom. Walk/fly 3/3 and connected worlds 2/2 still pass. `tsc --noEmit` 0 errors. D34 stays open: flagship sites were not rewritten, annex physics still uses the main shell, authenticated save/reload remains blocked, and the December 31 May source is still missing. Production deployment stays frozen. That work is now in local checkpoint `997a0005`.
 
 ## January 2 — D34 connected rooms and saved worlds
 

@@ -22,7 +22,7 @@
 
 **Wrong:** “Build Canva but African” as a checklist clone.
 
-**Right:** **Kebu Studio** = ambitious **create anything** workspace with **AI built in**, connected to **Builder → Shop → Reach** — one brand pipeline, not export-and-re-upload silos.
+**Right:** **Kebu Studio** = an independent professional creative production platform intended to compete with established professional creative software, with **AI built in**, connected to **Builder → Shop → Reach** — one brand pipeline, not export-and-re-upload silos. Complete every previously approved professional department, including departments Builder does not itself require.
 
 Personal Kebu includes **Studio basic** (free). Premium Studio is a **separate monetization line** ($2–5/mo target).
 

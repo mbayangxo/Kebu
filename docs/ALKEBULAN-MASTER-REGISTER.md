@@ -43,6 +43,23 @@ ALKEBULAN is the parent ecosystem of three independent companies:
 
 **Rule for future sessions:** check this file first for orientation, then go to the specific register for the product/area you're touching, then (if genuinely needed) the audits directory for historical evidence. Do not re-run a full-repo audit "from scratch" without first checking whether `docs/IMPLEMENTATION_STATUS.md` or the relevant product register already answers the question.
 
+## January 2, 2027 — permanent product requirements (reconciled once)
+
+These eight owner requirements are now recorded in the existing registers. This file remains a front door, not a second scorecard.
+
+| Requirement | Where it already lived | January 2 reconciliation |
+|---|---|---|
+| TAAR independent visual-discovery / research / reference app | Studio departments roadmap §2; queue #6 | Restated as an independent application that integrates with Studio, Builder, Creative Director and YANDÉ while keeping its own identity and architecture |
+| Studio independent professional creative platform | Studio master spec; departments roadmap; queue #6–#8 | Completing Builder-needed Studio features does not complete Studio; every previously approved professional department remains in scope |
+| YANDÉ one shared intelligence system | Yandé provider architecture; queue #13; D32 | Extend the existing gateway; persistent authorized memory, Brand Brain, project intelligence, retrieval, native tools, feedback learning, evaluation, workflow intelligence, failure analysis, measurable improvement |
+| YANDÉ knowledge independent of any one provider | Queue #13; AI-independence queue #25 | Knowledge and authorized memory stay in KEBU; learning respects consent, isolation, privacy, security, evaluation and retention; AI output is not verified knowledge by default |
+| Build It For Me orchestration API | Queue #5, #10, #23 | Secure reusable orchestration API that operates native KEBU capabilities and produces editable, persistent, publishable projects — recorded on queue #27; no separate API contract document was found |
+| Architect complete approved specification | Queue #26; Architecture roadmap | CAD/BIM, synchronized 2D/3D, interior, urban/spatial design preserved; Engineering and Technology Innovation source specification was not found and was not invented |
+| Independent identity of every KEBU application | This register §1; ecosystem rules | Creative-platform queue completion is not ecosystem completion |
+| May Lècor Builder benchmark | Ledger D86 | The December 31 standalone Claude-built site remains the required benchmark; the older Builder-generated site is not |
+
+Genuine source gaps, not filled by invention: Engineering and Technology Innovation specification; any fuller Architect source beyond the December 30 directives already recorded; the December 31 standalone May Lècor website source; a dedicated Build It For Me orchestration-API contract beyond the existing generation pipeline.
+
 ## 3. Current reconciled priority order (as of 2026-12-22)
 
 Per the founder's master directive, in order:

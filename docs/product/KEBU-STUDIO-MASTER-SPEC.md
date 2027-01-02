@@ -7,7 +7,7 @@
 
 ## IMPORTANT
 
-Kebu Studio is a **first-class Kebu product**. It is **NOT a Canva clone**.
+Kebu Studio is a **first-class, independent professional creative production platform**. It is **NOT a Canva clone**, and it is not a Builder accessory. Completing only the Studio features Builder currently needs does not complete Studio. Every previously approved professional department in `docs/product/KEBU-STUDIO-PROFESSIONAL-DEPARTMENTS-ROADMAP.md` remains in scope.
 
 Do **not** copy Canva’s UI, proprietary assets, code, layouts, branding, illustrations, templates, or distinctive design language.
 

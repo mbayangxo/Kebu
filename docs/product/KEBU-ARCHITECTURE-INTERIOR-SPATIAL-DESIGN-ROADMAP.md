@@ -4,6 +4,8 @@
 
 **Provenance note, stated honestly:** the owner's 2026-12-30 instruction refers to "the existing Architecture, Interior Design and Spatial Design requirements... including the recently discussed sketch-to-editable-3D architectural workflow." A repository-wide search (queue #26, recorded 2026-12-30) found no prior trace of this department anywhere in this codebase's docs. This document is therefore built from the owner's own two directives — the original preservation instruction and this expansion instruction — not from a fuller pre-existing spec this repository never held. If a fuller version exists in a conversation or document outside this repository, it should be supplied so this document can be corrected against it rather than guessed at further.
 
+**January 2, 2027 preservation:** the owner restated that Architect keeps this complete approved specification, including architecture, interior design, CAD/BIM, synchronized 2D/3D, and urban/spatial design. Implementation remains unstarted and does not interrupt current Builder/D34 work. Separately, the owner asked to preserve previously discussed **Engineering and Technology Innovation** requirements. A search of this repository, the original `/Users/mbayangdiallo/kebu` workspace, and reachable docs found no matching source specification. Those requirements are therefore recorded as a missing source, not invented here.
+
 ## Standing priority order
 
 1. **Current Builder-completion work is not interrupted.** Builder Core, Professional 3D, advanced animation, interactive experiences, mobile/tablet editing, Screenshot to Website, Build It For Me, and the flagship acceptance projects (the original five, plus OUEST as an additional sixth) all take priority over anything in this document.

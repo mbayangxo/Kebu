@@ -8,6 +8,21 @@ Do not make implementation decisions that contradict this document.
 
 ---
 
+## Permanent product identity (January 2, 2027)
+
+These requirements are binding across the ecosystem. They do not restart completed work, create a second registry, or treat creative-platform completion as completion of the whole KEBU ecosystem. Status remains in `docs/KEBU_IMPLEMENTATION_QUEUE.md`, `docs/KEBU_COMPLETION_REGISTRY.md`, `docs/KEBU_DEFERRED_ITEMS_LEDGER.md` and `docs/IMPLEMENTATION_STATUS.md`.
+
+1. **TAAR** is an independent application for visual discovery, inspiration, research and reference intelligence. It integrates with Studio, Builder, Creative Director and YANDÉ, and keeps its own product identity, functionality and architecture. Spec: `docs/product/KEBU-STUDIO-PROFESSIONAL-DEPARTMENTS-ROADMAP.md` §2.
+2. **Studio** is an independent professional creative production platform intended to compete with established professional creative software. Complete every previously approved professional department, including departments Builder does not itself require. Specs: `docs/product/KEBU-STUDIO-MASTER-SPEC.md`, `docs/product/KEBU-STUDIO-PROFESSIONAL-DEPARTMENTS-ROADMAP.md`.
+3. **YANDÉ** is one shared intelligence system across the entire KEBU ecosystem. Extend the existing gateway and intelligence architecture. Do not create a competing AI system. Required capabilities: persistent authorized memory, Brand Brain, project intelligence, knowledge retrieval, native tool access, feedback-driven learning, model evaluation, workflow intelligence, failure analysis, and continuous measurable improvement. Spec: `docs/KEBU_YANDE_PROVIDER_ARCHITECTURE_AND_LIVE_AI_ACCEPTANCE.md`.
+4. YANDÉ retains its own intelligence and authorized knowledge independently of any individual AI provider. Learning respects consent, tenant isolation, privacy, security, evaluation and data-retention controls. AI outputs are not automatically verified knowledge.
+5. **Build It For Me** must have a secure, reusable orchestration API that operates native KEBU capabilities and produces editable, persistent, publishable projects. Existing Build It For Me work stays on queue #5, #10 and #23; the orchestration-API requirement is recorded on queue #27 until a dedicated API contract is found or written from an owner-supplied source.
+6. **Architect** keeps its complete approved specification: architecture, interior design, CAD/BIM, synchronized 2D/3D, and urban/spatial design. Spec: `docs/product/KEBU-ARCHITECTURE-INTERIOR-SPATIAL-DESIGN-ROADMAP.md`. Previously discussed **Engineering and Technology Innovation** requirements are preserved as a named source gap: no matching specification was found in this repository or the original KEBU workspace. Do not invent those requirements.
+7. Every KEBU application keeps its independent identity and approved requirements. Completing the creative-platform queue does not complete the entire ecosystem.
+8. The required Builder capability benchmark is the **new standalone May Lècor website created separately with Claude**, not the rejected older Builder-generated website. Ledger D86. The December 31 source itself is still missing.
+
+---
+
 ## Core mindset
 
 > **Do not optimize for producing code quickly. Optimize for producing a correct, polished, maintainable product.**

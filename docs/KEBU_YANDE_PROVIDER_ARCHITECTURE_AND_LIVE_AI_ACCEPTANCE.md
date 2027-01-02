@@ -33,6 +33,21 @@ A **controlled** suite, ready to run the moment a real credential is authorized,
 
 **No credits are purchased, no paid service is activated, and nothing is run against a live provider without the owner's explicit, separate authorization at that time.** Building this suite now is preparation, not execution.
 
+## 3a. January 2, 2027 — one shared intelligence, provider-independent knowledge
+
+YANDÉ is one shared intelligence system across the entire KEBU ecosystem. Extend this gateway and the existing intelligence architecture. Do not create a competing AI system per product.
+
+Required architecture, recorded here so later work extends the current gateway rather than replacing it:
+
+- Persistent authorized memory, Brand Brain, and project intelligence
+- Knowledge retrieval and native tool access
+- Feedback-driven learning, model evaluation, workflow intelligence, failure analysis, and continuous measurable improvement
+- YANDÉ retains its own intelligence and authorized knowledge independently of any individual AI provider
+- Learning respects consent, tenant isolation, privacy, security, evaluation and data-retention controls
+- AI outputs are not automatically treated as verified knowledge
+
+This section records the permanent requirement. It is not a claim that persistent memory, evaluation, or provider-independent knowledge storage is already complete.
+
 ## 4. Sequencing
 
 This does not require an AI credential to build — the abstraction layer, routing logic, and acceptance-suite safeguards are all real engineering work doable today. Per the owner's own instruction, the absence of credentials must not block completing the underlying creative platform. Assigned to the next agent that frees up, without interrupting the four currently active tracks (three build agents + the flagship-site/Build-It-For-Me verification audit).

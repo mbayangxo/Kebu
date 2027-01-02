@@ -49,9 +49,9 @@ A unified workspace inside Film & Cinema Studio for professional film/episodic p
 
 ## 2. TAAR — visual discovery and Creative Director integration
 
-TAAR is an **independent application** in the wider ALKEBULAN ecosystem (Pinterest-style visual discovery), not part of this repository. Kebu integrates with it through **authorized account connections and a shared developer interface** — Kebu must remain fully functional with zero TAAR account connected.
+TAAR is an **independent application** in the wider ALKEBULAN ecosystem for visual discovery, inspiration, research and reference intelligence. It is not part of this repository and is not a Studio or Builder panel. Kebu integrates with it through **authorized account connections and a shared developer interface** — Kebu must remain fully functional with zero TAAR account connected. Studio, Builder, Creative Director and YANDÉ may consume TAAR references; they do not absorb TAAR's product identity, functionality or architecture.
 
-- TAAR itself (photographs, videos, website references, personal/collaborative/business boards, visual search, discovery) is out of scope for this repo to build — it is a separate product.
+- TAAR itself (photographs, videos, website references, personal/collaborative/business boards, visual search, discovery, research and reference intelligence) is out of scope for this repo to build — it is a separate product.
 - What this repo owns: the **receiving side** — letting a user send an individual TAAR reference or a whole board into Kebu Studio and Creative Director (§3), and letting Yandé analyze an inspiration board (aesthetic characteristics, technique, comparison against Brand Brain, developing an *original* concept — "do not simply reproduce reference designs" is a hard requirement, not a suggestion).
 - Preserve source attribution and licensing info on anything imported from TAAR. Distinguish an inspiration **reference** (TAAR import, mood/style only) from a licensed **Asset** (marketplace terminology, §9) — never conflate the two.
 - Audit existing moodboard/inspiration/media-library/Creative Director code before adding anything — Stage 2 already built a real moodboard generator (`lib/studio/ai-moodboard.ts` or equivalent, see the completion registry) that should be the foundation, not a second system.

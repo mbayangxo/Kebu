@@ -21,8 +21,8 @@ this is what `tests/platform/d33-acceptance-*.local.spec.ts` and every other gen
 
 | Tool | Check | Notes |
 |---|---|---|
-| Docker (daemon running) | `docker info` | The Supabase CLI drives Postgres/GoTrue/PostgREST/Storage through it. |
-| Supabase CLI | `supabase --version` | This repo was verified against `3.8.0`. Install: https://supabase.com/docs/guides/local-development/cli/getting-started |
+| Docker (daemon running) | `docker info` | The Supabase CLI drives Postgres/GoTrue/PostgREST/Storage through it. On this Mac, installing Docker Desktop requires the owner's administrator approval. |
+| Supabase CLI | `supabase --version` | This repo was verified against `3.8.0`. Install: https://supabase.com/docs/guides/local-development/cli/getting-started. A user-local copy may live at `~/.local/bin/supabase` when Homebrew is absent. |
 | Node.js | `node --version` | Matches whatever this repo's own tooling expects; no separate pin found. |
 | Playwright's Chromium | `npx playwright install chromium` | Needed for any `*.local.spec.ts`/`*.spec.ts` browser suite. Already present in this sandbox at `/opt/pw-browsers/`; a fresh machine needs the install command. |
 | Native PostgreSQL 16 binaries (only for `.db.test.ts` files) | `ls $KEBU_POSTGRES_NATIVE_ROOT/bin/postgres` | Separate from the Supabase stack above — see "Native disposable Postgres" below. This sandbox has them at `/usr/lib/postgresql/16`. |
