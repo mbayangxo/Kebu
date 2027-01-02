@@ -1,5 +1,7 @@
 # Kebu — authoritative implementation queue
 
+**January 2 D34 reconciliation.** Shells already in `8fef0383` were re-verified. Persistence and integrated regression passed after a table-contact walk fix. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. The existing engineering queue was not started. Production deployment stays frozen.
+
 **January 2 outdoor and building shells.** D34 and §5.1 require buildings and outdoor environments, and no record defers them outside D34. The schema now accepts `outdoor` and `building`. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. Production deployment stays frozen.
 
 **January 2 model collision and remaining D34.** Imported models now collide, and walk resolves every overlapping obstacle. Evidence is in `docs/IMPLEMENTATION_STATUS.md` and ledger D34. D34 stays open for paid JOKO ticketing. Production deployment stays frozen.

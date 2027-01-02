@@ -1,5 +1,15 @@
 # Kebu — Implementation Status
 
+## January 2 — D34 reconciliation, persistence re-check, and table-contact walk
+
+HEAD on `work/kebu-persistence-d34` was `8fef0383`. That commit already contains outdoor and building shells: schema kinds `outdoor` and `building`, courtyard and small-building presets, renderer, physics, inspector, `/qa/space-grounds`, and the grounds tests. Those shells were not reimplemented.
+
+Conflicting reports were re-run against that commit on the local disposable stack. Grounds browser 4/4 and adjoining-room browser 3/3 passed. Authenticated layout-scale and D34 save/reload, a fresh session, and cross-customer isolation passed again. Project `664fd8cf-da88-4cd3-8f81-4f5a927d8b78`. Outdoor and building shells also saved and reloaded in a fresh session on project `2a712397-4e22-4e87-b37f-31de53d7b240`.
+
+Integrated regression then found a real walk freeze: `restaurantRoom()` stop 0 sits 0.05 m short of its dining table. A resolved contact pose could land a few ulps inside the 0.85 m clearance, so the next overlap check refused the step and the visitor stayed put. Contact tests now treat that rounding as clear. The restaurant walk unit case and free-navigation browser 4/4 passed after the fix.
+
+Re-verified after the fix: D34 local browser suites 32/32, cabin 12/12, television room 5/5, flight home 3/3. Local `npm run ci`: typecheck, lint 0 errors / 442 warnings, 10097 tests passed, 413 skipped, production build exit 0. Paid JOKO ticketing stays in the deferred ledger and was not started. The registration CI repair stays on its own branch. Production deployment stays frozen. The disposable stack was left running.
+
 ## January 2 — Outdoor and building shells
 
 Ledger D34 and `docs/product/KEBU-UNIVERSAL-INTERACTIVE-EXPERIENCE-ENGINE.md` §5.1 require rooms, buildings, outdoor environments, and connected worlds. No record treats the outdoor or building shell as later work outside D34. The immersive-space schema now accepts `outdoor` and `building` in addition to `fuselage` and `box`. An outdoor space is open ground under sky, bounded by the plot. A building keeps enclosed rooms, opens the front wall onto an outdoor apron, and can still join adjoining rooms on the other walls. Older fuselage and box spaces still parse. The inspector can switch environment and start from the courtyard or small-building presets.

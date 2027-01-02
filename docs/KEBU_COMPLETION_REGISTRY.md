@@ -1,5 +1,7 @@
 # Kebu completion registry
 
+**January 2 D34 reconciliation.** Outdoor and building shells were already in `8fef0383` and were re-verified, not rebuilt. Authenticated persistence, including outdoor and building save/reload, passed on the disposable stack. A restaurant-table contact rounding freeze was repaired. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--d34-reconciliation-persistence-re-check-and-table-contact-walk). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. Production deployment stays frozen.
+
 **January 2 outdoor and building shells.** D34 requires buildings and outdoor environments. The schema now accepts `outdoor` and `building`, and a visitor can walk an open plot or leave a building through its front door. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--outdoor-and-building-shells). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. Production deployment stays frozen.
 
 **January 2 model collision.** Imported models now block walk and fly, and one collision call resolves every overlapping obstacle. Evidence is in [implementation status](IMPLEMENTATION_STATUS.md#january-2--model-collision-and-multi-obstacle-walk). D34 stays open for paid JOKO ticketing, which needs a payment path that was not authorized. Production deployment stays frozen.

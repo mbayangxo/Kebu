@@ -940,6 +940,9 @@ export function collidableObstaclesOf(space: ImmersiveSpace, modelFootprints: Re
  * world-axis-aligned footprint; `cylinder`/`sphere` are rotationally
  * symmetric around Y and need no such transform.
  */
+/** Contact rounding: a resolved pose can land a few ulps inside the documented clearance and must not count as still overlapping. */
+const CONTACT_EPS = 1e-6;
+
 function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): [number, number] | null {
   const dx = position[0] - obstacle.position[0];
   const dz = position[2] - obstacle.position[2];
@@ -947,7 +950,7 @@ function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): 
     const obstacleRadius = Math.max(obstacle.size[0], obstacle.size[2]) / 2;
     const minDist = obstacleRadius + radius;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0 && dist < minDist) {
+    if (dist > 0 && dist < minDist - CONTACT_EPS) {
       const push = minDist - dist;
       return [(dx / dist) * push, (dz / dist) * push];
     }
@@ -963,7 +966,7 @@ function obstaclePush(position: Vec3, obstacle: SolidObstacle, radius: number): 
   const clampedZ = Math.max(-halfZ, Math.min(halfZ, localZ));
   const insideX = localX - clampedX, insideZ = localZ - clampedZ;
   const insideDist = Math.hypot(insideX, insideZ);
-  if (insideDist >= radius) return null;
+  if (insideDist >= radius - CONTACT_EPS) return null;
   let normX: number, normZ: number, push: number;
   if (insideDist > 1e-6) {
     normX = insideX / insideDist;

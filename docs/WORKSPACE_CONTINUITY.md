@@ -6,7 +6,7 @@ A Cloud VM is ephemeral. Do not depend on one machine's runtime directory, proce
 
 If the same VM is still running, the existing runtime directory and disposable workdir can be reused, but that is a convenience, not the recovery path.
 
-Model collision, multi-obstacle walk, outdoor and building shells, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. Production deployment stays frozen.
+Model collision, multi-obstacle walk, outdoor and building shells, authenticated persistence, annex physics, and flagship Walk/Fly/Orbit integration are recorded in `docs/IMPLEMENTATION_STATUS.md`. January 2 reconciliation re-verified those shells at `8fef0383`, re-ran persistence, and repaired a restaurant-table contact walk freeze. Production deployment stays frozen.
 
 ## January 1 — workspace health
 

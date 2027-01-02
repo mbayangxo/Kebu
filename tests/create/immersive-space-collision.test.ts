@@ -6,6 +6,7 @@ import {
   initialSpawnExemptions,
   overlapsCollidableObstacle,
   resolveObjectCollision,
+  restaurantRoom,
   updateSpawnExemptions,
   type CameraPose,
   type ImmersiveSpace,
@@ -393,6 +394,22 @@ describe("advanceWalkCamera / advanceFlyCamera — obstacles are additive and op
     let current = pose;
     for (let i = 0; i < 50; i++) current = advanceFlyCamera(current, { ...zero, forward: 1 }, 0.1, openShell, 2.2, [box]);
     expect(current.position[2]).toBeLessThanOrEqual(1.65 + 1e-6);
+  });
+
+  it("restaurant stop-0 can walk the last centimetres up to the dining table", () => {
+    const space = restaurantRoom();
+    const obstacles = collidableObstaclesOf(space);
+    const start = space.stops[0]!.camera;
+    let pose: CameraPose = { position: [...start.position] as [number, number, number], target: [...start.target] as [number, number, number], fov: start.fov };
+    let exempt = initialSpawnExemptions(pose.position, obstacles);
+    const beforeZ = pose.position[2];
+    for (let i = 0; i < 20; i++) {
+      pose = advanceWalkCamera(pose, { ...zero, forward: 1 }, 0.05, space.shell, 1.6, obstacles, exempt, space.annexes ?? []);
+      exempt = updateSpawnExemptions(pose.position, obstacles, exempt);
+    }
+    expect(beforeZ - pose.position[2]).toBeGreaterThan(0.01);
+    expect(beforeZ - pose.position[2]).toBeLessThan(0.15);
+    expect(pose.position[2]).toBeGreaterThan(5.34);
   });
 
   it("walking around an obstacle (strafing past it) is never blocked once genuinely clear of it", () => {
